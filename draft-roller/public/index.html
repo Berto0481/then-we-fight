@@ -57,6 +57,31 @@ main { display: grid; grid-template-columns: 1fr minmax(380px, 1.6fr) 1fr; gap: 
 .assign-row button { display: flex; align-items: center; gap: 6px; padding: 6px 12px 6px 6px; }
 .assign-row img { max-height: 44px; max-width: 48px; }
 .note { font-size: 12px; color: var(--dim); }
+/* team builder */
+#builder { max-width: 1500px; margin: 0 auto; padding: 18px 22px; display: flex; flex-direction: column; gap: 16px; }
+.bbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.bcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
+.bcard { display: flex; flex-direction: column; gap: 10px; }
+.bhead { display: flex; align-items: center; gap: 12px; }
+.bhead img { max-height: 72px; max-width: 80px; }
+.bhead h3 { font-size: 19px; }
+.bhead .ab { font-size: 13px; color: var(--accent); margin-top: 2px; }
+.bgrid { display: grid; grid-template-columns: 80px 1fr; gap: 6px 10px; align-items: center; }
+.bgrid label { color: var(--dim); font-size: 13px; }
+.bgrid input, .bgrid select { width: 100%; }
+.bmoves { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.bmove input { width: 100%; }
+.minfo { font-size: 11px; color: var(--dim); margin-top: 3px; min-height: 18px; display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.minfo .type { font-size: 10px; padding: 1px 6px; }
+.minfo .tag { font-size: 10px; color: var(--accent2); }
+.bstats { width: 100%; border-collapse: collapse; font-size: 13px; }
+.bstats th { color: var(--dim); font-weight: 500; text-align: left; font-size: 12px; }
+.bstats td { padding: 2px 4px; }
+.bstats input { width: 64px; padding: 4px 6px; }
+.bstats td[data-stat] { font-weight: 700; text-align: right; }
+.bstats .plus { color: var(--good); } .bstats .minus { color: var(--accent2); }
+.evleft { font-size: 12px; color: var(--dim); text-align: right; }
+.evleft.over { color: var(--accent2); font-weight: 700; }
 .types { display: flex; gap: 4px; flex-wrap: wrap; }
 .type { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; padding: 2px 8px; border-radius: 6px; color: #fff; text-shadow: 0 1px 1px rgba(0,0,0,.35); }
 .stage { min-height: 480px; display: flex; flex-direction: column; gap: 14px; }
@@ -110,6 +135,7 @@ textarea { width: 100%; min-height: 160px; background: #0f1328; color: var(--tex
 	<section class="panel stage" id="stage"></section>
 	<section class="panel team" id="team1"></section>
 </main>
+<section id="builder" style="display:none"></section>
 <div style="max-width:1500px;margin:0 auto;padding:0 22px 22px">
 	<div class="panel"><h3 class="display" style="font-size:15px;margin-bottom:8px">Draft log</h3><div class="log" id="log"></div></div>
 </div>
@@ -391,7 +417,13 @@ function stageHTML(seat) {
 
 	if (S.phase === 'done') {
 		const exp = i => S.players[i].team.map(e => `${finalOf(e).n}\nAbility: ${e.ability.n}\n`).join('\n');
-		return `<h2>Draft complete!</h2><div class="sub">Copy your team into the Showdown teambuilder: New Team → Import from text → paste.</div>
+		const buildBtns = MODE === 'test'
+			? [0, 1].map(i => `<button class="primary" data-build="${i}">BUILD ${esc(S.players[i].name).toUpperCase()}'S TEAM</button>`).join(' ')
+			: seat !== null ? `<button class="primary" data-build="${seat}" style="font-size:19px;padding:14px 28px">BUILD MY TEAM</button>` : '';
+		return `<h2>Draft complete!</h2>
+			<div class="center" style="padding:6px 0">${buildBtns}
+			<div class="sub">Pick items, moves, nature, EVs and IVs, then copy one ready-to-paste team for Showdown.</div></div>
+			<div class="sub">Or copy just the drafted Pokémon and abilities:</div>
 			${[0, 1].map(i => `<div><h3 style="margin:6px 0">${esc(S.players[i].name)}'s team</h3><textarea readonly id="exp${i}">${esc(exp(i))}</textarea>
 			<button data-copy="${i}" style="margin-top:6px">Copy ${esc(S.players[i].name)}'s team</button></div>`).join('')}
 			<div class="center">${seat !== null ? '<button class="primary" id="againBtn">NEW DRAFT</button>' : ''}</div>`;
@@ -445,6 +477,7 @@ function bindStage(seat) {
 		(navigator.clipboard ? navigator.clipboard.writeText(ta.value) : Promise.reject()).then(() => toast('Copied!'), () => { document.execCommand('copy'); toast('Copied!'); });
 	});
 	if ($('againBtn')) $('againBtn').onclick = () => act('reset');
+	q('[data-build]').forEach(b => b.onclick = () => openBuilder(Number(b.dataset.build)));
 }
 
 $('resetBtn').onclick = () => {
@@ -693,5 +726,6 @@ async function boot() {
 }
 boot();
 </script>
+<script src="builder.js?v=__BUILD__"></script>
 </body>
 </html>

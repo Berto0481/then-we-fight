@@ -80,7 +80,43 @@ const abilities = dex.abilities.all()
 	.filter(a => a.exists && a.num > 0 && !['CAP', 'Custom'].includes(a.isNonstandard))
 	.map(a => ({ n: a.name, d: (AbilitiesText[a.id] && (AbilitiesText[a.id].shortDesc || AbilitiesText[a.id].desc)) || '' }));
 
+// ---- team builder data: moves, items, learnsets
+const MovesText = require(path.join(psDir, 'dist/data/text/moves')).MovesText;
+const ItemsText = require(path.join(psDir, 'dist/data/text/items')).ItemsText;
+const moveList = dex.moves.all()
+	.filter(m => m.exists && !m.isMax && !m.isZ && !['CAP', 'Custom'].includes(m.isNonstandard))
+	.sort((a, b) => a.name.localeCompare(b.name));
+const moveIndex = new Map(moveList.map((m, i) => [m.id, i]));
+const moves = moveList.map(m => ({
+	n: m.name, t: m.type, c: m.category, // Physical / Special / Status
+	p: m.basePower || 0, a: m.accuracy === true ? 0 : m.accuracy, pp: m.pp,
+	d: (MovesText[m.id] && (MovesText[m.id].shortDesc || MovesText[m.id].desc)) || '',
+}));
+const items = dex.items.all()
+	.filter(i => i.exists && !['CAP', 'Custom'].includes(i.isNonstandard))
+	.sort((a, b) => a.name.localeCompare(b.name))
+	.map(i => ({ n: i.name, d: (ItemsText[i.id] && (ItemsText[i.id].shortDesc || ItemsText[i.id].desc)) || '' }));
+// learnsets: one compact list per distinct movepool, looked up by sprite id
+const lists = [], listIds = new Map(), learn = {};
+function learnsetFor(name) {
+	const sp = dex.species.get(name);
+	let pool;
+	try { pool = dex.species.getMovePool(sp.id, true); } catch { pool = new Set(); }
+	const idx = [...pool].map(id => moveIndex.get(id)).filter(i => i !== undefined).sort((a, b) => a - b);
+	const key = idx.map(i => i.toString(36)).join(',');
+	if (!listIds.has(key)) { listIds.set(key, lists.length); lists.push(key); }
+	return listIds.get(key);
+}
+for (const m of mons) {
+	learn[m.s] = learnsetFor(m.n);
+	for (const f of m.e) if (!(f.s in learn)) learn[f.s] = learnsetFor(f.n);
+}
+
 const out = path.join(__dirname, '../public/data');
+fs.writeFileSync(path.join(out, 'moves.json'), JSON.stringify(moves));
+fs.writeFileSync(path.join(out, 'items.json'), JSON.stringify(items));
+fs.writeFileSync(path.join(out, 'learnsets.json'), JSON.stringify({ lists, by: learn }));
+console.log(`${moves.length} moves, ${items.length} items, ${lists.length} distinct movepools for ${Object.keys(learn).length} Pokémon.`);
 fs.writeFileSync(path.join(out, 'pokemon.json'), JSON.stringify(mons));
 fs.writeFileSync(path.join(out, 'abilities.json'), JSON.stringify(abilities));
 console.log(`${mons.length} Pokémon/forms, ${new Set(mons.map(m => m.f)).size} evolution families, ${abilities.length} abilities.`);

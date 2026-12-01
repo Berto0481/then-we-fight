@@ -57,9 +57,16 @@ Abilities can repeat.
 
 Refreshing the page is fine: you keep your seat.
 
-## After the draft
-Copy your team from the box at the end and paste it into the Showdown teambuilder
-(New Team → Import from text). It brings in each Pokémon with its drafted ability.
-Then add moves and use `/fusion` for your custom types and stats.
+## After the draft: build your team
+Click **BUILD MY TEAM** (in test mode there's a button for each player). For every Pokémon:
+- **Item**, **Nature**, **Tera Type**, **Level**
+- **4 moves**: suggestions are the moves it can learn; untick "Only suggest moves each Pokémon can learn"
+  to see every move (your Fusions format allows any move; non-learnable ones are marked)
+- **EVs** (max 252 per stat, 510 total) and **IVs**, with the final stats calculated live
+- The drafted ability is locked in.
 
-Note: if you close the Draft Roller window, the current draft is lost.
+The page checks the team as you go ("✓ Team is ready to paste"). Then click **COPY TEAM** and in your
+Fusion Showdown: Teambuilder → New Team → format **[Gen 9] National Dex Hackmons Fusions** →
+Import from text → paste → Save. Challenge your friend and fight.
+
+Your builds are saved in your browser, so refreshing doesn't lose them. Nothing you build is sent to your opponent.

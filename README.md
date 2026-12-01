@@ -26,8 +26,8 @@ Full steps are in each folder's guide.
 
 ## The flow
 1. **Draft** in the Draft Roller (Pokémon + abilities).
-2. Copy your team from the end screen into the Showdown teambuilder (Import from text).
-3. Add moves, items, and `/fusion` your types and stats.
+2. **Build** in the Draft Roller: items, moves, nature, EVs, IVs, Tera Type. Copy the finished team.
+3. In Fusion Showdown: paste it (Teambuilder → Import from text), optionally `/fusion` types and stats.
 4. Battle in **[Gen 9] National Dex Hackmons Fusions**.
 
 Sprites are loaded from Pokémon Showdown's servers. Pokémon is © Nintendo / Game Freak / The Pokémon Company; this is a fan project for private use.
