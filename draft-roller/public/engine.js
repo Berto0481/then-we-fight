@@ -20,8 +20,10 @@
 	const DEFAULT_SETTINGS = {
 		rounds: 7, monOptions: 3, increment: 0, maxOptions: 10, abilityOptions: 3,
 		blockLines: true, megas: true, legends: true,
-		showOptions: true, // opponent can see the Pokémon/abilities you rolled
-		showPicks: true, // opponent can see what you drafted
+		showOptions: true, // opponent can see the Pokémon you roll
+		showPicks: true, // opponent can see the Pokémon you draft
+		showAbilityOptions: true, // opponent can see the abilities you roll
+		showAbilityPicks: true, // opponent can see the abilities you give out
 	};
 	const MON_PHASES = ['roll', 'pickMon', 'chooseEvo'];
 
@@ -37,7 +39,7 @@
 			used: [], // sprite ids rolled this draft
 			usedFamilies: [], // evolution families rolled this draft
 			usedBase: [], // base species rolled this draft (covers forms without a family link)
-			log: [], // { t: full text, h: text for players who can't see it, seat, k: 'opt' | 'pick' }
+			log: [], // { t: full text, h: text for players who can't see it, seat, k: 'opt' | 'pick' | 'aopt' | 'apick' }
 		};
 	}
 
@@ -105,7 +107,7 @@
 			state.round = R() - unassigned(state.turn).length + 1;
 			state.options = shuffle(ABILITIES).slice(0, state.settings.abilityOptions);
 			log(`${name(state.turn)} rolled abilities: ${state.options.map(a => a.n).join(', ')}.`,
-				{ h: `${name(state.turn)} rolled ${state.options.length} abilities.`, seat: state.turn, k: 'opt' });
+				{ h: `${name(state.turn)} rolled ${state.options.length} abilities.`, seat: state.turn, k: 'aopt' });
 		}
 
 		const actions = {
@@ -144,6 +146,8 @@
 					abilityOptions: n(settings.abilityOptions, 1, 30, s.abilityOptions),
 					blockLines: b(settings.blockLines, s.blockLines), megas: b(settings.megas, s.megas), legends: b(settings.legends, s.legends),
 					showOptions: b(settings.showOptions, s.showOptions), showPicks: b(settings.showPicks, s.showPicks),
+					showAbilityOptions: b(settings.showAbilityOptions, s.showAbilityOptions),
+					showAbilityPicks: b(settings.showAbilityPicks, s.showAbilityPicks),
 				};
 				const f = first !== undefined ? first : settings.first;
 				if (f !== undefined) state.first = Number(f) === 1 ? 1 : 0;
@@ -214,7 +218,12 @@
 				if (!open.includes(slot)) throw 'That Pokémon already has an ability.';
 				const entry = state.players[me].team[slot];
 				entry.ability = ability;
-				log(`${name(me)}'s ${entry.final.n} gets ${ability.n}.`, { h: `${name(me)} gave out an ability.`, seat: me, k: 'pick' });
+				log(`${name(me)}'s ${entry.final.n} gets ${ability.n}.`, {
+					h: `${name(me)} gave out an ability.`, // nothing shown
+					hm: `${name(me)} gave an ability to ${entry.final.n}.`, // Pokémon shown, ability hidden
+					ha: `${name(me)} gave ${ability.n} to a Pokémon.`, // ability shown, Pokémon hidden
+					seat: me, k: 'apick',
+				});
 				const other = 1 - me;
 				if (!unassigned(me).length && !unassigned(other).length) {
 					state.phase = 'done';
@@ -238,26 +247,43 @@
 
 		// What `viewer` is allowed to see. viewer: 0 / 1 = that seat, null = spectator, 'all' = everything.
 		function view(viewer) {
-			const s = state.settings, done = state.phase === 'done' || state.phase === 'lobby';
-			const all = viewer === 'all' || done;
-			// evolution choices would reveal the pick, so they also follow showPicks
-			const seesOptions = all || viewer === state.turn || (s.showOptions && (state.phase !== 'chooseEvo' || s.showPicks));
-			const seesPicks = seat => all || s.showPicks || viewer === seat;
-			const hiddenOptions = state.options.map(() => ({ hidden: true }));
+			const s = state.settings, open = state.phase === 'done' || state.phase === 'lobby';
+			const all = viewer === 'all' || open;
+			const mine = seat => all || viewer === seat;
+			// rolled options: Pokémon follow showOptions, abilities follow showAbilityOptions,
+			// evolution choices would reveal the pick so they also need showPicks
+			const optionsVisible = state.phase === 'pickAbility' ? s.showAbilityOptions
+				: state.phase === 'chooseEvo' ? s.showOptions && s.showPicks : s.showOptions;
+			const seesOptions = mine(state.turn) || optionsVisible;
+			const seesMons = seat => mine(seat) || s.showPicks;
+			const seesAbilities = seat => mine(seat) || s.showAbilityPicks;
 			return {
 				...state,
 				used: undefined, usedFamilies: undefined, usedBase: undefined,
-				options: seesOptions ? state.options : hiddenOptions,
+				options: seesOptions ? state.options : state.options.map(() => ({ hidden: true })),
 				optionsHidden: !seesOptions,
 				players: state.players.map((p, seat) => p && {
 					name: p.name,
-					team: seesPicks(seat) ? p.team : p.team.map(e => ({ hidden: true, hasAbility: !!e.ability })),
-					hidden: !seesPicks(seat),
+					team: p.team.map(e => {
+						const out = seesMons(seat) ? { mon: e.mon, final: e.final } : { hidden: true };
+						if (seesAbilities(seat)) out.ability = e.ability;
+						else { out.abilityHidden = true; out.hasAbility = !!e.ability; }
+						return out;
+					}),
+					hidden: !seesMons(seat),
+					abilitiesHidden: !seesAbilities(seat),
 				}),
 				log: state.log.map(l => {
-					if (!l.k || all || viewer === l.seat) return l.t;
-					if (l.k === 'opt' && s.showOptions) return l.t;
-					if (l.k === 'pick' && s.showPicks) return l.t;
+					if (!l.k || mine(l.seat)) return l.t;
+					if (l.k === 'opt') return s.showOptions ? l.t : l.h;
+					if (l.k === 'pick') return s.showPicks ? l.t : l.h;
+					if (l.k === 'aopt') return s.showAbilityOptions ? l.t : l.h;
+					if (l.k === 'apick') {
+						if (s.showPicks && s.showAbilityPicks) return l.t;
+						if (s.showPicks) return l.hm;
+						if (s.showAbilityPicks) return l.ha;
+						return l.h;
+					}
 					return l.h;
 				}),
 				poolLeft: availablePool().length,

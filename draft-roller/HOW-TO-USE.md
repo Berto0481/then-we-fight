@@ -15,8 +15,9 @@ It runs the whole draft in your browser and you play both seats. Good for trying
   - **Pokémon per roll**: how many you roll each turn (3 for standard).
   - **Add per round**: makes it incremental, e.g. 1 = 3, 4, 5... (capped by "Most Pokémon per roll").
   - **Abilities per roll**: how many abilities you choose from.
-  - **Opponent can see the Pokémon and abilities you roll**: turn off to hide your options.
-  - **Opponent can see the Pokémon and abilities you draft**: turn off to hide your team. Hidden picks show as "?" and are revealed to both players when the draft ends.
+  - **Hidden information**, four separate switches:
+    Pokémon you roll, Pokémon you draft, abilities you roll, abilities you give out.
+    Anything hidden shows as "?" to your opponent and is revealed to both players when the draft ends.
   - Toggles: evolution-line blocking, include Megas/Primals, include Legendaries/Mythicals/Ultra Beasts.
 
 **Part 1: Pokémon.** Take turns: **Roll**, click a Pokémon.

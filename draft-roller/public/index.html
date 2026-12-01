@@ -208,14 +208,16 @@ async function refreshNow() {
 const finalOf = e => e.final || e.mon;
 function teamSlot(entry, k, seat, mySeat) {
 	if (!entry) return `<div class="slot empty">Pick ${k + 1}</div>`;
+	const hiddenAbility = () => `<div class="ab none">${entry.hasAbility ? 'ability hidden' : MON_PHASES.includes(S.phase) ? 'ability round comes later' : 'no ability yet'}</div>`;
 	if (entry.hidden) {
 		return `<div class="slot hidden-pick"><div class="spr" style="font-size:28px">?</div><div><div class="nm">Hidden pick</div>
-			<div class="ab none">${entry.hasAbility ? 'ability chosen' : MON_PHASES.includes(S.phase) ? 'abilities come later' : 'no ability yet'}</div></div></div>`;
+			${entry.ability ? `<div class="ab">${esc(entry.ability.n)}</div>` : hiddenAbility()}</div></div>`;
 	}
 	const f = finalOf(entry);
 	const assignable = S.phase === 'pickAbility' && seat === S.turn && mySeat === seat && !entry.ability && selectedAbility !== null;
 	let ab;
-	if (entry.ability) ab = `<div class="ab">${esc(entry.ability.n)}</div>`;
+	if (entry.abilityHidden) ab = hiddenAbility();
+	else if (entry.ability) ab = `<div class="ab">${esc(entry.ability.n)}</div>`;
 	else if (!entry.final) ab = `<div class="ab none">choosing evolution…</div>`;
 	else if (MON_PHASES.includes(S.phase)) ab = `<div class="ab none">ability round comes later</div>`;
 	else ab = `<div class="ab none">${assignable ? '← click to give the ability' : 'needs an ability'}</div>`;
@@ -266,7 +268,7 @@ function render() {
 		for (let k = 0; k < R; k++) slots += teamSlot(p && p.team[k], k, i, seat);
 		el.innerHTML = `<h2><span class="dot" style="background:var(--p${i + 1})"></span>${p ? esc(p.name) : `Seat ${i + 1} (empty)`}
 			${active ? '<span class="turn-tag">TURN</span>' : ''}${!LOCAL && seat === i ? '<span class="muted" style="font-size:13px;font-family:Inter">(you)</span>' : ''}</h2>
-			${p && p.hidden ? '<div class="note" style="margin-top:4px">Picks are hidden until the draft ends.</div>' : ''}
+			${p && (p.hidden || p.abilitiesHidden) ? `<div class="note" style="margin-top:4px">${p.hidden && p.abilitiesHidden ? 'Pokémon and abilities' : p.hidden ? 'Pokémon' : 'Abilities'} are hidden until the draft ends.</div>` : ''}
 			<div class="slots">${slots}</div>`;
 	}
 
@@ -313,8 +315,10 @@ function stageHTML(seat) {
 				<label>Who goes first</label><select id="s_first">${[0, 1].map(i => `<option value="${i}" ${S.first === i ? 'selected' : ''}>${S.players[i] ? esc(S.players[i].name) : 'Seat ' + (i + 1)}</option>`).join('')}</select>
 			</div>
 			<div class="checks">
-				<label><input type="checkbox" id="s_showOptions" ${st.showOptions ? 'checked' : ''}> Opponent can see the Pokémon and abilities you roll</label>
-				<label><input type="checkbox" id="s_showPicks" ${st.showPicks ? 'checked' : ''}> Opponent can see the Pokémon and abilities you draft</label>
+				<label><input type="checkbox" id="s_showOptions" ${st.showOptions ? 'checked' : ''}> Opponent can see the Pokémon you roll</label>
+				<label><input type="checkbox" id="s_showPicks" ${st.showPicks ? 'checked' : ''}> Opponent can see the Pokémon you draft</label>
+				<label><input type="checkbox" id="s_showAbilityOptions" ${st.showAbilityOptions ? 'checked' : ''}> Opponent can see the abilities you roll</label>
+				<label><input type="checkbox" id="s_showAbilityPicks" ${st.showAbilityPicks ? 'checked' : ''}> Opponent can see the abilities you give out</label>
 				${LOCAL ? '<div class="note">Hiding only matters when you play on two screens. Test mode always shows everything.</div>' : '<div class="note">Hidden picks are revealed to both players when the draft ends.</div>'}
 				<label><input type="checkbox" id="s_blockLines" ${st.blockLines ? 'checked' : ''}> Once a Pokémon is rolled, its whole evolution line (and forms) is out of the pool</label>
 				<label><input type="checkbox" id="s_megas" ${st.megas ? 'checked' : ''}> Include Megas &amp; Primals</label>
