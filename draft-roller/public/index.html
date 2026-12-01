@@ -320,7 +320,6 @@ function stageHTML(seat) {
 				<label><input type="checkbox" id="s_showAbilityOptions" ${st.showAbilityOptions ? 'checked' : ''}> Opponent can see the abilities you roll</label>
 				<label><input type="checkbox" id="s_showAbilityPicks" ${st.showAbilityPicks ? 'checked' : ''}> Opponent can see the abilities you give out</label>
 				${LOCAL ? '<div class="note">Hiding only matters when you play on two screens. Test mode always shows everything.</div>' : '<div class="note">Hidden picks are revealed to both players when the draft ends.</div>'}
-				<label><input type="checkbox" id="s_blockLines" ${st.blockLines ? 'checked' : ''}> Once a Pokémon is rolled, its whole evolution line (and forms) is out of the pool</label>
 				<div class="note" style="margin-top:6px">Include in the pool:</div>
 				<label><input type="checkbox" id="s_legendary" ${st.legendary ? 'checked' : ''}> Legendary</label>
 				<label><input type="checkbox" id="s_mythical" ${st.mythical ? 'checked' : ''}> Mythical</label>
@@ -328,7 +327,7 @@ function stageHTML(seat) {
 				<label><input type="checkbox" id="s_paradox" ${st.paradox ? 'checked' : ''}> Paradox</label>
 				<label><input type="checkbox" id="s_megas" ${st.megas ? 'checked' : ''}> Mega &amp; Primal <span class="note">(all of them, even legendary ones)</span></label>
 				<label><input type="checkbox" id="s_gmax" ${st.gmax ? 'checked' : ''}> Gigantamax &amp; Eternamax</label>
-				<div class="note">Every Pokémon you draft becomes its final evolution. Abilities are drafted after all the Pokémon.</div>
+				<div class="note">Every Pokémon you draft becomes its final evolution. Once a Pokémon is rolled, its whole evolution line (and forms) is out of the pool for both players. Abilities are drafted after all the Pokémon.</div>
 			</div>
 			<div class="center"><button class="primary" id="startBtn" ${S.players[0] && S.players[1] ? '' : 'disabled'}>START DRAFT</button>
 			<div class="sub">${S.players[0] && S.players[1] ? 'Both players are here.' : 'Waiting for the other player to take a seat…'}</div>

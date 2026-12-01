@@ -19,7 +19,6 @@
 
 	const DEFAULT_SETTINGS = {
 		rounds: 7, monOptions: 3, increment: 0, maxOptions: 10, abilityOptions: 3,
-		blockLines: true,
 		// pool filters, one per label. Megas/Primals and Gigantamax/Eternamax follow ONLY their own
 		// toggle (Mega Mewtwo is controlled by "megas", not "legendary").
 		// all off by default: a standard pool of regular Pokémon
@@ -77,7 +76,7 @@
 			const s = state.settings;
 			const used = new Set(state.used), fams = new Set(state.usedFamilies), bases = new Set(state.usedBase);
 			return POKEMON.filter(p => !used.has(p.s) &&
-				!(s.blockLines && (fams.has(p.f) || bases.has(p.b))) &&
+				!fams.has(p.f) && !bases.has(p.b) && // a rolled Pokémon takes its whole evolution line and forms with it
 				allowedByFilters(p, s));
 		}
 		function rollMons(n) {
@@ -85,7 +84,7 @@
 			const picks = [], fams = new Set();
 			for (const p of shuffle(availablePool())) {
 				if (picks.length >= n) break;
-				if (state.settings.blockLines && fams.has(p.f)) continue;
+				if (fams.has(p.f)) continue;
 				picks.push(p);
 				fams.add(p.f);
 			}
@@ -154,7 +153,7 @@
 					increment: n(settings.increment, -10, 10, s.increment),
 					maxOptions: n(settings.maxOptions, 1, 30, s.maxOptions),
 					abilityOptions: n(settings.abilityOptions, 1, 30, s.abilityOptions),
-					blockLines: b(settings.blockLines, s.blockLines), megas: b(settings.megas, s.megas), gmax: b(settings.gmax, s.gmax),
+					megas: b(settings.megas, s.megas), gmax: b(settings.gmax, s.gmax),
 					legendary: b(settings.legendary, s.legendary), mythical: b(settings.mythical, s.mythical),
 					ultraBeasts: b(settings.ultraBeasts, s.ultraBeasts), paradox: b(settings.paradox, s.paradox),
 					showOptions: b(settings.showOptions, s.showOptions), showPicks: b(settings.showPicks, s.showPicks),

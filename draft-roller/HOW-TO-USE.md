@@ -22,7 +22,6 @@ It runs the whole draft in your browser and you play both seats. Good for trying
     Gigantamax & Eternamax. All of them start off. Megas and Gigantamax forms follow only their own toggle:
     Mega Mewtwo stays in the pool with Legendary off, and leaves only when Mega is off.
     The header shows how many Pokémon are left in the pool.
-  - Evolution-line blocking (on by default).
 
 **Part 1: Pokémon.** Take turns: **Roll**, click a Pokémon.
 - Every pick becomes its **final evolution** (pick Squirtle or Wartortle, you get Blastoise).
