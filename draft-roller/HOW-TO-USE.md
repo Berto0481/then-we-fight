@@ -8,28 +8,28 @@ with animated sprites from Pokémon Showdown.
 Open the GitHub Pages site: **https://berto0481.github.io/then-we-fight/**
 It runs the whole draft in your browser and you play both seats. Good for trying rules and seeing sprites.
 
-## Drafting with a friend on another PC
-1. Open a terminal in the `draft-roller` folder and run `node server.js`, then open http://localhost:8080
-   (or double-click START-DRAFT-WINDOWS.bat / START-DRAFT-MAC.command if your PC allows it).
-2. In a second terminal: `cloudflared tunnel --protocol http2 --url http://localhost:8080`
-   (or SHARE-DRAFT-WINDOWS.bat / SHARE-DRAFT-MAC.command).
-3. Copy the `https://....trycloudflare.com` address it prints and send it to your friend.
-   They open that address directly (no play.pokemonshowdown.com in front this time).
-
-Only needs Node.js. Runs on port 8080, so it works alongside your Showdown server (port 8000).
-
-## Drafting
+## Drafting (Standard Draft)
 - Type your name and take a seat (seat 1 or 2). Your friend takes the other one.
 - Either player sets the rules, then presses **START DRAFT**:
   - **Rounds**: Pokémon per player (7 for a best-of-3 with a ban).
   - **Pokémon per roll**: how many you roll each turn (3 for standard).
   - **Add per round**: makes it incremental, e.g. 1 = 3, 4, 5... (capped by "Most Pokémon per roll").
   - **Abilities per roll**: how many abilities you choose from.
-  - Toggles: block other forms of anything rolled, include Megas/Primals, include Legendaries/Mythicals/Ultra Beasts.
-- On your turn: **Roll**, click a Pokémon, then click an ability for it. Then it's your friend's turn.
-- Everything rolled (picked or not) is gone from the pool for **both** of you until someone presses **New draft**.
-- Abilities can repeat.
-- Refreshing the page is fine: you keep your seat.
+  - **Opponent can see the Pokémon and abilities you roll**: turn off to hide your options.
+  - **Opponent can see the Pokémon and abilities you draft**: turn off to hide your team. Hidden picks show as "?" and are revealed to both players when the draft ends.
+  - Toggles: evolution-line blocking, include Megas/Primals, include Legendaries/Mythicals/Ultra Beasts.
+
+**Part 1: Pokémon.** Take turns: **Roll**, click a Pokémon.
+- Every pick becomes its **final evolution** (pick Squirtle or Wartortle, you get Blastoise).
+  If the line branches (Eevee, Applin, Kubfu, Pichu → Raichu or Alolan Raichu...), you choose which one.
+- Anything rolled, picked or not, leaves the pool for **both** of you, along with its whole
+  evolution line and forms, until someone presses **New draft**. One roll never shows two of the same line.
+
+**Part 2: Abilities.** Once both teams are full, take turns rolling abilities.
+Click an ability, then click which of your Pokémon gets it (your last Pokémon gets it automatically).
+Abilities can repeat.
+
+Refreshing the page is fine: you keep your seat.
 
 ## After the draft
 Copy your team from the box at the end and paste it into the Showdown teambuilder

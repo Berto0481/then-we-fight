@@ -44,13 +44,27 @@ main { display: grid; grid-template-columns: 1fr minmax(380px, 1.6fr) 1fr; gap: 
 .slot .nm { font-weight: 600; }
 .slot .ab { font-size: 13px; color: var(--accent); }
 .slot .ab.none { color: var(--dim); font-style: italic; }
+.slot.hidden-pick { color: var(--dim); }
+.slot .was { font-size: 11px; color: var(--dim); }
+.slot.assignable { cursor: pointer; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.slot.assignable:hover { background: #262c55; }
+.card.back { background: repeating-linear-gradient(45deg, #1b2042, #1b2042 10px, #181c3a 10px, #181c3a 20px); min-height: 220px; justify-content: center; color: var(--dim); font-size: 40px; }
+.card.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); transform: translateY(-4px); }
+.evo { font-size: 13px; color: var(--accent); font-weight: 600; }
+.evo small { color: var(--dim); font-weight: 400; }
+.branches { width: 100%; font-size: 12px; color: var(--dim); display: flex; flex-direction: column; gap: 2px; }
+.assign-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.assign-row button { display: flex; align-items: center; gap: 6px; padding: 6px 12px 6px 6px; }
+.assign-row img { max-height: 44px; max-width: 48px; }
+.note { font-size: 12px; color: var(--dim); }
 .types { display: flex; gap: 4px; flex-wrap: wrap; }
 .type { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; padding: 2px 8px; border-radius: 6px; color: #fff; text-shadow: 0 1px 1px rgba(0,0,0,.35); }
 .stage { min-height: 480px; display: flex; flex-direction: column; gap: 14px; }
 .stage h2 { font-size: 24px; text-align: center; }
 .sub { text-align: center; color: var(--dim); }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
-.card { background: linear-gradient(180deg, var(--panel2), #151935); border: 1px solid var(--line); border-radius: 16px; padding: 14px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; transition: transform .15s, border-color .15s; animation: pop .35s ease both; }
+.card { background: linear-gradient(180deg, var(--panel2), #151935); border: 1px solid var(--line); border-radius: 16px; padding: 14px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; transition: transform .15s, border-color .15s; }
+.fresh .card { animation: pop .35s ease both; }
 .card.clickable { cursor: pointer; }
 .card.clickable:hover { transform: translateY(-4px); border-color: var(--accent); }
 .card .big { height: 120px; display: grid; place-items: center; }
@@ -139,17 +153,25 @@ function toast(msg) {
 	setTimeout(() => t.remove(), 3200);
 }
 
-function localSeatFor(type, data) {
+const MON_PHASES = ['roll', 'pickMon', 'chooseEvo'];
+const TURN_PHASES = ['roll', 'pickMon', 'chooseEvo', 'pickAbility'];
+let lastOptionsSig = '';
+let selectedAbility = null; // ability card you clicked, waiting for you to pick a Pokémon
+
+function localSeatFor(type) {
 	if (type === 'join') return undefined;
-	if (['roll', 'pickMon', 'pickAbility'].includes(type)) return S.turn;
+	if (TURN_PHASES.includes(S.phase) && ['roll', 'pickMon', 'chooseEvo', 'pickAbility'].includes(type)) return S.turn;
 	return S.players[0] ? 0 : S.players[1] ? 1 : undefined;
+}
+function localRefresh() {
+	S = { version: (S ? S.version : 0) + 1, ...LOCAL.view('all') };
+	render();
 }
 async function act(type, data = {}) {
 	if (LOCAL) {
 		try {
-			const r = LOCAL.act(type, data, localSeatFor(type, data));
-			S = { version: (S ? S.version : 0) + 1, ...LOCAL.publicState() };
-			render();
+			const r = LOCAL.act(type, data, localSeatFor(type));
+			localRefresh();
 			return r;
 		} catch (e) { toast(typeof e === 'string' ? e : 'Something went wrong.'); if (typeof e !== 'string') console.error(e); return null; }
 	}
@@ -161,26 +183,76 @@ async function act(type, data = {}) {
 	} catch { toast("Can't reach the draft server."); return null; } finally { busy = false; }
 }
 
+async function fetchState(since) {
+	const r = await fetch(`api/state?since=${since}&token=${encodeURIComponent(me.token || '')}`, { cache: 'no-store' });
+	return r.json();
+}
 async function poll() {
 	let since = 0;
 	for (;;) {
 		try {
-			const r = await fetch('api/state?since=' + since, { cache: 'no-store' });
-			const st = await r.json();
+			const asked = me.token;
+			const st = await fetchState(since);
+			if (asked !== me.token) { since = 0; continue; } // you sat down mid-request: get your own view
 			if (st.version !== since) { since = st.version; S = st; render(); }
 		} catch { await new Promise(r => setTimeout(r, 2000)); }
 	}
 }
+// your view changes the moment you sit down (you can see your own hidden picks)
+async function refreshNow() {
+	if (LOCAL) return localRefresh();
+	try { S = await fetchState(0); render(); } catch {}
+}
+
+// ---------- rendering helpers ----------
+const finalOf = e => e.final || e.mon;
+function teamSlot(entry, k, seat, mySeat) {
+	if (!entry) return `<div class="slot empty">Pick ${k + 1}</div>`;
+	if (entry.hidden) {
+		return `<div class="slot hidden-pick"><div class="spr" style="font-size:28px">?</div><div><div class="nm">Hidden pick</div>
+			<div class="ab none">${entry.hasAbility ? 'ability chosen' : MON_PHASES.includes(S.phase) ? 'abilities come later' : 'no ability yet'}</div></div></div>`;
+	}
+	const f = finalOf(entry);
+	const assignable = S.phase === 'pickAbility' && seat === S.turn && mySeat === seat && !entry.ability && selectedAbility !== null;
+	let ab;
+	if (entry.ability) ab = `<div class="ab">${esc(entry.ability.n)}</div>`;
+	else if (!entry.final) ab = `<div class="ab none">choosing evolution…</div>`;
+	else if (MON_PHASES.includes(S.phase)) ab = `<div class="ab none">ability round comes later</div>`;
+	else ab = `<div class="ab none">${assignable ? '← click to give the ability' : 'needs an ability'}</div>`;
+	return `<div class="slot ${assignable ? 'assignable' : ''}" ${assignable ? `data-slot="${k}"` : ''}>
+		<div class="spr">${sprite(f.s)}</div><div><div class="nm">${esc(f.n)}</div>
+		${f.n !== entry.mon.n ? `<div class="was">drafted as ${esc(entry.mon.n)}</div>` : ''}${types(f.t)}${ab}</div></div>`;
+}
+function monCard(p, i, clickable) {
+	const fin = p.e || [];
+	let evo = '', stats;
+	if (fin.length === 1) {
+		evo = `<div class="evo">→ ${esc(fin[0].n)} <small>(final evolution)</small></div>${types(fin[0].t)}`;
+		stats = statBars(fin[0].st);
+	} else if (fin.length > 1) {
+		evo = `<div class="evo">→ you choose <small>(${fin.length} evolutions)</small></div>`;
+		stats = `<div class="branches">${fin.map(f => `<div>${esc(f.n)} · ${f.t.join('/')} · BST ${f.st.reduce((a, b) => a + b, 0)}</div>`).join('')}</div>`;
+	} else {
+		evo = types(p.t);
+		stats = statBars(p.st);
+	}
+	return `<div class="card ${clickable ? 'clickable' : ''}" data-mon="${i}" style="animation-delay:${i * 90}ms">
+		<div class="big">${sprite(p.s)}</div>
+		${p.tag ? `<div class="tag">${TAGS[p.tag]}</div>` : p.m ? '<div class="tag">Mega</div>' : ''}
+		<h3>${esc(p.n)}</h3>${evo}${stats}</div>`;
+}
+const backs = n => `<div class="cards">${Array.from({ length: n }, (_, i) => `<div class="card back" style="animation-delay:${i * 90}ms">?</div>`).join('')}</div>`;
 
 // ---------- rendering ----------
 function render() {
-	// if the server restarted, my token is no longer valid
 	const mySeatValid = me.seat !== null && S.players[me.seat] && S.players[me.seat].name.toLowerCase() === myName.toLowerCase();
 	let seat = mySeatValid ? me.seat : null;
-	if (LOCAL) seat = ['roll', 'pickMon', 'pickAbility'].includes(S.phase) ? S.turn : (S.players[0] && S.players[1] ? 0 : null);
+	if (LOCAL) seat = TURN_PHASES.includes(S.phase) ? S.turn : (S.players[0] && S.players[1] ? 0 : null);
+	if (S.phase !== 'pickAbility' || seat !== S.turn) selectedAbility = null;
 	const R = S.settings.rounds;
 
-	$('roundPill').innerHTML = S.phase === 'lobby' ? 'Setting up' : S.phase === 'done' ? '<b>Draft complete</b>' : `Round <b>${S.round}</b> / ${R}`;
+	$('roundPill').innerHTML = S.phase === 'lobby' ? 'Setting up' : S.phase === 'done' ? '<b>Draft complete</b>'
+		: S.phase === 'pickAbility' ? `Abilities <b>${S.round}</b> / ${R}` : `Pokémon <b>${S.round}</b> / ${R}`;
 	$('poolPill').innerHTML = `<b>${S.poolLeft}</b> Pokémon left in pool`;
 	$('mePill').innerHTML = LOCAL ? '<b>Test mode</b>: you play both seats' : seat === null ? 'Spectating' : `You: <b>${esc(S.players[seat].name)}</b>`;
 	$('resetBtn').style.display = seat === null ? 'none' : '';
@@ -188,25 +260,24 @@ function render() {
 	for (const i of [0, 1]) {
 		const p = S.players[i];
 		const el = $('team' + i);
-		const active = ['roll', 'pickMon', 'pickAbility'].includes(S.phase) && S.turn === i;
+		const active = TURN_PHASES.includes(S.phase) && S.turn === i;
 		el.classList.toggle('active', active);
 		let slots = '';
-		for (let k = 0; k < R; k++) {
-			const entry = p && p.team[k];
-			if (!entry) { slots += `<div class="slot empty">Pick ${k + 1}</div>`; continue; }
-			slots += `<div class="slot"><div class="spr">${sprite(entry.mon.s)}</div><div><div class="nm">${esc(entry.mon.n)}</div>${types(entry.mon.t)}
-				<div class="ab ${entry.ability ? '' : 'none'}">${entry.ability ? esc(entry.ability.n) : 'choosing ability…'}</div></div></div>`;
-		}
+		for (let k = 0; k < R; k++) slots += teamSlot(p && p.team[k], k, i, seat);
 		el.innerHTML = `<h2><span class="dot" style="background:var(--p${i + 1})"></span>${p ? esc(p.name) : `Seat ${i + 1} (empty)`}
-			${active ? '<span class="turn-tag">TURN</span>' : ''}${seat === i ? '<span class="muted" style="font-size:13px;font-family:Inter">(you)</span>' : ''}</h2>
+			${active ? '<span class="turn-tag">TURN</span>' : ''}${!LOCAL && seat === i ? '<span class="muted" style="font-size:13px;font-family:Inter">(you)</span>' : ''}</h2>
+			${p && p.hidden ? '<div class="note" style="margin-top:4px">Picks are hidden until the draft ends.</div>' : ''}
 			<div class="slots">${slots}</div>`;
 	}
 
 	$('log').innerHTML = S.log.slice().reverse().map(l => `<div>${esc(l)}</div>`).join('');
-	// keep whatever you were typing when the other player does something
 	const focused = document.activeElement && document.activeElement.id;
 	const typed = $('nameIn') ? $('nameIn').value : null;
 	$('stage').innerHTML = stageHTML(seat);
+	// play the card animation only when new options appear, not on every update
+	const sig = S.phase + '|' + JSON.stringify(S.options);
+	$('stage').classList.toggle('fresh', sig !== lastOptionsSig);
+	lastOptionsSig = sig;
 	if (typed !== null && $('nameIn')) $('nameIn').value = typed;
 	if (focused && $(focused) && focused !== 'stage') $(focused).focus();
 	bindStage(seat);
@@ -220,18 +291,19 @@ function stageHTML(seat) {
 	if (S.phase === 'lobby') {
 		let html = `<h2>Set up the draft</h2>`;
 		if (LOCAL && seat === null) {
-			html += `<div class="center"><div class="sub">Test mode runs entirely in this browser. You play both seats.<br>To draft with a friend on another PC, run the Draft Roller server.</div>
+			return html + `<div class="center"><div class="sub">Test mode runs entirely in this browser. You play both seats.<br>To draft with a friend on another PC, run the Draft Roller server.</div>
 				<input id="name0" placeholder="Player 1 name" maxlength="20" value="${esc(localStorage.getItem('dr-local0') || 'Player 1')}" style="width:240px;text-align:center">
 				<input id="name1" placeholder="Player 2 name" maxlength="20" value="${esc(localStorage.getItem('dr-local1') || 'Player 2')}" style="width:240px;text-align:center">
 				<button class="primary" id="localSeatBtn">CONTINUE</button></div>`;
-		} else if (seat === null) {
-			html += `<div class="center"><input id="nameIn" placeholder="Your name" maxlength="20" value="${esc(myName)}" style="width:240px;text-align:center;font-size:17px">
+		}
+		if (seat === null) {
+			return html + `<div class="center"><input id="nameIn" placeholder="Your name" maxlength="20" value="${esc(myName)}" style="width:240px;text-align:center;font-size:17px">
 				<div class="seat-row">${[0, 1].map(i => {
 					const p = S.players[i];
-					return `<button data-seat="${i}" ${p ? 'title="Rejoin with the same name"' : ''}>${p ? `Seat ${i + 1}: ${esc(p.name)} (rejoin)` : `Sit in seat ${i + 1}`}</button>`;
+					return `<button data-seat="${i}">${p ? `Seat ${i + 1}: ${esc(p.name)} (rejoin)` : `Sit in seat ${i + 1}`}</button>`;
 				}).join('')}</div><div class="sub">Both players take a seat, then either one starts the draft.</div></div>`;
-		} else {
-			html += `<div class="form-grid">
+		}
+		return html + `<div class="form-grid">
 				<label>Rounds (Pokémon per player)</label><input type="number" id="s_rounds" min="1" max="20" value="${st.rounds}">
 				<label>Pokémon per roll (round 1)</label><input type="number" id="s_monOptions" min="1" max="30" value="${st.monOptions}">
 				<label>Add per round (incremental)</label><input type="number" id="s_increment" min="-10" max="10" value="${st.increment}">
@@ -241,44 +313,60 @@ function stageHTML(seat) {
 				<label>Who goes first</label><select id="s_first">${[0, 1].map(i => `<option value="${i}" ${S.first === i ? 'selected' : ''}>${S.players[i] ? esc(S.players[i].name) : 'Seat ' + (i + 1)}</option>`).join('')}</select>
 			</div>
 			<div class="checks">
-				<label><input type="checkbox" id="s_blockForms" ${st.blockForms ? 'checked' : ''}> Once a Pokémon is rolled, its other forms are out too</label>
+				<label><input type="checkbox" id="s_showOptions" ${st.showOptions ? 'checked' : ''}> Opponent can see the Pokémon and abilities you roll</label>
+				<label><input type="checkbox" id="s_showPicks" ${st.showPicks ? 'checked' : ''}> Opponent can see the Pokémon and abilities you draft</label>
+				${LOCAL ? '<div class="note">Hiding only matters when you play on two screens. Test mode always shows everything.</div>' : '<div class="note">Hidden picks are revealed to both players when the draft ends.</div>'}
+				<label><input type="checkbox" id="s_blockLines" ${st.blockLines ? 'checked' : ''}> Once a Pokémon is rolled, its whole evolution line (and forms) is out of the pool</label>
 				<label><input type="checkbox" id="s_megas" ${st.megas ? 'checked' : ''}> Include Megas &amp; Primals</label>
 				<label><input type="checkbox" id="s_legends" ${st.legends ? 'checked' : ''}> Include Legendaries, Mythicals &amp; Ultra Beasts</label>
+				<div class="note">Every Pokémon you draft becomes its final evolution. Abilities are drafted after all the Pokémon.</div>
 			</div>
 			<div class="center"><button class="primary" id="startBtn" ${S.players[0] && S.players[1] ? '' : 'disabled'}>START DRAFT</button>
 			<div class="sub">${S.players[0] && S.players[1] ? 'Both players are here.' : 'Waiting for the other player to take a seat…'}</div>
 			${LOCAL ? '' : '<button id="leaveBtn" style="font-size:13px;padding:6px 12px">Leave seat</button>'}</div>`;
-		}
-		return html;
 	}
 
 	if (S.phase === 'roll') {
 		const n = Math.max(1, Math.min(st.maxOptions, st.monOptions + st.increment * (S.round - 1)));
-		return `<h2>Round ${S.round}</h2><div class="center">
-			${mine ? `<button class="primary" id="rollBtn" style="font-size:22px;padding:18px 34px">ROLL ${n} POKÉMON</button><div class="sub">Your turn. Anything rolled leaves the pool for both of you.</div>`
+		return `<h2>Pokémon round ${S.round}</h2><div class="center">
+			${mine ? `<button class="primary" id="rollBtn" style="font-size:22px;padding:18px 34px">ROLL ${n} POKÉMON</button><div class="sub">Your turn. Anything rolled, and its evolution line, leaves the pool for both of you.</div>`
 				: `<div class="sub" style="font-size:18px"><span class="spin">◐</span> Waiting for <b>${turnName}</b> to roll ${n} Pokémon…</div>`}
 		</div>`;
 	}
 
 	if (S.phase === 'pickMon') {
+		if (S.optionsHidden) return `<h2>${turnName} is choosing…</h2><div class="sub">They rolled ${S.options.length} Pokémon. Their options are hidden.</div>${backs(S.options.length)}`;
 		return `<h2>${mine ? 'Choose your Pokémon' : `${turnName} is choosing…`}</h2>
-			<div class="cards">${S.options.map((p, i) => `<div class="card ${mine ? 'clickable' : ''}" data-mon="${i}" style="animation-delay:${i * 90}ms">
-				<div class="big">${sprite(p.s)}</div>
-				${p.tag ? `<div class="tag">${TAGS[p.tag]}</div>` : p.m ? '<div class="tag">Mega</div>' : ''}
-				<h3>${esc(p.n)}</h3>${types(p.t)}${statBars(p.st)}
-			</div>`).join('')}</div>`;
+			<div class="sub">Whatever you pick becomes its final evolution.</div>
+			<div class="cards">${S.options.map((p, i) => monCard(p, i, mine)).join('')}</div>`;
+	}
+
+	if (S.phase === 'chooseEvo') {
+		if (S.optionsHidden) return `<h2>${turnName} is choosing an evolution…</h2>${backs(S.options.length)}`;
+		const team = S.players[S.turn].team, cur = team[team.length - 1];
+		return `<h2>${mine ? `What should ${esc(cur.mon.n)} evolve into?` : `${turnName} is choosing what ${esc(cur.mon.n)} evolves into…`}</h2>
+			<div class="cards">${S.options.map((f, i) => `<div class="card ${mine ? 'clickable' : ''}" data-evo="${i}" style="animation-delay:${i * 70}ms">
+				<div class="big">${sprite(f.s)}</div><h3>${esc(f.n)}</h3>${types(f.t)}${statBars(f.st)}</div>`).join('')}</div>`;
 	}
 
 	if (S.phase === 'pickAbility') {
-		const team = S.players[S.turn].team, cur = team[team.length - 1].mon;
-		return `<h2>${mine ? `Choose an ability for ${esc(cur.n)}` : `${turnName} is choosing an ability…`}</h2>
-			<div class="picked-banner">${sprite(cur.s)}<div><h3>${esc(cur.n)}</h3>${types(cur.t)}</div></div>
-			<div class="cards">${S.options.map((a, i) => `<div class="card ability-card ${mine ? 'clickable' : ''}" data-ab="${i}" style="animation-delay:${i * 90}ms">
+		if (S.optionsHidden) return `<h2>${turnName} is choosing an ability…</h2><div class="sub">Their options are hidden.</div>${backs(S.options.length)}`;
+		const team = S.players[S.turn].team || [];
+		const open = team.map((e, k) => ({ e, k })).filter(x => !x.e.hidden && !x.e.ability);
+		let html = `<h2>${mine ? 'Choose an ability' : `${turnName} is choosing an ability…`}</h2>
+			<div class="cards">${S.options.map((a, i) => `<div class="card ability-card ${mine ? 'clickable' : ''} ${selectedAbility === i ? 'selected' : ''}" data-ab="${i}" style="animation-delay:${i * 90}ms">
 				<h3>${esc(a.n)}</h3><p>${esc(a.d)}</p></div>`).join('')}</div>`;
+		if (mine) {
+			html += selectedAbility === null
+				? `<div class="sub">Click an ability, then pick which of your Pokémon gets it.</div>`
+				: `<div class="sub">Give <b>${esc(S.options[selectedAbility].n)}</b> to:</div>
+					<div class="assign-row">${open.map(x => `<button data-give="${x.k}">${sprite(finalOf(x.e).s)}${esc(finalOf(x.e).n)}</button>`).join('')}</div>`;
+		}
+		return html;
 	}
 
 	if (S.phase === 'done') {
-		const exp = i => S.players[i].team.map(e => `${e.mon.n}\nAbility: ${e.ability.n}\n`).join('\n');
+		const exp = i => S.players[i].team.map(e => `${finalOf(e).n}\nAbility: ${e.ability.n}\n`).join('\n');
 		return `<h2>Draft complete!</h2><div class="sub">Copy your team into the Showdown teambuilder: New Team → Import from text → paste.</div>
 			${[0, 1].map(i => `<div><h3 style="margin:6px 0">${esc(S.players[i].name)}'s team</h3><textarea readonly id="exp${i}">${esc(exp(i))}</textarea>
 			<button data-copy="${i}" style="margin-top:6px">Copy ${esc(S.players[i].name)}'s team</button></div>`).join('')}
@@ -296,6 +384,7 @@ function bindStage(seat) {
 		if (r) {
 			me = { token: r.token, seat: r.seat }; myName = name;
 			localStorage.setItem('dr-token', r.token); localStorage.setItem('dr-seat', r.seat); localStorage.setItem('dr-name', name);
+			refreshNow();
 		}
 	});
 	const settingsEls = q('[id^="s_"]');
@@ -310,11 +399,21 @@ function bindStage(seat) {
 		localStorage.setItem('dr-local0', n0); localStorage.setItem('dr-local1', n1);
 		await act('join', { name: n0, seat: 0 }); await act('join', { name: n1, seat: 1 });
 	};
-	if ($('leaveBtn')) $('leaveBtn').onclick = async () => { if (await act('leave')) { me.seat = null; localStorage.removeItem('dr-seat'); render(); } };
+	if ($('leaveBtn')) $('leaveBtn').onclick = async () => { if (await act('leave')) { me.seat = null; localStorage.removeItem('dr-seat'); refreshNow(); } };
 	if ($('rollBtn')) $('rollBtn').onclick = () => act('roll');
 	if (seat !== null && seat === S.turn) {
 		q('[data-mon]').forEach(c => c.onclick = () => act('pickMon', { index: Number(c.dataset.mon) }));
-		q('[data-ab]').forEach(c => c.onclick = () => act('pickAbility', { index: Number(c.dataset.ab) }));
+		q('[data-evo]').forEach(c => c.onclick = () => act('chooseEvo', { index: Number(c.dataset.evo) }));
+		q('[data-ab]').forEach(c => c.onclick = () => {
+			const i = Number(c.dataset.ab);
+			const open = S.players[seat].team.filter(e => !e.ability).length;
+			if (open === 1) return act('pickAbility', { index: i }); // only one Pokémon left: give it straight away
+			selectedAbility = i;
+			render();
+		});
+		const give = k => { const i = selectedAbility; selectedAbility = null; act('pickAbility', { index: i, slot: k }); };
+		q('[data-give]').forEach(b => b.onclick = () => give(Number(b.dataset.give)));
+		q('[data-slot]').forEach(b => b.onclick = () => give(Number(b.dataset.slot)));
 	}
 	q('[data-copy]').forEach(b => b.onclick = () => {
 		const ta = $('exp' + b.dataset.copy); ta.select();
@@ -332,7 +431,7 @@ async function reclaimSeat() {
 	if (me.seat === null || !myName) return;
 	const r = await fetch('api/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'whoami', token: me.token }) }).then(r => r.json()).catch(() => null);
 	if (r && r.seat === me.seat) return;
-	const st = await fetch('api/state', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
+	const st = await fetchState(0).catch(() => null);
 	const p = st && st.players[me.seat];
 	if (p && p.name.toLowerCase() === myName.toLowerCase()) {
 		const j = await act('join', { name: myName, seat: me.seat });
@@ -346,8 +445,7 @@ async function boot() {
 	// no server: test mode in the browser
 	const [mons, abil] = await Promise.all([fetch('data/pokemon.json').then(r => r.json()), fetch('data/abilities.json').then(r => r.json())]);
 	LOCAL = DraftEngine.create(mons, abil);
-	S = { version: 1, ...LOCAL.publicState() };
-	render();
+	localRefresh();
 }
 boot();
 </script>

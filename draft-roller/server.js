@@ -19,7 +19,7 @@ let version = 1;
 const waiters = [];
 
 const seatOf = token => [0, 1].find(i => tokens[i] && tokens[i] === token);
-const publicState = () => ({ version, server: true, ...draft.publicState() });
+const viewFor = token => ({ version, server: true, ...draft.view(seatOf(token) ?? null) });
 
 function send(res, code, body, type = 'application/json') {
 	if (res.writableEnded) return;
@@ -28,7 +28,7 @@ function send(res, code, body, type = 'application/json') {
 }
 function bump() {
 	version++;
-	for (const res of waiters.splice(0)) send(res, 200, publicState());
+	for (const w of waiters.splice(0)) send(w.res, 200, viewFor(w.token)); // each player gets their own view
 }
 
 function handleAction(msg) {
@@ -50,14 +50,13 @@ const server = http.createServer((req, res) => {
 	const url = new URL(req.url, 'http://x');
 	if (url.pathname === '/api/state') {
 		const since = Number(url.searchParams.get('since') || 0);
-		if (since < version) return send(res, 200, publicState());
-		waiters.push(res); // long-poll: answer as soon as something changes, or after 25s
-		const t = setTimeout(() => {
-			const i = waiters.indexOf(res);
-			if (i >= 0) waiters.splice(i, 1);
-			send(res, 200, publicState());
-		}, 25000);
-		res.on('close', () => { clearTimeout(t); const i = waiters.indexOf(res); if (i >= 0) waiters.splice(i, 1); });
+		const token = url.searchParams.get('token') || '';
+		if (since < version) return send(res, 200, viewFor(token));
+		const w = { res, token }; // long-poll: answer as soon as something changes, or after 25s
+		waiters.push(w);
+		const drop = () => { const i = waiters.indexOf(w); if (i >= 0) waiters.splice(i, 1); };
+		const t = setTimeout(() => { drop(); send(res, 200, viewFor(token)); }, 25000);
+		res.on('close', () => { clearTimeout(t); drop(); });
 		return;
 	}
 	if (url.pathname === '/api/action' && req.method === 'POST') {
