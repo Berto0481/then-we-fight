@@ -114,6 +114,7 @@ textarea { width: 100%; min-height: 160px; background: #0f1328; color: var(--tex
 	<div class="panel"><h3 class="display" style="font-size:15px;margin-bottom:8px">Draft log</h3><div class="log" id="log"></div></div>
 </div>
 
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="engine.js?v=__BUILD__"></script>
 <script>
 const TYPE_COLORS = { Normal:'#9fa19f', Fire:'#e62829', Water:'#2980ef', Electric:'#fac000', Grass:'#3fa129', Ice:'#3dcef3', Fighting:'#ff8000', Poison:'#9141cb', Ground:'#915121', Flying:'#81b9ef', Psychic:'#ef4179', Bug:'#91a119', Rock:'#afa981', Ghost:'#704170', Dragon:'#5060e1', Dark:'#624d4e', Steel:'#60a1b8', Fairy:'#ef70ef', Stellar:'#40b5a5' };
@@ -127,8 +128,11 @@ let me = { token: localStorage.getItem('dr-token') || '', seat: localStorage.get
 me.seat = me.seat === null ? null : Number(me.seat);
 let myName = localStorage.getItem('dr-name') || '';
 let busy = false;
-// LOCAL = no server found (e.g. GitHub Pages): the whole draft runs in this browser and you play both seats.
-let LOCAL = null;
+// MODE: 'server' (node server.js), 'menu' (GitHub Pages, choosing), 'test' (one screen, both seats),
+//       'host' (online: this browser runs the draft), 'guest' (online: connected to a host)
+let MODE = null;
+let LOCAL = null; // the draft engine, when this browser runs it (test and host modes)
+let NET = { peer: null, conn: null, code: '', friend: false, status: '' }; // online connection
 
 const $ = id => document.getElementById(id);
 const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[c]);
@@ -160,14 +164,17 @@ let selectedAbility = null; // ability card you clicked, waiting for you to pick
 
 function localSeatFor(type) {
 	if (type === 'join') return undefined;
+	if (MODE === 'host') return 0; // online host always plays seat 1
 	if (TURN_PHASES.includes(S.phase) && ['roll', 'pickMon', 'chooseEvo', 'pickAbility'].includes(type)) return S.turn;
 	return S.players[0] ? 0 : S.players[1] ? 1 : undefined;
 }
 function localRefresh() {
+	if (MODE === 'host') return hostSync();
 	S = { version: (S ? S.version : 0) + 1, ...LOCAL.view('all') };
 	render();
 }
 async function act(type, data = {}) {
+	if (MODE === 'guest') return guestAct(type, data);
 	if (LOCAL) {
 		try {
 			const r = LOCAL.act(type, data, localSeatFor(type));
@@ -249,15 +256,22 @@ const backs = n => `<div class="cards">${Array.from({ length: n }, (_, i) => `<d
 function render() {
 	const mySeatValid = me.seat !== null && S.players[me.seat] && S.players[me.seat].name.toLowerCase() === myName.toLowerCase();
 	let seat = mySeatValid ? me.seat : null;
-	if (LOCAL) seat = TURN_PHASES.includes(S.phase) ? S.turn : (S.players[0] && S.players[1] ? 0 : null);
+	if (MODE === 'test') seat = TURN_PHASES.includes(S.phase) ? S.turn : (S.players[0] && S.players[1] ? 0 : null);
+	if (MODE === 'host') seat = S.players[0] ? 0 : null;
+	if (MODE === 'guest') seat = S.players[1] ? 1 : null;
+	if (MODE === 'menu') seat = null;
 	if (S.phase !== 'pickAbility' || seat !== S.turn) selectedAbility = null;
 	const R = S.settings.rounds;
 
 	$('roundPill').innerHTML = S.phase === 'lobby' ? 'Setting up' : S.phase === 'done' ? '<b>Draft complete</b>'
 		: S.phase === 'pickAbility' ? `Abilities <b>${S.round}</b> / ${R}` : `Pokémon <b>${S.round}</b> / ${R}`;
 	$('poolPill').innerHTML = `<b>${S.poolLeft}</b> Pokémon left in pool`;
-	$('mePill').innerHTML = LOCAL ? '<b>Test mode</b>: you play both seats' : seat === null ? 'Spectating' : `You: <b>${esc(S.players[seat].name)}</b>`;
-	$('resetBtn').style.display = seat === null ? 'none' : '';
+	$('mePill').innerHTML = MODE === 'test' ? '<b>Test mode</b>: you play both seats'
+		: MODE === 'menu' ? 'Choose how to play'
+		: MODE === 'host' ? `Room <b>${esc(NET.code)}</b> · ${NET.friend ? '<span style="color:var(--good)">friend connected</span>' : 'waiting for friend'}`
+		: MODE === 'guest' ? `Room <b>${esc(NET.code)}</b> · ${NET.status === 'connected' ? '<span style="color:var(--good)">connected</span>' : esc(NET.status || 'connecting…')}`
+		: seat === null ? 'Spectating' : `You: <b>${esc(S.players[seat].name)}</b>`;
+	$('resetBtn').style.display = seat === null || MODE === 'menu' ? 'none' : '';
 
 	for (const i of [0, 1]) {
 		const p = S.players[i];
@@ -267,7 +281,7 @@ function render() {
 		let slots = '';
 		for (let k = 0; k < R; k++) slots += teamSlot(p && p.team[k], k, i, seat);
 		el.innerHTML = `<h2><span class="dot" style="background:var(--p${i + 1})"></span>${p ? esc(p.name) : `Seat ${i + 1} (empty)`}
-			${active ? '<span class="turn-tag">TURN</span>' : ''}${!LOCAL && seat === i ? '<span class="muted" style="font-size:13px;font-family:Inter">(you)</span>' : ''}</h2>
+			${active ? '<span class="turn-tag">TURN</span>' : ''}${MODE !== 'test' && seat === i ? '<span class="muted" style="font-size:13px;font-family:Inter">(you)</span>' : ''}</h2>
 			${p && (p.hidden || p.abilitiesHidden) ? `<div class="note" style="margin-top:4px">${p.hidden && p.abilitiesHidden ? 'Pokémon and abilities' : p.hidden ? 'Pokémon' : 'Abilities'} are hidden until the draft ends.</div>` : ''}
 			<div class="slots">${slots}</div>`;
 	}
@@ -292,7 +306,9 @@ function stageHTML(seat) {
 
 	if (S.phase === 'lobby') {
 		let html = `<h2>Set up the draft</h2>`;
-		if (LOCAL && seat === null) {
+		if (MODE === 'menu') return menuHTML();
+		if ((MODE === 'host' || MODE === 'guest') && seat === null) return html + `<div class="center"><div class="sub"><span class="spin">◐</span> ${esc(NET.status || 'Connecting…')}</div></div>`;
+		if (MODE === 'test' && seat === null) {
 			return html + `<div class="center"><div class="sub">Test mode runs entirely in this browser. You play both seats.<br>To draft with a friend on another PC, run the Draft Roller server.</div>
 				<input id="name0" placeholder="Player 1 name" maxlength="20" value="${esc(localStorage.getItem('dr-local0') || 'Player 1')}" style="width:240px;text-align:center">
 				<input id="name1" placeholder="Player 2 name" maxlength="20" value="${esc(localStorage.getItem('dr-local1') || 'Player 2')}" style="width:240px;text-align:center">
@@ -305,7 +321,7 @@ function stageHTML(seat) {
 					return `<button data-seat="${i}">${p ? `Seat ${i + 1}: ${esc(p.name)} (rejoin)` : `Sit in seat ${i + 1}`}</button>`;
 				}).join('')}</div><div class="sub">Both players take a seat, then either one starts the draft.</div></div>`;
 		}
-		return html + `<div class="form-grid">
+		return html + roomBoxHTML() + `<div class="form-grid">
 				<label>Rounds (Pokémon per player)</label><input type="number" id="s_rounds" min="1" max="20" value="${st.rounds}">
 				<label>Pokémon per roll (round 1)</label><input type="number" id="s_monOptions" min="1" max="30" value="${st.monOptions}">
 				<label>Add per round (incremental)</label><input type="number" id="s_increment" min="-10" max="10" value="${st.increment}">
@@ -319,7 +335,7 @@ function stageHTML(seat) {
 				<label><input type="checkbox" id="s_showPicks" ${st.showPicks ? 'checked' : ''}> Opponent can see the Pokémon you draft</label>
 				<label><input type="checkbox" id="s_showAbilityOptions" ${st.showAbilityOptions ? 'checked' : ''}> Opponent can see the abilities you roll</label>
 				<label><input type="checkbox" id="s_showAbilityPicks" ${st.showAbilityPicks ? 'checked' : ''}> Opponent can see the abilities you give out</label>
-				${LOCAL ? '<div class="note">Hiding only matters when you play on two screens. Test mode always shows everything.</div>' : '<div class="note">Hidden picks are revealed to both players when the draft ends.</div>'}
+				${MODE === 'test' ? '<div class="note">Hiding only matters when you play on two screens. Test mode always shows everything.</div>' : '<div class="note">Hidden picks are revealed to both players when the draft ends.</div>'}
 				<div class="note" style="margin-top:6px">Include in the pool:</div>
 				<label><input type="checkbox" id="s_legendary" ${st.legendary ? 'checked' : ''}> Legendary</label>
 				<label><input type="checkbox" id="s_mythical" ${st.mythical ? 'checked' : ''}> Mythical</label>
@@ -331,7 +347,7 @@ function stageHTML(seat) {
 			</div>
 			<div class="center"><button class="primary" id="startBtn" ${S.players[0] && S.players[1] ? '' : 'disabled'}>START DRAFT</button>
 			<div class="sub">${S.players[0] && S.players[1] ? 'Both players are here.' : 'Waiting for the other player to take a seat…'}</div>
-			${LOCAL ? '' : '<button id="leaveBtn" style="font-size:13px;padding:6px 12px">Leave seat</button>'}</div>`;
+			${MODE === 'server' ? '<button id="leaveBtn" style="font-size:13px;padding:6px 12px">Leave seat</button>' : MODE === 'test' || MODE === 'host' || MODE === 'guest' ? '<button id="menuBtn" style="font-size:13px;padding:6px 12px">Back to menu</button>' : ''}</div>`;
 	}
 
 	if (S.phase === 'roll') {
@@ -402,6 +418,7 @@ function bindStage(seat) {
 		act('settings', { settings: s });
 	});
 	if ($('startBtn')) $('startBtn').onclick = () => act('start');
+	bindMenu();
 	if ($('localSeatBtn')) $('localSeatBtn').onclick = async () => {
 		const n0 = $('name0').value.trim() || 'Player 1', n1 = $('name1').value.trim() || 'Player 2';
 		localStorage.setItem('dr-local0', n0); localStorage.setItem('dr-local1', n1);
@@ -434,6 +451,222 @@ $('resetBtn').onclick = () => {
 	if (confirm('Start a new draft? Both teams are cleared and every Pokémon goes back into the pool.')) act('reset');
 };
 
+
+// ================= online mode (GitHub Pages, no server) =================
+// The host's browser runs the draft engine. The guest connects peer-to-peer (PeerJS) with a room code,
+// sends its actions to the host, and receives only the view it's allowed to see.
+const PEER_PREFIX = 'twfdraft-';
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O or 1/I
+const STARTUP_QUERY = new URLSearchParams(location.search); // read once: the address bar is rewritten later
+const peerOptions = () => {
+	const q = STARTUP_QUERY;
+	// ?peerhost=localhost:9000 lets you use your own PeerJS server instead of the free public one
+	if (!q.get('peerhost')) return { debug: 0 };
+	const [host, port] = q.get('peerhost').split(':');
+	return { host, port: Number(port) || 9000, path: '/', secure: location.protocol === 'https:', debug: 0 };
+};
+const makeCode = () => Array.from({ length: 5 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
+function queryWith(join) {
+	const q = new URLSearchParams();
+	if (STARTUP_QUERY.get('peerhost')) q.set('peerhost', STARTUP_QUERY.get('peerhost'));
+	if (join) q.set('join', join);
+	const str = q.toString();
+	return location.pathname + (str ? '?' + str : '');
+}
+const shareLink = code => location.origin + queryWith(code);
+let DATA = null; // { mons, abil }
+async function loadData() {
+	if (!DATA) {
+		const [mons, abil] = await Promise.all([fetch('data/pokemon.json?v=__BUILD__').then(r => r.json()), fetch('data/abilities.json?v=__BUILD__').then(r => r.json())]);
+		DATA = { mons, abil };
+	}
+	return DATA;
+}
+function setStatus(text) { NET.status = text; if (S) render(); }
+function saveHost() {
+	try { localStorage.setItem('dr-host', JSON.stringify({ code: NET.code, name: myName, at: Date.now(), state: LOCAL.exportState() })); } catch {}
+}
+
+// ---- host ----
+function hostSync() {
+	S = { version: (S ? S.version : 0) + 1, ...LOCAL.view(0) };
+	render();
+	if (NET.conn && NET.conn.open) NET.conn.send({ type: 'state', state: LOCAL.view(1) });
+	saveHost();
+}
+async function startHosting(name, code, savedState) {
+	if (typeof Peer === 'undefined') return toast("Couldn't load the online library. Check your internet connection.");
+	const { mons, abil } = await loadData();
+	MODE = 'host'; myName = name; localStorage.setItem('dr-name', name);
+	NET = { peer: null, conn: null, code: code || makeCode(), friend: false, status: 'Opening room…', tries: 0 };
+	LOCAL = DraftEngine.create(mons, abil);
+	if (savedState) LOCAL.restore(savedState);
+	if (!LOCAL.state.players[0]) LOCAL.act('join', { name, seat: 0 });
+	history.replaceState(null, '', queryWith());
+	hostSync();
+	openHostPeer();
+}
+function openHostPeer() {
+	const peer = new Peer(PEER_PREFIX + NET.code, peerOptions());
+	NET.peer = peer;
+	peer.on('open', () => { NET.tries = 0; setStatus('Room open'); });
+	peer.on('connection', conn => {
+		conn.on('open', () => {
+			if (NET.conn && NET.conn !== conn) try { NET.conn.close(); } catch {}
+			NET.conn = conn;
+		});
+		conn.on('data', msg => hostHandle(conn, msg));
+		conn.on('close', () => { if (NET.conn === conn) { NET.conn = null; NET.friend = false; render(); } });
+	});
+	peer.on('disconnected', () => { if (!peer.destroyed) setTimeout(() => peer.reconnect(), 1500); });
+	peer.on('error', err => {
+		if (err.type === 'unavailable-id' && NET.tries++ < 15) {
+			// after a refresh the old room is still registered for a few seconds: keep trying
+			setStatus('Reopening room…');
+			peer.destroy();
+			return setTimeout(openHostPeer, 2000);
+		}
+		if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(err.type)) return setStatus('Connection problem, retrying…');
+		if (err.type !== 'peer-unavailable') toast('Online error: ' + err.type);
+	});
+}
+function hostHandle(conn, msg) {
+	if (!msg || typeof msg !== 'object') return;
+	if (msg.type === 'hello') {
+		try {
+			LOCAL.act('join', { name: String(msg.name || 'Friend'), seat: 1 });
+		} catch (e) {
+			conn.send({ type: 'denied', error: typeof e === 'string' ? e : 'Could not join.' });
+			return setTimeout(() => conn.close(), 500);
+		}
+		NET.conn = conn; NET.friend = true;
+		return hostSync();
+	}
+	if (msg.type === 'act' && conn === NET.conn) {
+		let reply;
+		try { reply = { type: 'result', id: msg.id, ok: true, ...LOCAL.act(msg.action, msg.data || {}, 1) }; }
+		catch (e) { reply = { type: 'result', id: msg.id, error: typeof e === 'string' ? e : 'Something went wrong.' }; }
+		conn.send(reply);
+		hostSync();
+	}
+}
+
+// ---- guest ----
+const pending = new Map();
+let msgId = 0;
+function guestAct(type, data) {
+	if (!NET.conn || !NET.conn.open) { toast('Not connected to the host.'); return Promise.resolve(null); }
+	const id = ++msgId;
+	NET.conn.send({ type: 'act', id, action: type, data });
+	return new Promise(resolve => {
+		pending.set(id, resolve);
+		setTimeout(() => { if (pending.has(id)) { pending.delete(id); toast('The host did not answer.'); resolve(null); } }, 8000);
+	});
+}
+async function joinRoom(name, code) {
+	if (typeof Peer === 'undefined') return toast("Couldn't load the online library. Check your internet connection.");
+	code = code.toUpperCase().replace(/[^A-Z0-9]/g, '');
+	if (code.length !== 5) return toast('Room codes have 5 letters/numbers.');
+	MODE = 'guest'; myName = name; localStorage.setItem('dr-name', name);
+	localStorage.setItem('dr-guest', JSON.stringify({ code, name }));
+	NET = { peer: null, conn: null, code, friend: true, status: 'Connecting to the host…' };
+	S = S || { version: 0, ...DraftEngine.create([], []).view(null) };
+	history.replaceState(null, '', queryWith(code));
+	render();
+	const peer = new Peer(peerOptions());
+	NET.peer = peer;
+	peer.on('open', () => connectToHost());
+	peer.on('disconnected', () => { if (!peer.destroyed) setTimeout(() => peer.reconnect(), 1500); });
+	peer.on('error', err => {
+		if (err.type === 'peer-unavailable') { setStatus('Room not found. Check the code, and make sure the host has the page open. Retrying…'); return setTimeout(connectToHost, 4000); }
+		if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(err.type)) return setStatus('Connection problem, retrying…');
+		toast('Online error: ' + err.type);
+	});
+}
+function connectToHost() {
+	if (MODE !== 'guest' || !NET.peer || NET.peer.destroyed) return;
+	const conn = NET.peer.connect(PEER_PREFIX + NET.code, { reliable: true });
+	conn.on('open', () => { NET.conn = conn; conn.send({ type: 'hello', name: myName }); setStatus('connected'); });
+	conn.on('data', msg => {
+		if (msg.type === 'state') { S = { version: (S ? S.version : 0) + 1, ...msg.state }; render(); }
+		else if (msg.type === 'result') { const r = pending.get(msg.id); if (r) { pending.delete(msg.id); if (msg.error) toast(msg.error); r(msg.error ? null : msg); } }
+		else if (msg.type === 'denied') { toast(msg.error); localStorage.removeItem('dr-guest'); NET.denied = true; setStatus(msg.error); }
+	});
+	conn.on('close', () => {
+		if (NET.conn === conn) NET.conn = null;
+		if (MODE === 'guest' && !NET.denied) { setStatus('Lost the host. Reconnecting…'); setTimeout(connectToHost, 3000); }
+	});
+}
+function leaveOnline() {
+	try { NET.conn && NET.conn.close(); } catch {}
+	try { NET.peer && NET.peer.destroy(); } catch {}
+	if (MODE === 'host') localStorage.removeItem('dr-host');
+	if (MODE === 'guest') localStorage.removeItem('dr-guest');
+	NET = { peer: null, conn: null, code: '', friend: false, status: '' };
+	history.replaceState(null, '', queryWith());
+	showMenu();
+}
+
+// ---- menu (shown on GitHub Pages) ----
+function showMenu() {
+	MODE = 'menu'; LOCAL = null;
+	S = { version: (S ? S.version : 0) + 1, ...DraftEngine.create(DATA ? DATA.mons : [], []).view(null) };
+	render();
+}
+function menuHTML() {
+	const joinCode = new URLSearchParams(location.search).get('join') || '';
+	let saved = null;
+	try { saved = JSON.parse(localStorage.getItem('dr-host') || 'null'); } catch {}
+	const resumable = saved && saved.state && Date.now() - saved.at < 12 * 3600 * 1000 && saved.state.phase !== 'done';
+	return `<h2>${joinCode ? 'Join your friend\'s draft' : 'How do you want to play?'}</h2>
+		<div class="center" style="gap:10px">
+			<input id="menuName" placeholder="Your name" maxlength="20" value="${esc(myName)}" style="width:260px;text-align:center;font-size:17px">
+		</div>
+		${joinCode ? '' : `<div class="center" style="padding:6px 0">
+			<button class="primary" id="hostBtn" style="font-size:19px;padding:14px 28px">HOST ONLINE</button>
+			<div class="sub">Get a room code and send your friend the link.</div>
+			${resumable ? `<button id="resumeBtn">Resume room ${esc(saved.code)} (draft in progress)</button>` : ''}
+		</div>`}
+		<div class="center" style="padding:6px 0">
+			<div class="seat-row"><input id="joinCode" placeholder="ROOM CODE" maxlength="5" value="${esc(joinCode.toUpperCase())}" style="width:150px;text-align:center;font-size:17px;letter-spacing:.15em;text-transform:uppercase">
+			<button ${joinCode ? 'class="primary"' : ''} id="joinBtn">JOIN</button></div>
+			<div class="sub">Your friend hosts, you type their code.</div>
+		</div>
+		<div class="center" style="padding:4px 0"><button id="testBtn" style="font-size:13px;padding:6px 12px">Test mode (one screen, you play both seats)</button></div>`;
+}
+function roomBoxHTML() {
+	if (MODE !== 'host' && MODE !== 'guest') return '';
+	if (MODE === 'guest') return `<div class="panel" style="background:var(--panel2);padding:10px 14px;text-align:center">You're in room <b>${esc(NET.code)}</b>. Either of you can change the settings or start.</div>`;
+	return `<div class="panel" style="background:var(--panel2);padding:12px 14px;text-align:center">
+		<div class="sub">Room code</div>
+		<div class="display" style="font-size:34px;letter-spacing:.2em;color:var(--accent)">${esc(NET.code)}</div>
+		<div class="seat-row" style="margin-top:6px"><button id="copyLinkBtn">Copy invite link</button></div>
+		<div class="note" style="margin-top:6px">${NET.friend ? 'Your friend is here.' : 'Send your friend the link (or the code). Keep this tab open while you draft.'}</div>
+	</div>`;
+}
+function bindMenu() {
+	const nameOf = () => { const n = ($('menuName') && $('menuName').value.trim()) || ''; if (!n) toast('Type your name first.'); return n; };
+	if ($('hostBtn')) $('hostBtn').onclick = () => { const n = nameOf(); if (n) startHosting(n); };
+	if ($('resumeBtn')) $('resumeBtn').onclick = () => {
+		const n = nameOf(); if (!n) return;
+		const saved = JSON.parse(localStorage.getItem('dr-host'));
+		startHosting(n, saved.code, saved.state);
+	};
+	if ($('joinBtn')) $('joinBtn').onclick = () => { const n = nameOf(); if (n) joinRoom(n, $('joinCode').value); };
+	if ($('joinCode')) $('joinCode').onkeydown = e => { if (e.key === 'Enter') $('joinBtn').click(); };
+	if ($('testBtn')) $('testBtn').onclick = async () => {
+		const { mons, abil } = await loadData();
+		MODE = 'test'; LOCAL = DraftEngine.create(mons, abil); localRefresh();
+	};
+	if ($('copyLinkBtn')) $('copyLinkBtn').onclick = () => {
+		const link = shareLink(NET.code);
+		(navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(() => toast('Link copied! Send it to your friend.'), () => prompt('Copy this link:', link));
+	};
+	if ($('menuBtn')) $('menuBtn').onclick = () => {
+		if (MODE === 'test' || confirm('Leave this room? ' + (MODE === 'host' ? 'Your friend will be disconnected.' : ''))) leaveOnline();
+	};
+}
+
 // After a refresh (or a server restart), quietly take your seat back if it still has your name on it.
 async function reclaimSeat() {
 	if (me.seat === null || !myName) return;
@@ -449,11 +682,14 @@ async function reclaimSeat() {
 async function boot() {
 	let st = null;
 	try { st = await fetch('api/state', { cache: 'no-store' }).then(r => r.ok ? r.json() : null); } catch {}
-	if (st && st.server) return reclaimSeat().then(poll);
-	// no server: test mode in the browser
-	const [mons, abil] = await Promise.all([fetch('data/pokemon.json?v=__BUILD__').then(r => r.json()), fetch('data/abilities.json?v=__BUILD__').then(r => r.json())]);
-	LOCAL = DraftEngine.create(mons, abil);
-	localRefresh();
+	if (st && st.server) { MODE = 'server'; return reclaimSeat().then(poll); }
+	// no server (GitHub Pages): online host/join, or one-screen test mode
+	await loadData();
+	const join = new URLSearchParams(location.search).get('join');
+	let guest = null;
+	try { guest = JSON.parse(localStorage.getItem('dr-guest') || 'null'); } catch {}
+	if (join && guest && guest.code === join.toUpperCase() && guest.name) return joinRoom(guest.name, join); // you refreshed: rejoin
+	showMenu();
 }
 boot();
 </script>

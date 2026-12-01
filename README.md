@@ -7,14 +7,15 @@ Tools for playing Then We Fight–style Pokémon drafts and fusion battles with 
 | [`draft-roller/`](draft-roller/HOW-TO-USE.md) | Roll random Pokémon and abilities, take turns drafting. 1,303 Pokémon and forms with animated sprites. |
 | [`fusion-showdown/`](fusion-showdown/HOW-TO-PLAY-FUSIONS.md) | Your own Pokémon Showdown server: every Pokémon and form, any ability or move, and custom types/base stats with `/fusion`. |
 
-## Try the draft right now
-**https://berto0481.github.io/then-we-fight/** — test mode, runs in your browser, you play both seats.
+## Draft right now
+**https://berto0481.github.io/then-we-fight/** — click **HOST ONLINE**, send your friend the invite link,
+and draft live from two houses. Nothing to install. (There's also a one-screen test mode.)
 
 ## Play with a friend
 You need [Node.js](https://nodejs.org) (LTS).
 
 ```
-cd draft-roller     && node server.js     # draft site on http://localhost:8080
+cd draft-roller     && node server.js     # draft site on http://localhost:8080 (backup to the online mode)
 cd fusion-showdown  && node start.js      # Showdown server on port 8000 (first run installs it)
 ```
 Share either one with a friend through a free Cloudflare tunnel:

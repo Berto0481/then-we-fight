@@ -4,9 +4,31 @@ A Then We Fight-style draft for two players: roll Pokémon, pick one, roll abili
 Covers 1,303 Pokémon and forms (Megas, Primals, regional forms, Paradox, Gen 9...) and 317 abilities,
 with animated sprites from Pokémon Showdown.
 
-## Just testing? No install needed
-Open the GitHub Pages site: **https://berto0481.github.io/then-we-fight/**
-It runs the whole draft in your browser and you play both seats. Good for trying rules and seeing sprites.
+## Play online with a friend (nothing to install)
+Open **https://berto0481.github.io/then-we-fight/**
+1. Type your name and click **HOST ONLINE**. You get a 5-letter room code.
+2. Click **Copy invite link** and send it to your friend (or just tell them the code).
+3. Your friend opens the link, types their name and clicks **JOIN**. Done: draft away.
+
+- Your browser runs the draft, so **keep your tab open** until the draft ends.
+- Refreshing is fine: your friend rejoins automatically, and if *you* (the host) refresh,
+  click **Resume room** and your friend reconnects on their own.
+- Your browsers connect directly to each other; a free public service (PeerJS) only introduces them.
+  A few strict networks (some school/work Wi-Fi) block direct connections. If you can't connect, use the
+  server option below.
+
+**Test mode**: on the same page, click "Test mode" to play both seats on one screen.
+
+## Backup option: run your own server
+If the online mode can't connect on your network:
+1. Open a terminal in the `draft-roller` folder and run `node server.js`, then open http://localhost:8080
+   (or double-click START-DRAFT-WINDOWS.bat / START-DRAFT-MAC.command if your PC allows it).
+2. In a second terminal: `cloudflared tunnel --protocol http2 --url http://localhost:8080`
+   (or SHARE-DRAFT-WINDOWS.bat / SHARE-DRAFT-MAC.command).
+3. Copy the `https://....trycloudflare.com` address it prints and send it to your friend.
+   They open that address directly.
+
+Only needs Node.js. Runs on port 8080, so it works alongside your Showdown server (port 8000).
 
 ## Drafting (Standard Draft)
 - Type your name and take a seat (seat 1 or 2). Your friend takes the other one.

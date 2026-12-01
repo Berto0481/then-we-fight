@@ -309,6 +309,13 @@
 			},
 			view,
 			get state() { return state; },
+			// save/restore the whole draft (used so an online host can refresh without losing it)
+			exportState() { return JSON.parse(JSON.stringify(state)); },
+			restore(saved) {
+				if (!saved || !Array.isArray(saved.players)) return false;
+				state = { ...freshState(), ...saved, settings: { ...DEFAULT_SETTINGS, ...saved.settings } };
+				return true;
+			},
 		};
 	}
 
