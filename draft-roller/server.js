@@ -1,0 +1,90 @@
+// Draft Roller server — lets two players on different PCs share one draft.
+// No packages needed: `node server.js`, then open http://localhost:8080
+// (The same page also works without this server, as a one-screen test mode.)
+'use strict';
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const DraftEngine = require('./public/engine.js');
+
+const PORT = Number(process.env.PORT) || 8080;
+const PUBLIC = path.join(__dirname, 'public');
+const POKEMON = JSON.parse(fs.readFileSync(path.join(PUBLIC, 'data/pokemon.json'), 'utf8'));
+const ABILITIES = JSON.parse(fs.readFileSync(path.join(PUBLIC, 'data/abilities.json'), 'utf8'));
+
+const draft = DraftEngine.create(POKEMON, ABILITIES, n => crypto.randomInt(n));
+const tokens = {}; // seat -> secret token, so only you can act for your seat
+let version = 1;
+const waiters = [];
+
+const seatOf = token => [0, 1].find(i => tokens[i] && tokens[i] === token);
+const publicState = () => ({ version, server: true, ...draft.publicState() });
+
+function send(res, code, body, type = 'application/json') {
+	if (res.writableEnded) return;
+	res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
+	res.end(type === 'application/json' ? JSON.stringify(body) : body);
+}
+function bump() {
+	version++;
+	for (const res of waiters.splice(0)) send(res, 200, publicState());
+}
+
+function handleAction(msg) {
+	const me = seatOf(msg.token);
+	if (msg.type === 'whoami') return { seat: me === undefined ? null : me };
+	const result = draft.act(msg.type, msg, me);
+	if (msg.type === 'join') {
+		result.token = crypto.randomBytes(16).toString('hex');
+		tokens[result.seat] = result.token;
+	}
+	if (msg.type === 'leave') delete tokens[result.left];
+	bump();
+	return result;
+}
+
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
+
+const server = http.createServer((req, res) => {
+	const url = new URL(req.url, 'http://x');
+	if (url.pathname === '/api/state') {
+		const since = Number(url.searchParams.get('since') || 0);
+		if (since < version) return send(res, 200, publicState());
+		waiters.push(res); // long-poll: answer as soon as something changes, or after 25s
+		const t = setTimeout(() => {
+			const i = waiters.indexOf(res);
+			if (i >= 0) waiters.splice(i, 1);
+			send(res, 200, publicState());
+		}, 25000);
+		res.on('close', () => { clearTimeout(t); const i = waiters.indexOf(res); if (i >= 0) waiters.splice(i, 1); });
+		return;
+	}
+	if (url.pathname === '/api/action' && req.method === 'POST') {
+		let body = '';
+		req.on('data', c => { body += c; if (body.length > 1e5) req.destroy(); });
+		req.on('end', () => {
+			let msg;
+			try { msg = JSON.parse(body || '{}'); } catch { return send(res, 400, { error: 'Bad request' }); }
+			try {
+				send(res, 200, { ok: true, ...handleAction(msg) });
+			} catch (e) {
+				if (typeof e !== 'string') console.error(e);
+				send(res, 200, { error: typeof e === 'string' ? e : 'Something went wrong.' });
+			}
+		});
+		return;
+	}
+	const file = path.normalize(url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname));
+	const full = path.join(PUBLIC, file);
+	if (!full.startsWith(PUBLIC)) return send(res, 403, 'Forbidden', 'text/plain');
+	fs.readFile(full, (err, data) => {
+		if (err) return send(res, 404, 'Not found', 'text/plain');
+		send(res, 200, data, MIME[path.extname(full)] || 'application/octet-stream');
+	});
+});
+
+server.listen(PORT, () => {
+	console.log(`Draft Roller running: open http://localhost:${PORT}`);
+	console.log(`${POKEMON.length} Pokémon/forms and ${ABILITIES.length} abilities loaded.`);
+});

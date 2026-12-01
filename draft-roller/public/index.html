@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Draft Roller</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+	--bg: #0d1020; --panel: #161a30; --panel2: #1d2240; --line: #2b3157; --text: #e8eaf6; --dim: #9096b8;
+	--accent: #ffcb3d; --accent2: #ff5d5d; --good: #46d39a; --p1: #4fa3ff; --p2: #ff6b9a;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: radial-gradient(1200px 600px at 50% -200px, #262c5a 0%, var(--bg) 60%) fixed; color: var(--text);
+	font: 15px/1.45 Inter, system-ui, sans-serif; min-height: 100vh; }
+h1, h2, h3, .display { font-family: 'Chakra Petch', Inter, sans-serif; letter-spacing: .02em; margin: 0; }
+button { font: inherit; cursor: pointer; border: 0; border-radius: 10px; padding: 10px 16px; background: var(--panel2); color: var(--text); border: 1px solid var(--line); }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .45; cursor: not-allowed; }
+button.primary { background: var(--accent); color: #1a1400; border: 0; font-weight: 700; font-family: 'Chakra Petch'; font-size: 17px; letter-spacing: .04em; }
+button.primary:hover:not(:disabled) { filter: brightness(1.08); }
+button.danger { color: var(--accent2); }
+input, select { font: inherit; background: #0f1328; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+input[type=number] { width: 70px; }
+header { display: flex; align-items: center; gap: 16px; padding: 14px 22px; border-bottom: 1px solid var(--line); background: rgba(13,16,32,.7); backdrop-filter: blur(6px); position: sticky; top: 0; z-index: 5; }
+header h1 { font-size: 22px; }
+header h1 span { color: var(--accent); }
+.pill { background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 13px; color: var(--dim); }
+.pill b { color: var(--text); }
+.spacer { flex: 1; }
+main { display: grid; grid-template-columns: 1fr minmax(380px, 1.6fr) 1fr; gap: 18px; padding: 18px 22px; max-width: 1500px; margin: 0 auto; }
+@media (max-width: 1050px) { main { grid-template-columns: 1fr; } .stage { order: -1; } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+.team h2 { font-size: 18px; display: flex; align-items: center; gap: 8px; }
+.team .dot { width: 10px; height: 10px; border-radius: 50%; }
+.team.active { box-shadow: 0 0 0 2px var(--accent), 0 0 30px rgba(255,203,61,.15); }
+.turn-tag { font-size: 11px; background: var(--accent); color: #1a1400; padding: 2px 8px; border-radius: 999px; font-family: Inter; font-weight: 700; }
+.slots { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.slot { display: flex; align-items: center; gap: 10px; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 6px 10px; min-height: 64px; }
+.slot.empty { justify-content: center; color: var(--dim); border-style: dashed; font-size: 13px; }
+.slot .spr { width: 56px; height: 56px; flex: none; display: grid; place-items: center; }
+.slot .spr img { max-width: 56px; max-height: 56px; image-rendering: auto; }
+.slot .nm { font-weight: 600; }
+.slot .ab { font-size: 13px; color: var(--accent); }
+.slot .ab.none { color: var(--dim); font-style: italic; }
+.types { display: flex; gap: 4px; flex-wrap: wrap; }
+.type { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; padding: 2px 8px; border-radius: 6px; color: #fff; text-shadow: 0 1px 1px rgba(0,0,0,.35); }
+.stage { min-height: 480px; display: flex; flex-direction: column; gap: 14px; }
+.stage h2 { font-size: 24px; text-align: center; }
+.sub { text-align: center; color: var(--dim); }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.card { background: linear-gradient(180deg, var(--panel2), #151935); border: 1px solid var(--line); border-radius: 16px; padding: 14px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; transition: transform .15s, border-color .15s; animation: pop .35s ease both; }
+.card.clickable { cursor: pointer; }
+.card.clickable:hover { transform: translateY(-4px); border-color: var(--accent); }
+.card .big { height: 120px; display: grid; place-items: center; }
+.card .big img { max-height: 120px; max-width: 150px; }
+.card h3 { font-size: 18px; }
+.tag { font-size: 11px; color: var(--accent); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.stats { width: 100%; font-size: 11px; color: var(--dim); display: grid; grid-template-columns: 30px 28px 1fr; gap: 2px 6px; align-items: center; }
+.stats .bar { height: 6px; border-radius: 3px; background: #0f1328; overflow: hidden; }
+.stats .bar i { display: block; height: 100%; border-radius: 3px; }
+.stats .num { color: var(--text); text-align: right; }
+.bst { font-size: 12px; color: var(--dim); }
+.ability-card { align-items: stretch; text-align: left; }
+.ability-card h3 { color: var(--accent); }
+.ability-card p { margin: 0; color: var(--dim); font-size: 13px; }
+@keyframes pop { from { opacity: 0; transform: scale(.9) translateY(10px); } to { opacity: 1; transform: none; } }
+.center { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 20px 0; }
+.form-grid { display: grid; grid-template-columns: 1fr auto; gap: 10px 14px; align-items: center; }
+.form-grid label { color: var(--dim); }
+.form-grid .hint { grid-column: 1 / -1; font-size: 12px; color: var(--dim); margin-top: -6px; }
+.checks { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.seat-row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.log { max-height: 220px; overflow: auto; font-size: 13px; color: var(--dim); display: flex; flex-direction: column-reverse; gap: 2px; }
+.toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--accent2); color: #fff; padding: 10px 18px; border-radius: 10px; font-weight: 600; z-index: 9; animation: pop .2s; }
+textarea { width: 100%; min-height: 160px; background: #0f1328; color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font: 13px/1.4 ui-monospace, Consolas, monospace; }
+.picked-banner { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.picked-banner img { max-height: 80px; }
+.muted { color: var(--dim); }
+.spin { display: inline-block; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<header>
+	<h1>DRAFT <span>ROLLER</span></h1>
+	<span class="pill" id="roundPill"></span>
+	<span class="pill" id="poolPill"></span>
+	<span class="spacer"></span>
+	<span class="pill" id="mePill"></span>
+	<button class="danger" id="resetBtn" title="Clears both teams and puts every Pokémon back in the pool">New draft</button>
+</header>
+<main>
+	<section class="panel team" id="team0"></section>
+	<section class="panel stage" id="stage"></section>
+	<section class="panel team" id="team1"></section>
+</main>
+<div style="max-width:1500px;margin:0 auto;padding:0 22px 22px">
+	<div class="panel"><h3 class="display" style="font-size:15px;margin-bottom:8px">Draft log</h3><div class="log" id="log"></div></div>
+</div>
+
+<script src="engine.js"></script>
+<script>
+const TYPE_COLORS = { Normal:'#9fa19f', Fire:'#e62829', Water:'#2980ef', Electric:'#fac000', Grass:'#3fa129', Ice:'#3dcef3', Fighting:'#ff8000', Poison:'#9141cb', Ground:'#915121', Flying:'#81b9ef', Psychic:'#ef4179', Bug:'#91a119', Rock:'#afa981', Ghost:'#704170', Dragon:'#5060e1', Dark:'#624d4e', Steel:'#60a1b8', Fairy:'#ef70ef', Stellar:'#40b5a5' };
+const STAT_NAMES = ['HP','Atk','Def','SpA','SpD','Spe'];
+const TAGS = { L: 'Legendary', M: 'Mythical', P: 'Paradox', U: 'Ultra Beast' };
+const SPRITE = 'https://play.pokemonshowdown.com/sprites/';
+const FALLBACKS = [s => `${SPRITE}ani/${s}.gif`, s => `${SPRITE}gen5ani/${s}.gif`, s => `${SPRITE}home/${s}.png`, s => `${SPRITE}gen5/${s}.png`, s => `${SPRITE}dex/${s}.png`];
+
+let S = null; // server state
+let me = { token: localStorage.getItem('dr-token') || '', seat: localStorage.getItem('dr-seat') };
+me.seat = me.seat === null ? null : Number(me.seat);
+let myName = localStorage.getItem('dr-name') || '';
+let busy = false;
+// LOCAL = no server found (e.g. GitHub Pages): the whole draft runs in this browser and you play both seats.
+let LOCAL = null;
+
+const $ = id => document.getElementById(id);
+const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[c]);
+
+function sprite(s, cls = '') {
+	return `<img class="${cls}" src="${FALLBACKS[0](s)}" data-s="${esc(s)}" data-i="0" alt="" loading="lazy" onerror="nextSprite(this)">`;
+}
+function nextSprite(img) {
+	const i = Number(img.dataset.i) + 1;
+	if (i >= FALLBACKS.length) { img.onerror = null; img.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"><text x="30" y="40" font-size="34" text-anchor="middle" fill="#9096b8">?</text></svg>'); return; }
+	img.dataset.i = i; img.src = FALLBACKS[i](img.dataset.s);
+}
+const types = t => `<div class="types">${t.map(x => `<span class="type" style="background:${TYPE_COLORS[x] || '#777'}">${x}</span>`).join('')}</div>`;
+function statBars(st) {
+	const color = v => v >= 120 ? '#46d39a' : v >= 90 ? '#a6d84a' : v >= 60 ? '#ffcb3d' : '#ff8a5d';
+	return `<div class="stats">${st.map((v, i) => `<span>${STAT_NAMES[i]}</span><span class="num">${v}</span><span class="bar"><i style="width:${Math.min(100, v / 1.8)}%;background:${color(v)}"></i></span>`).join('')}</div>
+		<div class="bst">BST ${st.reduce((a, b) => a + b, 0)}</div>`;
+}
+
+function toast(msg) {
+	const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t);
+	setTimeout(() => t.remove(), 3200);
+}
+
+function localSeatFor(type, data) {
+	if (type === 'join') return undefined;
+	if (['roll', 'pickMon', 'pickAbility'].includes(type)) return S.turn;
+	return S.players[0] ? 0 : S.players[1] ? 1 : undefined;
+}
+async function act(type, data = {}) {
+	if (LOCAL) {
+		try {
+			const r = LOCAL.act(type, data, localSeatFor(type, data));
+			S = { version: (S ? S.version : 0) + 1, ...LOCAL.publicState() };
+			render();
+			return r;
+		} catch (e) { toast(typeof e === 'string' ? e : 'Something went wrong.'); if (typeof e !== 'string') console.error(e); return null; }
+	}
+	if (busy) return; busy = true;
+	try {
+		const r = await fetch('api/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type, token: me.token, ...data }) }).then(r => r.json());
+		if (r.error) { toast(r.error); return null; }
+		return r;
+	} catch { toast("Can't reach the draft server."); return null; } finally { busy = false; }
+}
+
+async function poll() {
+	let since = 0;
+	for (;;) {
+		try {
+			const r = await fetch('api/state?since=' + since, { cache: 'no-store' });
+			const st = await r.json();
+			if (st.version !== since) { since = st.version; S = st; render(); }
+		} catch { await new Promise(r => setTimeout(r, 2000)); }
+	}
+}
+
+// ---------- rendering ----------
+function render() {
+	// if the server restarted, my token is no longer valid
+	const mySeatValid = me.seat !== null && S.players[me.seat] && S.players[me.seat].name.toLowerCase() === myName.toLowerCase();
+	let seat = mySeatValid ? me.seat : null;
+	if (LOCAL) seat = ['roll', 'pickMon', 'pickAbility'].includes(S.phase) ? S.turn : (S.players[0] && S.players[1] ? 0 : null);
+	const R = S.settings.rounds;
+
+	$('roundPill').innerHTML = S.phase === 'lobby' ? 'Setting up' : S.phase === 'done' ? '<b>Draft complete</b>' : `Round <b>${S.round}</b> / ${R}`;
+	$('poolPill').innerHTML = `<b>${S.poolLeft}</b> Pokémon left in pool`;
+	$('mePill').innerHTML = LOCAL ? '<b>Test mode</b>: you play both seats' : seat === null ? 'Spectating' : `You: <b>${esc(S.players[seat].name)}</b>`;
+	$('resetBtn').style.display = seat === null ? 'none' : '';
+
+	for (const i of [0, 1]) {
+		const p = S.players[i];
+		const el = $('team' + i);
+		const active = ['roll', 'pickMon', 'pickAbility'].includes(S.phase) && S.turn === i;
+		el.classList.toggle('active', active);
+		let slots = '';
+		for (let k = 0; k < R; k++) {
+			const entry = p && p.team[k];
+			if (!entry) { slots += `<div class="slot empty">Pick ${k + 1}</div>`; continue; }
+			slots += `<div class="slot"><div class="spr">${sprite(entry.mon.s)}</div><div><div class="nm">${esc(entry.mon.n)}</div>${types(entry.mon.t)}
+				<div class="ab ${entry.ability ? '' : 'none'}">${entry.ability ? esc(entry.ability.n) : 'choosing ability…'}</div></div></div>`;
+		}
+		el.innerHTML = `<h2><span class="dot" style="background:var(--p${i + 1})"></span>${p ? esc(p.name) : `Seat ${i + 1} (empty)`}
+			${active ? '<span class="turn-tag">TURN</span>' : ''}${seat === i ? '<span class="muted" style="font-size:13px;font-family:Inter">(you)</span>' : ''}</h2>
+			<div class="slots">${slots}</div>`;
+	}
+
+	$('log').innerHTML = S.log.slice().reverse().map(l => `<div>${esc(l)}</div>`).join('');
+	// keep whatever you were typing when the other player does something
+	const focused = document.activeElement && document.activeElement.id;
+	const typed = $('nameIn') ? $('nameIn').value : null;
+	$('stage').innerHTML = stageHTML(seat);
+	if (typed !== null && $('nameIn')) $('nameIn').value = typed;
+	if (focused && $(focused) && focused !== 'stage') $(focused).focus();
+	bindStage(seat);
+}
+
+function stageHTML(seat) {
+	const st = S.settings;
+	const turnName = S.players[S.turn] ? esc(S.players[S.turn].name) : '';
+	const mine = seat !== null && seat === S.turn;
+
+	if (S.phase === 'lobby') {
+		let html = `<h2>Set up the draft</h2>`;
+		if (LOCAL && seat === null) {
+			html += `<div class="center"><div class="sub">Test mode runs entirely in this browser. You play both seats.<br>To draft with a friend on another PC, run the Draft Roller server.</div>
+				<input id="name0" placeholder="Player 1 name" maxlength="20" value="${esc(localStorage.getItem('dr-local0') || 'Player 1')}" style="width:240px;text-align:center">
+				<input id="name1" placeholder="Player 2 name" maxlength="20" value="${esc(localStorage.getItem('dr-local1') || 'Player 2')}" style="width:240px;text-align:center">
+				<button class="primary" id="localSeatBtn">CONTINUE</button></div>`;
+		} else if (seat === null) {
+			html += `<div class="center"><input id="nameIn" placeholder="Your name" maxlength="20" value="${esc(myName)}" style="width:240px;text-align:center;font-size:17px">
+				<div class="seat-row">${[0, 1].map(i => {
+					const p = S.players[i];
+					return `<button data-seat="${i}" ${p ? 'title="Rejoin with the same name"' : ''}>${p ? `Seat ${i + 1}: ${esc(p.name)} (rejoin)` : `Sit in seat ${i + 1}`}</button>`;
+				}).join('')}</div><div class="sub">Both players take a seat, then either one starts the draft.</div></div>`;
+		} else {
+			html += `<div class="form-grid">
+				<label>Rounds (Pokémon per player)</label><input type="number" id="s_rounds" min="1" max="20" value="${st.rounds}">
+				<label>Pokémon per roll (round 1)</label><input type="number" id="s_monOptions" min="1" max="30" value="${st.monOptions}">
+				<label>Add per round (incremental)</label><input type="number" id="s_increment" min="-10" max="10" value="${st.increment}">
+				<div class="hint">0 = always the same. 1 = round 1 rolls ${st.monOptions}, round 2 rolls ${st.monOptions + 1}, and so on.</div>
+				<label>Most Pokémon per roll</label><input type="number" id="s_maxOptions" min="1" max="30" value="${st.maxOptions}">
+				<label>Abilities per roll</label><input type="number" id="s_abilityOptions" min="1" max="30" value="${st.abilityOptions}">
+				<label>Who goes first</label><select id="s_first">${[0, 1].map(i => `<option value="${i}" ${S.first === i ? 'selected' : ''}>${S.players[i] ? esc(S.players[i].name) : 'Seat ' + (i + 1)}</option>`).join('')}</select>
+			</div>
+			<div class="checks">
+				<label><input type="checkbox" id="s_blockForms" ${st.blockForms ? 'checked' : ''}> Once a Pokémon is rolled, its other forms are out too</label>
+				<label><input type="checkbox" id="s_megas" ${st.megas ? 'checked' : ''}> Include Megas &amp; Primals</label>
+				<label><input type="checkbox" id="s_legends" ${st.legends ? 'checked' : ''}> Include Legendaries, Mythicals &amp; Ultra Beasts</label>
+			</div>
+			<div class="center"><button class="primary" id="startBtn" ${S.players[0] && S.players[1] ? '' : 'disabled'}>START DRAFT</button>
+			<div class="sub">${S.players[0] && S.players[1] ? 'Both players are here.' : 'Waiting for the other player to take a seat…'}</div>
+			${LOCAL ? '' : '<button id="leaveBtn" style="font-size:13px;padding:6px 12px">Leave seat</button>'}</div>`;
+		}
+		return html;
+	}
+
+	if (S.phase === 'roll') {
+		const n = Math.max(1, Math.min(st.maxOptions, st.monOptions + st.increment * (S.round - 1)));
+		return `<h2>Round ${S.round}</h2><div class="center">
+			${mine ? `<button class="primary" id="rollBtn" style="font-size:22px;padding:18px 34px">ROLL ${n} POKÉMON</button><div class="sub">Your turn. Anything rolled leaves the pool for both of you.</div>`
+				: `<div class="sub" style="font-size:18px"><span class="spin">◐</span> Waiting for <b>${turnName}</b> to roll ${n} Pokémon…</div>`}
+		</div>`;
+	}
+
+	if (S.phase === 'pickMon') {
+		return `<h2>${mine ? 'Choose your Pokémon' : `${turnName} is choosing…`}</h2>
+			<div class="cards">${S.options.map((p, i) => `<div class="card ${mine ? 'clickable' : ''}" data-mon="${i}" style="animation-delay:${i * 90}ms">
+				<div class="big">${sprite(p.s)}</div>
+				${p.tag ? `<div class="tag">${TAGS[p.tag]}</div>` : p.m ? '<div class="tag">Mega</div>' : ''}
+				<h3>${esc(p.n)}</h3>${types(p.t)}${statBars(p.st)}
+			</div>`).join('')}</div>`;
+	}
+
+	if (S.phase === 'pickAbility') {
+		const team = S.players[S.turn].team, cur = team[team.length - 1].mon;
+		return `<h2>${mine ? `Choose an ability for ${esc(cur.n)}` : `${turnName} is choosing an ability…`}</h2>
+			<div class="picked-banner">${sprite(cur.s)}<div><h3>${esc(cur.n)}</h3>${types(cur.t)}</div></div>
+			<div class="cards">${S.options.map((a, i) => `<div class="card ability-card ${mine ? 'clickable' : ''}" data-ab="${i}" style="animation-delay:${i * 90}ms">
+				<h3>${esc(a.n)}</h3><p>${esc(a.d)}</p></div>`).join('')}</div>`;
+	}
+
+	if (S.phase === 'done') {
+		const exp = i => S.players[i].team.map(e => `${e.mon.n}\nAbility: ${e.ability.n}\n`).join('\n');
+		return `<h2>Draft complete!</h2><div class="sub">Copy your team into the Showdown teambuilder: New Team → Import from text → paste.</div>
+			${[0, 1].map(i => `<div><h3 style="margin:6px 0">${esc(S.players[i].name)}'s team</h3><textarea readonly id="exp${i}">${esc(exp(i))}</textarea>
+			<button data-copy="${i}" style="margin-top:6px">Copy ${esc(S.players[i].name)}'s team</button></div>`).join('')}
+			<div class="center">${seat !== null ? '<button class="primary" id="againBtn">NEW DRAFT</button>' : ''}</div>`;
+	}
+	return '';
+}
+
+function bindStage(seat) {
+	const q = s => document.querySelectorAll(s);
+	q('[data-seat]').forEach(b => b.onclick = async () => {
+		const name = $('nameIn').value.trim();
+		if (!name) return toast('Type your name first.');
+		const r = await act('join', { name, seat: Number(b.dataset.seat) });
+		if (r) {
+			me = { token: r.token, seat: r.seat }; myName = name;
+			localStorage.setItem('dr-token', r.token); localStorage.setItem('dr-seat', r.seat); localStorage.setItem('dr-name', name);
+		}
+	});
+	const settingsEls = q('[id^="s_"]');
+	settingsEls.forEach(el => el.onchange = () => {
+		const s = {};
+		settingsEls.forEach(e => s[e.id.slice(2)] = e.type === 'checkbox' ? e.checked : e.value);
+		act('settings', { settings: s });
+	});
+	if ($('startBtn')) $('startBtn').onclick = () => act('start');
+	if ($('localSeatBtn')) $('localSeatBtn').onclick = async () => {
+		const n0 = $('name0').value.trim() || 'Player 1', n1 = $('name1').value.trim() || 'Player 2';
+		localStorage.setItem('dr-local0', n0); localStorage.setItem('dr-local1', n1);
+		await act('join', { name: n0, seat: 0 }); await act('join', { name: n1, seat: 1 });
+	};
+	if ($('leaveBtn')) $('leaveBtn').onclick = async () => { if (await act('leave')) { me.seat = null; localStorage.removeItem('dr-seat'); render(); } };
+	if ($('rollBtn')) $('rollBtn').onclick = () => act('roll');
+	if (seat !== null && seat === S.turn) {
+		q('[data-mon]').forEach(c => c.onclick = () => act('pickMon', { index: Number(c.dataset.mon) }));
+		q('[data-ab]').forEach(c => c.onclick = () => act('pickAbility', { index: Number(c.dataset.ab) }));
+	}
+	q('[data-copy]').forEach(b => b.onclick = () => {
+		const ta = $('exp' + b.dataset.copy); ta.select();
+		(navigator.clipboard ? navigator.clipboard.writeText(ta.value) : Promise.reject()).then(() => toast('Copied!'), () => { document.execCommand('copy'); toast('Copied!'); });
+	});
+	if ($('againBtn')) $('againBtn').onclick = () => act('reset');
+}
+
+$('resetBtn').onclick = () => {
+	if (confirm('Start a new draft? Both teams are cleared and every Pokémon goes back into the pool.')) act('reset');
+};
+
+// After a refresh (or a server restart), quietly take your seat back if it still has your name on it.
+async function reclaimSeat() {
+	if (me.seat === null || !myName) return;
+	const r = await fetch('api/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'whoami', token: me.token }) }).then(r => r.json()).catch(() => null);
+	if (r && r.seat === me.seat) return;
+	const st = await fetch('api/state', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
+	const p = st && st.players[me.seat];
+	if (p && p.name.toLowerCase() === myName.toLowerCase()) {
+		const j = await act('join', { name: myName, seat: me.seat });
+		if (j) { me.token = j.token; localStorage.setItem('dr-token', j.token); }
+	}
+}
+async function boot() {
+	let st = null;
+	try { st = await fetch('api/state', { cache: 'no-store' }).then(r => r.ok ? r.json() : null); } catch {}
+	if (st && st.server) return reclaimSeat().then(poll);
+	// no server: test mode in the browser
+	const [mons, abil] = await Promise.all([fetch('data/pokemon.json').then(r => r.json()), fetch('data/abilities.json').then(r => r.json())]);
+	LOCAL = DraftEngine.create(mons, abil);
+	S = { version: 1, ...LOCAL.publicState() };
+	render();
+}
+boot();
+</script>
+</body>
+</html>

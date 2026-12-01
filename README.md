@@ -1,0 +1,32 @@
+# Then We Fight — at home
+
+Tools for playing Then We Fight–style Pokémon drafts and fusion battles with a friend.
+
+| Folder | What it is |
+|---|---|
+| [`draft-roller/`](draft-roller/HOW-TO-USE.md) | Roll random Pokémon and abilities, take turns drafting. 1,303 Pokémon and forms with animated sprites. |
+| [`fusion-showdown/`](fusion-showdown/HOW-TO-PLAY-FUSIONS.md) | Your own Pokémon Showdown server: every Pokémon and form, any ability or move, and custom types/base stats with `/fusion`. |
+
+## Try the draft right now
+**https://berto0481.github.io/then-we-fight/** — test mode, runs in your browser, you play both seats.
+
+## Play with a friend
+You need [Node.js](https://nodejs.org) (LTS).
+
+```
+cd draft-roller     && node server.js     # draft site on http://localhost:8080
+cd fusion-showdown  && node start.js      # Showdown server on port 8000 (first run installs it)
+```
+Share either one with a friend through a free Cloudflare tunnel:
+```
+cloudflared tunnel --protocol http2 --url http://localhost:8080   # or 8000 for Showdown
+```
+Full steps are in each folder's guide.
+
+## The flow
+1. **Draft** in the Draft Roller (Pokémon + abilities).
+2. Copy your team from the end screen into the Showdown teambuilder (Import from text).
+3. Add moves, items, and `/fusion` your types and stats.
+4. Battle in **[Gen 9] National Dex Hackmons Fusions**.
+
+Sprites are loaded from Pokémon Showdown's servers. Pokémon is © Nintendo / Game Freak / The Pokémon Company; this is a fan project for private use.
