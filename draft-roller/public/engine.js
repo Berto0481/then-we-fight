@@ -22,7 +22,8 @@
 		blockLines: true,
 		// pool filters, one per label. Megas/Primals and Gigantamax/Eternamax follow ONLY their own
 		// toggle (Mega Mewtwo is controlled by "megas", not "legendary").
-		megas: true, gmax: false, legendary: true, mythical: true, ultraBeasts: true, paradox: true,
+		// all off by default: a standard pool of regular Pokémon
+		megas: false, gmax: false, legendary: false, mythical: false, ultraBeasts: false, paradox: false,
 		showOptions: true, // opponent can see the Pokémon you roll
 		showPicks: true, // opponent can see the Pokémon you draft
 		showAbilityOptions: true, // opponent can see the abilities you roll
