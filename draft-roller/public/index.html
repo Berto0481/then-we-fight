@@ -114,7 +114,7 @@ textarea { width: 100%; min-height: 160px; background: #0f1328; color: var(--tex
 	<div class="panel"><h3 class="display" style="font-size:15px;margin-bottom:8px">Draft log</h3><div class="log" id="log"></div></div>
 </div>
 
-<script src="engine.js"></script>
+<script src="engine.js?v=__BUILD__"></script>
 <script>
 const TYPE_COLORS = { Normal:'#9fa19f', Fire:'#e62829', Water:'#2980ef', Electric:'#fac000', Grass:'#3fa129', Ice:'#3dcef3', Fighting:'#ff8000', Poison:'#9141cb', Ground:'#915121', Flying:'#81b9ef', Psychic:'#ef4179', Bug:'#91a119', Rock:'#afa981', Ghost:'#704170', Dragon:'#5060e1', Dark:'#624d4e', Steel:'#60a1b8', Fairy:'#ef70ef', Stellar:'#40b5a5' };
 const STAT_NAMES = ['HP','Atk','Def','SpA','SpD','Spe'];
@@ -447,7 +447,7 @@ async function boot() {
 	try { st = await fetch('api/state', { cache: 'no-store' }).then(r => r.ok ? r.json() : null); } catch {}
 	if (st && st.server) return reclaimSeat().then(poll);
 	// no server: test mode in the browser
-	const [mons, abil] = await Promise.all([fetch('data/pokemon.json').then(r => r.json()), fetch('data/abilities.json').then(r => r.json())]);
+	const [mons, abil] = await Promise.all([fetch('data/pokemon.json?v=__BUILD__').then(r => r.json()), fetch('data/abilities.json?v=__BUILD__').then(r => r.json())]);
 	LOCAL = DraftEngine.create(mons, abil);
 	localRefresh();
 }
