@@ -4,7 +4,7 @@
 //
 // pokemon.json fields (short names keep the file small):
 //   n name, s sprite id, b base species, t types, g gen, st base stats [hp,atk,def,spa,spd,spe]
-//   m 1 if Mega/Primal, tag L/M/P/U (legendary, mythical, paradox, ultra beast)
+//   m 1 if Mega/Primal, x 1 if Gigantamax/Eternamax, tag letters L/M/U/P (legendary, mythical, ultra beast, paradox)
 //   f evolution family id (regional forms and Megas share their line's family)
 //   e final evolutions [{n,s,t,st}] — empty when this Pokémon is already final
 'use strict';
@@ -47,6 +47,14 @@ function finals(s, seen = new Set()) {
 	for (const id of kids) for (const f of finals(byId.get(id), seen)) if (!out.includes(f)) out.push(f);
 	return out;
 }
+// L legendary, M mythical, U ultra beast, P paradox (can have several, e.g. "LP")
+const EXTRA_PARADOX = ['gougingfire', 'ragingbolt', 'ironboulder', 'ironcrown']; // untagged in Showdown's data
+function tagsOf(s) {
+	const map = { 'Restricted Legendary': 'L', 'Sub-Legendary': 'L', 'Mythical': 'M', 'Paradox': 'P', 'Ultra Beast': 'U' };
+	const letters = new Set((s.tags || []).map(t => map[t]).filter(Boolean));
+	if (EXTRA_PARADOX.includes(dex.species.get(s.baseSpecies).id)) letters.add('P');
+	return [...letters].join('');
+}
 const brief = s => ({ n: s.name, s: s.spriteid, t: s.types, st: Object.values(s.baseStats) });
 
 // ---- pool: every Pokémon and form, minus cosmetic duplicates and gimmick-only forms
@@ -54,7 +62,7 @@ const seen = new Set();
 const mons = [];
 for (const s of all) {
 	if (s.isNonstandard === 'LGPE') continue;
-	if (/Gmax|Eternamax|Totem/.test(s.forme)) continue;
+	if (/Totem/.test(s.forme)) continue;
 	if (s.battleOnly && !s.isMega && !s.isPrimal) continue;
 	if (seen.has(s.spriteid)) continue;
 	seen.add(s.spriteid);
@@ -62,7 +70,8 @@ for (const s of all) {
 	mons.push({
 		n: s.name, s: s.spriteid, b: s.baseSpecies, t: s.types, g: s.gen, st: Object.values(s.baseStats),
 		m: (s.isMega || s.isPrimal) ? 1 : 0,
-		tag: (s.tags || []).map(x => ({ 'Restricted Legendary': 'L', 'Sub-Legendary': 'L', 'Mythical': 'M', 'Paradox': 'P', 'Ultra Beast': 'U' })[x]).filter(Boolean)[0] || '',
+		x: /Gmax|Eternamax/.test(s.forme) ? 1 : 0,
+		tag: tagsOf(s),
 		f: find(s.id),
 		e: fin.map(brief),
 	});

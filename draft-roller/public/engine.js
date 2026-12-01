@@ -19,7 +19,7 @@
 
 	const DEFAULT_SETTINGS = {
 		rounds: 7, monOptions: 3, increment: 0, maxOptions: 10, abilityOptions: 3,
-		blockLines: true, megas: true, legends: true,
+		blockLines: true, megas: true, gmax: false, legends: true, ultraBeasts: true, paradox: true,
 		showOptions: true, // opponent can see the Pokémon you roll
 		showPicks: true, // opponent can see the Pokémon you draft
 		showAbilityOptions: true, // opponent can see the abilities you roll
@@ -68,7 +68,10 @@
 			return POKEMON.filter(p => !used.has(p.s) &&
 				!(s.blockLines && (fams.has(p.f) || bases.has(p.b))) &&
 				(s.megas || !p.m) &&
-				(s.legends || !['L', 'M', 'U'].includes(p.tag)));
+				(s.gmax || !p.x) &&
+				(s.legends || !/[LM]/.test(p.tag)) &&
+				(s.ultraBeasts || !p.tag.includes('U')) &&
+				(s.paradox || !p.tag.includes('P')));
 		}
 		function rollMons(n) {
 			// never two from the same evolution line in one roll
@@ -144,7 +147,8 @@
 					increment: n(settings.increment, -10, 10, s.increment),
 					maxOptions: n(settings.maxOptions, 1, 30, s.maxOptions),
 					abilityOptions: n(settings.abilityOptions, 1, 30, s.abilityOptions),
-					blockLines: b(settings.blockLines, s.blockLines), megas: b(settings.megas, s.megas), legends: b(settings.legends, s.legends),
+					blockLines: b(settings.blockLines, s.blockLines), megas: b(settings.megas, s.megas), gmax: b(settings.gmax, s.gmax),
+					legends: b(settings.legends, s.legends), ultraBeasts: b(settings.ultraBeasts, s.ultraBeasts), paradox: b(settings.paradox, s.paradox),
 					showOptions: b(settings.showOptions, s.showOptions), showPicks: b(settings.showPicks, s.showPicks),
 					showAbilityOptions: b(settings.showAbilityOptions, s.showAbilityOptions),
 					showAbilityPicks: b(settings.showAbilityPicks, s.showAbilityPicks),

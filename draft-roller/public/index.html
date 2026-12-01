@@ -240,7 +240,7 @@ function monCard(p, i, clickable) {
 	}
 	return `<div class="card ${clickable ? 'clickable' : ''}" data-mon="${i}" style="animation-delay:${i * 90}ms">
 		<div class="big">${sprite(p.s)}</div>
-		${p.tag ? `<div class="tag">${TAGS[p.tag]}</div>` : p.m ? '<div class="tag">Mega</div>' : ''}
+		${p.tag ? `<div class="tag">${p.tag.split('').map(c => TAGS[c]).join(' · ')}</div>` : p.m ? '<div class="tag">Mega</div>' : p.x ? '<div class="tag">Gigantamax</div>' : ''}
 		<h3>${esc(p.n)}</h3>${evo}${stats}</div>`;
 }
 const backs = n => `<div class="cards">${Array.from({ length: n }, (_, i) => `<div class="card back" style="animation-delay:${i * 90}ms">?</div>`).join('')}</div>`;
@@ -322,7 +322,10 @@ function stageHTML(seat) {
 				${LOCAL ? '<div class="note">Hiding only matters when you play on two screens. Test mode always shows everything.</div>' : '<div class="note">Hidden picks are revealed to both players when the draft ends.</div>'}
 				<label><input type="checkbox" id="s_blockLines" ${st.blockLines ? 'checked' : ''}> Once a Pokémon is rolled, its whole evolution line (and forms) is out of the pool</label>
 				<label><input type="checkbox" id="s_megas" ${st.megas ? 'checked' : ''}> Include Megas &amp; Primals</label>
-				<label><input type="checkbox" id="s_legends" ${st.legends ? 'checked' : ''}> Include Legendaries, Mythicals &amp; Ultra Beasts</label>
+				<label><input type="checkbox" id="s_gmax" ${st.gmax ? 'checked' : ''}> Include Gigantamax &amp; Eternamax forms</label>
+				<label><input type="checkbox" id="s_legends" ${st.legends ? 'checked' : ''}> Include Legendaries &amp; Mythicals</label>
+				<label><input type="checkbox" id="s_ultraBeasts" ${st.ultraBeasts ? 'checked' : ''}> Include Ultra Beasts</label>
+				<label><input type="checkbox" id="s_paradox" ${st.paradox ? 'checked' : ''}> Include Paradox Pokémon</label>
 				<div class="note">Every Pokémon you draft becomes its final evolution. Abilities are drafted after all the Pokémon.</div>
 			</div>
 			<div class="center"><button class="primary" id="startBtn" ${S.players[0] && S.players[1] ? '' : 'disabled'}>START DRAFT</button>
