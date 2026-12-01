@@ -19,7 +19,10 @@
 
 	const DEFAULT_SETTINGS = {
 		rounds: 7, monOptions: 3, increment: 0, maxOptions: 10, abilityOptions: 3,
-		blockLines: true, megas: true, gmax: false, legends: true, ultraBeasts: true, paradox: true,
+		blockLines: true,
+		// pool filters, one per label. Megas/Primals and Gigantamax/Eternamax follow ONLY their own
+		// toggle (Mega Mewtwo is controlled by "megas", not "legendary").
+		megas: true, gmax: false, legendary: true, mythical: true, ultraBeasts: true, paradox: true,
 		showOptions: true, // opponent can see the Pokémon you roll
 		showPicks: true, // opponent can see the Pokémon you draft
 		showAbilityOptions: true, // opponent can see the abilities you roll
@@ -62,16 +65,18 @@
 		const name = seat => state.players[seat].name;
 		const R = () => state.settings.rounds;
 
+		function allowedByFilters(p, s) {
+			if (p.m) return s.megas; // Megas & Primals: only the Mega toggle matters
+			if (p.x) return s.gmax; // Gigantamax & Eternamax: only the Gigantamax toggle matters
+			return (s.legendary || !p.tag.includes('L')) && (s.mythical || !p.tag.includes('M')) &&
+				(s.ultraBeasts || !p.tag.includes('U')) && (s.paradox || !p.tag.includes('P'));
+		}
 		function availablePool() {
 			const s = state.settings;
 			const used = new Set(state.used), fams = new Set(state.usedFamilies), bases = new Set(state.usedBase);
 			return POKEMON.filter(p => !used.has(p.s) &&
 				!(s.blockLines && (fams.has(p.f) || bases.has(p.b))) &&
-				(s.megas || !p.m) &&
-				(s.gmax || !p.x) &&
-				(s.legends || !/[LM]/.test(p.tag)) &&
-				(s.ultraBeasts || !p.tag.includes('U')) &&
-				(s.paradox || !p.tag.includes('P')));
+				allowedByFilters(p, s));
 		}
 		function rollMons(n) {
 			// never two from the same evolution line in one roll
@@ -148,7 +153,8 @@
 					maxOptions: n(settings.maxOptions, 1, 30, s.maxOptions),
 					abilityOptions: n(settings.abilityOptions, 1, 30, s.abilityOptions),
 					blockLines: b(settings.blockLines, s.blockLines), megas: b(settings.megas, s.megas), gmax: b(settings.gmax, s.gmax),
-					legends: b(settings.legends, s.legends), ultraBeasts: b(settings.ultraBeasts, s.ultraBeasts), paradox: b(settings.paradox, s.paradox),
+					legendary: b(settings.legendary, s.legendary), mythical: b(settings.mythical, s.mythical),
+					ultraBeasts: b(settings.ultraBeasts, s.ultraBeasts), paradox: b(settings.paradox, s.paradox),
 					showOptions: b(settings.showOptions, s.showOptions), showPicks: b(settings.showPicks, s.showPicks),
 					showAbilityOptions: b(settings.showAbilityOptions, s.showAbilityOptions),
 					showAbilityPicks: b(settings.showAbilityPicks, s.showAbilityPicks),
