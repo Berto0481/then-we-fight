@@ -24,10 +24,11 @@
 		// toggle (Mega Mewtwo is controlled by "megas", not "legendary").
 		// all off by default: a standard pool of regular Pokémon
 		megas: false, gmax: false, legendary: false, mythical: false, ultraBeasts: false, paradox: false,
-		showOptions: true, // opponent can see the Pokémon you roll
-		showPicks: true, // opponent can see the Pokémon you draft
-		showAbilityOptions: true, // opponent can see the abilities you roll
-		showAbilityPicks: true, // opponent can see the abilities you give out
+		// hidden by default: the opponent sees nothing until the draft ends
+		showOptions: false, // opponent can see the Pokémon you roll
+		showPicks: false, // opponent can see the Pokémon you draft
+		showAbilityOptions: false, // opponent can see the abilities you roll
+		showAbilityPicks: false, // opponent can see the abilities you give out
 	};
 	const MON_PHASES = ['roll', 'pickMon', 'chooseEvo'];
 

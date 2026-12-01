@@ -17,7 +17,7 @@ It runs the whole draft in your browser and you play both seats. Good for trying
   - **Abilities per roll**: how many abilities you choose from.
   - **Hidden information**, four separate switches:
     Pokémon you roll, Pokémon you draft, abilities you roll, abilities you give out.
-    Anything hidden shows as "?" to your opponent and is revealed to both players when the draft ends.
+    All four start off (hidden). Anything hidden shows as "?" to your opponent and is revealed to both players when the draft ends.
   - **Pool filters**, one per label: Legendary, Mythical, Ultra Beast, Paradox, Mega & Primal,
     Gigantamax & Eternamax. All of them start off. Megas and Gigantamax forms follow only their own toggle:
     Mega Mewtwo stays in the pool with Legendary off, and leaves only when Mega is off.
