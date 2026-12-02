@@ -21,6 +21,7 @@
 	const DEFAULT_SETTINGS = {
 		rounds: 7, monOptions: 3, increment: 0, maxOptions: 10, abilityOptions: 3,
 		freeAbilities: false, // false: abilities go to Pokémon in pick order. true: you choose who gets each one
+		abilityRerolls: 1, // rerolls for each ability card, every ability round (0 = none)
 		// pool filters, one per label. Megas/Primals and Gigantamax/Eternamax follow ONLY their own toggle.
 		megas: false, gmax: false, legendary: false, mythical: false, ultraBeasts: false, paradox: false,
 		// hidden by default. What's hidden stays hidden, even after the draft.
@@ -35,7 +36,8 @@
 			name, team: [], // [{ mon, final, ability }]
 			stage: 'waiting', // waiting | roll | pickMon | chooseEvo | pickAbility | done
 			round: 1, options: [],
-			monRounds: [], abilityRounds: [], // pre-generated, never sent to other players
+			monRounds: [], abilityRounds: [], abilityReserve: [], // pre-generated, never sent to other players
+			rerollsLeft: [], // one counter per ability card this round
 		};
 	}
 	function freshState(settings) {
@@ -105,6 +107,7 @@
 				const n = state.settings.abilityOptions;
 				if (abil.length < n * R()) throw `Not enough abilities for ${R()} rolls of ${n}.`;
 				for (let r = 0; r < R(); r++) state.players[seat].abilityRounds.push(abil.slice(r * n, r * n + n));
+				state.players[seat].abilityReserve = abil.slice(n * R()); // rerolls come from here: never a repeat
 			}
 		}
 
@@ -126,7 +129,12 @@
 			const p = P(me);
 			p.stage = 'pickAbility';
 			p.round = 1;
-			p.options = p.abilityRounds[0];
+			showAbilityRound(me);
+		}
+		function showAbilityRound(me) {
+			const p = P(me);
+			p.options = p.abilityRounds[p.round - 1].slice();
+			p.rerollsLeft = p.options.map(() => state.settings.abilityRerolls);
 			logAbilityRoll(me);
 		}
 		function logAbilityRoll(me) {
@@ -169,6 +177,7 @@
 					increment: n(settings.increment, -10, 10, s.increment),
 					maxOptions: n(settings.maxOptions, 1, 30, s.maxOptions),
 					abilityOptions: n(settings.abilityOptions, 1, 30, s.abilityOptions),
+					abilityRerolls: n(settings.abilityRerolls, 0, 5, s.abilityRerolls),
 					freeAbilities: b(settings.freeAbilities, s.freeAbilities),
 					megas: b(settings.megas, s.megas), gmax: b(settings.gmax, s.gmax),
 					legendary: b(settings.legendary, s.legendary), mythical: b(settings.mythical, s.mythical),
@@ -259,8 +268,20 @@
 					return;
 				}
 				p.round++;
-				p.options = p.abilityRounds[p.round - 1];
-				logAbilityRoll(me);
+				showAbilityRound(me);
+			},
+			rerollAbility({ index }, me) {
+				requireStage(me, 'pickAbility');
+				const p = P(me);
+				const i = Number(index);
+				if (!p.options[i]) throw 'Pick one of the ability cards.';
+				if (!(p.rerollsLeft[i] > 0)) throw 'No rerolls left for that card.';
+				if (!p.abilityReserve.length) throw 'No abilities left to reroll into.';
+				const old = p.options[i];
+				p.options[i] = p.abilityReserve.shift();
+				p.rerollsLeft[i]--;
+				log(`${p.name} rerolled ${old.n} into ${p.options[i].n}.`,
+					{ h: `${p.name} rerolled an ability.`, seat: me, k: 'aopt' });
 			},
 			reset(_, me) {
 				if (me === undefined) throw 'Take a seat first.';
@@ -280,7 +301,7 @@
 			const seesMons = seat => mine(seat) || s.showPicks;
 			const seesAbilities = seat => mine(seat) || s.showAbilityPicks;
 			function optionsFor(p, seat) {
-				if (mine(seat)) return { options: p.options, optionsHidden: false };
+				if (mine(seat)) return { options: p.options, optionsHidden: false, rerollsLeft: p.rerollsLeft || [] };
 				const visible = p.stage === 'pickAbility' ? s.showAbilityOptions
 					: p.stage === 'chooseEvo' ? s.showOptions && s.showPicks : s.showOptions;
 				return visible ? { options: p.options, optionsHidden: false } : { options: p.options.map(() => ({ hidden: true })), optionsHidden: true };

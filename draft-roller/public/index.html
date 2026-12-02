@@ -86,7 +86,7 @@ main { display: grid; grid-template-columns: 1fr minmax(380px, 1.6fr) 1fr; gap: 
 .card { --tc: #9aa3b8; background: linear-gradient(180deg, color-mix(in srgb, var(--tc) 32%, #fff) 0 142px, var(--box) 142px);
 	border: 3px solid var(--frame); border-radius: 12px; padding: 12px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 7px;
 	box-shadow: 3px 3px 0 rgba(38,48,82,.25); transition: transform .12s; }
-.fresh .card { animation: pop .35s ease both; }
+.fresh .card, .card.swap { animation: pop .35s ease both; }
 .card.clickable { cursor: pointer; }
 .card.clickable:hover { transform: translateY(-4px); box-shadow: 3px 7px 0 rgba(38,48,82,.25); }
 /* the battle platform */
@@ -146,6 +146,10 @@ textarea { width: 100%; min-height: 160px; background: #fff; color: var(--ink); 
 @keyframes pop { from { opacity: 0; transform: scale(.92) translateY(10px); } to { opacity: 1; transform: none; } }
 .toast { animation-name: toastIn; } @keyframes toastIn { from { opacity: 0; } to { opacity: 1; } }
 .spin { display: inline-block; animation: spin 1s linear infinite; }
+.abwrap { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.abwrap .card { width: 100%; flex: 1; }
+.reroll { font-size: 14px; padding: 5px 14px; background: #f3e3b5; }
+.reroll:disabled { background: var(--box2); }
 .slot[data-info] { cursor: pointer; }
 .slot[data-info]:hover { border-color: var(--p1); }
 .modal { position: fixed; inset: 0; background: rgba(38,48,82,.45); display: grid; place-items: center; z-index: 20; padding: 16px; }
@@ -244,7 +248,7 @@ function toast(msg) {
 }
 
 const MON_STAGES = ['roll', 'pickMon', 'chooseEvo'];
-let lastOptionsSig = '';
+let lastOptionsSig = '', lastOptionNames = [];
 let selectedAbility = null; // free-assign mode: ability card you clicked, waiting for you to pick a Pokémon
 let testSeat = 0; // test mode: which player you're controlling right now
 
@@ -351,7 +355,7 @@ function monCard(p, i, clickable) {
 const backs = n => `<div class="cards">${Array.from({ length: n }, (_, i) => `<div class="card back" style="animation-delay:${i * 90}ms">?</div>`).join('')}</div>`;
 function miniCard(entry) {
 	const f = finalOf(entry);
-	return `<div class="card" style="--tc:${TYPE_COLORS[f.t[0]]};max-width:260px;margin:0 auto">
+	return `<div class="card" style="--tc:${TYPE_COLORS[f.t[0]]};width:min(280px,100%);margin:0 auto">
 		<div class="big">${sprite(f.s)}</div><h3>${esc(f.n)}</h3>${types(f.t)}${statBars(f.st)}</div>`;
 }
 function showInfo(entry) {
@@ -418,10 +422,18 @@ function render() {
 	const focused = document.activeElement && document.activeElement.id;
 	const typed = $('nameIn') ? $('nameIn').value : null;
 	$('stage').innerHTML = stageHTML(seat);
-	// play the card animation only when new options appear, not on every update
-	const sig = S.phase + '|' + (P ? P.stage + JSON.stringify(P.options) : '');
+	// play the card animation only when a new round of options appears; after a reroll, only the swapped card animates
+	const sig = S.phase + '|' + (P ? `${P.stage}|${P.round}` : '');
+	const names = P && P.options ? P.options.map(o => o.n || '') : [];
 	$('stage').classList.toggle('fresh', sig !== lastOptionsSig);
+	if (sig === lastOptionsSig) names.forEach((n, i) => {
+		if (lastOptionNames[i] !== undefined && lastOptionNames[i] !== n) {
+			const card = document.querySelector(`[data-ab="${i}"], [data-mon="${i}"]`);
+			if (card) card.classList.add('swap');
+		}
+	});
 	lastOptionsSig = sig;
+	lastOptionNames = names;
 	if (typed !== null && $('nameIn')) $('nameIn').value = typed;
 	if (focused && $(focused) && focused !== 'stage') $(focused).focus();
 	bindStage(seat);
@@ -453,6 +465,8 @@ function lobbyHTML(seat) {
 			<div class="hint">0 = always the same. 1 = round 1 rolls ${st.monOptions}, round 2 rolls ${st.monOptions + 1}, and so on.</div>
 			<label>Most Pokémon per roll</label><input type="number" id="s_maxOptions" min="1" max="30" value="${st.maxOptions}">
 			<label>Abilities per roll</label><input type="number" id="s_abilityOptions" min="1" max="30" value="${st.abilityOptions}">
+			<label>Rerolls per ability card</label><input type="number" id="s_abilityRerolls" min="0" max="5" value="${st.abilityRerolls}">
+			<div class="hint">Each ability card gets its own reroll button, every ability round. 0 = no rerolls.</div>
 		</div>
 		<div class="checks">
 			<label><input type="checkbox" id="s_freeAbilities" ${st.freeAbilities ? 'checked' : ''}> Choose which Pokémon gets each ability <span class="note">(off: ability 1 goes to Pokémon 1, and so on)</span></label>
@@ -526,8 +540,12 @@ function stageHTML(seat) {
 	}
 
 	if (P.stage === 'pickAbility') {
-		const abilityCards = `<div class="cards">${P.options.map((a, i) => `<div class="card ability-card clickable ${selectedAbility === i ? 'selected' : ''}" data-ab="${i}" style="animation-delay:${i * 90}ms">
-			<h3>${esc(a.n)}</h3><p>${esc(a.d)}</p></div>`).join('')}</div>`;
+		const left = P.rerollsLeft || [];
+		const abilityCards = `<div class="cards">${P.options.map((a, i) => `<div class="abwrap">
+			<div class="card ability-card clickable ${selectedAbility === i ? 'selected' : ''}" data-ab="${i}" style="animation-delay:${i * 90}ms">
+				<h3>${esc(a.n)}</h3><p>${esc(a.d)}</p></div>
+			${st.abilityRerolls ? `<button class="reroll" data-reroll="${i}" ${left[i] > 0 ? '' : 'disabled'} title="Swap this card for a new ability" aria-label="Reroll ${esc(a.n)}">↻ ${left[i] > 0 ? (st.abilityRerolls > 1 ? left[i] : 'Reroll') : 'Used'}</button>` : ''}
+		</div>`).join('')}</div>`;
 		if (!st.freeAbilities) {
 			const cur = P.team[openSlot(P)];
 			return `${switcher}<h2>Choose an ability for ${esc(finalOf(cur).n)}</h2>${miniCard(cur)}${abilityCards}
@@ -585,6 +603,7 @@ function bindStage(seat) {
 			selectedAbility = i;
 			render();
 		});
+		q('[data-reroll]').forEach(b => b.onclick = e => { e.stopPropagation(); selectedAbility = null; act('rerollAbility', { index: Number(b.dataset.reroll) }); });
 		const give = k => { const i = selectedAbility; selectedAbility = null; act('pickAbility', { index: i, slot: k }); };
 		q('[data-give]').forEach(b => b.onclick = () => give(Number(b.dataset.give)));
 		q('[data-slot]').forEach(b => b.onclick = () => give(Number(b.dataset.slot)));

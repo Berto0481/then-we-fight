@@ -36,6 +36,8 @@ Only needs Node.js. Runs on port 8080, so it works alongside your Showdown serve
   - **Pokémon per roll**: how many you see each round (3 for standard).
   - **Add per round**: makes it incremental, e.g. 1 = 3, 4, 5... (capped by "Most Pokémon per roll").
   - **Abilities per roll**: how many abilities you choose from.
+  - **Rerolls per ability card**: each ability card has its own ↻ button that swaps just that card
+    for a new ability (1 per card per round by default, 0 = off). You never get an ability you've already seen.
   - **Choose which Pokémon gets each ability**: off by default (ability 1 goes to Pokémon 1, and so on).
   - **Your opponent can see**: the Pokémon you roll / draft, the abilities you roll / give out.
     All off by default. Anything hidden **stays hidden after the draft too**: you'll see it in battle.
