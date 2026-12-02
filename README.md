@@ -31,3 +31,6 @@ Full steps are in each folder's guide.
 4. Battle in **[Gen 9] National Dex Hackmons Fusions**.
 
 Sprites are loaded from Pokémon Showdown's servers. Pokémon is © Nintendo / Game Freak / The Pokémon Company; this is a fan project for private use.
+
+Background sprites: [PMD SpriteCollab](https://sprites.pmdcollab.org), CC BY-NC 4.0. Artist credits in
+[`draft-roller/public/scene/CREDITS.md`](draft-roller/public/scene/CREDITS.md).

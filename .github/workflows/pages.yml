@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # stamp this version into the page so browsers never mix old and new files
-      - run: sed -i "s/__BUILD__/${GITHUB_SHA::8}/g" draft-roller/public/index.html draft-roller/public/builder.js
+      - run: sed -i "s/__BUILD__/${GITHUB_SHA::8}/g" draft-roller/public/index.html draft-roller/public/builder.js draft-roller/public/scene.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

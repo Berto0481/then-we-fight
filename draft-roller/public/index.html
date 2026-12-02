@@ -15,7 +15,21 @@
 	--dim: #5f6a8f; --good: #2f9e57; --accent2: #d1361d; --p1: #3b82d6; --p2: #e2487a;
 	/* old names still used by inline styles */
 	--panel: var(--box); --panel2: var(--box2); --text: var(--ink); --accent: var(--yellow); --line: var(--frame);
+	--field: #fff; --slotA: #e3eefc; --slotB: #f6f9ff; --hover: #fff7d1; --stripe1: #dfe8f6; --stripe2: #eef3fa; --pillbg: rgba(255,255,255,.92);
+	--header1: #e8473a; --header2: var(--red); --headerline: #8f1f17;
 }
+/* night: navy dialogue boxes, light text */
+html[data-theme="night"] {
+	--ink: #e9edff; --dim: #a9b2d6; --frame: #0d1330; --frame-in: #4b5a92; --box: #1b2346; --box2: #232c56;
+	--hi: #ff8a73; --good: #6be08f; --accent2: #ff8a73; --field: #11183a; --slotA: #24305e; --slotB: #1c2550;
+	--hover: #3a3a20; --stripe1: #222b55; --stripe2: #1b2348; --pillbg: rgba(20,26,58,.9);
+	--header1: #b8352b; --header2: #8f261e; --headerline: #4f120d;
+}
+html[data-theme="night"] button.primary { color: #2a1f00; }
+html[data-theme="night"] .card .big::before { background: radial-gradient(ellipse at 50% 40%, #4f7a5a 0 35%, #375d45 60%, #26442f 100%); }
+#scene { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: -1; pointer-events: none; display: block; }
+.credits { text-align: center; font-size: 12px; padding: 0 22px 18px; color: #fff; text-shadow: 1px 1px 0 rgba(0,0,0,.5); }
+.credits a { color: inherit; }
 * { box-sizing: border-box; }
 body { margin: 0; color: var(--ink); font: 15px/1.5 Nunito, system-ui, sans-serif; min-height: 100vh;
 	background:
@@ -30,32 +44,32 @@ h1, h2, h3, .display { font-family: 'Pixelify Sans', Nunito, sans-serif; font-we
 
 button { font: 600 15px 'Pixelify Sans', Nunito, sans-serif; cursor: pointer; border-radius: 10px; padding: 9px 16px;
 	background: var(--box); color: var(--ink); border: 3px solid var(--frame); box-shadow: 0 3px 0 var(--frame); transition: transform .08s, box-shadow .08s; }
-button:hover:not(:disabled) { background: #fff7d1; }
+button:hover:not(:disabled) { background: var(--hover); }
 button:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 0 0 var(--frame); }
 button:disabled { opacity: .45; cursor: not-allowed; }
 button.primary { background: var(--yellow); font-size: 18px; color: #3a2a00; }
 button.primary:hover:not(:disabled) { background: #ffdc4a; }
 button.danger { color: var(--hi); }
-input, select { font: 600 15px Nunito, sans-serif; background: #fff; color: var(--ink); border: 2px solid var(--frame-in); border-radius: 8px; padding: 7px 10px; }
+input, select { font: 600 15px Nunito, sans-serif; background: var(--field); color: var(--ink); border: 2px solid var(--frame-in); border-radius: 8px; padding: 7px 10px; }
 input:focus, select:focus { border-color: var(--p1); outline: none; }
 input[type=number] { width: 70px; }
 input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--red); vertical-align: -3px; margin-right: 4px; }
 
 /* red device header */
-header { display: flex; align-items: center; gap: 14px; padding: 10px 22px; background: linear-gradient(180deg, #e8473a, var(--red));
-	border-bottom: 4px solid #8f1f17; position: sticky; top: 0; z-index: 5; color: #fff; }
+header { display: flex; align-items: center; gap: 14px; padding: 10px 22px; background: linear-gradient(180deg, var(--header1), var(--header2));
+	border-bottom: 4px solid var(--headerline); position: sticky; top: 0; z-index: 5; color: #fff; }
 .lens { width: 34px; height: 34px; border-radius: 50%; flex: none; background: radial-gradient(circle at 35% 35%, #bfe9ff 0 18%, #3fa7e6 40%, #1d5f9a 100%);
 	border: 3px solid #fff; box-shadow: 0 0 0 2px #8f1f17; }
 .leds { display: flex; gap: 5px; }
 .leds i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid #8f1f17; }
 .leds i:nth-child(1) { background: #ff8a80; } .leds i:nth-child(2) { background: #ffe066; } .leds i:nth-child(3) { background: #7be08d; }
 header h1 { font-size: 26px; text-shadow: 2px 2px 0 #8f1f17; }
-.pill { background: rgba(255,255,255,.92); color: var(--dim); border-radius: 999px; padding: 4px 12px; font-size: 13px; border: 2px solid #8f1f17; }
+.pill { background: var(--pillbg); color: var(--dim); border-radius: 999px; padding: 4px 12px; font-size: 13px; border: 2px solid #8f1f17; }
 .pill b { color: var(--ink); }
-header button.danger { border-color: #8f1f17; box-shadow: 0 3px 0 #8f1f17; }
+header button { border-color: var(--headerline); box-shadow: 0 3px 0 var(--headerline); }
 .spacer { flex: 1; }
 
-main { display: grid; grid-template-columns: 1fr minmax(380px, 1.6fr) 1fr; gap: 18px; padding: 18px 22px; max-width: 1500px; margin: 0 auto; }
+main { display: grid; grid-template-columns: 1fr minmax(380px, 1.7fr) 1fr; gap: 14px; padding: 16px 22px; max-width: 1240px; margin: 0 auto; }
 @media (max-width: 1050px) { main { grid-template-columns: 1fr; } .stage { order: -1; } header { flex-wrap: wrap; } }
 
 /* party panels */
@@ -65,9 +79,9 @@ main { display: grid; grid-template-columns: 1fr minmax(380px, 1.6fr) 1fr; gap: 
 .cursor { color: var(--hi); font-family: 'Pixelify Sans'; animation: nudge 1s steps(2) infinite; }
 @keyframes nudge { 50% { transform: translateX(3px); } }
 .turn-tag { font: 700 12px 'Pixelify Sans'; background: var(--yellow); color: #3a2a00; padding: 2px 8px; border-radius: 6px; border: 2px solid var(--frame); }
-.slots { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
-.slot { display: flex; align-items: center; gap: 10px; background: linear-gradient(90deg, #e3eefc, #f6f9ff); border: 2px solid var(--frame-in); border-radius: 14px 30px 30px 14px; padding: 6px 10px; min-height: 64px; }
-.slot.empty { justify-content: center; color: var(--dim); border-style: dashed; font-size: 13px; background: rgba(255,255,255,.5); }
+.slots { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.slot { display: flex; align-items: center; gap: 10px; background: linear-gradient(90deg, var(--slotA), var(--slotB)); border: 2px solid var(--frame-in); border-radius: 14px 30px 30px 14px; padding: 6px 10px; min-height: 64px; }
+.slot.empty { justify-content: center; color: var(--dim); border-style: dashed; font-size: 13px; background: transparent; min-height: 38px; padding: 4px 10px; }
 .slot .spr { width: 56px; height: 56px; flex: none; display: grid; place-items: center; }
 .slot .spr img { max-width: 56px; max-height: 56px; }
 .slot .nm { font-weight: 800; }
@@ -75,15 +89,15 @@ main { display: grid; grid-template-columns: 1fr minmax(380px, 1.6fr) 1fr; gap: 
 .slot .ab.none { color: var(--dim); font-style: italic; font-weight: 500; }
 .slot.hidden-pick { color: var(--dim); }
 .slot .was { font-size: 11px; color: var(--dim); }
-.slot.assignable { cursor: pointer; border-color: var(--yellow); background: #fff7d1; box-shadow: 0 0 0 2px var(--yellow); }
-.slot.assignable:hover { background: #ffeea0; }
+.slot.assignable { cursor: pointer; border-color: var(--yellow); background: var(--hover); box-shadow: 0 0 0 2px var(--yellow); }
+.slot.assignable:hover { filter: brightness(1.05); }
 
 /* center stage */
-.stage { min-height: 480px; display: flex; flex-direction: column; gap: 14px; }
+.stage { display: flex; flex-direction: column; gap: 14px; }
 .stage h2 { font-size: 26px; text-align: center; }
 .sub { text-align: center; color: var(--dim); }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
-.card { --tc: #9aa3b8; background: linear-gradient(180deg, color-mix(in srgb, var(--tc) 32%, #fff) 0 142px, var(--box) 142px);
+.card { --tc: #9aa3b8; background: linear-gradient(180deg, color-mix(in srgb, var(--tc) 32%, var(--box)) 0 142px, var(--box) 142px);
 	border: 3px solid var(--frame); border-radius: 12px; padding: 12px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 7px;
 	box-shadow: 3px 3px 0 rgba(38,48,82,.25); transition: transform .12s; }
 .fresh .card, .card.swap { animation: pop .35s ease both; }
@@ -96,7 +110,7 @@ main { display: grid; grid-template-columns: 1fr minmax(380px, 1.6fr) 1fr; gap: 
 .card .big img { max-height: 112px; max-width: 150px; position: relative; margin-bottom: 12px; }
 .card h3 { font-size: 20px; }
 .tag { font: 600 12px 'Pixelify Sans'; color: var(--hi); }
-.card.back { background: repeating-linear-gradient(45deg, #dfe8f6, #dfe8f6 10px, #eef3fa 10px, #eef3fa 20px); min-height: 220px; justify-content: center; color: var(--frame-in); font: 600 44px 'Pixelify Sans'; }
+.card.back { background: repeating-linear-gradient(45deg, var(--stripe1), var(--stripe1) 10px, var(--stripe2) 10px, var(--stripe2) 20px); min-height: 220px; justify-content: center; color: var(--frame-in); font: 600 44px 'Pixelify Sans'; }
 .card.selected { box-shadow: 0 0 0 4px var(--yellow), 3px 3px 0 rgba(38,48,82,.25); transform: translateY(-4px); }
 .evo { font-size: 13px; color: var(--hi); font-weight: 800; }
 .evo small { color: var(--dim); font-weight: 500; }
@@ -129,13 +143,13 @@ main { display: grid; grid-template-columns: 1fr minmax(380px, 1.6fr) 1fr; gap: 
 .seat-row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 .note { font-size: 12px; color: var(--dim); font-weight: 500; }
 .muted { color: var(--dim); }
-textarea { width: 100%; min-height: 160px; background: #fff; color: var(--ink); border: 2px solid var(--frame-in); border-radius: 10px; padding: 10px; font: 13px/1.45 ui-monospace, Consolas, monospace; }
+textarea { width: 100%; min-height: 160px; background: var(--field); color: var(--ink); border: 2px solid var(--frame-in); border-radius: 10px; padding: 10px; font: 13px/1.45 ui-monospace, Consolas, monospace; }
 
 /* battle text box log */
 .textbox { position: relative; background: var(--box); border: 4px solid var(--frame); border-radius: 14px; padding: 14px 20px 18px;
 	box-shadow: inset 0 0 0 3px var(--box), inset 0 0 0 6px var(--red), 4px 4px 0 rgba(38,48,82,.25); }
 .textbox h3 { font-size: 15px; color: var(--dim); margin-bottom: 6px; }
-.log { max-height: 200px; overflow: auto; font-size: 15px; display: flex; flex-direction: column-reverse; gap: 3px; font-weight: 700; }
+.log { max-height: 150px; overflow: auto; font-size: 15px; display: flex; flex-direction: column-reverse; gap: 3px; font-weight: 700; }
 .log div { color: var(--dim); font-weight: 500; }
 .log div:first-child { color: var(--ink); font-weight: 800; }
 .textbox::after { content: '▼'; position: absolute; right: 18px; bottom: 8px; color: var(--hi); font-size: 13px; animation: blink 1s steps(2) infinite; }
@@ -148,7 +162,7 @@ textarea { width: 100%; min-height: 160px; background: #fff; color: var(--ink); 
 .spin { display: inline-block; animation: spin 1s linear infinite; }
 .abwrap { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .abwrap .card { width: 100%; flex: 1; }
-.reroll { font-size: 14px; padding: 5px 14px; background: #f3e3b5; }
+.reroll { font-size: 14px; padding: 5px 14px; background: color-mix(in srgb, var(--yellow) 30%, var(--box)); }
 .reroll:disabled { background: var(--box2); }
 .slot[data-info] { cursor: pointer; }
 .slot[data-info]:hover { border-color: var(--p1); }
@@ -157,7 +171,7 @@ textarea { width: 100%; min-height: 160px; background: #fff; color: var(--ink); 
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* team builder */
-#builder { max-width: 1500px; margin: 0 auto; padding: 18px 22px; display: flex; flex-direction: column; gap: 16px; }
+#builder { max-width: 1240px; margin: 0 auto; padding: 18px 22px; display: flex; flex-direction: column; gap: 16px; }
 .bbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .bcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
 .bcard { display: flex; flex-direction: column; gap: 10px; }
@@ -192,6 +206,7 @@ textarea { width: 100%; min-height: 160px; background: #fff; color: var(--ink); 
 	<span class="pill" id="poolPill"></span>
 	<span class="spacer"></span>
 	<span class="pill" id="mePill"></span>
+	<button id="themeBtn" title="Switch between day and night">☾ Night</button>
 	<button class="danger" id="resetBtn" title="Clears both teams and puts every Pokémon back in the pool">New draft</button>
 </header>
 <main>
@@ -200,9 +215,10 @@ textarea { width: 100%; min-height: 160px; background: #fff; color: var(--ink); 
 	<section class="panel team" id="team1"></section>
 </main>
 <section id="builder" style="display:none"></section>
-<div style="max-width:1500px;margin:0 auto;padding:0 22px 22px">
+<div style="max-width:1240px;margin:0 auto;padding:0 22px 14px">
 	<div class="textbox"><h3>What's happening</h3><div class="log" id="log"></div></div>
 </div>
+<div class="credits">Background sprites from <a href="https://sprites.pmdcollab.org" target="_blank" rel="noopener">PMD SpriteCollab</a> (CC BY-NC 4.0). <a href="scene/CREDITS.md" target="_blank" rel="noopener">Artist credits</a>. Pokémon is © Nintendo / Game Freak. Fan project, not for sale.</div>
 
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="engine.js?v=__BUILD__"></script>
@@ -863,5 +879,21 @@ async function boot() {
 boot();
 </script>
 <script src="builder.js?v=__BUILD__"></script>
+<script src="scene.js?v=__BUILD__"></script>
+<script>
+// day / night: follows your clock until you pick one, then remembers it
+(function () {
+	const saved = localStorage.getItem('dr-theme');
+	const hour = new Date().getHours();
+	let night = saved ? saved === 'night' : (hour < 7 || hour >= 19);
+	const apply = () => {
+		document.documentElement.dataset.theme = night ? 'night' : 'day';
+		document.getElementById('themeBtn').textContent = night ? '☀ Day' : '☾ Night';
+		if (window.Scene) Scene.setNight(night);
+	};
+	document.getElementById('themeBtn').onclick = () => { night = !night; localStorage.setItem('dr-theme', night ? 'night' : 'day'); apply(); };
+	apply();
+})();
+</script>
 </body>
 </html>
