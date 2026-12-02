@@ -13,7 +13,8 @@ const ANIMS = ['Walk', 'Idle', 'Sleep', 'Eat', 'Hop'];
 
 // who lives in the meadow, and what they do
 // role: ground (wanders, eats, sleeps at night), water (likes the pond), flyer (crosses the sky by day),
-//       night-flyer, ghost (only out at night), sleepy (naps a lot even by day)
+//       night-flyer, ghost (only out at night), sleepy (naps a lot even by day),
+//       night-ground (sleeps by day, prowls the meadow at night)
 const CAST = [
 	['0025', 'Pikachu', 'ground'], ['0001', 'Bulbasaur', 'ground'], ['0039', 'Jigglypuff', 'ground'],
 	['0043', 'Oddish', 'ground'], ['0050', 'Diglett', 'ground'], ['0010', 'Caterpie', 'ground'],
@@ -21,9 +22,17 @@ const CAST = [
 	['0252', 'Treecko', 'ground'], ['0255', 'Torchic', 'ground'],
 	['0054', 'Psyduck', 'water'], ['0079', 'Slowpoke', 'water'], ['0134', 'Vaporeon', 'water'], ['0258', 'Mudkip', 'water'],
 	['0143', 'Snorlax', 'sleepy'],
+	['0004', 'Charmander', 'ground'], ['0007', 'Squirtle', 'water'], ['0037', 'Vulpix', 'ground'], ['0058', 'Growlithe', 'ground'],
+	['0035', 'Clefairy', 'ground'], ['0175', 'Togepi', 'ground'], ['0172', 'Pichu', 'ground'], ['0300', 'Skitty', 'ground'],
+	['0403', 'Shinx', 'ground'], ['0427', 'Buneary', 'ground'], ['0650', 'Chespin', 'ground'], ['0653', 'Fennekin', 'ground'],
+	['0906', 'Sprigatito', 'ground'], ['0909', 'Fuecoco', 'ground'],
+	['0183', 'Marill', 'water'], ['0194', 'Wooper', 'water'], ['0270', 'Lotad', 'water'], ['0656', 'Froakie', 'water'], ['0912', 'Quaxly', 'water'],
+	['0197', 'Umbreon', 'night-ground'],
 	['0016', 'Pidgey', 'flyer'], ['0012', 'Butterfree', 'flyer'], ['0187', 'Hoppip', 'flyer'],
-	['0041', 'Zubat', 'night-flyer'], ['0163', 'Hoothoot', 'night-flyer'],
+	['0333', 'Swablu', 'flyer'], ['0276', 'Taillow', 'flyer'],
+	['0041', 'Zubat', 'night-flyer'], ['0163', 'Hoothoot', 'night-flyer'], ['0164', 'Noctowl', 'night-flyer'], ['0198', 'Murkrow', 'night-flyer'],
 	['0092', 'Gastly', 'ghost'], ['0093', 'Haunter', 'ghost'], ['0094', 'Gengar', 'ghost'], ['0200', 'Misdreavus', 'ghost'],
+	['0302', 'Sableye', 'ghost'], ['0354', 'Banette', 'ghost'], ['0708', 'Phantump', 'ghost'],
 	['0353', 'Shuppet', 'ghost'], ['0355', 'Duskull', 'ghost'], ['0425', 'Drifloon', 'ghost'], ['0607', 'Litwick', 'ghost'],
 ];
 

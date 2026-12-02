@@ -195,6 +195,8 @@ textarea { width: 100%; min-height: 160px; background: var(--field); color: var(
 .bstats .plus { color: var(--good); } .bstats .minus { color: var(--hi); }
 .evleft { font-size: 12px; color: var(--dim); text-align: right; font-weight: 700; }
 .evleft.over { color: var(--hi); }
+/* UI grows on big monitors (set by the script below); the background canvas is not zoomed */
+header, main, #builder, .logwrap, .credits, .modal-card, .toast { zoom: var(--ui, 1); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
 </head>
@@ -215,11 +217,22 @@ textarea { width: 100%; min-height: 160px; background: var(--field); color: var(
 	<section class="panel team" id="team1"></section>
 </main>
 <section id="builder" style="display:none"></section>
-<div style="max-width:1240px;margin:0 auto;padding:0 22px 14px">
+<div class="logwrap" style="max-width:1240px;margin:0 auto;padding:0 22px 14px">
 	<div class="textbox"><h3>What's happening</h3><div class="log" id="log"></div></div>
 </div>
 <div class="credits">Background sprites from <a href="https://sprites.pmdcollab.org" target="_blank" rel="noopener">PMD SpriteCollab</a> (CC BY-NC 4.0). <a href="scene/CREDITS.md" target="_blank" rel="noopener">Artist credits</a>. Pokémon is © Nintendo / Game Freak. Fan project, not for sale.</div>
 
+<script>
+// scale the UI with the screen: normal on laptops, bigger on large monitors, unscaled on narrow screens
+(function () {
+	const fit = () => {
+		const w = innerWidth, h = innerHeight;
+		const ui = w < 1050 ? 1 : Math.max(1, Math.min(1.6, w / 1500, h / 950));
+		document.documentElement.style.setProperty('--ui', ui.toFixed(3));
+	};
+	fit(); addEventListener('resize', fit);
+})();
+</script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="engine.js?v=__BUILD__"></script>
 <script>
