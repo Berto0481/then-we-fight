@@ -183,8 +183,9 @@
 	// anyone behind a panel, or a land Pokémon standing on the water (the pond can move when the panels resize), walks to open ground
 	function evictStuck() {
 		for (const a of actors) {
+			// only Pokémon standing still: walking ones are on their way somewhere already
 			const onWater = !isSwimmer(a) && inPond(a.x, a.y, 1.08);
-			if ((a.phase !== 'go' || onWater) && (onWater || (!a.inWater && !isFree(a.x, a.y)))) {
+			if (a.phase !== 'go' && (onWater || (!a.inWater && !isFree(a.x, a.y)))) {
 				const p = freeGroundPoint(); a.task = 'wander'; a.tx = p.x; a.ty = p.y; a.phase = 'go';
 			}
 			if (isSwimmer(a)) a.inWater = wading(a);
@@ -196,24 +197,16 @@
 			const dx = a.tx - a.x, dy = a.ty - a.y, d = Math.hypot(dx, dy);
 			const speed = (a.c.role === 'sleepy' ? 16 : 30) * (night ? 0.7 : 1);
 			if (d < 3) {
-				a.phase = 'do';
+				a.phase = 'do'; a.walked = 0;
 				if (a.task === 'wander') { a.task = null; return; }
 				if (a.task === 'eat') { setAnim(a, 'Eat'); a.dir = dirTo(a, a.face.x - a.x, a.face.y - a.y); }
 				if (a.task === 'bathe') { a.inWater = wading(a); setAnim(a, a.c.anims.Hop ? 'Hop' : 'Idle'); a.dir = dirTo(a, layout.pond.x - a.x, layout.pond.y - a.y); }
 				return;
 			}
-			let mx = dx / d, my = dy / d;
-			// land Pokémon walk around the pond instead of across it
-			if (!isSwimmer(a) && inPond(a.x + mx * speed * dt * 4, a.y + my * speed * dt * 4, 1.12)) {
-				const p = layout.pond;
-				let nx = (a.x - p.x) / (p.rx * p.rx), ny = (a.y - p.y) / (p.ry * p.ry); // outward normal of the ellipse
-				const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
-				let tx = -ny, ty = nx; // along the rim, whichever way heads toward the target
-				if (tx * mx + ty * my < 0) { tx = -tx; ty = -ty; }
-				const push = inPond(a.x, a.y, 1.1) ? 0.6 : 0; // step out if already on the water
-				mx = tx + nx * push; my = ty + ny * push;
-				const ml = Math.hypot(mx, my) || 1; mx /= ml; my /= ml;
-			}
+			const mx = dx / d, my = dy / d;
+			// safety net: never walk toward one spot forever
+			a.walked = (a.walked || 0) + dt;
+			if (a.walked > 25) { a.walked = 0; a.task = null; return; }
 			a.dir = dirTo(a, mx, my);
 			setAnim(a, 'Walk');
 			a.x += mx * speed * dt; a.y += my * speed * dt;
