@@ -145,6 +145,9 @@
 		}
 		return { x: rand(30, W - 30), y: rand(horizon + 30, H - 20) };
 	}
+	const isSwimmer = a => a.c.role === 'water';
+	// wading only when there's water around the body, not just under the feet (near the far rim the body sticks up over grass)
+	const wading = a => isSwimmer(a) && inPond(a.x, a.y, 0.9) && inPond(a.x, a.y - 16, 0.9);
 	const inPond = (x, y, k = 1) => { const p = layout.pond; return ((x - p.x) / (p.rx * k)) ** 2 + ((y - p.y) / (p.ry * k)) ** 2 < 1; };
 
 	// ---------- actors ----------
@@ -169,11 +172,23 @@
 		if (task === 'wander') { const p = freeGroundPoint(); a.tx = p.x; a.ty = p.y; a.phase = 'go'; }
 		else if (task === 'eat') { const bu = pick(layout.bushes); const side = Math.random() < 0.5 ? -1 : 1; a.tx = bu.x + side * (bu.r + 12); a.ty = bu.y + rand(4, 14); a.face = bu; a.phase = 'go'; a.timer = rand(5, 9); }
 		else if (task === 'bathe') {
-			const p = layout.pond, ang = rand(0, Math.PI * 2), k = water ? rand(0.2, 0.6) : 1.18;
-			a.tx = p.x + Math.cos(ang) * p.rx * k; a.ty = p.y + Math.sin(ang) * p.ry * k; a.phase = 'go'; a.timer = rand(6, 11);
+			const p = layout.pond;
+			if (water) { a.tx = p.x + rand(-0.55, 0.55) * p.rx; a.ty = p.y + rand(0.05, 0.45) * p.ry; }
+			else { const ang = rand(0, Math.PI * 2); a.tx = p.x + Math.cos(ang) * p.rx * 1.18; a.ty = p.y + Math.sin(ang) * p.ry * 1.18; }
+			a.phase = 'go'; a.timer = rand(6, 11);
 		}
 		else if (task === 'sleep') { a.phase = 'do'; a.timer = night ? rand(40, 120) : rand(12, 30); setAnim(a, 'Sleep'); }
 		else { a.phase = 'do'; a.timer = rand(2.5, 6); a.dir = Math.floor(rand(0, 8)); setAnim(a, 'Idle'); }
+	}
+	// anyone behind a panel, or a land Pokémon standing on the water (the pond can move when the panels resize), walks to open ground
+	function evictStuck() {
+		for (const a of actors) {
+			const onWater = !isSwimmer(a) && inPond(a.x, a.y, 1.08);
+			if ((a.phase !== 'go' || onWater) && (onWater || (!a.inWater && !isFree(a.x, a.y)))) {
+				const p = freeGroundPoint(); a.task = 'wander'; a.tx = p.x; a.ty = p.y; a.phase = 'go';
+			}
+			if (isSwimmer(a)) a.inWater = wading(a);
+		}
 	}
 	function stepActor(a, dt) {
 		if (!a.task) plan(a);
@@ -184,12 +199,25 @@
 				a.phase = 'do';
 				if (a.task === 'wander') { a.task = null; return; }
 				if (a.task === 'eat') { setAnim(a, 'Eat'); a.dir = dirTo(a, a.face.x - a.x, a.face.y - a.y); }
-				if (a.task === 'bathe') { a.inWater = inPond(a.x, a.y); setAnim(a, a.c.anims.Hop ? 'Hop' : 'Idle'); a.dir = dirTo(a, layout.pond.x - a.x, layout.pond.y - a.y); }
+				if (a.task === 'bathe') { a.inWater = wading(a); setAnim(a, a.c.anims.Hop ? 'Hop' : 'Idle'); a.dir = dirTo(a, layout.pond.x - a.x, layout.pond.y - a.y); }
 				return;
 			}
-			a.dir = dirTo(a, dx, dy);
+			let mx = dx / d, my = dy / d;
+			// land Pokémon walk around the pond instead of across it
+			if (!isSwimmer(a) && inPond(a.x + mx * speed * dt * 4, a.y + my * speed * dt * 4, 1.12)) {
+				const p = layout.pond;
+				let nx = (a.x - p.x) / (p.rx * p.rx), ny = (a.y - p.y) / (p.ry * p.ry); // outward normal of the ellipse
+				const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+				let tx = -ny, ty = nx; // along the rim, whichever way heads toward the target
+				if (tx * mx + ty * my < 0) { tx = -tx; ty = -ty; }
+				const push = inPond(a.x, a.y, 1.1) ? 0.6 : 0; // step out if already on the water
+				mx = tx + nx * push; my = ty + ny * push;
+				const ml = Math.hypot(mx, my) || 1; mx /= ml; my /= ml;
+			}
+			a.dir = dirTo(a, mx, my);
 			setAnim(a, 'Walk');
-			a.x += dx / d * speed * dt; a.y += dy / d * speed * dt;
+			a.x += mx * speed * dt; a.y += my * speed * dt;
+			if (isSwimmer(a)) a.inWater = wading(a);
 		} else {
 			a.timer -= dt;
 			if (a.task === 'sleep' && Math.random() < dt * 0.6) particles.push({ kind: 'z', x: a.x + 10, y: a.y - 26, vy: -9, vx: 4, life: 2.2 });
@@ -217,7 +245,7 @@
 		ctx.globalAlpha = alpha;
 		if (a.inWater) {
 			// only the top of the body shows above the water
-			ctx.save(); ctx.beginPath(); ctx.rect(a.x - w / 2, a.y - h, w, h * 0.5 + 6); ctx.clip();
+			ctx.save(); ctx.beginPath(); ctx.rect(a.x - w / 2, a.y - h * 1.5, w, h * 1.5 - 6); ctx.clip(); // hide what's below the waterline
 			ctx.drawImage(im, a.frame * an.fw, row * an.fh, an.fw, an.fh, Math.round(a.x - w / 2), Math.round(a.y - h / 2 - 8), w, h);
 			ctx.restore();
 			ctx.strokeStyle = night ? 'rgba(160,200,255,.5)' : 'rgba(255,255,255,.7)'; ctx.lineWidth = 2;
@@ -290,11 +318,10 @@
 		acc += dt;
 		if (acc > 1) {
 			acc = 0; updateBlocked();
-			// anyone stuck behind a panel walks back out into the open
-			for (const a of actors) if (a.phase !== 'go' && !a.inWater && !isFree(a.x, a.y)) { const p = freeGroundPoint(); a.task = 'wander'; a.tx = p.x; a.ty = p.y; a.phase = 'go'; }
+			evictStuck();
 			// the panels grew or shrank: move the pond and bushes into the visible space again
 			const o = openAreas(), key = `${W}x${H}:${Math.round(o.left / 40)}:${Math.round(o.bottom / 60)}`;
-			if (key !== layoutKey) { planLayout(); paintLandscape(); for (const a of actors) if (a.task === 'eat' || a.task === 'bathe') a.task = null; }
+			if (key !== layoutKey) { planLayout(); paintLandscape(); for (const a of actors) if (a.task === 'eat' || a.task === 'bathe') a.task = null; evictStuck(); }
 		}
 		for (const a of actors) { stepActor(a, dt); advance(a, dt); }
 		for (const g of ghosts) { stepGhost(g, dt); advance(g, dt); }
@@ -368,6 +395,7 @@
 			if (reduceMotion) draw(0);
 		},
 		setPaused(v) { paused = !!v; },
+		_debug: () => ({ actors, layout, wading }), // for testing
 	};
 
 	window.addEventListener('resize', () => { clearTimeout(resize.t); resize.t = setTimeout(resize, 150); });
