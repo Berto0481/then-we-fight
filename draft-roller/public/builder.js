@@ -110,7 +110,7 @@ function moveInfo(name, learnable) {
 	if (!m) return '<span style="color:var(--accent2)">Unknown move</span>';
 	const warn = learnable && !learnable.includes(m) ? ' <span class="tag" title="This Pokémon can\'t normally learn it. Your Fusions format still allows it.">not learnable</span>' : '';
 	return `<span class="type" style="background:${TYPE_COLORS[m.t] || '#777'}">${m.t}</span> ${m.c}` +
-		`${m.p ? ` · ${m.p} BP` : ''}${m.a ? ` · ${m.a}%` : ''}${warn} <span class="muted" title="${esc(m.d)}">ⓘ</span>`;
+		`${m.p ? `, ${m.p} BP` : ''}${m.a ? `, ${m.a}%` : ''}${warn} <span class="muted" title="${esc(m.d)}">ⓘ</span>`;
 }
 function natureLabel(n) {
 	const nat = NATURES[n];
@@ -194,7 +194,7 @@ function renderBuilder() {
 			<div class="note">In your Fusion Showdown: Teambuilder → New Team → format <b>[Gen 9] National Dex Hackmons Fusions</b> → Import from text → paste → Save. Then challenge your friend.</div>
 			<div id="bproblems" style="margin-top:8px"></div>
 			<textarea id="bpaste" readonly style="min-height:260px;margin-top:8px">${esc(exportTeam())}</textarea>
-			<div class="center" style="padding:8px 0"><button class="primary" id="bCopy">COPY TEAM</button></div>
+			<div class="center" style="padding:8px 0"><button class="primary" id="bCopy">Copy team</button></div>
 		</div>`;
 	bindBuilder();
 	renderProblems();

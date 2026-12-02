@@ -5,125 +5,181 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Draft Roller</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;600;700&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
 <style>
+/* Pokémon game look: a battle-field backdrop, white dialogue boxes with a navy double frame,
+   a red device header, electric-yellow buttons. Rolled Pokémon stand on oval battle platforms. */
 :root {
-	--bg: #0d1020; --panel: #161a30; --panel2: #1d2240; --line: #2b3157; --text: #e8eaf6; --dim: #9096b8;
-	--accent: #ffcb3d; --accent2: #ff5d5d; --good: #46d39a; --p1: #4fa3ff; --p2: #ff6b9a;
+	--sky: #a9dcf5; --grass: #8fcf6e; --ink: #263052; --frame: #33416b; --frame-in: #a9b9dc;
+	--box: #fdfdf8; --box2: #eef3fa; --red: #dc3a2e; --yellow: #f8d030; --hi: #d1361d;
+	--dim: #5f6a8f; --good: #2f9e57; --accent2: #d1361d; --p1: #3b82d6; --p2: #e2487a;
+	/* old names still used by inline styles */
+	--panel: var(--box); --panel2: var(--box2); --text: var(--ink); --accent: var(--yellow); --line: var(--frame);
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: radial-gradient(1200px 600px at 50% -200px, #262c5a 0%, var(--bg) 60%) fixed; color: var(--text);
-	font: 15px/1.45 Inter, system-ui, sans-serif; min-height: 100vh; }
-h1, h2, h3, .display { font-family: 'Chakra Petch', Inter, sans-serif; letter-spacing: .02em; margin: 0; }
-button { font: inherit; cursor: pointer; border: 0; border-radius: 10px; padding: 10px 16px; background: var(--panel2); color: var(--text); border: 1px solid var(--line); }
-button:hover:not(:disabled) { border-color: var(--accent); }
+body { margin: 0; color: var(--ink); font: 15px/1.5 Nunito, system-ui, sans-serif; min-height: 100vh;
+	background:
+		radial-gradient(60% 18% at 50% 104%, rgba(255,255,255,.35), transparent 70%),
+		linear-gradient(180deg, var(--sky) 0%, #c8ebf8 46%, #b6e39a 46.2%, var(--grass) 100%) fixed; }
+h1, h2, h3, .display { font-family: 'Pixelify Sans', Nunito, sans-serif; font-weight: 600; margin: 0; letter-spacing: .01em; }
+:focus-visible { outline: 3px solid var(--p1); outline-offset: 2px; }
+
+/* dialogue box frame: navy outer line, pale inner line, hard pixel shadow */
+.panel { background: var(--box); border: 3px solid var(--frame); border-radius: 12px; padding: 16px;
+	box-shadow: inset 0 0 0 3px var(--box), inset 0 0 0 5px var(--frame-in), 4px 4px 0 rgba(38,48,82,.25); }
+
+button { font: 600 15px 'Pixelify Sans', Nunito, sans-serif; cursor: pointer; border-radius: 10px; padding: 9px 16px;
+	background: var(--box); color: var(--ink); border: 3px solid var(--frame); box-shadow: 0 3px 0 var(--frame); transition: transform .08s, box-shadow .08s; }
+button:hover:not(:disabled) { background: #fff7d1; }
+button:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 0 0 var(--frame); }
 button:disabled { opacity: .45; cursor: not-allowed; }
-button.primary { background: var(--accent); color: #1a1400; border: 0; font-weight: 700; font-family: 'Chakra Petch'; font-size: 17px; letter-spacing: .04em; }
-button.primary:hover:not(:disabled) { filter: brightness(1.08); }
-button.danger { color: var(--accent2); }
-input, select { font: inherit; background: #0f1328; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+button.primary { background: var(--yellow); font-size: 18px; color: #3a2a00; }
+button.primary:hover:not(:disabled) { background: #ffdc4a; }
+button.danger { color: var(--hi); }
+input, select { font: 600 15px Nunito, sans-serif; background: #fff; color: var(--ink); border: 2px solid var(--frame-in); border-radius: 8px; padding: 7px 10px; }
+input:focus, select:focus { border-color: var(--p1); outline: none; }
 input[type=number] { width: 70px; }
-header { display: flex; align-items: center; gap: 16px; padding: 14px 22px; border-bottom: 1px solid var(--line); background: rgba(13,16,32,.7); backdrop-filter: blur(6px); position: sticky; top: 0; z-index: 5; }
-header h1 { font-size: 22px; }
-header h1 span { color: var(--accent); }
-.pill { background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 13px; color: var(--dim); }
-.pill b { color: var(--text); }
+input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--red); vertical-align: -3px; margin-right: 4px; }
+
+/* red device header */
+header { display: flex; align-items: center; gap: 14px; padding: 10px 22px; background: linear-gradient(180deg, #e8473a, var(--red));
+	border-bottom: 4px solid #8f1f17; position: sticky; top: 0; z-index: 5; color: #fff; }
+.lens { width: 34px; height: 34px; border-radius: 50%; flex: none; background: radial-gradient(circle at 35% 35%, #bfe9ff 0 18%, #3fa7e6 40%, #1d5f9a 100%);
+	border: 3px solid #fff; box-shadow: 0 0 0 2px #8f1f17; }
+.leds { display: flex; gap: 5px; }
+.leds i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid #8f1f17; }
+.leds i:nth-child(1) { background: #ff8a80; } .leds i:nth-child(2) { background: #ffe066; } .leds i:nth-child(3) { background: #7be08d; }
+header h1 { font-size: 26px; text-shadow: 2px 2px 0 #8f1f17; }
+.pill { background: rgba(255,255,255,.92); color: var(--dim); border-radius: 999px; padding: 4px 12px; font-size: 13px; border: 2px solid #8f1f17; }
+.pill b { color: var(--ink); }
+header button.danger { border-color: #8f1f17; box-shadow: 0 3px 0 #8f1f17; }
 .spacer { flex: 1; }
+
 main { display: grid; grid-template-columns: 1fr minmax(380px, 1.6fr) 1fr; gap: 18px; padding: 18px 22px; max-width: 1500px; margin: 0 auto; }
-@media (max-width: 1050px) { main { grid-template-columns: 1fr; } .stage { order: -1; } }
-.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
-.team h2 { font-size: 18px; display: flex; align-items: center; gap: 8px; }
-.team .dot { width: 10px; height: 10px; border-radius: 50%; }
-.team.active { box-shadow: 0 0 0 2px var(--accent), 0 0 30px rgba(255,203,61,.15); }
-.turn-tag { font-size: 11px; background: var(--accent); color: #1a1400; padding: 2px 8px; border-radius: 999px; font-family: Inter; font-weight: 700; }
+@media (max-width: 1050px) { main { grid-template-columns: 1fr; } .stage { order: -1; } header { flex-wrap: wrap; } }
+
+/* party panels */
+.team h2 { font-size: 20px; display: flex; align-items: center; gap: 8px; }
+.team .dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--frame); }
+.team.active { box-shadow: inset 0 0 0 3px var(--box), inset 0 0 0 5px var(--yellow), 4px 4px 0 rgba(38,48,82,.25), 0 0 0 4px var(--yellow); }
+.cursor { color: var(--hi); font-family: 'Pixelify Sans'; animation: nudge 1s steps(2) infinite; }
+@keyframes nudge { 50% { transform: translateX(3px); } }
+.turn-tag { font: 700 12px 'Pixelify Sans'; background: var(--yellow); color: #3a2a00; padding: 2px 8px; border-radius: 6px; border: 2px solid var(--frame); }
 .slots { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
-.slot { display: flex; align-items: center; gap: 10px; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 6px 10px; min-height: 64px; }
-.slot.empty { justify-content: center; color: var(--dim); border-style: dashed; font-size: 13px; }
+.slot { display: flex; align-items: center; gap: 10px; background: linear-gradient(90deg, #e3eefc, #f6f9ff); border: 2px solid var(--frame-in); border-radius: 14px 30px 30px 14px; padding: 6px 10px; min-height: 64px; }
+.slot.empty { justify-content: center; color: var(--dim); border-style: dashed; font-size: 13px; background: rgba(255,255,255,.5); }
 .slot .spr { width: 56px; height: 56px; flex: none; display: grid; place-items: center; }
-.slot .spr img { max-width: 56px; max-height: 56px; image-rendering: auto; }
-.slot .nm { font-weight: 600; }
-.slot .ab { font-size: 13px; color: var(--accent); }
-.slot .ab.none { color: var(--dim); font-style: italic; }
+.slot .spr img { max-width: 56px; max-height: 56px; }
+.slot .nm { font-weight: 800; }
+.slot .ab { font-size: 13px; color: var(--hi); font-weight: 700; }
+.slot .ab.none { color: var(--dim); font-style: italic; font-weight: 500; }
 .slot.hidden-pick { color: var(--dim); }
 .slot .was { font-size: 11px; color: var(--dim); }
-.slot.assignable { cursor: pointer; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
-.slot.assignable:hover { background: #262c55; }
-.card.back { background: repeating-linear-gradient(45deg, #1b2042, #1b2042 10px, #181c3a 10px, #181c3a 20px); min-height: 220px; justify-content: center; color: var(--dim); font-size: 40px; }
-.card.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); transform: translateY(-4px); }
-.evo { font-size: 13px; color: var(--accent); font-weight: 600; }
-.evo small { color: var(--dim); font-weight: 400; }
+.slot.assignable { cursor: pointer; border-color: var(--yellow); background: #fff7d1; box-shadow: 0 0 0 2px var(--yellow); }
+.slot.assignable:hover { background: #ffeea0; }
+
+/* center stage */
+.stage { min-height: 480px; display: flex; flex-direction: column; gap: 14px; }
+.stage h2 { font-size: 26px; text-align: center; }
+.sub { text-align: center; color: var(--dim); }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.card { --tc: #9aa3b8; background: linear-gradient(180deg, color-mix(in srgb, var(--tc) 32%, #fff) 0 142px, var(--box) 142px);
+	border: 3px solid var(--frame); border-radius: 12px; padding: 12px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 7px;
+	box-shadow: 3px 3px 0 rgba(38,48,82,.25); transition: transform .12s; }
+.fresh .card { animation: pop .35s ease both; }
+.card.clickable { cursor: pointer; }
+.card.clickable:hover { transform: translateY(-4px); box-shadow: 3px 7px 0 rgba(38,48,82,.25); }
+/* the battle platform */
+.card .big { height: 124px; width: 100%; display: grid; place-items: end center; position: relative; }
+.card .big::before { content: ''; position: absolute; bottom: 2px; left: 50%; width: 132px; height: 30px; transform: translateX(-50%); border-radius: 50%;
+	background: radial-gradient(ellipse at 50% 40%, #e9f6d9 0 35%, #b9dc8f 60%, #86b965 100%); box-shadow: 0 3px 0 rgba(38,48,82,.25); }
+.card .big img { max-height: 112px; max-width: 150px; position: relative; margin-bottom: 12px; }
+.card h3 { font-size: 20px; }
+.tag { font: 600 12px 'Pixelify Sans'; color: var(--hi); }
+.card.back { background: repeating-linear-gradient(45deg, #dfe8f6, #dfe8f6 10px, #eef3fa 10px, #eef3fa 20px); min-height: 220px; justify-content: center; color: var(--frame-in); font: 600 44px 'Pixelify Sans'; }
+.card.selected { box-shadow: 0 0 0 4px var(--yellow), 3px 3px 0 rgba(38,48,82,.25); transform: translateY(-4px); }
+.evo { font-size: 13px; color: var(--hi); font-weight: 800; }
+.evo small { color: var(--dim); font-weight: 500; }
 .branches { width: 100%; font-size: 12px; color: var(--dim); display: flex; flex-direction: column; gap: 2px; }
+/* HP-bar style stats */
+.stats { width: 100%; font-size: 11px; color: var(--dim); display: grid; grid-template-columns: 30px 28px 1fr; gap: 3px 6px; align-items: center; font-weight: 700; }
+.stats .bar { height: 7px; border-radius: 4px; background: #404a66; border: 1px solid var(--frame); overflow: hidden; }
+.stats .bar i { display: block; height: 100%; }
+.stats .num { color: var(--ink); text-align: right; }
+.bst { font: 600 12px 'Pixelify Sans'; color: var(--dim); }
+.ability-card { --tc: var(--yellow); align-items: stretch; text-align: left; background: var(--box); border-top-width: 8px; border-top-color: var(--yellow); }
+.ability-card h3 { color: var(--ink); }
+.ability-card p { margin: 0; color: var(--dim); font-size: 13px; }
+.picked-banner { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.picked-banner img { max-height: 80px; }
 .assign-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 .assign-row button { display: flex; align-items: center; gap: 6px; padding: 6px 12px 6px 6px; }
 .assign-row img { max-height: 44px; max-width: 48px; }
-.note { font-size: 12px; color: var(--dim); }
+.types { display: flex; gap: 4px; flex-wrap: wrap; justify-content: inherit; }
+.card .types { justify-content: center; }
+.type { font: 700 11px 'Pixelify Sans'; padding: 2px 8px; border-radius: 6px; color: #fff; text-shadow: 1px 1px 0 rgba(0,0,0,.35); border: 1px solid rgba(0,0,0,.25); }
+
+/* forms */
+.center { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 20px 0; }
+.form-grid { display: grid; grid-template-columns: 1fr auto; gap: 10px 14px; align-items: center; }
+.form-grid label { color: var(--ink); font-weight: 700; }
+.form-grid .hint { grid-column: 1 / -1; font-size: 12px; color: var(--dim); margin-top: -6px; }
+.checks { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.checks label { font-weight: 700; }
+.seat-row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.note { font-size: 12px; color: var(--dim); font-weight: 500; }
+.muted { color: var(--dim); }
+textarea { width: 100%; min-height: 160px; background: #fff; color: var(--ink); border: 2px solid var(--frame-in); border-radius: 10px; padding: 10px; font: 13px/1.45 ui-monospace, Consolas, monospace; }
+
+/* battle text box log */
+.textbox { position: relative; background: var(--box); border: 4px solid var(--frame); border-radius: 14px; padding: 14px 20px 18px;
+	box-shadow: inset 0 0 0 3px var(--box), inset 0 0 0 6px var(--red), 4px 4px 0 rgba(38,48,82,.25); }
+.textbox h3 { font-size: 15px; color: var(--dim); margin-bottom: 6px; }
+.log { max-height: 200px; overflow: auto; font-size: 15px; display: flex; flex-direction: column-reverse; gap: 3px; font-weight: 700; }
+.log div { color: var(--dim); font-weight: 500; }
+.log div:first-child { color: var(--ink); font-weight: 800; }
+.textbox::after { content: '▼'; position: absolute; right: 18px; bottom: 8px; color: var(--hi); font-size: 13px; animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
+.toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--box); color: var(--ink); padding: 10px 18px; border-radius: 10px;
+	border: 3px solid var(--frame); box-shadow: inset 0 0 0 2px var(--red), 4px 4px 0 rgba(38,48,82,.3); font-weight: 800; z-index: 9; animation: pop .2s; }
+@keyframes pop { from { opacity: 0; transform: scale(.92) translateY(10px); } to { opacity: 1; transform: none; } }
+.toast { animation-name: toastIn; } @keyframes toastIn { from { opacity: 0; } to { opacity: 1; } }
+.spin { display: inline-block; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
 /* team builder */
 #builder { max-width: 1500px; margin: 0 auto; padding: 18px 22px; display: flex; flex-direction: column; gap: 16px; }
 .bbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .bcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
 .bcard { display: flex; flex-direction: column; gap: 10px; }
-.bhead { display: flex; align-items: center; gap: 12px; }
+.bhead { display: flex; align-items: center; gap: 12px; padding-bottom: 8px; border-bottom: 2px dashed var(--frame-in); }
 .bhead img { max-height: 72px; max-width: 80px; }
-.bhead h3 { font-size: 19px; }
-.bhead .ab { font-size: 13px; color: var(--accent); margin-top: 2px; }
+.bhead h3 { font-size: 21px; }
+.bhead .ab { font-size: 13px; color: var(--hi); font-weight: 800; margin-top: 2px; }
 .bgrid { display: grid; grid-template-columns: 80px 1fr; gap: 6px 10px; align-items: center; }
-.bgrid label { color: var(--dim); font-size: 13px; }
+.bgrid label { color: var(--dim); font-size: 13px; font-weight: 700; }
 .bgrid input, .bgrid select { width: 100%; }
 .bmoves { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .bmove input { width: 100%; }
-.minfo { font-size: 11px; color: var(--dim); margin-top: 3px; min-height: 18px; display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.minfo { font-size: 11px; color: var(--dim); margin-top: 3px; min-height: 18px; display: flex; gap: 4px; align-items: center; flex-wrap: wrap; font-weight: 700; }
 .minfo .type { font-size: 10px; padding: 1px 6px; }
-.minfo .tag { font-size: 10px; color: var(--accent2); }
+.minfo .tag { font-size: 11px; color: var(--hi); }
 .bstats { width: 100%; border-collapse: collapse; font-size: 13px; }
-.bstats th { color: var(--dim); font-weight: 500; text-align: left; font-size: 12px; }
-.bstats td { padding: 2px 4px; }
+.bstats th { color: var(--dim); font-weight: 700; text-align: left; font-size: 12px; }
+.bstats td { padding: 2px 4px; font-weight: 700; }
 .bstats input { width: 64px; padding: 4px 6px; }
-.bstats td[data-stat] { font-weight: 700; text-align: right; }
-.bstats .plus { color: var(--good); } .bstats .minus { color: var(--accent2); }
-.evleft { font-size: 12px; color: var(--dim); text-align: right; }
-.evleft.over { color: var(--accent2); font-weight: 700; }
-.types { display: flex; gap: 4px; flex-wrap: wrap; }
-.type { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; padding: 2px 8px; border-radius: 6px; color: #fff; text-shadow: 0 1px 1px rgba(0,0,0,.35); }
-.stage { min-height: 480px; display: flex; flex-direction: column; gap: 14px; }
-.stage h2 { font-size: 24px; text-align: center; }
-.sub { text-align: center; color: var(--dim); }
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
-.card { background: linear-gradient(180deg, var(--panel2), #151935); border: 1px solid var(--line); border-radius: 16px; padding: 14px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; transition: transform .15s, border-color .15s; }
-.fresh .card { animation: pop .35s ease both; }
-.card.clickable { cursor: pointer; }
-.card.clickable:hover { transform: translateY(-4px); border-color: var(--accent); }
-.card .big { height: 120px; display: grid; place-items: center; }
-.card .big img { max-height: 120px; max-width: 150px; }
-.card h3 { font-size: 18px; }
-.tag { font-size: 11px; color: var(--accent); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
-.stats { width: 100%; font-size: 11px; color: var(--dim); display: grid; grid-template-columns: 30px 28px 1fr; gap: 2px 6px; align-items: center; }
-.stats .bar { height: 6px; border-radius: 3px; background: #0f1328; overflow: hidden; }
-.stats .bar i { display: block; height: 100%; border-radius: 3px; }
-.stats .num { color: var(--text); text-align: right; }
-.bst { font-size: 12px; color: var(--dim); }
-.ability-card { align-items: stretch; text-align: left; }
-.ability-card h3 { color: var(--accent); }
-.ability-card p { margin: 0; color: var(--dim); font-size: 13px; }
-@keyframes pop { from { opacity: 0; transform: scale(.9) translateY(10px); } to { opacity: 1; transform: none; } }
-.center { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 20px 0; }
-.form-grid { display: grid; grid-template-columns: 1fr auto; gap: 10px 14px; align-items: center; }
-.form-grid label { color: var(--dim); }
-.form-grid .hint { grid-column: 1 / -1; font-size: 12px; color: var(--dim); margin-top: -6px; }
-.checks { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
-.seat-row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
-.log { max-height: 220px; overflow: auto; font-size: 13px; color: var(--dim); display: flex; flex-direction: column-reverse; gap: 2px; }
-.toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--accent2); color: #fff; padding: 10px 18px; border-radius: 10px; font-weight: 600; z-index: 9; animation: pop .2s; }
-textarea { width: 100%; min-height: 160px; background: #0f1328; color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font: 13px/1.4 ui-monospace, Consolas, monospace; }
-.picked-banner { display: flex; align-items: center; justify-content: center; gap: 12px; }
-.picked-banner img { max-height: 80px; }
-.muted { color: var(--dim); }
-.spin { display: inline-block; animation: spin 1s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
+.bstats td[data-stat] { font: 600 15px 'Pixelify Sans'; text-align: right; }
+.bstats .plus { color: var(--good); } .bstats .minus { color: var(--hi); }
+.evleft { font-size: 12px; color: var(--dim); text-align: right; font-weight: 700; }
+.evleft.over { color: var(--hi); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
 <header>
-	<h1>DRAFT <span>ROLLER</span></h1>
+	<span class="lens" aria-hidden="true"></span><span class="leds" aria-hidden="true"><i></i><i></i><i></i></span>
+	<h1>Draft Roller</h1>
 	<span class="pill" id="roundPill"></span>
 	<span class="pill" id="poolPill"></span>
 	<span class="spacer"></span>
@@ -137,7 +193,7 @@ textarea { width: 100%; min-height: 160px; background: #0f1328; color: var(--tex
 </main>
 <section id="builder" style="display:none"></section>
 <div style="max-width:1500px;margin:0 auto;padding:0 22px 22px">
-	<div class="panel"><h3 class="display" style="font-size:15px;margin-bottom:8px">Draft log</h3><div class="log" id="log"></div></div>
+	<div class="textbox"><h3>What's happening</h3><div class="log" id="log"></div></div>
 </div>
 
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
@@ -173,7 +229,7 @@ function nextSprite(img) {
 }
 const types = t => `<div class="types">${t.map(x => `<span class="type" style="background:${TYPE_COLORS[x] || '#777'}">${x}</span>`).join('')}</div>`;
 function statBars(st) {
-	const color = v => v >= 120 ? '#46d39a' : v >= 90 ? '#a6d84a' : v >= 60 ? '#ffcb3d' : '#ff8a5d';
+	const color = v => v >= 90 ? '#58d858' : v >= 60 ? '#f8d030' : '#f85838'; // HP-bar colours
 	return `<div class="stats">${st.map((v, i) => `<span>${STAT_NAMES[i]}</span><span class="num">${v}</span><span class="bar"><i style="width:${Math.min(100, v / 1.8)}%;background:${color(v)}"></i></span>`).join('')}</div>
 		<div class="bst">BST ${st.reduce((a, b) => a + b, 0)}</div>`;
 }
@@ -271,9 +327,10 @@ function monCard(p, i, clickable) {
 		evo = types(p.t);
 		stats = statBars(p.st);
 	}
-	return `<div class="card ${clickable ? 'clickable' : ''}" data-mon="${i}" style="animation-delay:${i * 90}ms">
+	const tint = TYPE_COLORS[(fin.length === 1 ? fin[0] : p).t[0]] || '#9aa3b8';
+	return `<div class="card ${clickable ? 'clickable' : ''}" data-mon="${i}" style="--tc:${tint};animation-delay:${i * 90}ms">
 		<div class="big">${sprite(p.s)}</div>
-		${p.m ? `<div class="tag">${/Primal/.test(p.n) ? 'Primal' : 'Mega'}</div>` : p.x ? '<div class="tag">Gigantamax</div>' : p.tag ? `<div class="tag">${p.tag.split('').map(c => TAGS[c]).join(' · ')}</div>` : ''}
+		${p.m ? `<div class="tag">${/Primal/.test(p.n) ? 'Primal' : 'Mega'}</div>` : p.x ? '<div class="tag">Gigantamax</div>' : p.tag ? `<div class="tag">${p.tag.split('').map(c => TAGS[c]).join(' / ')}</div>` : ''}
 		<h3>${esc(p.n)}</h3>${evo}${stats}</div>`;
 }
 const backs = n => `<div class="cards">${Array.from({ length: n }, (_, i) => `<div class="card back" style="animation-delay:${i * 90}ms">?</div>`).join('')}</div>`;
@@ -294,8 +351,8 @@ function render() {
 	$('poolPill').innerHTML = `<b>${S.poolLeft}</b> Pokémon left in pool`;
 	$('mePill').innerHTML = MODE === 'test' ? '<b>Test mode</b>: you play both seats'
 		: MODE === 'menu' ? 'Choose how to play'
-		: MODE === 'host' ? `Room <b>${esc(NET.code)}</b> · ${NET.friend ? '<span style="color:var(--good)">friend connected</span>' : 'waiting for friend'}`
-		: MODE === 'guest' ? `Room <b>${esc(NET.code)}</b> · ${NET.status === 'connected' ? '<span style="color:var(--good)">connected</span>' : esc(NET.status || 'connecting…')}`
+		: MODE === 'host' ? `Room <b>${esc(NET.code)}</b>, ${NET.friend ? '<span style="color:var(--good)">friend connected</span>' : 'waiting for friend'}`
+		: MODE === 'guest' ? `Room <b>${esc(NET.code)}</b>, ${NET.status === 'connected' ? '<span style="color:var(--good)">connected</span>' : esc(NET.status || 'connecting…')}`
 		: seat === null ? 'Spectating' : `You: <b>${esc(S.players[seat].name)}</b>`;
 	$('resetBtn').style.display = seat === null || MODE === 'menu' ? 'none' : '';
 
@@ -306,8 +363,8 @@ function render() {
 		el.classList.toggle('active', active);
 		let slots = '';
 		for (let k = 0; k < R; k++) slots += teamSlot(p && p.team[k], k, i, seat);
-		el.innerHTML = `<h2><span class="dot" style="background:var(--p${i + 1})"></span>${p ? esc(p.name) : `Seat ${i + 1} (empty)`}
-			${active ? '<span class="turn-tag">TURN</span>' : ''}${MODE !== 'test' && seat === i ? '<span class="muted" style="font-size:13px;font-family:Inter">(you)</span>' : ''}</h2>
+		el.innerHTML = `<h2>${active ? '<span class="cursor" aria-hidden="true">▶</span>' : `<span class="dot" style="background:var(--p${i + 1})"></span>`}${p ? esc(p.name) : `Seat ${i + 1} (empty)`}
+			${active ? '<span class="turn-tag">Turn</span>' : ''}${MODE !== 'test' && seat === i ? '<span class="muted" style="font-size:13px;font-family:Inter">(you)</span>' : ''}</h2>
 			${p && (p.hidden || p.abilitiesHidden) ? `<div class="note" style="margin-top:4px">${p.hidden && p.abilitiesHidden ? 'Pokémon and abilities' : p.hidden ? 'Pokémon' : 'Abilities'} are hidden until the draft ends.</div>` : ''}
 			<div class="slots">${slots}</div>`;
 	}
@@ -338,7 +395,7 @@ function stageHTML(seat) {
 			return html + `<div class="center"><div class="sub">Test mode runs entirely in this browser. You play both seats.<br>To draft with a friend on another PC, run the Draft Roller server.</div>
 				<input id="name0" placeholder="Player 1 name" maxlength="20" value="${esc(localStorage.getItem('dr-local0') || 'Player 1')}" style="width:240px;text-align:center">
 				<input id="name1" placeholder="Player 2 name" maxlength="20" value="${esc(localStorage.getItem('dr-local1') || 'Player 2')}" style="width:240px;text-align:center">
-				<button class="primary" id="localSeatBtn">CONTINUE</button></div>`;
+				<button class="primary" id="localSeatBtn">Continue</button></div>`;
 		}
 		if (seat === null) {
 			return html + `<div class="center"><input id="nameIn" placeholder="Your name" maxlength="20" value="${esc(myName)}" style="width:240px;text-align:center;font-size:17px">
@@ -371,7 +428,7 @@ function stageHTML(seat) {
 				<label><input type="checkbox" id="s_gmax" ${st.gmax ? 'checked' : ''}> Gigantamax &amp; Eternamax</label>
 				<div class="note">Every Pokémon you draft becomes its final evolution. Once a Pokémon is rolled, its whole evolution line (and forms) is out of the pool for both players. Abilities are drafted after all the Pokémon.</div>
 			</div>
-			<div class="center"><button class="primary" id="startBtn" ${S.players[0] && S.players[1] ? '' : 'disabled'}>START DRAFT</button>
+			<div class="center"><button class="primary" id="startBtn" ${S.players[0] && S.players[1] ? '' : 'disabled'}>Start draft</button>
 			<div class="sub">${S.players[0] && S.players[1] ? 'Both players are here.' : 'Waiting for the other player to take a seat…'}</div>
 			${MODE === 'server' ? '<button id="leaveBtn" style="font-size:13px;padding:6px 12px">Leave seat</button>' : MODE === 'test' || MODE === 'host' || MODE === 'guest' ? '<button id="menuBtn" style="font-size:13px;padding:6px 12px">Back to menu</button>' : ''}</div>`;
 	}
@@ -379,7 +436,7 @@ function stageHTML(seat) {
 	if (S.phase === 'roll') {
 		const n = Math.max(1, Math.min(st.maxOptions, st.monOptions + st.increment * (S.round - 1)));
 		return `<h2>Pokémon round ${S.round}</h2><div class="center">
-			${mine ? `<button class="primary" id="rollBtn" style="font-size:22px;padding:18px 34px">ROLL ${n} POKÉMON</button><div class="sub">Your turn. Anything rolled, and its evolution line, leaves the pool for both of you.</div>`
+			${mine ? `<button class="primary" id="rollBtn" style="font-size:24px;padding:16px 34px">Roll ${n} Pokémon</button><div class="sub">Your turn. Anything rolled, and its evolution line, leaves the pool for both of you.</div>`
 				: `<div class="sub" style="font-size:18px"><span class="spin">◐</span> Waiting for <b>${turnName}</b> to roll ${n} Pokémon…</div>`}
 		</div>`;
 	}
@@ -395,7 +452,7 @@ function stageHTML(seat) {
 		if (S.optionsHidden) return `<h2>${turnName} is choosing an evolution…</h2>${backs(S.options.length)}`;
 		const team = S.players[S.turn].team, cur = team[team.length - 1];
 		return `<h2>${mine ? `What should ${esc(cur.mon.n)} evolve into?` : `${turnName} is choosing what ${esc(cur.mon.n)} evolves into…`}</h2>
-			<div class="cards">${S.options.map((f, i) => `<div class="card ${mine ? 'clickable' : ''}" data-evo="${i}" style="animation-delay:${i * 70}ms">
+			<div class="cards">${S.options.map((f, i) => `<div class="card ${mine ? 'clickable' : ''}" data-evo="${i}" style="--tc:${TYPE_COLORS[f.t[0]]};animation-delay:${i * 70}ms">
 				<div class="big">${sprite(f.s)}</div><h3>${esc(f.n)}</h3>${types(f.t)}${statBars(f.st)}</div>`).join('')}</div>`;
 	}
 
@@ -418,15 +475,15 @@ function stageHTML(seat) {
 	if (S.phase === 'done') {
 		const exp = i => S.players[i].team.map(e => `${finalOf(e).n}\nAbility: ${e.ability.n}\n`).join('\n');
 		const buildBtns = MODE === 'test'
-			? [0, 1].map(i => `<button class="primary" data-build="${i}">BUILD ${esc(S.players[i].name).toUpperCase()}'S TEAM</button>`).join(' ')
-			: seat !== null ? `<button class="primary" data-build="${seat}" style="font-size:19px;padding:14px 28px">BUILD MY TEAM</button>` : '';
+			? [0, 1].map(i => `<button class="primary" data-build="${i}">Build ${esc(S.players[i].name)}'s team</button>`).join(' ')
+			: seat !== null ? `<button class="primary" data-build="${seat}" style="font-size:19px;padding:14px 28px">Build my team</button>` : '';
 		return `<h2>Draft complete!</h2>
 			<div class="center" style="padding:6px 0">${buildBtns}
 			<div class="sub">Pick items, moves, nature, EVs and IVs, then copy one ready-to-paste team for Showdown.</div></div>
 			<div class="sub">Or copy just the drafted Pokémon and abilities:</div>
 			${[0, 1].map(i => `<div><h3 style="margin:6px 0">${esc(S.players[i].name)}'s team</h3><textarea readonly id="exp${i}">${esc(exp(i))}</textarea>
 			<button data-copy="${i}" style="margin-top:6px">Copy ${esc(S.players[i].name)}'s team</button></div>`).join('')}
-			<div class="center">${seat !== null ? '<button class="primary" id="againBtn">NEW DRAFT</button>' : ''}</div>`;
+			<div class="center">${seat !== null ? '<button class="primary" id="againBtn">New draft</button>' : ''}</div>`;
 	}
 	return '';
 }
@@ -656,13 +713,13 @@ function menuHTML() {
 			<input id="menuName" placeholder="Your name" maxlength="20" value="${esc(myName)}" style="width:260px;text-align:center;font-size:17px">
 		</div>
 		${joinCode ? '' : `<div class="center" style="padding:6px 0">
-			<button class="primary" id="hostBtn" style="font-size:19px;padding:14px 28px">HOST ONLINE</button>
+			<button class="primary" id="hostBtn" style="font-size:19px;padding:14px 28px">Host online</button>
 			<div class="sub">Get a room code and send your friend the link.</div>
 			${resumable ? `<button id="resumeBtn">Resume room ${esc(saved.code)} (draft in progress)</button>` : ''}
 		</div>`}
 		<div class="center" style="padding:6px 0">
-			<div class="seat-row"><input id="joinCode" placeholder="ROOM CODE" maxlength="5" value="${esc(joinCode.toUpperCase())}" style="width:150px;text-align:center;font-size:17px;letter-spacing:.15em;text-transform:uppercase">
-			<button ${joinCode ? 'class="primary"' : ''} id="joinBtn">JOIN</button></div>
+			<div class="seat-row"><input id="joinCode" placeholder="Room code" maxlength="5" value="${esc(joinCode.toUpperCase())}" style="width:150px;text-align:center;font-size:17px;letter-spacing:.15em;text-transform:uppercase">
+			<button ${joinCode ? 'class="primary"' : ''} id="joinBtn">Join</button></div>
 			<div class="sub">Your friend hosts, you type their code.</div>
 		</div>
 		<div class="center" style="padding:4px 0"><button id="testBtn" style="font-size:13px;padding:6px 12px">Test mode (one screen, you play both seats)</button></div>`;
@@ -672,7 +729,7 @@ function roomBoxHTML() {
 	if (MODE === 'guest') return `<div class="panel" style="background:var(--panel2);padding:10px 14px;text-align:center">You're in room <b>${esc(NET.code)}</b>. Either of you can change the settings or start.</div>`;
 	return `<div class="panel" style="background:var(--panel2);padding:12px 14px;text-align:center">
 		<div class="sub">Room code</div>
-		<div class="display" style="font-size:34px;letter-spacing:.2em;color:var(--accent)">${esc(NET.code)}</div>
+		<div class="display" style="font-size:34px;letter-spacing:.2em;color:var(--hi)">${esc(NET.code)}</div>
 		<div class="seat-row" style="margin-top:6px"><button id="copyLinkBtn">Copy invite link</button></div>
 		<div class="note" style="margin-top:6px">${NET.friend ? 'Your friend is here.' : 'Send your friend the link (or the code). Keep this tab open while you draft.'}</div>
 	</div>`;
