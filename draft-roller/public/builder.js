@@ -45,7 +45,7 @@ function loadSets(seat, team) {
 	return team.map((e, i) => {
 		const d = saved[setKey(seat, i, e)];
 		return {
-			item: '', moves: ['', '', '', ''], nature: 'Serious', level: 100, tera: e.final.t[0],
+			item: '', moves: ['', '', '', ''], nature: 'Serious', level: 50, tera: e.final.t[0],
 			evs: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
 			ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 },
 			...(d || {}),

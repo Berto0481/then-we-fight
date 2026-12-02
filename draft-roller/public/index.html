@@ -146,6 +146,10 @@ textarea { width: 100%; min-height: 160px; background: #fff; color: var(--ink); 
 @keyframes pop { from { opacity: 0; transform: scale(.92) translateY(10px); } to { opacity: 1; transform: none; } }
 .toast { animation-name: toastIn; } @keyframes toastIn { from { opacity: 0; } to { opacity: 1; } }
 .spin { display: inline-block; animation: spin 1s linear infinite; }
+.slot[data-info] { cursor: pointer; }
+.slot[data-info]:hover { border-color: var(--p1); }
+.modal { position: fixed; inset: 0; background: rgba(38,48,82,.45); display: grid; place-items: center; z-index: 20; padding: 16px; }
+.modal-card { width: min(340px, 100%); animation: pop .2s ease both; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* team builder */
@@ -239,15 +243,15 @@ function toast(msg) {
 	setTimeout(() => t.remove(), 3200);
 }
 
-const MON_PHASES = ['roll', 'pickMon', 'chooseEvo'];
-const TURN_PHASES = ['roll', 'pickMon', 'chooseEvo', 'pickAbility'];
+const MON_STAGES = ['roll', 'pickMon', 'chooseEvo'];
 let lastOptionsSig = '';
-let selectedAbility = null; // ability card you clicked, waiting for you to pick a Pokémon
+let selectedAbility = null; // free-assign mode: ability card you clicked, waiting for you to pick a Pokémon
+let testSeat = 0; // test mode: which player you're controlling right now
 
 function localSeatFor(type) {
 	if (type === 'join') return undefined;
 	if (MODE === 'host') return 0; // online host always plays seat 1
-	if (TURN_PHASES.includes(S.phase) && ['roll', 'pickMon', 'chooseEvo', 'pickAbility'].includes(type)) return S.turn;
+	if (MODE === 'test' && S.phase !== 'lobby') return testSeat;
 	return S.players[0] ? 0 : S.players[1] ? 1 : undefined;
 }
 function localRefresh() {
@@ -295,22 +299,33 @@ async function refreshNow() {
 
 // ---------- rendering helpers ----------
 const finalOf = e => e.final || e.mon;
+const openSlot = p => p.team.findIndex(e => !e.ability);
+function stageLabel(p) {
+	const R = S.settings.rounds;
+	if (!p) return '';
+	if (p.stage === 'done') return 'Done ✓';
+	if (p.stage === 'pickAbility') return `Abilities ${p.round}/${R}`;
+	if (MON_STAGES.includes(p.stage)) return `Pokémon ${p.round}/${R}`;
+	return '';
+}
 function teamSlot(entry, k, seat, mySeat) {
 	if (!entry) return `<div class="slot empty">Pick ${k + 1}</div>`;
-	const hiddenAbility = () => `<div class="ab none">${entry.hasAbility ? 'ability hidden' : MON_PHASES.includes(S.phase) ? 'ability round comes later' : 'no ability yet'}</div>`;
+	const p = S.players[seat];
+	const hiddenAbility = () => `<div class="ab none">${entry.hasAbility ? 'ability hidden' : MON_STAGES.includes(p.stage) ? 'ability round comes later' : 'no ability yet'}</div>`;
 	if (entry.hidden) {
 		return `<div class="slot hidden-pick"><div class="spr" style="font-size:28px">?</div><div><div class="nm">Hidden pick</div>
 			${entry.ability ? `<div class="ab">${esc(entry.ability.n)}</div>` : hiddenAbility()}</div></div>`;
 	}
 	const f = finalOf(entry);
-	const assignable = S.phase === 'pickAbility' && seat === S.turn && mySeat === seat && !entry.ability && selectedAbility !== null;
+	const assignable = p.stage === 'pickAbility' && S.settings.freeAbilities && mySeat === seat && !entry.ability && selectedAbility !== null;
+	const next = p.stage === 'pickAbility' && !S.settings.freeAbilities && openSlot(p) === k;
 	let ab;
 	if (entry.abilityHidden) ab = hiddenAbility();
 	else if (entry.ability) ab = `<div class="ab">${esc(entry.ability.n)}</div>`;
 	else if (!entry.final) ab = `<div class="ab none">choosing evolution…</div>`;
-	else if (MON_PHASES.includes(S.phase)) ab = `<div class="ab none">ability round comes later</div>`;
-	else ab = `<div class="ab none">${assignable ? '← click to give the ability' : 'needs an ability'}</div>`;
-	return `<div class="slot ${assignable ? 'assignable' : ''}" ${assignable ? `data-slot="${k}"` : ''}>
+	else if (MON_STAGES.includes(p.stage)) ab = `<div class="ab none">ability round comes later</div>`;
+	else ab = `<div class="ab none">${assignable ? '← click to give the ability' : next ? 'choosing its ability now' : 'needs an ability'}</div>`;
+	return `<div class="slot ${assignable ? 'assignable' : ''} ${next ? 'assignable' : ''}" ${assignable ? `data-slot="${k}"` : `data-info="${seat}:${k}"`} title="Click to see stats">
 		<div class="spr">${sprite(f.s)}</div><div><div class="nm">${esc(f.n)}</div>
 		${f.n !== entry.mon.n ? `<div class="was">drafted as ${esc(entry.mon.n)}</div>` : ''}${types(f.t)}${ab}</div></div>`;
 }
@@ -322,7 +337,7 @@ function monCard(p, i, clickable) {
 		stats = statBars(fin[0].st);
 	} else if (fin.length > 1) {
 		evo = `<div class="evo">→ you choose <small>(${fin.length} evolutions)</small></div>`;
-		stats = `<div class="branches">${fin.map(f => `<div>${esc(f.n)} · ${f.t.join('/')} · BST ${f.st.reduce((a, b) => a + b, 0)}</div>`).join('')}</div>`;
+		stats = `<div class="branches">${fin.map(f => `<div>${esc(f.n)}: ${f.t.join('/')}, BST ${f.st.reduce((a, b) => a + b, 0)}</div>`).join('')}</div>`;
 	} else {
 		evo = types(p.t);
 		stats = statBars(p.st);
@@ -334,21 +349,49 @@ function monCard(p, i, clickable) {
 		<h3>${esc(p.n)}</h3>${evo}${stats}</div>`;
 }
 const backs = n => `<div class="cards">${Array.from({ length: n }, (_, i) => `<div class="card back" style="animation-delay:${i * 90}ms">?</div>`).join('')}</div>`;
+function miniCard(entry) {
+	const f = finalOf(entry);
+	return `<div class="card" style="--tc:${TYPE_COLORS[f.t[0]]};max-width:260px;margin:0 auto">
+		<div class="big">${sprite(f.s)}</div><h3>${esc(f.n)}</h3>${types(f.t)}${statBars(f.st)}</div>`;
+}
+function showInfo(entry) {
+	const f = finalOf(entry);
+	const box = document.createElement('div');
+	box.className = 'modal';
+	box.innerHTML = `<div class="panel modal-card" role="dialog" aria-label="${esc(f.n)} stats">
+		<div class="card" style="--tc:${TYPE_COLORS[f.t[0]]};border:0;box-shadow:none">
+			<div class="big">${sprite(f.s)}</div><h3>${esc(f.n)}</h3>
+			${f.n !== entry.mon.n ? `<div class="note">drafted as ${esc(entry.mon.n)}</div>` : ''}
+			${types(f.t)}${entry.ability ? `<div class="evo">${esc(entry.ability.n)}</div><div class="note">${esc(entry.ability.d || '')}</div>` : ''}
+			${statBars(f.st)}</div>
+		<div class="center" style="padding:6px 0 0"><button id="infoClose">Close</button></div></div>`;
+	document.body.appendChild(box);
+	const close = () => box.remove();
+	box.onclick = e => { if (e.target === box) close(); };
+	box.querySelector('#infoClose').onclick = close;
+	box.querySelector('#infoClose').focus();
+	box.onkeydown = e => { if (e.key === 'Escape') close(); };
+}
 
 // ---------- rendering ----------
+function mySeatNow() {
+	if (MODE === 'menu') return null;
+	if (MODE === 'host') return S.players[0] ? 0 : null;
+	if (MODE === 'guest') return S.players[1] ? 1 : null;
+	if (MODE === 'test') return S.phase === 'lobby' ? (S.players[0] && S.players[1] ? 0 : null) : testSeat;
+	const valid = me.seat !== null && S.players[me.seat] && S.players[me.seat].name.toLowerCase() === myName.toLowerCase();
+	return valid ? me.seat : null;
+}
 function render() {
-	const mySeatValid = me.seat !== null && S.players[me.seat] && S.players[me.seat].name.toLowerCase() === myName.toLowerCase();
-	let seat = mySeatValid ? me.seat : null;
-	if (MODE === 'test') seat = TURN_PHASES.includes(S.phase) ? S.turn : (S.players[0] && S.players[1] ? 0 : null);
-	if (MODE === 'host') seat = S.players[0] ? 0 : null;
-	if (MODE === 'guest') seat = S.players[1] ? 1 : null;
-	if (MODE === 'menu') seat = null;
-	if (S.phase !== 'pickAbility' || seat !== S.turn) selectedAbility = null;
+	const seat = mySeatNow();
+	const P = seat !== null ? S.players[seat] : null;
+	if (!P || P.stage !== 'pickAbility') selectedAbility = null;
 	const R = S.settings.rounds;
 
 	$('roundPill').innerHTML = S.phase === 'lobby' ? 'Setting up' : S.phase === 'done' ? '<b>Draft complete</b>'
-		: S.phase === 'pickAbility' ? `Abilities <b>${S.round}</b> / ${R}` : `Pokémon <b>${S.round}</b> / ${R}`;
-	$('poolPill').innerHTML = `<b>${S.poolLeft}</b> Pokémon left in pool`;
+		: P ? (P.stage === 'done' ? '<b>You\'re done</b>' : stageLabel(P).replace(/(\d+)\//, '<b>$1</b> / ')) : 'Drafting';
+	$('poolPill').style.display = S.phase === 'lobby' ? '' : 'none';
+	$('poolPill').innerHTML = `<b>${S.poolSize}</b> Pokémon in the pool`;
 	$('mePill').innerHTML = MODE === 'test' ? '<b>Test mode</b>: you play both seats'
 		: MODE === 'menu' ? 'Choose how to play'
 		: MODE === 'host' ? `Room <b>${esc(NET.code)}</b>, ${NET.friend ? '<span style="color:var(--good)">friend connected</span>' : 'waiting for friend'}`
@@ -359,13 +402,15 @@ function render() {
 	for (const i of [0, 1]) {
 		const p = S.players[i];
 		const el = $('team' + i);
-		const active = TURN_PHASES.includes(S.phase) && S.turn === i;
-		el.classList.toggle('active', active);
+		const drafting = S.phase === 'drafting' && p && p.stage !== 'done';
+		const isMe = MODE === 'test' ? (S.phase !== 'lobby' && i === testSeat) : seat === i;
+		el.classList.toggle('active', drafting && isMe);
 		let slots = '';
 		for (let k = 0; k < R; k++) slots += teamSlot(p && p.team[k], k, i, seat);
-		el.innerHTML = `<h2>${active ? '<span class="cursor" aria-hidden="true">▶</span>' : `<span class="dot" style="background:var(--p${i + 1})"></span>`}${p ? esc(p.name) : `Seat ${i + 1} (empty)`}
-			${active ? '<span class="turn-tag">Turn</span>' : ''}${MODE !== 'test' && seat === i ? '<span class="muted" style="font-size:13px;font-family:Inter">(you)</span>' : ''}</h2>
-			${p && (p.hidden || p.abilitiesHidden) ? `<div class="note" style="margin-top:4px">${p.hidden && p.abilitiesHidden ? 'Pokémon and abilities' : p.hidden ? 'Pokémon' : 'Abilities'} are hidden until the draft ends.</div>` : ''}
+		el.innerHTML = `<h2>${drafting && isMe ? '<span class="cursor" aria-hidden="true">▶</span>' : `<span class="dot" style="background:var(--p${i + 1})"></span>`}${p ? esc(p.name) : `Seat ${i + 1} (empty)`}
+			${S.phase !== 'lobby' && p ? `<span class="turn-tag" ${p.stage === 'done' ? 'style="background:#bdeec9"' : ''}>${stageLabel(p)}</span>` : ''}
+			${MODE !== 'test' && seat === i ? '<span class="muted" style="font-size:13px">(you)</span>' : ''}</h2>
+			${p && (p.hidden || p.abilitiesHidden) ? `<div class="note" style="margin-top:4px">${p.hidden && p.abilitiesHidden ? 'Pokémon and abilities' : p.hidden ? 'Pokémon' : 'Abilities'} stay hidden. You'll see them in battle.</div>` : ''}
 			<div class="slots">${slots}</div>`;
 	}
 
@@ -374,7 +419,7 @@ function render() {
 	const typed = $('nameIn') ? $('nameIn').value : null;
 	$('stage').innerHTML = stageHTML(seat);
 	// play the card animation only when new options appear, not on every update
-	const sig = S.phase + '|' + JSON.stringify(S.options);
+	const sig = S.phase + '|' + (P ? P.stage + JSON.stringify(P.options) : '');
 	$('stage').classList.toggle('fresh', sig !== lastOptionsSig);
 	lastOptionsSig = sig;
 	if (typed !== null && $('nameIn')) $('nameIn').value = typed;
@@ -382,110 +427,119 @@ function render() {
 	bindStage(seat);
 }
 
-function stageHTML(seat) {
+function lobbyHTML(seat) {
 	const st = S.settings;
-	const turnName = S.players[S.turn] ? esc(S.players[S.turn].name) : '';
-	const mine = seat !== null && seat === S.turn;
-
-	if (S.phase === 'lobby') {
-		let html = `<h2>Set up the draft</h2>`;
-		if (MODE === 'menu') return menuHTML();
-		if ((MODE === 'host' || MODE === 'guest') && seat === null) return html + `<div class="center"><div class="sub"><span class="spin">◐</span> ${esc(NET.status || 'Connecting…')}</div></div>`;
-		if (MODE === 'test' && seat === null) {
-			return html + `<div class="center"><div class="sub">Test mode runs entirely in this browser. You play both seats.<br>To draft with a friend on another PC, run the Draft Roller server.</div>
-				<input id="name0" placeholder="Player 1 name" maxlength="20" value="${esc(localStorage.getItem('dr-local0') || 'Player 1')}" style="width:240px;text-align:center">
-				<input id="name1" placeholder="Player 2 name" maxlength="20" value="${esc(localStorage.getItem('dr-local1') || 'Player 2')}" style="width:240px;text-align:center">
-				<button class="primary" id="localSeatBtn">Continue</button></div>`;
-		}
-		if (seat === null) {
-			return html + `<div class="center"><input id="nameIn" placeholder="Your name" maxlength="20" value="${esc(myName)}" style="width:240px;text-align:center;font-size:17px">
-				<div class="seat-row">${[0, 1].map(i => {
-					const p = S.players[i];
-					return `<button data-seat="${i}">${p ? `Seat ${i + 1}: ${esc(p.name)} (rejoin)` : `Sit in seat ${i + 1}`}</button>`;
-				}).join('')}</div><div class="sub">Both players take a seat, then either one starts the draft.</div></div>`;
-		}
-		return html + roomBoxHTML() + `<div class="form-grid">
-				<label>Rounds (Pokémon per player)</label><input type="number" id="s_rounds" min="1" max="20" value="${st.rounds}">
-				<label>Pokémon per roll (round 1)</label><input type="number" id="s_monOptions" min="1" max="30" value="${st.monOptions}">
-				<label>Add per round (incremental)</label><input type="number" id="s_increment" min="-10" max="10" value="${st.increment}">
-				<div class="hint">0 = always the same. 1 = round 1 rolls ${st.monOptions}, round 2 rolls ${st.monOptions + 1}, and so on.</div>
-				<label>Most Pokémon per roll</label><input type="number" id="s_maxOptions" min="1" max="30" value="${st.maxOptions}">
-				<label>Abilities per roll</label><input type="number" id="s_abilityOptions" min="1" max="30" value="${st.abilityOptions}">
-				<label>Who goes first</label><select id="s_first">${[0, 1].map(i => `<option value="${i}" ${S.first === i ? 'selected' : ''}>${S.players[i] ? esc(S.players[i].name) : 'Seat ' + (i + 1)}</option>`).join('')}</select>
-			</div>
-			<div class="checks">
-				<label><input type="checkbox" id="s_showOptions" ${st.showOptions ? 'checked' : ''}> Opponent can see the Pokémon you roll</label>
-				<label><input type="checkbox" id="s_showPicks" ${st.showPicks ? 'checked' : ''}> Opponent can see the Pokémon you draft</label>
-				<label><input type="checkbox" id="s_showAbilityOptions" ${st.showAbilityOptions ? 'checked' : ''}> Opponent can see the abilities you roll</label>
-				<label><input type="checkbox" id="s_showAbilityPicks" ${st.showAbilityPicks ? 'checked' : ''}> Opponent can see the abilities you give out</label>
-				${MODE === 'test' ? '<div class="note">Hiding only matters when you play on two screens. Test mode always shows everything.</div>' : '<div class="note">Hidden picks are revealed to both players when the draft ends.</div>'}
-				<div class="note" style="margin-top:6px">Include in the pool:</div>
-				<label><input type="checkbox" id="s_legendary" ${st.legendary ? 'checked' : ''}> Legendary</label>
-				<label><input type="checkbox" id="s_mythical" ${st.mythical ? 'checked' : ''}> Mythical</label>
-				<label><input type="checkbox" id="s_ultraBeasts" ${st.ultraBeasts ? 'checked' : ''}> Ultra Beast</label>
-				<label><input type="checkbox" id="s_paradox" ${st.paradox ? 'checked' : ''}> Paradox</label>
-				<label><input type="checkbox" id="s_megas" ${st.megas ? 'checked' : ''}> Mega &amp; Primal <span class="note">(all of them, even legendary ones)</span></label>
-				<label><input type="checkbox" id="s_gmax" ${st.gmax ? 'checked' : ''}> Gigantamax &amp; Eternamax</label>
-				<div class="note">Every Pokémon you draft becomes its final evolution. Once a Pokémon is rolled, its whole evolution line (and forms) is out of the pool for both players. Abilities are drafted after all the Pokémon.</div>
-			</div>
-			<div class="center"><button class="primary" id="startBtn" ${S.players[0] && S.players[1] ? '' : 'disabled'}>Start draft</button>
-			<div class="sub">${S.players[0] && S.players[1] ? 'Both players are here.' : 'Waiting for the other player to take a seat…'}</div>
-			${MODE === 'server' ? '<button id="leaveBtn" style="font-size:13px;padding:6px 12px">Leave seat</button>' : MODE === 'test' || MODE === 'host' || MODE === 'guest' ? '<button id="menuBtn" style="font-size:13px;padding:6px 12px">Back to menu</button>' : ''}</div>`;
+	let html = `<h2>Set up the draft</h2>`;
+	if (MODE === 'menu') return menuHTML();
+	if ((MODE === 'host' || MODE === 'guest') && seat === null) return html + `<div class="center"><div class="sub"><span class="spin">◐</span> ${esc(NET.status || 'Connecting…')}</div></div>`;
+	if (MODE === 'test' && seat === null) {
+		return html + `<div class="center"><div class="sub">Test mode runs entirely in this browser. You play both seats.<br>To draft with a friend on another PC, use Host online.</div>
+			<input id="name0" placeholder="Player 1 name" maxlength="20" value="${esc(localStorage.getItem('dr-local0') || 'Player 1')}" style="width:240px;text-align:center">
+			<input id="name1" placeholder="Player 2 name" maxlength="20" value="${esc(localStorage.getItem('dr-local1') || 'Player 2')}" style="width:240px;text-align:center">
+			<button class="primary" id="localSeatBtn">Continue</button></div>`;
 	}
-
-	if (S.phase === 'roll') {
-		const n = Math.max(1, Math.min(st.maxOptions, st.monOptions + st.increment * (S.round - 1)));
-		return `<h2>Pokémon round ${S.round}</h2><div class="center">
-			${mine ? `<button class="primary" id="rollBtn" style="font-size:24px;padding:16px 34px">Roll ${n} Pokémon</button><div class="sub">Your turn. Anything rolled, and its evolution line, leaves the pool for both of you.</div>`
-				: `<div class="sub" style="font-size:18px"><span class="spin">◐</span> Waiting for <b>${turnName}</b> to roll ${n} Pokémon…</div>`}
-		</div>`;
+	if (seat === null) {
+		return html + `<div class="center"><input id="nameIn" placeholder="Your name" maxlength="20" value="${esc(myName)}" style="width:240px;text-align:center;font-size:17px">
+			<div class="seat-row">${[0, 1].map(i => {
+				const p = S.players[i];
+				return `<button data-seat="${i}">${p ? `Seat ${i + 1}: ${esc(p.name)} (rejoin)` : `Sit in seat ${i + 1}`}</button>`;
+			}).join('')}</div><div class="sub">Both players take a seat, then either one starts the draft.</div></div>`;
 	}
+	const short = S.linesAvailable < S.monsNeeded;
+	return html + roomBoxHTML() + `<div class="form-grid">
+			<label>Rounds (Pokémon per player)</label><input type="number" id="s_rounds" min="1" max="20" value="${st.rounds}">
+			<label>Pokémon per roll (round 1)</label><input type="number" id="s_monOptions" min="1" max="30" value="${st.monOptions}">
+			<label>Add per round (incremental)</label><input type="number" id="s_increment" min="-10" max="10" value="${st.increment}">
+			<div class="hint">0 = always the same. 1 = round 1 rolls ${st.monOptions}, round 2 rolls ${st.monOptions + 1}, and so on.</div>
+			<label>Most Pokémon per roll</label><input type="number" id="s_maxOptions" min="1" max="30" value="${st.maxOptions}">
+			<label>Abilities per roll</label><input type="number" id="s_abilityOptions" min="1" max="30" value="${st.abilityOptions}">
+		</div>
+		<div class="checks">
+			<label><input type="checkbox" id="s_freeAbilities" ${st.freeAbilities ? 'checked' : ''}> Choose which Pokémon gets each ability <span class="note">(off: ability 1 goes to Pokémon 1, and so on)</span></label>
+			<div class="note" style="margin-top:6px">Your opponent can see:</div>
+			<label><input type="checkbox" id="s_showOptions" ${st.showOptions ? 'checked' : ''}> The Pokémon you roll</label>
+			<label><input type="checkbox" id="s_showPicks" ${st.showPicks ? 'checked' : ''}> The Pokémon you draft</label>
+			<label><input type="checkbox" id="s_showAbilityOptions" ${st.showAbilityOptions ? 'checked' : ''}> The abilities you roll</label>
+			<label><input type="checkbox" id="s_showAbilityPicks" ${st.showAbilityPicks ? 'checked' : ''}> The abilities you give out</label>
+			${MODE === 'test' ? '<div class="note">Hiding only matters when you play on two screens. Test mode always shows everything.</div>' : '<div class="note">Anything hidden stays hidden after the draft too. You\'ll see it in battle.</div>'}
+			<div class="note" style="margin-top:6px">Include in the pool:</div>
+			<label><input type="checkbox" id="s_legendary" ${st.legendary ? 'checked' : ''}> Legendary</label>
+			<label><input type="checkbox" id="s_mythical" ${st.mythical ? 'checked' : ''}> Mythical</label>
+			<label><input type="checkbox" id="s_ultraBeasts" ${st.ultraBeasts ? 'checked' : ''}> Ultra Beast</label>
+			<label><input type="checkbox" id="s_paradox" ${st.paradox ? 'checked' : ''}> Paradox</label>
+			<label><input type="checkbox" id="s_megas" ${st.megas ? 'checked' : ''}> Mega &amp; Primal <span class="note">(all of them, even legendary ones)</span></label>
+			<label><input type="checkbox" id="s_gmax" ${st.gmax ? 'checked' : ''}> Gigantamax &amp; Eternamax</label>
+			<div class="note" ${short ? 'style="color:var(--hi);font-weight:800"' : ''}>This draft shows ${S.monsNeeded} Pokémon across both players, each from a different evolution line. The pool has ${S.linesAvailable} lines${short ? ': lower the rolls or include more groups.' : '.'}</div>
+			<div class="note">You both draft at the same time, at your own pace. Every Pokémon you draft becomes its final evolution. Abilities come after all the Pokémon.</div>
+		</div>
+		<div class="center"><button class="primary" id="startBtn" ${S.players[0] && S.players[1] && !short ? '' : 'disabled'}>Start draft</button>
+		<div class="sub">${S.players[0] && S.players[1] ? 'Both players are here.' : 'Waiting for the other player to take a seat…'}</div>
+		${MODE === 'server' ? '<button id="leaveBtn" style="font-size:13px;padding:6px 12px">Leave seat</button>' : MODE === 'test' || MODE === 'host' || MODE === 'guest' ? '<button id="menuBtn" style="font-size:13px;padding:6px 12px">Back to menu</button>' : ''}</div>`;
+}
 
-	if (S.phase === 'pickMon') {
-		if (S.optionsHidden) return `<h2>${turnName} is choosing…</h2><div class="sub">They rolled ${S.options.length} Pokémon. Their options are hidden.</div>${backs(S.options.length)}`;
-		return `<h2>${mine ? 'Choose your Pokémon' : `${turnName} is choosing…`}</h2>
-			<div class="sub">Whatever you pick becomes its final evolution.</div>
-			<div class="cards">${S.options.map((p, i) => monCard(p, i, mine)).join('')}</div>`;
-	}
-
-	if (S.phase === 'chooseEvo') {
-		if (S.optionsHidden) return `<h2>${turnName} is choosing an evolution…</h2>${backs(S.options.length)}`;
-		const team = S.players[S.turn].team, cur = team[team.length - 1];
-		return `<h2>${mine ? `What should ${esc(cur.mon.n)} evolve into?` : `${turnName} is choosing what ${esc(cur.mon.n)} evolves into…`}</h2>
-			<div class="cards">${S.options.map((f, i) => `<div class="card ${mine ? 'clickable' : ''}" data-evo="${i}" style="--tc:${TYPE_COLORS[f.t[0]]};animation-delay:${i * 70}ms">
-				<div class="big">${sprite(f.s)}</div><h3>${esc(f.n)}</h3>${types(f.t)}${statBars(f.st)}</div>`).join('')}</div>`;
-	}
-
-	if (S.phase === 'pickAbility') {
-		if (S.optionsHidden) return `<h2>${turnName} is choosing an ability…</h2><div class="sub">Their options are hidden.</div>${backs(S.options.length)}`;
-		const team = S.players[S.turn].team || [];
-		const open = team.map((e, k) => ({ e, k })).filter(x => !x.e.hidden && !x.e.ability);
-		let html = `<h2>${mine ? 'Choose an ability' : `${turnName} is choosing an ability…`}</h2>
-			<div class="cards">${S.options.map((a, i) => `<div class="card ability-card ${mine ? 'clickable' : ''} ${selectedAbility === i ? 'selected' : ''}" data-ab="${i}" style="animation-delay:${i * 90}ms">
-				<h3>${esc(a.n)}</h3><p>${esc(a.d)}</p></div>`).join('')}</div>`;
-		if (mine) {
-			html += selectedAbility === null
-				? `<div class="sub">Click an ability, then pick which of your Pokémon gets it.</div>`
-				: `<div class="sub">Give <b>${esc(S.options[selectedAbility].n)}</b> to:</div>
-					<div class="assign-row">${open.map(x => `<button data-give="${x.k}">${sprite(finalOf(x.e).s)}${esc(finalOf(x.e).n)}</button>`).join('')}</div>`;
-		}
-		return html;
-	}
+function stageHTML(seat) {
+	if (S.phase === 'lobby') return lobbyHTML(seat);
+	const st = S.settings;
+	const P = seat !== null ? S.players[seat] : null;
+	// test mode: switch between the two players
+	const switcher = MODE === 'test' ? `<div class="seat-row">${[0, 1].map(i => `<button data-as="${i}" ${i === testSeat ? 'class="primary"' : ''}>${esc(S.players[i].name)}: ${stageLabel(S.players[i])}</button>`).join('')}</div>` : '';
+	if (!P) return `<h2>Drafting…</h2><div class="sub">Two players are drafting.</div>`;
+	const other = S.players[1 - seat];
 
 	if (S.phase === 'done') {
 		const exp = i => S.players[i].team.map(e => `${finalOf(e).n}\nAbility: ${e.ability.n}\n`).join('\n');
-		const buildBtns = MODE === 'test'
-			? [0, 1].map(i => `<button class="primary" data-build="${i}">Build ${esc(S.players[i].name)}'s team</button>`).join(' ')
-			: seat !== null ? `<button class="primary" data-build="${seat}" style="font-size:19px;padding:14px 28px">Build my team</button>` : '';
+		const mineIdx = MODE === 'test' ? [0, 1] : [seat];
+		const buildBtns = mineIdx.map(i => `<button class="primary" data-build="${i}" style="font-size:19px;padding:14px 28px">${MODE === 'test' ? `Build ${esc(S.players[i].name)}'s team` : 'Build my team'}</button>`).join(' ');
 		return `<h2>Draft complete!</h2>
 			<div class="center" style="padding:6px 0">${buildBtns}
 			<div class="sub">Pick items, moves, nature, EVs and IVs, then copy one ready-to-paste team for Showdown.</div></div>
 			<div class="sub">Or copy just the drafted Pokémon and abilities:</div>
-			${[0, 1].map(i => `<div><h3 style="margin:6px 0">${esc(S.players[i].name)}'s team</h3><textarea readonly id="exp${i}">${esc(exp(i))}</textarea>
-			<button data-copy="${i}" style="margin-top:6px">Copy ${esc(S.players[i].name)}'s team</button></div>`).join('')}
-			<div class="center">${seat !== null ? '<button class="primary" id="againBtn">New draft</button>' : ''}</div>`;
+			${mineIdx.map(i => `<div><h3 style="margin:6px 0">${esc(S.players[i].name)}'s team</h3><textarea readonly id="exp${i}">${esc(exp(i))}</textarea>
+			<button data-copy="${i}" style="margin-top:6px">Copy ${MODE === 'test' ? esc(S.players[i].name) + "'s" : 'my'} team</button></div>`).join('')}
+			<div class="center"><button class="primary" id="againBtn">New draft</button></div>`;
 	}
-	return '';
+
+	if (P.stage === 'done') {
+		return `${switcher}<h2>You're done!</h2><div class="center">
+			<div class="sub">Waiting for <b>${esc(other.name)}</b> to finish (${stageLabel(other)}).</div>
+			<button class="primary" data-build="${seat}" style="font-size:19px;padding:14px 28px">Build my team while I wait</button></div>`;
+	}
+
+	if (P.stage === 'roll') {
+		const n = Math.max(1, Math.min(st.maxOptions, st.monOptions + st.increment * (P.round - 1)));
+		return `${switcher}<h2>Pokémon round ${P.round}</h2><div class="center">
+			<button class="primary" id="rollBtn" style="font-size:24px;padding:16px 34px">Roll ${n} Pokémon</button>
+			<div class="sub">These are yours alone: nobody else can roll them, or anything from their evolution lines.</div></div>`;
+	}
+
+	if (P.stage === 'pickMon') {
+		return `${switcher}<h2>Choose your Pokémon</h2>
+			<div class="sub">Whatever you pick becomes its final evolution.</div>
+			<div class="cards">${P.options.map((p, i) => monCard(p, i, true)).join('')}</div>`;
+	}
+
+	if (P.stage === 'chooseEvo') {
+		const cur = P.team[P.team.length - 1];
+		return `${switcher}<h2>What should ${esc(cur.mon.n)} evolve into?</h2>
+			<div class="cards">${P.options.map((f, i) => `<div class="card clickable" data-evo="${i}" style="--tc:${TYPE_COLORS[f.t[0]]};animation-delay:${i * 70}ms">
+				<div class="big">${sprite(f.s)}</div><h3>${esc(f.n)}</h3>${types(f.t)}${statBars(f.st)}</div>`).join('')}</div>`;
+	}
+
+	if (P.stage === 'pickAbility') {
+		const abilityCards = `<div class="cards">${P.options.map((a, i) => `<div class="card ability-card clickable ${selectedAbility === i ? 'selected' : ''}" data-ab="${i}" style="animation-delay:${i * 90}ms">
+			<h3>${esc(a.n)}</h3><p>${esc(a.d)}</p></div>`).join('')}</div>`;
+		if (!st.freeAbilities) {
+			const cur = P.team[openSlot(P)];
+			return `${switcher}<h2>Choose an ability for ${esc(finalOf(cur).n)}</h2>${miniCard(cur)}${abilityCards}
+				<div class="sub">Click any Pokémon on your team to see its stats.</div>`;
+		}
+		const open = P.team.map((e, k) => ({ e, k })).filter(x => !x.e.ability);
+		return `${switcher}<h2>Choose an ability</h2>${abilityCards}` + (selectedAbility === null
+			? `<div class="sub">Click an ability, then pick which of your Pokémon gets it. Click a Pokémon on your team to see its stats.</div>`
+			: `<div class="sub">Give <b>${esc(P.options[selectedAbility].n)}</b> to:</div>
+				<div class="assign-row">${open.map(x => `<button data-give="${x.k}">${sprite(finalOf(x.e).s)}${esc(finalOf(x.e).n)}</button>`).join('')}</div>`);
+	}
+	return switcher;
 }
 
 function bindStage(seat) {
@@ -506,7 +560,7 @@ function bindStage(seat) {
 		settingsEls.forEach(e => s[e.id.slice(2)] = e.type === 'checkbox' ? e.checked : e.value);
 		act('settings', { settings: s });
 	});
-	if ($('startBtn')) $('startBtn').onclick = () => act('start');
+	if ($('startBtn')) $('startBtn').onclick = () => { testSeat = 0; act('start'); };
 	bindMenu();
 	if ($('localSeatBtn')) $('localSeatBtn').onclick = async () => {
 		const n0 = $('name0').value.trim() || 'Player 1', n1 = $('name1').value.trim() || 'Player 2';
@@ -515,13 +569,19 @@ function bindStage(seat) {
 	};
 	if ($('leaveBtn')) $('leaveBtn').onclick = async () => { if (await act('leave')) { me.seat = null; localStorage.removeItem('dr-seat'); refreshNow(); } };
 	if ($('rollBtn')) $('rollBtn').onclick = () => act('roll');
-	if (seat !== null && seat === S.turn) {
-		q('[data-mon]').forEach(c => c.onclick = () => act('pickMon', { index: Number(c.dataset.mon) }));
+	q('[data-as]').forEach(b => b.onclick = () => { testSeat = Number(b.dataset.as); render(); });
+	q('[data-info]').forEach(el => el.onclick = () => {
+		const [s, k] = el.dataset.info.split(':').map(Number);
+		const entry = S.players[s] && S.players[s].team[k];
+		if (entry && !entry.hidden && entry.final) showInfo(entry);
+	});
+	if (seat !== null) {
+		q('[data-mon]').forEach(c => { if (c.classList.contains('clickable')) c.onclick = () => act('pickMon', { index: Number(c.dataset.mon) }); });
 		q('[data-evo]').forEach(c => c.onclick = () => act('chooseEvo', { index: Number(c.dataset.evo) }));
 		q('[data-ab]').forEach(c => c.onclick = () => {
 			const i = Number(c.dataset.ab);
 			const open = S.players[seat].team.filter(e => !e.ability).length;
-			if (open === 1) return act('pickAbility', { index: i }); // only one Pokémon left: give it straight away
+			if (!S.settings.freeAbilities || open === 1) return act('pickAbility', { index: i }); // goes to the next Pokémon
 			selectedAbility = i;
 			render();
 		});
@@ -538,7 +598,7 @@ function bindStage(seat) {
 }
 
 $('resetBtn').onclick = () => {
-	if (confirm('Start a new draft? Both teams are cleared and every Pokémon goes back into the pool.')) act('reset');
+	if (confirm('Start a new draft? Both teams are cleared and new Pokémon are rolled.')) act('reset');
 };
 
 

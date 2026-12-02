@@ -1,16 +1,17 @@
-// Draft engine — the rules of the draft, shared by the server (server.js) and
-// the browser-only test mode (GitHub Pages). It knows nothing about networking.
+// Draft engine — the rules of the draft, shared by the server (server.js), the online host
+// (GitHub Pages) and the one-screen test mode. It knows nothing about networking.
 //
 //   const draft = DraftEngine.create(POKEMON, ABILITIES, randomInt);
 //   draft.act('roll', {}, seat)      -> throws a string on a rule error
 //   draft.view(seat)                 -> state as that seat may see it (null = spectator, 'all' = everything)
 //
-// Standard Draft:
-//   1. Players alternate rolling Pokémon and picking one. Every pick becomes its final
-//      evolution (you choose when the line branches). Anything rolled, and its whole
-//      evolution line, leaves the pool for both players until a new draft.
-//   2. When both teams are full, players alternate rolling abilities and giving one
-//      to a Pokémon on their team.
+// Standard Draft (both players draft at the same time, each at their own pace):
+//   - When the draft starts, every roll for both players is generated up front: no Pokémon and no
+//     evolution line appears twice across both players. Abilities never repeat within a player.
+//   - Each round you reveal your next batch of Pokémon and pick one. Picks become their final
+//     evolution (you choose when the line branches).
+//   - After all your Pokémon, you get one ability roll per Pokémon. By default ability 1 goes to
+//     Pokémon 1 and so on; a setting lets you choose which Pokémon gets each ability instead.
 (function (root, factory) {
 	if (typeof module === 'object' && module.exports) module.exports = factory();
 	else root.DraftEngine = factory();
@@ -19,31 +20,30 @@
 
 	const DEFAULT_SETTINGS = {
 		rounds: 7, monOptions: 3, increment: 0, maxOptions: 10, abilityOptions: 3,
-		// pool filters, one per label. Megas/Primals and Gigantamax/Eternamax follow ONLY their own
-		// toggle (Mega Mewtwo is controlled by "megas", not "legendary").
-		// all off by default: a standard pool of regular Pokémon
+		freeAbilities: false, // false: abilities go to Pokémon in pick order. true: you choose who gets each one
+		// pool filters, one per label. Megas/Primals and Gigantamax/Eternamax follow ONLY their own toggle.
 		megas: false, gmax: false, legendary: false, mythical: false, ultraBeasts: false, paradox: false,
-		// hidden by default: the opponent sees nothing until the draft ends
+		// hidden by default. What's hidden stays hidden, even after the draft.
 		showOptions: false, // opponent can see the Pokémon you roll
 		showPicks: false, // opponent can see the Pokémon you draft
 		showAbilityOptions: false, // opponent can see the abilities you roll
 		showAbilityPicks: false, // opponent can see the abilities you give out
 	};
-	const MON_PHASES = ['roll', 'pickMon', 'chooseEvo'];
 
+	function freshPlayer(name) {
+		return {
+			name, team: [], // [{ mon, final, ability }]
+			stage: 'waiting', // waiting | roll | pickMon | chooseEvo | pickAbility | done
+			round: 1, options: [],
+			monRounds: [], abilityRounds: [], // pre-generated, never sent to other players
+		};
+	}
 	function freshState(settings) {
 		return {
-			phase: 'lobby', // lobby | roll | pickMon | chooseEvo | pickAbility | done
+			phase: 'lobby', // lobby | drafting | done
 			settings: settings || { ...DEFAULT_SETTINGS },
-			players: [null, null], // { name, team: [{ mon, final, ability }] }
-			first: 0,
-			turn: 0,
-			round: 1,
-			options: [],
-			used: [], // sprite ids rolled this draft
-			usedFamilies: [], // evolution families rolled this draft
-			usedBase: [], // base species rolled this draft (covers forms without a family link)
-			log: [], // { t: full text, h: text for players who can't see it, seat, k: 'opt' | 'pick' | 'aopt' | 'apick' }
+			players: [null, null],
+			log: [], // { t: full text, h/hm/ha: text for players who can't see it, seat, k: 'opt' | 'pick' | 'aopt' | 'apick' }
 		};
 	}
 
@@ -53,7 +53,7 @@
 
 		const log = (t, extra) => {
 			state.log.push({ t, ...extra });
-			if (state.log.length > 80) state.log.shift();
+			if (state.log.length > 120) state.log.shift();
 		};
 		const shuffle = arr => {
 			const a = arr.slice();
@@ -63,7 +63,6 @@
 			}
 			return a;
 		};
-		const name = seat => state.players[seat].name;
 		const R = () => state.settings.rounds;
 
 		function allowedByFilters(p, s) {
@@ -72,51 +71,68 @@
 			return (s.legendary || !p.tag.includes('L')) && (s.mythical || !p.tag.includes('M')) &&
 				(s.ultraBeasts || !p.tag.includes('U')) && (s.paradox || !p.tag.includes('P'));
 		}
-		function availablePool() {
+		const filteredPool = () => POKEMON.filter(p => allowedByFilters(p, state.settings));
+		// one Pokémon per evolution line: that's the most a draft can ever show
+		const linesAvailable = () => new Set(filteredPool().map(p => p.f)).size;
+		function optionsForRound(r) {
 			const s = state.settings;
-			const used = new Set(state.used), fams = new Set(state.usedFamilies), bases = new Set(state.usedBase);
-			return POKEMON.filter(p => !used.has(p.s) &&
-				!fams.has(p.f) && !bases.has(p.b) && // a rolled Pokémon takes its whole evolution line and forms with it
-				allowedByFilters(p, s));
+			return Math.max(1, Math.min(s.maxOptions || 30, s.monOptions + s.increment * (r - 1)));
 		}
-		function rollMons(n) {
-			// never two from the same evolution line in one roll
-			const picks = [], fams = new Set();
-			for (const p of shuffle(availablePool())) {
-				if (picks.length >= n) break;
-				if (fams.has(p.f)) continue;
-				picks.push(p);
-				fams.add(p.f);
-			}
-			return picks;
+		function monsNeeded() {
+			let n = 0;
+			for (let r = 1; r <= R(); r++) n += optionsForRound(r);
+			return n * 2;
 		}
-		function optionsThisRound() {
-			const s = state.settings;
-			return Math.max(1, Math.min(s.maxOptions || 30, s.monOptions + s.increment * (state.round - 1)));
-		}
-		const teamFull = seat => state.players[seat].team.length >= R();
-		const unassigned = seat => state.players[seat].team.map((e, i) => e.ability ? -1 : i).filter(i => i >= 0);
 
-		function finishMonPick(me) {
-			// next player's Pokémon turn, or on to abilities
-			const other = 1 - me;
-			if (teamFull(me) && teamFull(other)) return startAbilities();
-			state.turn = teamFull(other) ? me : other;
-			state.round = Math.min(state.players[state.turn].team.length + 1, R());
-			state.options = [];
-			state.phase = 'roll';
+		function generatePools() {
+			// pick one random Pokémon from each evolution line, in random order
+			const byLine = new Map();
+			for (const p of shuffle(filteredPool())) if (!byLine.has(p.f)) byLine.set(p.f, p);
+			const lines = shuffle([...byLine.values()]);
+			const need = monsNeeded();
+			if (lines.length < need) {
+				throw `Not enough Pokémon for these settings: the draft needs ${need} different evolution lines but the pool has ${lines.length}. Lower the rolls or include more groups.`;
+			}
+			let k = 0;
+			for (let r = 1; r <= R(); r++) {
+				for (const seat of [0, 1]) {
+					state.players[seat].monRounds.push(lines.slice(k, k + optionsForRound(r)));
+					k += optionsForRound(r);
+				}
+			}
+			for (const seat of [0, 1]) {
+				const abil = shuffle(ABILITIES);
+				const n = state.settings.abilityOptions;
+				if (abil.length < n * R()) throw `Not enough abilities for ${R()} rolls of ${n}.`;
+				for (let r = 0; r < R(); r++) state.players[seat].abilityRounds.push(abil.slice(r * n, r * n + n));
+			}
 		}
-		function startAbilities() {
-			state.turn = state.first;
-			log(`All Pokémon drafted! Now abilities, starting with ${name(state.turn)}.`);
-			rollAbilities();
+
+		const P = seat => state.players[seat];
+		const unassigned = seat => P(seat).team.map((e, i) => e.ability ? -1 : i).filter(i => i >= 0);
+		function requireStage(me, stage) {
+			if (state.phase !== 'drafting') throw 'The draft is not running.';
+			if (me === undefined || !P(me)) throw 'Take a seat first.';
+			if (P(me).stage !== stage) throw ({ roll: 'Not time to roll.', pickMon: 'Not time to pick a Pokémon.', chooseEvo: 'Not time to choose an evolution.', pickAbility: 'Not time to pick an ability.' })[stage];
 		}
-		function rollAbilities() {
-			state.phase = 'pickAbility';
-			state.round = R() - unassigned(state.turn).length + 1;
-			state.options = shuffle(ABILITIES).slice(0, state.settings.abilityOptions);
-			log(`${name(state.turn)} rolled abilities: ${state.options.map(a => a.n).join(', ')}.`,
-				{ h: `${name(state.turn)} rolled ${state.options.length} abilities.`, seat: state.turn, k: 'aopt' });
+		function nextMon(me) {
+			const p = P(me);
+			p.options = [];
+			if (p.team.length >= R()) return startAbilities(me);
+			p.round = p.team.length + 1;
+			p.stage = 'roll';
+		}
+		function startAbilities(me) {
+			const p = P(me);
+			p.stage = 'pickAbility';
+			p.round = 1;
+			p.options = p.abilityRounds[0];
+			logAbilityRoll(me);
+		}
+		function logAbilityRoll(me) {
+			const p = P(me);
+			log(`${p.name} rolled abilities: ${p.options.map(a => a.n).join(', ')}.`,
+				{ h: `${p.name} rolled ${p.options.length} abilities.`, seat: me, k: 'aopt' });
 		}
 
 		const actions = {
@@ -130,18 +146,18 @@
 				if (taken && me !== seat && taken.name.toLowerCase() !== who.toLowerCase()) {
 					throw `Seat ${seat + 1} is taken by ${taken.name}.`;
 				}
-				if (taken) taken.name = who; else state.players[seat] = { name: who, team: [] };
+				if (taken) taken.name = who; else state.players[seat] = freshPlayer(who);
 				log(`${who} sat in seat ${seat + 1}.`);
 				return { seat };
 			},
 			leave(_, me) {
 				if (me === undefined) throw 'You are not seated.';
-				if (state.phase !== 'lobby' && state.phase !== 'done') throw 'Finish or reset the draft before leaving.';
-				log(`${name(me)} left seat ${me + 1}.`);
+				if (state.phase === 'drafting') throw 'Finish or reset the draft before leaving.';
+				log(`${P(me).name} left seat ${me + 1}.`);
 				state.players[me] = null;
 				return { left: me };
 			},
-			settings({ settings, first }, me) {
+			settings({ settings }, me) {
 				if (me === undefined) throw 'Take a seat first.';
 				if (state.phase !== 'lobby') throw 'Settings can only change before the draft starts.';
 				const n = (v, lo, hi, d) => v !== '' && v !== undefined && Number.isFinite(+v) ? Math.max(lo, Math.min(hi, Math.round(+v))) : d;
@@ -153,6 +169,7 @@
 					increment: n(settings.increment, -10, 10, s.increment),
 					maxOptions: n(settings.maxOptions, 1, 30, s.maxOptions),
 					abilityOptions: n(settings.abilityOptions, 1, 30, s.abilityOptions),
+					freeAbilities: b(settings.freeAbilities, s.freeAbilities),
 					megas: b(settings.megas, s.megas), gmax: b(settings.gmax, s.gmax),
 					legendary: b(settings.legendary, s.legendary), mythical: b(settings.mythical, s.mythical),
 					ultraBeasts: b(settings.ultraBeasts, s.ultraBeasts), paradox: b(settings.paradox, s.paradox),
@@ -160,121 +177,120 @@
 					showAbilityOptions: b(settings.showAbilityOptions, s.showAbilityOptions),
 					showAbilityPicks: b(settings.showAbilityPicks, s.showAbilityPicks),
 				};
-				const f = first !== undefined ? first : settings.first;
-				if (f !== undefined) state.first = Number(f) === 1 ? 1 : 0;
 			},
 			start(_, me) {
 				if (me === undefined) throw 'Take a seat first.';
 				if (state.phase !== 'lobby') throw 'The draft already started.';
 				if (!state.players[0] || !state.players[1]) throw 'Both seats need a player.';
-				state.turn = state.first;
-				state.round = 1;
-				state.phase = 'roll';
-				log(`Draft started: ${R()} Pokémon each, then abilities. ${name(state.turn)} goes first.`);
+				for (const seat of [0, 1]) {
+					const keep = P(seat).name;
+					state.players[seat] = freshPlayer(keep);
+				}
+				generatePools(); // throws if the pool is too small
+				for (const seat of [0, 1]) P(seat).stage = 'roll';
+				state.phase = 'drafting';
+				log(`Draft started: ${R()} Pokémon each, then abilities. Draft at your own pace!`);
 			},
 			roll(_, me) {
-				if (state.phase !== 'roll') throw 'Not time to roll.';
-				if (me !== state.turn) throw "It's not your turn.";
-				const picks = rollMons(optionsThisRound());
-				if (!picks.length) throw 'The pool is empty! Start a new draft.';
-				state.options = picks;
-				for (const p of picks) {
-					state.used.push(p.s);
-					if (!state.usedFamilies.includes(p.f)) state.usedFamilies.push(p.f);
-					if (!state.usedBase.includes(p.b)) state.usedBase.push(p.b);
-				}
-				state.phase = 'pickMon';
-				log(`${name(me)} rolled ${picks.map(p => p.n).join(', ')}.`,
-					{ h: `${name(me)} rolled ${picks.length} Pokémon.`, seat: me, k: 'opt' });
+				requireStage(me, 'roll');
+				const p = P(me);
+				p.options = p.monRounds[p.round - 1];
+				p.stage = 'pickMon';
+				log(`${p.name} rolled ${p.options.map(o => o.n).join(', ')}.`,
+					{ h: `${p.name} rolled ${p.options.length} Pokémon.`, seat: me, k: 'opt' });
 			},
 			pickMon({ index }, me) {
-				if (state.phase !== 'pickMon') throw 'Not time to pick a Pokémon.';
-				if (me !== state.turn) throw "It's not your turn.";
-				const mon = state.options[Number(index)];
+				requireStage(me, 'pickMon');
+				const p = P(me);
+				const mon = p.options[Number(index)];
 				if (!mon) throw 'Pick one of the rolled Pokémon.';
 				const entry = { mon, final: null, ability: null };
-				state.players[me].team.push(entry);
+				p.team.push(entry);
 				if (mon.e.length > 1) {
-					state.options = mon.e;
-					state.phase = 'chooseEvo';
-					log(`${name(me)} picked ${mon.n}.`, { h: `${name(me)} picked a Pokémon.`, seat: me, k: 'pick' });
+					p.options = mon.e;
+					p.stage = 'chooseEvo';
+					log(`${p.name} picked ${mon.n}.`, { h: `${p.name} picked a Pokémon.`, seat: me, k: 'pick' });
 					return;
 				}
 				entry.final = mon.e[0] || mon;
-				log(`${name(me)} picked ${mon.n}${entry.final !== mon ? ` → ${entry.final.n}` : ''}.`,
-					{ h: `${name(me)} picked a Pokémon.`, seat: me, k: 'pick' });
-				finishMonPick(me);
+				log(`${p.name} picked ${mon.n}${entry.final.n !== mon.n ? ` → ${entry.final.n}` : ''}.`,
+					{ h: `${p.name} picked a Pokémon.`, seat: me, k: 'pick' });
+				nextMon(me);
 			},
 			chooseEvo({ index }, me) {
-				if (state.phase !== 'chooseEvo') throw 'Not time to choose an evolution.';
-				if (me !== state.turn) throw "It's not your turn.";
-				const fin = state.options[Number(index)];
+				requireStage(me, 'chooseEvo');
+				const p = P(me);
+				const fin = p.options[Number(index)];
 				if (!fin) throw 'Pick one of the evolutions.';
-				const team = state.players[me].team, entry = team[team.length - 1];
+				const entry = p.team[p.team.length - 1];
 				entry.final = fin;
-				log(`${name(me)}'s ${entry.mon.n} will be ${fin.n}.`, { h: `${name(me)} chose an evolution.`, seat: me, k: 'pick' });
-				finishMonPick(me);
+				log(`${p.name}'s ${entry.mon.n} will be ${fin.n}.`, { h: `${p.name} chose an evolution.`, seat: me, k: 'pick' });
+				nextMon(me);
 			},
 			pickAbility({ index, slot }, me) {
-				if (state.phase !== 'pickAbility') throw 'Not time to pick an ability.';
-				if (me !== state.turn) throw "It's not your turn.";
-				const ability = state.options[Number(index)];
+				requireStage(me, 'pickAbility');
+				const p = P(me);
+				const ability = p.options[Number(index)];
 				if (!ability) throw 'Pick one of the rolled abilities.';
 				const open = unassigned(me);
-				if (slot === undefined || slot === null) {
+				if (!state.settings.freeAbilities) slot = open[0]; // in pick order
+				else if (slot === undefined || slot === null) {
 					if (open.length !== 1) throw 'Now click which of your Pokémon gets it.';
 					slot = open[0];
 				}
 				slot = Number(slot);
 				if (!open.includes(slot)) throw 'That Pokémon already has an ability.';
-				const entry = state.players[me].team[slot];
+				const entry = p.team[slot];
 				entry.ability = ability;
-				log(`${name(me)}'s ${entry.final.n} gets ${ability.n}.`, {
-					h: `${name(me)} gave out an ability.`, // nothing shown
-					hm: `${name(me)} gave an ability to ${entry.final.n}.`, // Pokémon shown, ability hidden
-					ha: `${name(me)} gave ${ability.n} to a Pokémon.`, // ability shown, Pokémon hidden
+				log(`${p.name}'s ${entry.final.n} gets ${ability.n}.`, {
+					h: `${p.name} gave out an ability.`,
+					hm: `${p.name} gave an ability to ${entry.final.n}.`,
+					ha: `${p.name} gave ${ability.n} to a Pokémon.`,
 					seat: me, k: 'apick',
 				});
-				const other = 1 - me;
-				if (!unassigned(me).length && !unassigned(other).length) {
-					state.phase = 'done';
-					state.options = [];
-					log('Draft complete!');
+				if (!unassigned(me).length) {
+					p.stage = 'done';
+					p.options = [];
+					log(`${p.name} finished drafting!`);
+					if (state.players.every(x => x.stage === 'done')) {
+						state.phase = 'done';
+						log('Draft complete! Build your teams and battle.');
+					}
 					return;
 				}
-				state.turn = unassigned(other).length ? other : me;
-				rollAbilities();
+				p.round++;
+				p.options = p.abilityRounds[p.round - 1];
+				logAbilityRoll(me);
 			},
 			reset(_, me) {
 				if (me === undefined) throw 'Take a seat first.';
-				const players = state.players.map(p => p && { name: p.name, team: [] });
-				const { settings, first } = state;
+				const names = state.players.map(p => p && p.name);
+				const { settings } = state;
 				state = freshState(settings);
-				state.players = players;
-				state.first = first;
-				log(`${players[me].name} started a new draft. The full pool is back.`);
+				state.players = names.map(n => n && freshPlayer(n));
+				log(`${names[me]} started a new draft.`);
 			},
 		};
 
-		// What `viewer` is allowed to see. viewer: 0 / 1 = that seat, null = spectator, 'all' = everything.
+		// What `viewer` may see. viewer: 0 / 1 = that seat, null = spectator, 'all' = everything (test mode).
+		// Hidden things stay hidden after the draft too: you only see them at the battle.
 		function view(viewer) {
-			const s = state.settings, open = state.phase === 'done' || state.phase === 'lobby';
-			const all = viewer === 'all' || open;
-			const mine = seat => all || viewer === seat;
-			// rolled options: Pokémon follow showOptions, abilities follow showAbilityOptions,
-			// evolution choices would reveal the pick so they also need showPicks
-			const optionsVisible = state.phase === 'pickAbility' ? s.showAbilityOptions
-				: state.phase === 'chooseEvo' ? s.showOptions && s.showPicks : s.showOptions;
-			const seesOptions = mine(state.turn) || optionsVisible;
+			const s = state.settings;
+			const mine = seat => viewer === 'all' || viewer === seat || state.phase === 'lobby';
 			const seesMons = seat => mine(seat) || s.showPicks;
 			const seesAbilities = seat => mine(seat) || s.showAbilityPicks;
+			function optionsFor(p, seat) {
+				if (mine(seat)) return { options: p.options, optionsHidden: false };
+				const visible = p.stage === 'pickAbility' ? s.showAbilityOptions
+					: p.stage === 'chooseEvo' ? s.showOptions && s.showPicks : s.showOptions;
+				return visible ? { options: p.options, optionsHidden: false } : { options: p.options.map(() => ({ hidden: true })), optionsHidden: true };
+			}
 			return {
-				...state,
-				used: undefined, usedFamilies: undefined, usedBase: undefined,
-				options: seesOptions ? state.options : state.options.map(() => ({ hidden: true })),
-				optionsHidden: !seesOptions,
+				phase: state.phase,
+				settings: state.settings,
 				players: state.players.map((p, seat) => p && {
-					name: p.name,
+					name: p.name, stage: p.stage, round: p.round,
+					...optionsFor(p, seat),
 					team: p.team.map(e => {
 						const out = seesMons(seat) ? { mon: e.mon, final: e.final } : { hidden: true };
 						if (seesAbilities(seat)) out.ability = e.ability;
@@ -285,7 +301,7 @@
 					abilitiesHidden: !seesAbilities(seat),
 				}),
 				log: state.log.map(l => {
-					if (!l.k || mine(l.seat)) return l.t;
+					if (!l.k || viewer === 'all' || viewer === l.seat) return l.t;
 					if (l.k === 'opt') return s.showOptions ? l.t : l.h;
 					if (l.k === 'pick') return s.showPicks ? l.t : l.h;
 					if (l.k === 'aopt') return s.showAbilityOptions ? l.t : l.h;
@@ -297,7 +313,9 @@
 					}
 					return l.h;
 				}),
-				poolLeft: availablePool().length,
+				poolSize: filteredPool().length,
+				linesAvailable: linesAvailable(),
+				monsNeeded: monsNeeded(),
 			};
 		}
 
@@ -309,10 +327,10 @@
 			},
 			view,
 			get state() { return state; },
-			// save/restore the whole draft (used so an online host can refresh without losing it)
 			exportState() { return JSON.parse(JSON.stringify(state)); },
 			restore(saved) {
-				if (!saved || !Array.isArray(saved.players)) return false;
+				if (!saved || !Array.isArray(saved.players) || saved.phase === undefined) return false;
+				if (saved.players.some(p => p && !('stage' in p))) return false; // saved by an older version
 				state = { ...freshState(), ...saved, settings: { ...DEFAULT_SETTINGS, ...saved.settings } };
 				return true;
 			},

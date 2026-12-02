@@ -24,7 +24,8 @@ const viewFor = token => ({ version, server: true, ...draft.view(seatOf(token) ?
 function send(res, code, body, type = 'application/json') {
 	if (res.writableEnded) return;
 	res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
-	res.end(type === 'application/json' ? JSON.stringify(body) : body);
+	// API replies are objects; static files arrive as Buffers and are sent as-is
+	res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
 }
 function bump() {
 	version++;

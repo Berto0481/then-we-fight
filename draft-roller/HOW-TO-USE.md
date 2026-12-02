@@ -31,29 +31,28 @@ If the online mode can't connect on your network:
 Only needs Node.js. Runs on port 8080, so it works alongside your Showdown server (port 8000).
 
 ## Drafting (Standard Draft)
-- Type your name and take a seat (seat 1 or 2). Your friend takes the other one.
-- Either player sets the rules, then presses **START DRAFT**:
+- Type your name and take a seat. Either player sets the rules, then presses **Start draft**:
   - **Rounds**: Pokémon per player (7 for a best-of-3 with a ban).
-  - **Pokémon per roll**: how many you roll each turn (3 for standard).
+  - **Pokémon per roll**: how many you see each round (3 for standard).
   - **Add per round**: makes it incremental, e.g. 1 = 3, 4, 5... (capped by "Most Pokémon per roll").
   - **Abilities per roll**: how many abilities you choose from.
-  - **Hidden information**, four separate switches:
-    Pokémon you roll, Pokémon you draft, abilities you roll, abilities you give out.
-    All four start off (hidden). Anything hidden shows as "?" to your opponent and is revealed to both players when the draft ends.
-  - **Pool filters**, one per label: Legendary, Mythical, Ultra Beast, Paradox, Mega & Primal,
-    Gigantamax & Eternamax. All of them start off. Megas and Gigantamax forms follow only their own toggle:
-    Mega Mewtwo stays in the pool with Legendary off, and leaves only when Mega is off.
-    The header shows how many Pokémon are left in the pool.
+  - **Choose which Pokémon gets each ability**: off by default (ability 1 goes to Pokémon 1, and so on).
+  - **Your opponent can see**: the Pokémon you roll / draft, the abilities you roll / give out.
+    All off by default. Anything hidden **stays hidden after the draft too**: you'll see it in battle.
+  - **Include in the pool**: Legendary, Mythical, Ultra Beast, Paradox, Mega & Primal, Gigantamax & Eternamax
+    (all off by default). Megas and Gigantamax forms follow only their own toggle.
 
-**Part 1: Pokémon.** Take turns: **Roll**, click a Pokémon.
-- Every pick becomes its **final evolution** (pick Squirtle or Wartortle, you get Blastoise).
-  If the line branches (Eevee, Applin, Kubfu, Pichu → Raichu or Alolan Raichu...), you choose which one.
-- Anything rolled, picked or not, leaves the pool for **both** of you, along with its whole
-  evolution line and forms, until someone presses **New draft**. One roll never shows two of the same line.
+**You both draft at the same time, at your own pace.** When the draft starts, every roll for both of you is
+generated up front: no Pokémon and no evolution line appears twice across both players, and your abilities
+never repeat. Each round reveals your next batch.
 
-**Part 2: Abilities.** Once both teams are full, take turns rolling abilities.
-Click an ability, then click which of your Pokémon gets it (your last Pokémon gets it automatically).
-Abilities can repeat.
+**Pokémon.** **Roll**, then click one. Every pick becomes its **final evolution** (Squirtle or Wartortle →
+Blastoise). If the line branches (Eevee, Applin, Kubfu...), you choose which one.
+
+**Abilities.** After your last Pokémon, you get one ability roll per Pokémon: ability 1 goes to Pokémon 1,
+and so on. The Pokémon you're choosing for is shown with its stats. Click any Pokémon on your team to see its stats.
+
+When you're done, you can start building your team while your friend finishes.
 
 Refreshing the page is fine: you keep your seat.
 
