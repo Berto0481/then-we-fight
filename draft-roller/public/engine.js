@@ -18,7 +18,14 @@
 })(typeof self !== 'undefined' ? self : this, function () {
 	'use strict';
 
+	// game modes: which Pokémon make up the pool
+	const MODES = {
+		standard: 'Standard Draft', // everything, shaped by the pool filters below
+		legendary: 'Legendary Draft', // only Legendary and Mythical Pokémon (no Megas, no Gigantamax)
+		mega: 'Mega Draft', // only Megas and Primals
+	};
 	const DEFAULT_SETTINGS = {
+		mode: 'standard',
 		rounds: 7, monOptions: 3, increment: 0, maxOptions: 10, abilityOptions: 3,
 		freeAbilities: false, // false: abilities go to Pokémon in pick order. true: you choose who gets each one
 		abilityRerolls: 1, // rerolls for each ability card, every ability round (0 = none)
@@ -68,6 +75,8 @@
 		const R = () => state.settings.rounds;
 
 		function allowedByFilters(p, s) {
+			if (s.mode === 'legendary') return !p.m && !p.x && /[LM]/.test(p.tag);
+			if (s.mode === 'mega') return !!p.m;
 			if (p.m) return s.megas; // Megas & Primals: only the Mega toggle matters
 			if (p.x) return s.gmax; // Gigantamax & Eternamax: only the Gigantamax toggle matters
 			return (s.legendary || !p.tag.includes('L')) && (s.mythical || !p.tag.includes('M')) &&
@@ -172,6 +181,7 @@
 				const b = (v, d) => v === undefined ? d : !!v;
 				const s = state.settings;
 				state.settings = {
+					mode: MODES[settings.mode] ? settings.mode : s.mode,
 					rounds: n(settings.rounds, 1, 20, s.rounds),
 					monOptions: n(settings.monOptions, 1, 30, s.monOptions),
 					increment: n(settings.increment, -10, 10, s.increment),
@@ -198,7 +208,7 @@
 				generatePools(); // throws if the pool is too small
 				for (const seat of [0, 1]) P(seat).stage = 'roll';
 				state.phase = 'drafting';
-				log(`Draft started: ${R()} Pokémon each, then abilities. Draft at your own pace!`);
+				log(`${MODES[state.settings.mode] || MODES.standard} started: ${R()} Pokémon each, then abilities. Draft at your own pace!`);
 			},
 			roll(_, me) {
 				requireStage(me, 'roll');
@@ -360,5 +370,5 @@
 		};
 	}
 
-	return { create, DEFAULT_SETTINGS };
+	return { create, DEFAULT_SETTINGS, MODES };
 });

@@ -50,6 +50,13 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 button.primary { background: var(--yellow); font-size: 18px; color: #3a2a00; }
 button.primary:hover:not(:disabled) { background: #ffdc4a; }
 button.danger { color: var(--hi); }
+.modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 4px 0 14px; }
+.mode { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 10px 12px; border-radius: 12px; }
+.mode b { font-family: 'Pixelify Sans', Nunito, sans-serif; font-size: 17px; }
+.mode span { font-size: 12.5px; font-weight: 600; color: var(--dim); line-height: 1.3; }
+button.mode.on { background: var(--yellow); color: #26304f; box-shadow: inset 0 0 0 3px var(--frame-in); }
+button.mode.on span { color: #26304f; }
+@media (max-width: 700px) { .modes { grid-template-columns: 1fr; } }
 input, select { font: 600 15px Nunito, sans-serif; background: var(--field); color: var(--ink); border: 2px solid var(--frame-in); border-radius: 8px; padding: 7px 10px; }
 input:focus, select:focus { border-color: var(--p1); outline: none; }
 input[type=number] { width: 70px; }
@@ -412,7 +419,7 @@ function render() {
 	if (!P || P.stage !== 'pickAbility') selectedAbility = null;
 	const R = S.settings.rounds;
 
-	$('roundPill').innerHTML = S.phase === 'lobby' ? 'Setting up' : S.phase === 'done' ? '<b>Draft complete</b>'
+	$('roundPill').innerHTML = S.phase === 'lobby' ? ({ legendary: 'Legendary Draft', mega: 'Mega Draft' }[S.settings.mode] || 'Standard Draft') : S.phase === 'done' ? '<b>Draft complete</b>'
 		: P ? (P.stage === 'done' ? '<b>You\'re done</b>' : stageLabel(P).replace(/(\d+)\//, '<b>$1</b> / ')) : 'Drafting';
 	$('poolPill').style.display = S.phase === 'lobby' ? '' : 'none';
 	$('poolPill').innerHTML = `<b>${S.poolSize}</b> Pokémon in the pool`;
@@ -478,7 +485,15 @@ function lobbyHTML(seat) {
 			}).join('')}</div><div class="sub">Both players take a seat, then either one starts the draft.</div></div>`;
 	}
 	const short = S.linesAvailable < S.monsNeeded;
-	return html + roomBoxHTML() + `<div class="form-grid">
+	const mode = st.mode || 'standard';
+	const MODE_INFO = {
+		standard: ['Standard Draft', 'Any Pokémon. Pool filters below add Legendaries, Megas and more.'],
+		legendary: ['Legendary Draft', 'Only Legendary and Mythical Pokémon.'],
+		mega: ['Mega Draft', 'Only Mega Evolutions and Primals.'],
+	};
+	const modePicker = `<div class="modes">${Object.entries(MODE_INFO).map(([k, [name, desc]]) =>
+		`<button class="mode ${k === mode ? 'on' : ''}" data-mode="${k}" aria-pressed="${k === mode}"><b>${name}</b><span>${desc}</span></button>`).join('')}</div>`;
+	return html + roomBoxHTML() + modePicker + `<div class="form-grid">
 			<label>Rounds (Pokémon per player)</label><input type="number" id="s_rounds" min="1" max="20" value="${st.rounds}">
 			<label>Pokémon per roll (round 1)</label><input type="number" id="s_monOptions" min="1" max="30" value="${st.monOptions}">
 			<label>Add per round (incremental)</label><input type="number" id="s_increment" min="-10" max="10" value="${st.increment}">
@@ -496,15 +511,15 @@ function lobbyHTML(seat) {
 			<label><input type="checkbox" id="s_showAbilityOptions" ${st.showAbilityOptions ? 'checked' : ''}> The abilities you roll</label>
 			<label><input type="checkbox" id="s_showAbilityPicks" ${st.showAbilityPicks ? 'checked' : ''}> The abilities you give out</label>
 			${MODE === 'test' ? '<div class="note">Hiding only matters when you play on two screens. Test mode always shows everything.</div>' : '<div class="note">Anything hidden stays hidden after the draft too. You\'ll see it in battle.</div>'}
-			<div class="note" style="margin-top:6px">Include in the pool:</div>
+			${mode === 'standard' ? `<div class="note" style="margin-top:6px">Include in the pool:</div>
 			<label><input type="checkbox" id="s_legendary" ${st.legendary ? 'checked' : ''}> Legendary</label>
 			<label><input type="checkbox" id="s_mythical" ${st.mythical ? 'checked' : ''}> Mythical</label>
 			<label><input type="checkbox" id="s_ultraBeasts" ${st.ultraBeasts ? 'checked' : ''}> Ultra Beast</label>
 			<label><input type="checkbox" id="s_paradox" ${st.paradox ? 'checked' : ''}> Paradox</label>
 			<label><input type="checkbox" id="s_megas" ${st.megas ? 'checked' : ''}> Mega &amp; Primal <span class="note">(all of them, even legendary ones)</span></label>
-			<label><input type="checkbox" id="s_gmax" ${st.gmax ? 'checked' : ''}> Gigantamax &amp; Eternamax</label>
-			<div class="note" ${short ? 'style="color:var(--hi);font-weight:800"' : ''}>This draft shows ${S.monsNeeded} Pokémon across both players, each from a different evolution line. The pool has ${S.linesAvailable} lines${short ? ': lower the rolls or include more groups.' : '.'}</div>
-			<div class="note">You both draft at the same time, at your own pace. After each pick you choose its stage: as rolled or any later evolution. Abilities come after all the Pokémon.</div>
+			<label><input type="checkbox" id="s_gmax" ${st.gmax ? 'checked' : ''}> Gigantamax &amp; Eternamax</label>` : ''}
+			<div class="note" ${short ? 'style="color:var(--hi);font-weight:800"' : ''}>This draft shows ${S.monsNeeded} Pokémon across both players, each from a different evolution line. The pool has ${S.linesAvailable} lines${short ? (mode === 'standard' ? ': lower the rolls or include more groups.' : ': lower the rolls.') : '.'}</div>
+			<div class="note">You both draft at the same time, at your own pace. ${mode === 'mega' ? '' : 'After each pick you choose its stage: as rolled or any later evolution. '}Abilities come after all the Pokémon.</div>
 		</div>
 		<div class="center"><button class="primary" id="startBtn" ${S.players[0] && S.players[1] && !short ? '' : 'disabled'}>Start draft</button>
 		<div class="sub">${S.players[0] && S.players[1] ? 'Both players are here.' : 'Waiting for the other player to take a seat…'}</div>
@@ -598,6 +613,7 @@ function bindStage(seat) {
 		settingsEls.forEach(e => s[e.id.slice(2)] = e.type === 'checkbox' ? e.checked : e.value);
 		act('settings', { settings: s });
 	});
+	q('[data-mode]').forEach(b => b.onclick = () => act('settings', { settings: { mode: b.dataset.mode } }));
 	if ($('startBtn')) $('startBtn').onclick = () => { testSeat = 0; act('start'); };
 	bindMenu();
 	if ($('localSeatBtn')) $('localSeatBtn').onclick = async () => {
