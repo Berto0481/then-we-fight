@@ -23,6 +23,7 @@
 		standard: 'Standard Draft', // everything, shaped by the pool filters below
 		legendary: 'Legendary Draft', // only Legendary and Mythical Pokémon (no Megas, no Gigantamax)
 		mega: 'Mega Draft', // only Megas and Primals
+		fusion: 'Fusion Draft', // roll 3 fully evolved Pokémon, fuse them: one gives the body, one the types, one the ability
 	};
 	const DEFAULT_SETTINGS = {
 		mode: 'standard',
@@ -143,6 +144,7 @@
 		function allowedByFilters(p, s) {
 			if (s.mode === 'legendary') return !p.m && !p.x && /[LM]/.test(p.tag) && !(p.v || p.e || []).length; // final forms only
 			if (s.mode === 'mega') return !!p.m;
+			if (s.mode === 'fusion' && (p.v || p.e || []).length) return false; // fully evolved only, then the usual filters
 			if (p.m) return s.megas; // Megas & Primals: only the Mega toggle matters
 			if (p.x) return s.gmax; // Gigantamax & Eternamax: only the Gigantamax toggle matters
 			return (s.legendary || !p.tag.includes('L')) && (s.mythical || !p.tag.includes('M')) &&
@@ -154,11 +156,12 @@
 		// that exact Pokémon (Solgaleo and Lunala, or Charizard-Mega-X and -Y, can both show up)
 		// (forms that only change with the held item, like Arceus and Silvally types, still count as one Pokémon)
 		const SAME_MON = ['Arceus', 'Silvally', 'Genesect', 'Magearna', 'Zarude'];
-		const blockKey = p => state.settings.mode === 'standard' || !state.settings.mode ? p.f
+		const blockKey = p => ['standard', 'fusion'].includes(state.settings.mode) || !state.settings.mode ? p.f
 			: state.settings.mode === 'legendary' && SAME_MON.includes(p.b) ? p.b : p.n;
 		const linesAvailable = () => new Set(filteredPool().map(blockKey)).size;
 		function optionsForRound(r) {
 			const s = state.settings;
+			if (s.mode === 'fusion') return 3;
 			return Math.max(1, Math.min(s.maxOptions || 30, s.monOptions + s.increment * (r - 1)));
 		}
 		function monsNeeded() {
@@ -174,7 +177,7 @@
 			const lines = shuffle([...byLine.values()]);
 			const need = monsNeeded();
 			if (lines.length < need) {
-				throw `Not enough Pokémon for these settings: the draft needs ${need} different ${state.settings.mode === 'standard' ? 'evolution lines' : 'Pokémon'} but the pool has ${lines.length}. Lower the rolls or include more groups.`;
+				throw `Not enough Pokémon for these settings: the draft needs ${need} different ${['standard', 'fusion'].includes(state.settings.mode) ? 'evolution lines' : 'Pokémon'} but the pool has ${lines.length}. Lower the rolls or include more groups.`;
 			}
 			let k = 0;
 			for (let r = 1; r <= R(); r++) {
@@ -183,6 +186,7 @@
 					k += optionsForRound(r);
 				}
 			}
+			if (state.settings.mode === 'fusion') return; // abilities come from the fused Pokémon
 			for (const seat of [0, 1]) {
 				const abil = shuffle(ABILITIES);
 				const n = state.settings.abilityOptions;
@@ -197,14 +201,40 @@
 		function requireStage(me, stage) {
 			if (state.phase !== 'drafting') throw 'The draft is not running.';
 			if (me === undefined || !P(me)) throw 'Take a seat first.';
-			if (P(me).stage !== stage) throw ({ roll: 'Not time to roll.', pickMon: 'Not time to pick a Pokémon.', chooseEvo: 'Not time to choose an evolution.', pickAbility: 'Not time to pick an ability.' })[stage];
+			if (P(me).stage !== stage) throw ({ roll: 'Not time to roll.', pickMon: 'Not time to pick a Pokémon.', chooseEvo: 'Not time to choose an evolution.', pickAbility: 'Not time to pick an ability.', fuse: 'Not time to make a fusion.' })[stage];
 		}
 		function nextMon(me) {
 			const p = P(me);
 			p.options = [];
-			if (p.team.length >= R()) return startAbilities(me);
+			if (p.team.length >= R()) return state.settings.mode === 'fusion' ? finish(me) : startAbilities(me);
 			p.round = p.team.length + 1;
 			p.stage = 'roll';
+		}
+		function finish(me) {
+			const p = P(me);
+			p.stage = 'done';
+			p.options = [];
+			log(`${p.name} finished drafting!`);
+			if (state.players.every(x => x.stage === 'done')) {
+				state.phase = 'done';
+				log('Draft complete! Build your teams and battle.');
+			}
+		}
+		// fusion: can this ability do anything on this body, with moves from all three Pokémon?
+		function worksInFusion(ab, body, trio) {
+			if (MOVE_NEEDS[ab.n]) return trio.some(m => { const ms = learnable(m); return !ms || ms.some(MOVE_NEEDS[ab.n]); });
+			return works(ab, body);
+		}
+		function fusionOptions(p) {
+			return p.options.map((m, i) => ({
+				...m,
+				ab: (m.a || []).map(n => {
+					const ab = abilityByName(n) || { n, d: '' };
+					// which of the other two rolled Pokémon it would do nothing on, as the body
+					const deadOn = p.options.filter((o, j) => j !== i && !worksInFusion(ab, o, p.options)).map(o => o.n);
+					return { n: ab.n, d: ab.d, deadOn };
+				}),
+			}));
 		}
 		function startAbilities(me) {
 			const p = P(me);
@@ -279,13 +309,13 @@
 				generatePools(); // throws if the pool is too small
 				for (const seat of [0, 1]) P(seat).stage = 'roll';
 				state.phase = 'drafting';
-				log(`${MODES[state.settings.mode] || MODES.standard} started: ${R()} Pokémon each, then abilities. Draft at your own pace!`);
+				log(state.settings.mode === 'fusion' ? `${MODES.fusion} started: ${R()} fusions each. Draft at your own pace!` : `${MODES[state.settings.mode] || MODES.standard} started: ${R()} Pokémon each, then abilities. Draft at your own pace!`);
 			},
 			roll(_, me) {
 				requireStage(me, 'roll');
 				const p = P(me);
 				p.options = p.monRounds[p.round - 1];
-				p.stage = 'pickMon';
+				p.stage = state.settings.mode === 'fusion' ? 'fuse' : 'pickMon';
 				log(`${p.name} rolled ${p.options.map(o => o.n).join(', ')}.`,
 					{ h: `${p.name} rolled ${p.options.length} Pokémon.`, seat: me, k: 'opt' });
 			},
@@ -307,6 +337,35 @@
 				entry.final = mon;
 				log(`${p.name} picked ${mon.n}.`,
 					{ h: `${p.name} picked a Pokémon.`, seat: me, k: 'pick' });
+				nextMon(me);
+			},
+			fuse({ body, type, ability, abilityName }, me) {
+				requireStage(me, 'fuse');
+				const p = P(me);
+				const roles = [body, type, ability].map(Number);
+				if (roles.some(r => !p.options[r]) || new Set(roles).size !== 3) throw 'Give each Pokémon a different role: body, type and ability.';
+				const [B, T, A] = roles.map(r => p.options[r]);
+				if (!(A.a || []).includes(abilityName)) throw `Pick one of ${A.n}'s abilities.`;
+				let ab = abilityByName(abilityName) || { n: abilityName, d: '' };
+				const brief = m => ({ n: m.n, s: m.s, t: m.t, st: m.st });
+				let bodyMon = brief(B), extra = '';
+				if (ab.n === 'Battle Bond' && B.n === 'Greninja') { // works only on Greninja-Bond
+					const bond = POKEMON.find(x => x.n === 'Greninja-Bond');
+					if (bond) { bodyMon = brief(bond); extra = ' Greninja becomes Greninja-Bond!'; }
+				}
+				const entry = {
+					mon: bodyMon,
+					final: { ...bodyMon, t: T.t.slice() }, // body's stats, the type Pokémon's types
+					ability: { n: ab.n, d: ab.d },
+					fusion: { body: bodyMon.n, type: T.n, ab: A.n, donors: [bodyMon, brief(T), brief(A)] },
+				};
+				p.team.push(entry);
+				log(`${p.name} fused ${bodyMon.n} (body) + ${T.n} (${T.t.join('/')}) + ${A.n} (${ab.n}).${extra}`, {
+					h: `${p.name} made a fusion.`,
+					hm: `${p.name} fused ${bodyMon.n} (body) + ${T.n} (${T.t.join('/')}) + ${A.n} (ability hidden).`,
+					ha: `${p.name} made a fusion with ${ab.n}.`,
+					seat: me, k: 'apick',
+				});
 				nextMon(me);
 			},
 			chooseEvo({ index }, me) {
@@ -389,7 +448,7 @@
 			const seesMons = seat => mine(seat) || s.showPicks;
 			const seesAbilities = seat => mine(seat) || s.showAbilityPicks;
 			function optionsFor(p, seat) {
-				if (mine(seat)) return { options: p.stage === 'pickAbility' ? p.options.map(a => cardInfo(seat, a)) : p.options, optionsHidden: false };
+				if (mine(seat)) return { options: p.stage === 'pickAbility' ? p.options.map(a => cardInfo(seat, a)) : p.stage === 'fuse' ? fusionOptions(p) : p.options, optionsHidden: false };
 				const visible = p.stage === 'pickAbility' ? s.showAbilityOptions
 					: p.stage === 'chooseEvo' ? s.showOptions && s.showPicks : s.showOptions;
 				return visible ? { options: p.options, optionsHidden: false } : { options: p.options.map(() => ({ hidden: true })), optionsHidden: true };
@@ -401,7 +460,7 @@
 					name: p.name, stage: p.stage, round: p.round,
 					...optionsFor(p, seat),
 					team: p.team.map(e => {
-						const out = seesMons(seat) ? { mon: e.mon, final: e.final } : { hidden: true };
+						const out = seesMons(seat) ? { mon: e.mon, final: e.final, fusion: e.fusion } : { hidden: true };
 						if (seesAbilities(seat)) out.ability = e.ability;
 						else { out.abilityHidden = true; out.hasAbility = !!e.ability; }
 						return out;

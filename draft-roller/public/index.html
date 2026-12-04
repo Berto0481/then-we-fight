@@ -50,13 +50,14 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 button.primary { background: var(--yellow); font-size: 18px; color: #3a2a00; }
 button.primary:hover:not(:disabled) { background: #ffdc4a; }
 button.danger { color: var(--hi); }
-.modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 4px 0 14px; }
+.modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 4px 0 14px; }
 .mode { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 10px 12px; border-radius: 12px; }
 .mode b { font-family: 'Pixelify Sans', Nunito, sans-serif; font-size: 17px; }
 .mode span { font-size: 12.5px; font-weight: 600; color: var(--dim); line-height: 1.3; }
 button.mode.on { background: var(--yellow); color: #26304f; box-shadow: inset 0 0 0 3px var(--frame-in); }
 button.mode.on span { color: #26304f; }
-@media (max-width: 700px) { .modes { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .modes { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 560px) { .modes { grid-template-columns: 1fr; } }
 input, select { font: 600 15px Nunito, sans-serif; background: var(--field); color: var(--ink); border: 2px solid var(--frame-in); border-radius: 8px; padding: 7px 10px; }
 input:focus, select:focus { border-color: var(--p1); outline: none; }
 input[type=number] { width: 70px; }
@@ -169,6 +170,22 @@ textarea { width: 100%; min-height: 160px; background: var(--field); color: var(
 .spin { display: inline-block; animation: spin 1s linear infinite; }
 .abwrap { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .abwrap .card { width: 100%; flex: 1; }
+.abwrap { position: relative; }
+.cards.fuse3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 560px) { .cards.fuse3 { grid-template-columns: 1fr; } }
+.rolebtns { display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; }
+.rolebtns button { padding: 5px 9px; font-size: 13px; }
+.rolebtns button.on { background: var(--yellow); }
+.rolebadge { position: absolute; top: -10px; z-index: 2; background: var(--frame); color: #fff; font: 700 13px 'Pixelify Sans', Nunito, sans-serif; padding: 3px 12px; border-radius: 999px; }
+.role-body .card, .role-type .card, .role-ability .card { outline: 4px solid var(--yellow); outline-offset: 2px; }
+.fusebox { display: flex; gap: 18px; align-items: flex-start; justify-content: center; flex-wrap: wrap; margin-top: 16px; }
+.fuseside { flex: 1; min-width: 260px; max-width: 460px; display: flex; flex-direction: column; gap: 8px; }
+.abchoice { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; align-items: start; padding: 10px 12px; border: 3px solid var(--frame-in); border-radius: 12px; background: var(--box); cursor: pointer; }
+.abchoice input { grid-row: span 3; margin-top: 4px; }
+.abchoice span { font-size: 13px; color: var(--dim); }
+.abchoice em { font-style: normal; font-size: 12.5px; font-weight: 800; color: var(--hi); }
+.abchoice.on { border-color: var(--frame); background: color-mix(in srgb, var(--yellow) 30%, var(--box)); }
+.abchoice.dead:not(.on) { opacity: .75; }
 .reroll { font-size: 14px; padding: 5px 14px; background: color-mix(in srgb, var(--yellow) 30%, var(--box)); }
 .reroll:disabled { background: var(--box2); }
 .ability-card.dead { opacity: .72; }
@@ -198,6 +215,11 @@ button.nogo { opacity: .6; }
 .bmove input { width: 100%; }
 .minfo { font-size: 11px; color: var(--dim); margin-top: 3px; min-height: 18px; display: flex; gap: 4px; align-items: center; flex-wrap: wrap; font-weight: 700; }
 .minfo .type { font-size: 10px; padding: 1px 6px; }
+.mfrom { font-size: 11px; font-weight: 800; color: var(--dim); margin-bottom: 2px; }
+.fcmds { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.fcmd { display: flex; align-items: center; gap: 10px; justify-content: space-between; padding: 6px 10px; border: 2px solid var(--frame-in); border-radius: 10px; background: var(--box2); }
+.fcmd code { font-size: 14px; font-weight: 700; }
+.fcmd button { padding: 4px 12px; font-size: 13px; }
 .picker { position: absolute; z-index: 30; display: none; overflow-y: auto; background: var(--box); color: var(--ink); border: 3px solid var(--frame);
 	border-radius: 12px; box-shadow: 0 10px 28px rgba(20,30,60,.35); zoom: var(--ui, 1); font-size: 13px; }
 .prow { display: grid; grid-template-columns: 150px 74px 66px 40px 46px 34px 1fr; gap: 8px; align-items: center; padding: 5px 10px; cursor: pointer; border-bottom: 1px solid color-mix(in srgb, var(--frame-in) 35%, transparent); }
@@ -304,7 +326,8 @@ function toast(msg) {
 	setTimeout(() => t.remove(), 3200);
 }
 
-const MON_STAGES = ['roll', 'pickMon', 'chooseEvo'];
+const MON_STAGES = ['roll', 'pickMon', 'chooseEvo', 'fuse'];
+let fuseSel = { sig: '', roles: {}, ab: null }; // fusion round: which rolled Pokémon gives body / type / ability
 let lastOptionsSig = '', lastOptionNames = [];
 let selectedAbility = null; // free-assign mode: ability card you clicked, waiting for you to pick a Pokémon
 let testSeat = 0; // test mode: which player you're controlling right now
@@ -366,7 +389,7 @@ function stageLabel(p) {
 	if (!p) return '';
 	if (p.stage === 'done') return 'Done ✓';
 	if (p.stage === 'pickAbility') return `Abilities ${p.round}/${R}`;
-	if (MON_STAGES.includes(p.stage)) return `Pokémon ${p.round}/${R}`;
+	if (MON_STAGES.includes(p.stage)) return `${S.settings.mode === 'fusion' ? 'Fusion' : 'Pokémon'} ${p.round}/${R}`;
 	return '';
 }
 function teamSlot(entry, k, seat, mySeat) {
@@ -388,7 +411,7 @@ function teamSlot(entry, k, seat, mySeat) {
 	else ab = `<div class="ab none">${assignable ? '← click to give the ability' : next ? 'choosing its ability now' : 'needs an ability'}</div>`;
 	return `<div class="slot ${assignable ? 'assignable' : ''} ${next ? 'assignable' : ''}" ${assignable ? `data-slot="${k}"` : `data-info="${seat}:${k}"`} title="Click to see stats">
 		<div class="spr">${sprite(f.s)}</div><div><div class="nm">${esc(f.n)}</div>
-		${f.n !== entry.mon.n ? `<div class="was">drafted as ${esc(entry.mon.n)}</div>` : ''}${types(f.t)}${ab}</div></div>`;
+		${entry.fusion ? `<div class="was">+ ${esc(entry.fusion.type)} type${entry.abilityHidden ? '' : ` + ${esc(entry.fusion.ab)}'s ability`}</div>` : f.n !== entry.mon.n ? `<div class="was">drafted as ${esc(entry.mon.n)}</div>` : ''}${types(f.t)}${ab}</div></div>`;
 }
 function monCard(p, i, clickable) {
 	const later = p.v || p.e || [];
@@ -413,7 +436,7 @@ function showInfo(entry) {
 	box.innerHTML = `<div class="panel modal-card" role="dialog" aria-label="${esc(f.n)} stats">
 		<div class="card" style="--tc:${TYPE_COLORS[f.t[0]]};border:0;box-shadow:none">
 			<div class="big">${sprite(f.s)}</div><h3>${esc(f.n)}</h3>
-			${f.n !== entry.mon.n ? `<div class="note">drafted as ${esc(entry.mon.n)}</div>` : ''}
+			${entry.fusion ? `<div class="note">Body: ${esc(entry.fusion.body)} · Types: ${esc(entry.fusion.type)}${entry.abilityHidden ? '' : ` · Ability from ${esc(entry.fusion.ab)}`}</div>` : f.n !== entry.mon.n ? `<div class="note">drafted as ${esc(entry.mon.n)}</div>` : ''}
 			${types(f.t)}${entry.ability ? `<div class="evo">${esc(entry.ability.n)}</div><div class="note">${esc(entry.ability.d || '')}</div>` : ''}
 			${statBars(f.st)}</div>
 		<div class="center" style="padding:6px 0 0"><button id="infoClose">Close</button></div></div>`;
@@ -511,36 +534,37 @@ function lobbyHTML(seat) {
 		standard: ['Standard Draft', 'Any Pokémon. Pool filters below add Legendaries, Megas and more.'],
 		legendary: ['Legendary Draft', 'Only Legendary and Mythical Pokémon, final forms.'],
 		mega: ['Mega Draft', 'Only Mega Evolutions and Primals.'],
+		fusion: ['Fusion Draft', 'Roll 3, fuse them: one gives the body, one the types, one the ability.'],
 	};
 	const modePicker = `<div class="modes">${Object.entries(MODE_INFO).map(([k, [name, desc]]) =>
 		`<button class="mode ${k === mode ? 'on' : ''}" data-mode="${k}" aria-pressed="${k === mode}"><b>${name}</b><span>${desc}</span></button>`).join('')}</div>`;
 	return html + roomBoxHTML() + modePicker + `<div class="form-grid">
 			<label>Rounds (Pokémon per player)</label><input type="number" id="s_rounds" min="1" max="20" value="${st.rounds}">
-			<label>Pokémon per roll (round 1)</label><input type="number" id="s_monOptions" min="1" max="30" value="${st.monOptions}">
+			${mode === 'fusion' ? '' : `<label>Pokémon per roll (round 1)</label><input type="number" id="s_monOptions" min="1" max="30" value="${st.monOptions}">
 			<label>Add per round (incremental)</label><input type="number" id="s_increment" min="-10" max="10" value="${st.increment}">
 			<div class="hint">0 = always the same. 1 = round 1 rolls ${st.monOptions}, round 2 rolls ${st.monOptions + 1}, and so on.</div>
 			<label>Most Pokémon per roll</label><input type="number" id="s_maxOptions" min="1" max="30" value="${st.maxOptions}">
-			<label>Abilities per roll</label><input type="number" id="s_abilityOptions" min="1" max="30" value="${st.abilityOptions}">
+			<label>Abilities per roll</label><input type="number" id="s_abilityOptions" min="1" max="30" value="${st.abilityOptions}">`}
 			<label>Battle format</label><select id="s_format"><option value="singles" ${st.format !== 'doubles' ? 'selected' : ''}>Singles</option><option value="doubles" ${st.format === 'doubles' ? 'selected' : ''}>Doubles</option></select>
 			<div class="hint">Abilities that would do nothing (doubles-only ones in Singles, or another Pokémon's signature ability like Zen Mode) can be rerolled until they work.</div>
 		</div>
 		<div class="checks">
-			<label><input type="checkbox" id="s_freeAbilities" ${st.freeAbilities ? 'checked' : ''}> Choose which Pokémon gets each ability <span class="note">(off: ability 1 goes to Pokémon 1, and so on)</span></label>
+			${mode === 'fusion' ? '' : `<label><input type="checkbox" id="s_freeAbilities" ${st.freeAbilities ? 'checked' : ''}> Choose which Pokémon gets each ability <span class="note">(off: ability 1 goes to Pokémon 1, and so on)</span></label>`}
 			<div class="note" style="margin-top:6px">Your opponent can see:</div>
 			<label><input type="checkbox" id="s_showOptions" ${st.showOptions ? 'checked' : ''}> The Pokémon you roll</label>
-			<label><input type="checkbox" id="s_showPicks" ${st.showPicks ? 'checked' : ''}> The Pokémon you draft</label>
-			<label><input type="checkbox" id="s_showAbilityOptions" ${st.showAbilityOptions ? 'checked' : ''}> The abilities you roll</label>
+			<label><input type="checkbox" id="s_showPicks" ${st.showPicks ? 'checked' : ''}> The ${mode === 'fusion' ? 'fusions you make' : 'Pokémon you draft'}</label>
+			${mode === 'fusion' ? '' : `<label><input type="checkbox" id="s_showAbilityOptions" ${st.showAbilityOptions ? 'checked' : ''}> The abilities you roll</label>`}
 			<label><input type="checkbox" id="s_showAbilityPicks" ${st.showAbilityPicks ? 'checked' : ''}> The abilities you give out</label>
 			${MODE === 'test' ? '<div class="note">Hiding only matters when you play on two screens. Test mode always shows everything.</div>' : '<div class="note">Anything hidden stays hidden after the draft too. You\'ll see it in battle.</div>'}
-			${mode === 'standard' ? `<div class="note" style="margin-top:6px">Include in the pool:</div>
+			${mode === 'standard' || mode === 'fusion' ? `<div class="note" style="margin-top:6px">Include in the pool:</div>
 			<label><input type="checkbox" id="s_legendary" ${st.legendary ? 'checked' : ''}> Legendary</label>
 			<label><input type="checkbox" id="s_mythical" ${st.mythical ? 'checked' : ''}> Mythical</label>
 			<label><input type="checkbox" id="s_ultraBeasts" ${st.ultraBeasts ? 'checked' : ''}> Ultra Beast</label>
 			<label><input type="checkbox" id="s_paradox" ${st.paradox ? 'checked' : ''}> Paradox</label>
 			<label><input type="checkbox" id="s_megas" ${st.megas ? 'checked' : ''}> Mega &amp; Primal <span class="note">(all of them, even legendary ones)</span></label>
 			<label><input type="checkbox" id="s_gmax" ${st.gmax ? 'checked' : ''}> Gigantamax &amp; Eternamax</label>` : ''}
-			<div class="note" ${short ? 'style="color:var(--hi);font-weight:800"' : ''}>This draft shows ${S.monsNeeded} Pokémon across both players, ${mode === 'standard' ? 'each from a different evolution line' : 'no repeats'}. The pool has ${S.linesAvailable} ${mode === 'standard' ? 'lines' : 'Pokémon'}${short ? (mode === 'standard' ? ': lower the rolls or include more groups.' : ': lower the rolls.') : '.'}</div>
-			<div class="note">You both draft at the same time, at your own pace. ${mode !== 'standard' ? '' : 'After each pick you choose its stage: as rolled or any later evolution. '}Abilities come after all the Pokémon.</div>
+			<div class="note" ${short ? 'style="color:var(--hi);font-weight:800"' : ''}>This draft shows ${S.monsNeeded} Pokémon across both players, ${['standard', 'fusion'].includes(mode) ? 'each from a different evolution line' : 'no repeats'}. The pool has ${S.linesAvailable} ${['standard', 'fusion'].includes(mode) ? 'lines' : 'Pokémon'}${short ? (['standard', 'fusion'].includes(mode) ? ': lower the rounds or include more groups.' : ': lower the rolls.') : '.'}</div>
+			<div class="note">You both draft at the same time, at your own pace. ${mode === 'fusion' ? 'Every roll is 3 fully evolved Pokémon. You fuse all three: one gives the body (stats), one the types, one the ability (from its own abilities).' : (mode !== 'standard' ? '' : 'After each pick you choose its stage: as rolled or any later evolution. ') + 'Abilities come after all the Pokémon.'}</div>
 		</div>
 		<div class="center"><button class="primary" id="startBtn" ${S.players[0] && S.players[1] && !short ? '' : 'disabled'}>Start draft</button>
 		<div class="sub">${S.players[0] && S.players[1] ? 'Both players are here.' : 'Waiting for the other player to take a seat…'}</div>
@@ -576,7 +600,7 @@ function stageHTML(seat) {
 	}
 
 	if (P.stage === 'roll') {
-		const n = Math.max(1, Math.min(st.maxOptions, st.monOptions + st.increment * (P.round - 1)));
+		const n = st.mode === 'fusion' ? 3 : Math.max(1, Math.min(st.maxOptions, st.monOptions + st.increment * (P.round - 1)));
 		return `${switcher}<h2>Pokémon round ${P.round}</h2><div class="center">
 			<button class="primary" id="rollBtn" style="font-size:24px;padding:16px 34px">Roll ${n} Pokémon</button>
 			<div class="sub">These are yours alone: nobody else can roll them, or anything from their evolution lines.</div></div>`;
@@ -587,6 +611,8 @@ function stageHTML(seat) {
 			<div class="sub">After picking, you choose its stage: as rolled or any later evolution.</div>
 			<div class="cards">${P.options.map((p, i) => monCard(p, i, true)).join('')}</div>`;
 	}
+
+	if (P.stage === 'fuse') return switcher + fuseHTML(P);
 
 	if (P.stage === 'chooseEvo') {
 		const cur = P.team[P.team.length - 1];
@@ -616,6 +642,52 @@ function stageHTML(seat) {
 					return `<button data-give="${x.k}" ${w ? '' : 'class="nogo" title="This ability does nothing on this Pokémon"'}>${sprite(finalOf(x.e).s)}${esc(finalOf(x.e).n)}${w ? (P.options[selectedAbility].sig ? ' ★' : '') : ' ✗'}</button>`; }).join('')}</div>`);
 	}
 	return switcher;
+}
+
+// ---------- fusion round ----------
+const ROLES = [['body', 'Body', 'stats'], ['type', 'Type', 'typing'], ['ability', 'Ability', 'ability']];
+function fuseState(P) {
+	const sig = P.round + '|' + P.options.map(o => o.n).join(',');
+	if (fuseSel.sig !== sig) fuseSel = { sig, roles: {}, ab: null };
+	return fuseSel;
+}
+function setRole(P, role, i) {
+	const f = fuseState(P);
+	for (const [r] of ROLES) if (f.roles[r] === i) delete f.roles[r]; // one role per Pokémon
+	f.roles[role] = i;
+	const set = ROLES.filter(([r]) => f.roles[r] !== undefined);
+	if (set.length === 2) { // the last role goes to the last Pokémon
+		const left = ROLES.find(([r]) => f.roles[r] === undefined)[0];
+		f.roles[left] = [0, 1, 2].find(k => !Object.values(f.roles).includes(k));
+	}
+	const A = P.options[f.roles.ability];
+	if (!A || !(A.ab || []).some(a => a.n === f.ab)) f.ab = A && A.ab && A.ab.length === 1 ? A.ab[0].n : null;
+	render();
+}
+function fuseHTML(P) {
+	const f = fuseState(P);
+	const roleOf = i => ROLES.find(([r]) => f.roles[r] === i);
+	const cards = `<div class="cards fuse3">${P.options.map((m, i) => {
+		const r = roleOf(i);
+		return `<div class="abwrap ${r ? 'role-' + r[0] : ''}">${r ? `<div class="rolebadge">${r[1]}</div>` : ''}${monCard(m, i, false)}
+			<div class="rolebtns">${ROLES.map(([role, label, what]) => `<button data-role="${role}:${i}" class="${f.roles[role] === i ? 'on' : ''}" title="Use ${esc(m.n)}'s ${what}">${label}</button>`).join('')}</div></div>`;
+	}).join('')}</div>`;
+	const B = P.options[f.roles.body], T = P.options[f.roles.type], A = P.options[f.roles.ability];
+	let preview = `<div class="sub">Give each Pokémon a role: <b>Body</b> (stats), <b>Type</b> (typing) and <b>Ability</b> (pick one of its abilities).</div>`;
+	if (B && T && A) {
+		const abs = (A.ab || []).map(a => {
+			const dead = a.deadOn.includes(B.n);
+			return `<label class="abchoice ${f.ab === a.n ? 'on' : ''} ${dead ? 'dead' : ''}"><input type="radio" name="fab" value="${esc(a.n)}" ${f.ab === a.n ? 'checked' : ''}>
+				<b>${esc(a.n)}</b><span>${esc(a.d)}</span>${dead ? `<em>Does nothing on ${esc(B.n)}</em>` : ''}</label>`;
+		}).join('');
+		preview = `<div class="fusebox">
+			<div class="card" style="--tc:${TYPE_COLORS[T.t[0]] || '#9aa3b8'};width:min(300px,100%)">
+				<div class="big">${sprite(B.s)}</div><h3>${esc(B.n)}</h3>${types(T.t)}${statBars(B.st)}</div>
+			<div class="fuseside"><h3 class="display" style="margin:0 0 6px">${esc(A.n)}'s abilities</h3>${abs}
+				<div class="note">Moves: in the team builder you'll pick at least one from each of ${esc(B.n)}, ${esc(T.n)} and ${esc(A.n)}; the 4th can come from any of them.</div>
+				<div class="center" style="padding-top:8px"><button class="primary" id="fuseBtn" ${f.ab ? '' : 'disabled'}>Make this fusion</button></div></div></div>`;
+	}
+	return `<h2>Fuse your Pokémon</h2>${cards}${preview}`;
 }
 
 function bindStage(seat) {
@@ -655,6 +727,9 @@ function bindStage(seat) {
 	if (seat !== null) {
 		q('[data-mon]').forEach(c => { if (c.classList.contains('clickable')) c.onclick = () => act('pickMon', { index: Number(c.dataset.mon) }); });
 		q('[data-evo]').forEach(c => c.onclick = () => act('chooseEvo', { index: Number(c.dataset.evo) }));
+		q('[data-role]').forEach(b => b.onclick = () => { const [r, i] = b.dataset.role.split(':'); setRole(S.players[seat], r, Number(i)); });
+		q('input[name="fab"]').forEach(r => r.onchange = () => { fuseSel.ab = r.value; render(); });
+		if ($('fuseBtn')) $('fuseBtn').onclick = () => act('fuse', { body: fuseSel.roles.body, type: fuseSel.roles.type, ability: fuseSel.roles.ability, abilityName: fuseSel.ab });
 		q('[data-ab]').forEach(c => c.onclick = () => {
 			const i = Number(c.dataset.ab);
 			const open = S.players[seat].team.filter(e => !e.ability).length;

@@ -79,7 +79,7 @@ for (const s of all) {
 	seen.add(s.spriteid);
 	const fin = finals(s).filter(f => f !== s);
 	mons.push({
-		n: s.name, s: s.spriteid, b: s.baseSpecies, t: s.types, g: s.gen, st: Object.values(s.baseStats),
+		n: s.name, s: s.spriteid, b: s.baseSpecies, t: s.types, g: s.gen, st: Object.values(s.baseStats), a: [...new Set(Object.values(s.abilities))].filter(x => x && x !== "No Ability"),
 		m: (s.isMega || s.isPrimal) ? 1 : 0,
 		x: /Gmax|Eternamax/.test(s.forme) ? 1 : 0,
 		tag: tagsOf(s),

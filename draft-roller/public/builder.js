@@ -37,6 +37,22 @@ function learnableMoves(spriteId) {
 	return BD.learn.lists[li].split(',').map(x => BD.moves[parseInt(x, 36)]);
 }
 
+// Fusion Draft: move slots 1-3 come from one fused Pokémon each (body, type, ability), slot 4 from any of them
+function slotSource(entry, k) {
+	if (!entry.fusion) return null;
+	const d = entry.fusion.donors;
+	return k < 3 ? [d[k]] : d;
+}
+function slotMoves(entry, k) { // the moves this slot may use (null = no data)
+	const src = slotSource(entry, k);
+	if (!src) return learnableMoves(entry.final.s);
+	const lists = src.map(m => learnableMoves(m.s));
+	if (lists.some(l => !l)) return null;
+	return [...new Set(lists.flat())].sort((a, b) => a.n.localeCompare(b.n));
+}
+const slotLabel = (entry, k) => { const s = slotSource(entry, k); return s ? (k < 3 ? `From ${s[0].n}` : 'From any of the 3') : `Move ${k + 1}`; };
+const fusionCmd = e => `/fusion ${e.final.n}, ${e.fusion.type}`;
+
 // ---------- saved sets ----------
 const setKey = (seat, i, entry) => `${S.players[seat].name}|${i}|${entry.final.n}`;
 function loadSets(seat, team) {
@@ -87,8 +103,13 @@ function problems() {
 	BUILD.team.forEach((e, i) => {
 		const set = BUILD.sets[i], n = e.final.n;
 		const moves = set.moves.filter(m => m.trim());
-		if (!moves.length) out.push(`${n} has no moves (Showdown needs at least one).`);
+		if (!moves.length && !e.fusion) out.push(`${n} has no moves (Showdown needs at least one).`);
 		for (const m of moves) if (!BD.moveByName.has(m.trim().toLowerCase())) out.push(`${n}: "${m}" isn't a move.`);
+		if (e.fusion) set.moves.forEach((m, k) => {
+			const mv = BD.moveByName.get(m.trim().toLowerCase()), ok = slotMoves(e, k);
+			if (k < 3 && !m.trim()) out.push(`${n}: move ${k + 1} needs one of ${slotSource(e, k)[0].n}'s moves.`);
+			else if (mv && ok && !ok.includes(mv)) out.push(`${n}: ${mv.n} isn't ${k < 3 ? `a ${slotSource(e, k)[0].n} move` : 'from any of its 3 Pokémon'}.`);
+		});
 		if (new Set(moves.map(m => m.trim().toLowerCase())).size < moves.length) out.push(`${n} has the same move twice.`);
 		if (set.item && !BD.itemByName.has(set.item.toLowerCase())) out.push(`${n}: "${set.item}" isn't an item.`);
 		if (evTotal(set) > EV_TOTAL) out.push(`${n} has more than ${EV_TOTAL} EVs.`);
@@ -104,11 +125,11 @@ function renderProblems() {
 const exportTeam = () => BUILD.team.map((e, i) => exportSet(e, BUILD.sets[i])).join('\n\n') + '\n';
 
 // ---------- UI ----------
-function moveInfo(name, learnable) {
+function moveInfo(name, learnable, fusionSlot) {
 	if (!name.trim()) return '<span class="muted">—</span>';
 	const m = BD.moveByName.get(name.trim().toLowerCase());
 	if (!m) return '<span style="color:var(--accent2)">Unknown move</span>';
-	const warn = learnable && !learnable.includes(m) ? ' <span class="tag" title="This Pokémon can\'t normally learn it. Your Fusions format still allows it.">not learnable</span>' : '';
+	const warn = learnable && !learnable.includes(m) ? (fusionSlot ? ' <span class="tag" style="background:var(--hi);color:#fff">wrong Pokémon</span>' : ' <span class="tag" title="This Pokémon can\'t normally learn it. Your Fusions format still allows it.">not learnable</span>') : '';
 	return `<span class="type" style="background:${TYPE_COLORS[m.t] || '#777'}">${m.t}</span> ${m.c}` +
 		`${m.p ? `, ${m.p} BP` : ''}${m.a ? `, ${m.a}%` : ''}${warn} <span class="muted" title="${esc(m.d)}">ⓘ</span>`;
 }
@@ -129,8 +150,9 @@ function cardHTML(entry, set, i) {
 			<label>Tera Type</label><select data-f="tera">${TERA_TYPES.map(t => `<option ${t === set.tera ? 'selected' : ''}>${t}</option>`).join('')}</select>
 			<label>Level</label><input data-f="level" type="number" min="1" max="100" value="${set.level}">
 		</div>
-		<div class="bmoves">${set.moves.map((m, k) => `<div class="bmove"><input data-move="${k}" value="${esc(m)}" placeholder="Move ${k + 1}" autocomplete="off">
-			<div class="minfo" data-minfo="${k}">${moveInfo(m, learnable)}</div></div>`).join('')}</div>
+		${entry.fusion ? `<div class="note">Fusion: ${esc(entry.fusion.body)}'s body, ${esc(entry.fusion.type)}'s types, ${esc(entry.fusion.ab)}'s ability.</div>` : ''}
+		<div class="bmoves">${set.moves.map((m, k) => `<div class="bmove">${entry.fusion ? `<div class="mfrom">${esc(slotLabel(entry, k))}</div>` : ''}<input data-move="${k}" value="${esc(m)}" placeholder="${esc(slotLabel(entry, k))}" autocomplete="off">
+			<div class="minfo" data-minfo="${k}">${moveInfo(m, slotMoves(entry, k), !!entry.fusion)}</div></div>`).join('')}</div>
 		<table class="bstats"><tr><th></th><th>Base</th><th>EVs</th><th>IVs</th><th>Stat</th></tr>
 			${B_STATS.map((s, k) => `<tr><td>${B_LABELS[k]}</td><td class="muted">${entry.final.st[k]}</td>
 				<td><input data-ev="${s}" type="number" min="0" max="252" step="4" value="${set.evs[s]}"></td>
@@ -153,7 +175,7 @@ function refreshCard(i) {
 	const el = card.querySelector('[data-evleft]');
 	el.textContent = `EVs left: ${left}`;
 	el.classList.toggle('over', left < 0);
-	set.moves.forEach((m, k) => { card.querySelector(`[data-minfo="${k}"]`).innerHTML = moveInfo(m, learnable); });
+	set.moves.forEach((m, k) => { card.querySelector(`[data-minfo="${k}"]`).innerHTML = moveInfo(m, slotMoves(entry, k), !!entry.fusion); });
 	$('bpaste').value = exportTeam();
 	renderProblems();
 	saveSets();
@@ -192,7 +214,12 @@ function renderBuilder() {
 			<div id="bproblems" style="margin-top:8px"></div>
 			<textarea id="bpaste" readonly style="min-height:260px;margin-top:8px">${esc(exportTeam())}</textarea>
 			<div class="center" style="padding:8px 0"><button class="primary" id="bCopy">Copy team</button></div>
-		</div>`;
+		</div>
+		${BUILD.team.some(e => e.fusion) ? `<div class="panel">
+			<h3 class="display" style="margin-bottom:6px">Fusion commands</h3>
+			<div class="note">Before battling, send these in any Showdown chat box (e.g. the Lobby), one at a time. The first one clears fusions from earlier drafts. Then check them with <code>/fusion list</code>.</div>
+			<div class="fcmds">${['/fusion clear all', ...BUILD.team.filter(e => e.fusion).map(fusionCmd)].map(c => `<div class="fcmd"><code>${esc(c)}</code><button data-cmd="${esc(c)}">Copy</button></div>`).join('')}</div>
+		</div>` : ''}`;
 	bindBuilder();
 	renderProblems();
 }
@@ -205,6 +232,10 @@ function bindBuilder() {
 		localStorage.setItem('dr-learnable', learnableOnly ? '1' : '0');
 		renderBuilder();
 	};
+	document.querySelectorAll('[data-cmd]').forEach(b => b.onclick = () => {
+		const c = b.dataset.cmd;
+		(navigator.clipboard ? navigator.clipboard.writeText(c) : Promise.reject()).then(() => { b.textContent = 'Copied ✓'; toast(`Copied: ${c}`); }, () => toast(c));
+	});
 	$('bCopy').onclick = () => {
 		const ta = $('bpaste'); ta.select();
 		(navigator.clipboard ? navigator.clipboard.writeText(ta.value) : Promise.reject()).then(() => toast('Team copied! Paste it into Showdown.'), () => { document.execCommand('copy'); toast('Team copied!'); });
@@ -298,12 +329,13 @@ function pickerItems() {
 	const match = (name, extra) => !q || name.toLowerCase().includes(q) || (extra && extra.toLowerCase() === q);
 	const sections = [];
 	if (PICK.kind === 'move') {
-		const entry = BUILD.team[PICK.i], learnable = learnableMoves(entry.final.s);
+		const entry = BUILD.team[PICK.i], learnable = slotMoves(entry, PICK.k);
 		const taken = new Set(BUILD.sets[PICK.i].moves.filter((m, k) => k !== PICK.k && m).map(m => m.toLowerCase()));
 		const ok = m => match(m.n, m.t) && !taken.has(m.n.toLowerCase());
 		const first = learnable || BD.moves;
-		sections.push([learnable ? `Moves ${esc(entry.final.n)} can learn` : 'Moves', first.filter(ok)]);
-		if (learnable && !learnableOnly) sections.push(['Other moves (not learnable)', BD.moves.filter(m => ok(m) && !learnable.includes(m))]);
+		const who = entry.fusion ? (PICK.k < 3 ? slotSource(entry, PICK.k)[0].n : entry.fusion.donors.map(d => d.n).join(', ')) : entry.final.n;
+		sections.push([learnable ? `Moves ${esc(who)} can learn` : 'Moves', first.filter(ok)]);
+		if (learnable && !learnableOnly && !entry.fusion) sections.push(['Other moves (not learnable)', BD.moves.filter(m => ok(m) && !learnable.includes(m))]);
 	} else {
 		const ok = it => match(it.n);
 		const popular = POPULAR_ITEMS.map(n => BD.itemByName.get(n.toLowerCase())).filter(it => it && ok(it));
