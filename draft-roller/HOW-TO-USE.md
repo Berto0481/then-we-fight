@@ -59,6 +59,12 @@ Only needs Node.js. Runs on port 8080, so it works alongside your Showdown serve
 generated up front: no Pokémon and no evolution line appears twice across both players, and your abilities
 never repeat. Each round reveals your next batch.
 
+**Shinies** (every mode except Fusion Draft). Each rolled Pokémon has a chance to be shiny (setting "Shiny odds",
+1 in 100 by default, from 1 in 10 to 1 in 4096, or off). Shinies glow on their card and keep their shiny sprite
+if you evolve them. **Shiny buff:** when it's that Pokémon's turn for an ability, you can still take one of the
+rolled cards, or press "✨ Shiny! Choose any ability" and pick any ability you haven't given out yet (searchable
+list). The team builder adds `Shiny: Yes` to the paste.
+
 **Game modes.** Pick one in the setup screen before starting:
 - **Standard Draft**: any Pokémon. The pool filters add Legendaries, Mythicals, Ultra Beasts, Paradox, Megas and Gigantamax.
 - **Legendary Draft**: only Legendary and Mythical Pokémon, final forms only. Each Pokémon/form counts on its own, so Solgaleo and Lunala (or both Urshifu) can both show up.

@@ -89,6 +89,7 @@ const evTotal = set => B_STATS.reduce((a, s) => a + set.evs[s], 0);
 function exportSet(entry, set) {
 	const lines = [`${entry.final.n}${set.item ? ` @ ${set.item}` : ''}`, `Ability: ${entry.ability.n}`];
 	if (set.level !== 100) lines.push(`Level: ${set.level}`);
+	if (entry.final.shiny) lines.push('Shiny: Yes');
 	if (set.tera) lines.push(`Tera Type: ${set.tera}`);
 	const evs = B_STATS.map((s, i) => set.evs[s] ? `${set.evs[s]} ${B_LABELS[i]}` : '').filter(Boolean);
 	if (evs.length) lines.push(`EVs: ${evs.join(' / ')}`);
@@ -142,7 +143,7 @@ function cardHTML(entry, set, i) {
 	const stats = calcStats(entry, set), nat = NATURES[set.nature] || [];
 	const left = EV_TOTAL - evTotal(set);
 	return `<div class="panel bcard" data-i="${i}">
-		<div class="bhead">${sprite(entry.final.s)}<div><h3>${esc(entry.final.n)}</h3>${types(entry.final.t)}
+		<div class="bhead">${sprite(entry.final)}<div><h3>${esc(entry.final.n)}</h3>${types(entry.final.t)}
 			<div class="ab">${esc(entry.ability.n)}</div></div></div>
 		<div class="bgrid">
 			<label>Item</label><input data-f="item" value="${esc(set.item)}" placeholder="(none)" autocomplete="off">

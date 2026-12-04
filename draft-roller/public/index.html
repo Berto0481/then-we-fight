@@ -170,6 +170,15 @@ textarea { width: 100%; min-height: 160px; background: var(--field); color: var(
 .abwrap { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .abwrap .card { width: 100%; flex: 1; }
 .abwrap { position: relative; }
+.card.shiny { box-shadow: 0 0 0 3px #ffe066, 0 0 22px 4px rgba(255, 214, 64, .75); }
+.shinybadge { position: absolute; top: 8px; right: 8px; background: linear-gradient(90deg, #ffe066, #ff9de2, #9fd4ff); color: #2b3558; font: 700 13px 'Pixelify Sans', Nunito, sans-serif; padding: 2px 9px; border-radius: 999px; }
+.card { position: relative; }
+.shinybtn { background: linear-gradient(90deg, #ffe066, #ff9de2, #9fd4ff); font-size: 16px; padding: 10px 18px; }
+.modal .modal-card.anyab { width: min(640px, 94vw); max-width: none; max-height: 86vh; display: flex; flex-direction: column; gap: 8px; }
+.anylist { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-height: 200px; }
+.anyrow { display: grid; grid-template-columns: 170px 1fr; gap: 10px; text-align: left; align-items: center; padding: 8px 12px; font-size: 14px; }
+.anyrow span { font-size: 12.5px; color: var(--dim); font-weight: 600; }
+@media (max-width: 560px) { .anyrow { grid-template-columns: 1fr; } }
 .wheelwrap { position: relative; width: min(340px, 80vw); margin: 4px auto 10px; }
 .wheel { width: 100%; aspect-ratio: 1; }
 .wheelsvg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 6px 0 rgba(43,53,88,.25)); }
@@ -310,13 +319,17 @@ let NET = { peer: null, conn: null, code: '', friend: false, status: '' }; // on
 const $ = id => document.getElementById(id);
 const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[c]);
 
-function sprite(s, cls = '') {
-	return `<img class="${cls}" src="${FALLBACKS[0](s)}" data-s="${esc(s)}" data-i="0" alt="" loading="lazy" onerror="nextSprite(this)">`;
+const SHINY_FALLBACKS = [s => `${SPRITE}ani-shiny/${s}.gif`, s => `${SPRITE}gen5ani-shiny/${s}.gif`, s => `${SPRITE}home-shiny/${s}.png`, s => `${SPRITE}gen5-shiny/${s}.png`, ...FALLBACKS];
+// o: a sprite id, or a Pokémon ({ s, shiny })
+function sprite(o, cls = '') {
+	const s = typeof o === 'string' ? o : o.s, sh = typeof o === 'object' && o.shiny ? '1' : '';
+	return `<img class="${cls}" src="${(sh ? SHINY_FALLBACKS : FALLBACKS)[0](s)}" data-s="${esc(s)}" data-sh="${sh}" data-i="0" alt="" loading="lazy" onerror="nextSprite(this)">`;
 }
 function nextSprite(img) {
 	const i = Number(img.dataset.i) + 1;
-	if (i >= FALLBACKS.length) { img.onerror = null; img.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"><text x="30" y="40" font-size="34" text-anchor="middle" fill="#9096b8">?</text></svg>'); return; }
-	img.dataset.i = i; img.src = FALLBACKS[i](img.dataset.s);
+	const list = img.dataset.sh ? SHINY_FALLBACKS : FALLBACKS;
+	if (i >= list.length) { img.onerror = null; img.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"><text x="30" y="40" font-size="34" text-anchor="middle" fill="#9096b8">?</text></svg>'); return; }
+	img.dataset.i = i; img.src = list[i](img.dataset.s);
 }
 const types = t => `<div class="types">${t.map(x => `<span class="type" style="background:${TYPE_COLORS[x] || '#777'}">${x}</span>`).join('')}</div>`;
 function statBars(st) {
@@ -414,7 +427,7 @@ function teamSlot(entry, k, seat, mySeat) {
 	else if (MON_STAGES.includes(p.stage)) ab = `<div class="ab none">ability round comes later</div>`;
 	else ab = `<div class="ab none">${assignable ? '← click to give the ability' : next ? 'choosing its ability now' : 'needs an ability'}</div>`;
 	return `<div class="slot ${assignable ? 'assignable' : ''} ${next ? 'assignable' : ''}" ${assignable ? `data-slot="${k}"` : `data-info="${seat}:${k}"`} title="Click to see stats">
-		<div class="spr">${sprite(f.s)}</div><div><div class="nm">${esc(f.n)}</div>
+		<div class="spr">${sprite(f)}</div><div><div class="nm">${f.shiny ? '✨ ' : ''}${esc(f.n)}</div>
 		${entry.fusion ? `<div class="was">+ ${esc(entry.fusion.type)} type${entry.abilityHidden ? '' : ` + ${esc(entry.fusion.ab)}'s ability`}</div>` : f.n !== entry.mon.n ? `<div class="was">drafted as ${esc(entry.mon.n)}</div>` : ''}${types(f.t)}${ab}</div></div>`;
 }
 function monCard(p, i, clickable) {
@@ -422,16 +435,16 @@ function monCard(p, i, clickable) {
 	let evo = types(p.t), stats = statBars(p.st);
 	if (later.length) stats += `<div class="branches"><div><small>Can become:</small></div>${later.map(f => `<div>${esc(f.n)}: ${f.t.join('/')}, BST ${f.st.reduce((a, b) => a + b, 0)}</div>`).join('')}</div>`;
 	const tint = TYPE_COLORS[p.t[0]] || '#9aa3b8';
-	return `<div class="card ${clickable ? 'clickable' : ''}" data-mon="${i}" style="--tc:${tint};animation-delay:${i * 90}ms">
-		<div class="big">${sprite(p.s)}</div>
+	return `<div class="card ${clickable ? 'clickable' : ''} ${p.shiny ? 'shiny' : ''}" data-mon="${i}" style="--tc:${tint};animation-delay:${i * 90}ms">
+		<div class="big">${sprite(p)}</div>
 		${p.m ? `<div class="tag">${/Primal/.test(p.n) ? 'Primal' : 'Mega'}</div>` : p.x ? '<div class="tag">Gigantamax</div>' : p.tag ? `<div class="tag">${p.tag.split('').map(c => TAGS[c]).join(' / ')}</div>` : ''}
-		<h3>${esc(p.n)}</h3>${evo}${stats}</div>`;
+		${p.shiny ? '<div class="shinybadge">✨ Shiny!</div>' : ''}<h3>${esc(p.n)}</h3>${evo}${stats}</div>`;
 }
 const backs = n => `<div class="cards">${Array.from({ length: n }, (_, i) => `<div class="card back" style="animation-delay:${i * 90}ms">?</div>`).join('')}</div>`;
 function miniCard(entry) {
 	const f = finalOf(entry);
-	return `<div class="card" style="--tc:${TYPE_COLORS[f.t[0]]};width:min(280px,100%);margin:0 auto">
-		<div class="big">${sprite(f.s)}</div><h3>${esc(f.n)}</h3>${types(f.t)}${statBars(f.st)}</div>`;
+	return `<div class="card ${f.shiny ? 'shiny' : ''}" style="--tc:${TYPE_COLORS[f.t[0]]};width:min(280px,100%);margin:0 auto">
+		<div class="big">${sprite(f)}</div><h3>${esc(f.n)}</h3>${types(f.t)}${statBars(f.st)}</div>`;
 }
 function showInfo(entry) {
 	const f = finalOf(entry);
@@ -439,7 +452,7 @@ function showInfo(entry) {
 	box.className = 'modal';
 	box.innerHTML = `<div class="panel modal-card" role="dialog" aria-label="${esc(f.n)} stats">
 		<div class="card" style="--tc:${TYPE_COLORS[f.t[0]]};border:0;box-shadow:none">
-			<div class="big">${sprite(f.s)}</div><h3>${esc(f.n)}</h3>
+			<div class="big">${sprite(f)}</div><h3>${esc(f.n)}</h3>
 			${entry.fusion ? `<div class="note">Body: ${esc(entry.fusion.body)} · Types: ${esc(entry.fusion.type)}${entry.abilityHidden ? '' : ` · Ability from ${esc(entry.fusion.ab)}`}</div>` : f.n !== entry.mon.n ? `<div class="note">drafted as ${esc(entry.mon.n)}</div>` : ''}
 			${types(f.t)}${entry.ability ? `<div class="evo">${esc(entry.ability.n)}</div><div class="note">${esc(entry.ability.d || '')}</div>` : ''}
 			${statBars(f.st)}</div>
@@ -550,6 +563,8 @@ function lobbyHTML(seat) {
 			<div class="hint">0 = always the same. 1 = round 1 rolls ${st.monOptions}, round 2 rolls ${st.monOptions + 1}, and so on.</div>
 			<label>Most Pokémon per roll</label><input type="number" id="s_maxOptions" min="1" max="30" value="${st.maxOptions}">
 			<label>Abilities per roll</label><input type="number" id="s_abilityOptions" min="1" max="30" value="${st.abilityOptions}">`}
+			${mode === 'fusion' ? '' : `<label>Shiny odds</label><select id="s_shinyOdds">${[[0, 'Off'], [10, '1 in 10'], [25, '1 in 25'], [50, '1 in 50'], [100, '1 in 100'], [256, '1 in 256'], [512, '1 in 512'], [1024, '1 in 1024'], [4096, '1 in 4096 (the real games)']].map(([v, l]) => `<option value="${v}" ${Number(st.shinyOdds ?? 100) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+			<div class="hint">Each rolled Pokémon has this chance to be shiny. A shiny you draft can take <b>any</b> ability instead of one of the rolled ones.</div>`}
 			<label>Battle format</label><select id="s_format"><option value="singles" ${st.format !== 'doubles' ? 'selected' : ''}>Singles</option><option value="doubles" ${st.format === 'doubles' ? 'selected' : ''}>Doubles</option></select>
 			<div class="hint">Abilities that would do nothing (doubles-only ones in Singles, or another Pokémon's signature ability like Zen Mode) can be rerolled until they work.</div>
 		</div>
@@ -625,7 +640,7 @@ function stageHTML(seat) {
 		const cur = P.team[P.team.length - 1];
 		return `${switcher}<h2>Which stage of ${esc(cur.mon.n)} do you want?</h2><div class="sub">Keep it as rolled or take a later evolution (Eviolite users welcome).</div>
 			<div class="cards">${P.options.map((f, i) => `<div class="card clickable" data-evo="${i}" style="--tc:${TYPE_COLORS[f.t[0]]};animation-delay:${i * 70}ms">
-				<div class="big">${sprite(f.s)}</div><h3>${esc(f.n)}</h3>${types(f.t)}${statBars(f.st)}</div>`).join('')}</div>`;
+				<div class="big">${sprite(f)}</div><h3>${esc(f.n)}</h3>${types(f.t)}${statBars(f.st)}</div>`).join('')}</div>`;
 	}
 
 	if (P.stage === 'pickAbility') {
@@ -636,19 +651,55 @@ function stageHTML(seat) {
 				${a.dead ? `<div class="deadnote">Does nothing ${st.freeAbilities ? 'on your remaining Pokémon' : 'on ' + esc(finalOf(P.team[openSlot(P)]).n)}</div>` : ''}</div>
 			${a.dead ? `<button class="reroll" data-reroll="${i}" title="Swap this card for a new ability" aria-label="Reroll ${esc(a.n)}">↻ Reroll</button>` : ''}
 		</div>`).join('')}</div>`;
+		const shinyBtn = k => `<div class="center" style="padding:8px 0 2px"><button class="shinybtn" data-anyab="${k}">✨ Shiny! Choose any ability for ${esc(finalOf(P.team[k]).n)}</button></div>`;
 		if (!st.freeAbilities) {
 			const cur = P.team[openSlot(P)];
-			return `${switcher}<h2>Choose an ability for ${esc(finalOf(cur).n)}</h2>${miniCard(cur)}${abilityCards}
+			return `${switcher}<h2>Choose an ability for ${esc(finalOf(cur).n)}</h2>${miniCard(cur)}${finalOf(cur).shiny ? shinyBtn(openSlot(P)) : ''}${abilityCards}
 				<div class="sub">Click any Pokémon on your team to see its stats.</div>`;
 		}
 		const open = P.team.map((e, k) => ({ e, k })).filter(x => !x.e.ability);
-		return `${switcher}<h2>Choose an ability</h2>${abilityCards}` + (selectedAbility === null
+		const shinies = open.filter(x => finalOf(x.e).shiny).map(x => shinyBtn(x.k)).join('');
+		return `${switcher}<h2>Choose an ability</h2>${shinies}${abilityCards}` + (selectedAbility === null
 			? `<div class="sub">Click an ability, then pick which of your Pokémon gets it. Click a Pokémon on your team to see its stats.</div>`
 			: `<div class="sub">Give <b>${esc(P.options[selectedAbility].n)}</b> to:</div>
 				<div class="assign-row">${open.map(x => { const w = (P.options[selectedAbility].liveFor || []).includes(finalOf(x.e).n);
-					return `<button data-give="${x.k}" ${w ? '' : 'class="nogo" title="This ability does nothing on this Pokémon"'}>${sprite(finalOf(x.e).s)}${esc(finalOf(x.e).n)}${w ? (P.options[selectedAbility].sig ? ' ★' : '') : ' ✗'}</button>`; }).join('')}</div>`);
+					return `<button data-give="${x.k}" ${w ? '' : 'class="nogo" title="This ability does nothing on this Pokémon"'}>${sprite(finalOf(x.e))}${esc(finalOf(x.e).n)}${w ? (P.options[selectedAbility].sig ? ' ★' : '') : ' ✗'}</button>`; }).join('')}</div>`);
 	}
 	return switcher;
+}
+
+// ---------- shiny buff: pick any ability ----------
+let ALL_ABILITIES = null;
+async function openAnyAbility(seat, slot) {
+	if (!ALL_ABILITIES) ALL_ABILITIES = (typeof DATA !== 'undefined' && DATA && DATA.abil) || await fetch('data/abilities.json?v=__BUILD__').then(r => r.json());
+	const P = S.players[seat], mon = finalOf(P.team[slot]);
+	const taken = new Set(P.team.filter(e => e.ability).map(e => e.ability.n));
+	const box = document.createElement('div');
+	box.className = 'modal';
+	box.innerHTML = `<div class="panel modal-card anyab" role="dialog" aria-label="Choose any ability">
+		<h2 style="margin:0 0 4px">✨ Any ability for ${esc(mon.n)}</h2>
+		<input id="anySearch" placeholder="Search abilities…" autocomplete="off">
+		<div class="anylist" id="anyList"></div>
+		<div class="center" style="padding:8px 0 0"><button id="anyClose">Cancel</button></div></div>`;
+	document.body.appendChild(box);
+	const draw = () => {
+		const q = $('anySearch').value.trim().toLowerCase();
+		$('anyList').innerHTML = ALL_ABILITIES.filter(a => !taken.has(a.n) && (!q || a.n.toLowerCase().includes(q) || (a.d || '').toLowerCase().includes(q)))
+			.map(a => `<button class="anyrow" data-pickany="${esc(a.n)}"><b>${esc(a.n)}</b><span>${esc(a.d || '')}</span></button>`).join('') || '<div class="sub">No ability matches.</div>';
+	};
+	draw();
+	$('anySearch').oninput = draw;
+	$('anySearch').focus();
+	const close = () => box.remove();
+	$('anyClose').onclick = close;
+	box.onclick = e => {
+		if (e.target === box) return close();
+		const b = e.target.closest('[data-pickany]');
+		if (!b) return;
+		close();
+		selectedAbility = null;
+		act('pickAbility', { any: b.dataset.pickany, slot });
+	};
 }
 
 // ---------- Generations Draft: the wheel ----------
@@ -791,6 +842,7 @@ function bindStage(seat) {
 			selectedAbility = i;
 			render();
 		});
+		q('[data-anyab]').forEach(b => b.onclick = () => openAnyAbility(seat, Number(b.dataset.anyab)));
 		q('[data-reroll]').forEach(b => b.onclick = e => { e.stopPropagation(); selectedAbility = null; act('rerollAbility', { index: Number(b.dataset.reroll) }); });
 		const give = k => { const i = selectedAbility; selectedAbility = null; act('pickAbility', { index: i, slot: k }); };
 		q('[data-give]').forEach(b => b.onclick = () => give(Number(b.dataset.give)));

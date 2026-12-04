@@ -30,6 +30,7 @@
 		mode: 'standard',
 		rounds: 7, monOptions: 3, increment: 0, maxOptions: 10, abilityOptions: 3,
 		freeAbilities: false, // false: abilities go to Pokémon in pick order. true: you choose who gets each one
+		shinyOdds: 100, // 1 in N rolled Pokémon is shiny (0 = off). Shinies can take any ability. Not in Fusion Draft.
 		format: 'singles', // singles | doubles: in singles, doubles-only abilities (Plus, Friend Guard...) count as dead
 		// pool filters, one per label. Megas/Primals and Gigantamax/Eternamax follow ONLY their own toggle.
 		megas: false, gmax: false, legendary: false, mythical: false, ultraBeasts: false, paradox: false,
@@ -57,6 +58,7 @@
 	const MASKS = { 'Ogerpon': 'Teal', 'Ogerpon-Wellspring': 'Wellspring', 'Ogerpon-Hearthflame': 'Hearthflame', 'Ogerpon-Cornerstone': 'Cornerstone' };
 
 	const GENS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+	const SHINY_ODDS = [0, 10, 25, 50, 100, 256, 512, 1024, 4096];
 	function freshPlayer(name) {
 		return {
 			name, team: [], // [{ mon, final, ability }]
@@ -295,6 +297,7 @@
 					maxOptions: n(settings.maxOptions, 1, 30, s.maxOptions),
 					abilityOptions: n(settings.abilityOptions, 1, 30, s.abilityOptions),
 					format: ['singles', 'doubles'].includes(settings.format) ? settings.format : (s.format || 'singles'),
+					shinyOdds: SHINY_ODDS.includes(Number(settings.shinyOdds)) ? Number(settings.shinyOdds) : (s.shinyOdds ?? DEFAULT_SETTINGS.shinyOdds),
 					freeAbilities: b(settings.freeAbilities, s.freeAbilities),
 					megas: b(settings.megas, s.megas), gmax: b(settings.gmax, s.gmax),
 					legendary: b(settings.legendary, s.legendary), mythical: b(settings.mythical, s.mythical),
@@ -344,8 +347,11 @@
 					p.lastGen = p.gen; p.gen = null;
 				}
 				p.options = p.monRounds[p.round - 1];
+				// shiny odds, checked for each rolled Pokémon (not in Fusion Draft)
+				const odds = state.settings.shinyOdds;
+				if (odds && state.settings.mode !== 'fusion') p.options = p.options.map(m => randomInt(odds) === 0 ? { ...m, shiny: true } : m);
 				p.stage = state.settings.mode === 'fusion' ? 'fuse' : 'pickMon';
-				log(`${p.name} rolled ${p.options.map(o => o.n).join(', ')}.`,
+				log(`${p.name} rolled ${p.options.map(o => (o.shiny ? '✨shiny ' : '') + o.n).join(', ')}.`,
 					{ h: `${p.name} rolled ${p.options.length} Pokémon.`, seat: me, k: 'opt' });
 			},
 			pickMon({ index }, me) {
@@ -360,13 +366,13 @@
 				// Generations: you can only evolve into stages from the same Gen (Scyther can't become Scizor or Kleavor)
 				if (state.settings.mode === 'generations') later = later.filter(x => { const full = POKEMON.find(q => q.n === x.n); return full && full.g === mon.g; });
 				if (later.length) {
-					p.options = [{ n: mon.n, s: mon.s, t: mon.t, st: mon.st }, ...later];
+					p.options = [{ n: mon.n, s: mon.s, t: mon.t, st: mon.st }, ...later].map(o => mon.shiny ? { ...o, shiny: true } : o);
 					p.stage = 'chooseEvo';
-					log(`${p.name} picked ${mon.n}.`, { h: `${p.name} picked a Pokémon.`, seat: me, k: 'pick' });
+					log(`${p.name} picked ${mon.shiny ? 'a ✨shiny ' : ''}${mon.n}.`, { h: `${p.name} picked a Pokémon.`, seat: me, k: 'pick' });
 					return;
 				}
 				entry.final = mon;
-				log(`${p.name} picked ${mon.n}.`,
+				log(`${p.name} picked ${mon.shiny ? 'a ✨shiny ' : ''}${mon.n}.`,
 					{ h: `${p.name} picked a Pokémon.`, seat: me, k: 'pick' });
 				nextMon(me);
 			},
@@ -409,11 +415,11 @@
 				log(fin.n === entry.mon.n ? `${p.name} keeps ${fin.n} as it is.` : `${p.name}'s ${entry.mon.n} will be ${fin.n}.`, { h: `${p.name} chose a stage.`, seat: me, k: 'pick' });
 				nextMon(me);
 			},
-			pickAbility({ index, slot }, me) {
+			pickAbility({ index, slot, any }, me) {
 				requireStage(me, 'pickAbility');
 				const p = P(me);
-				const ability = p.options[Number(index)];
-				if (!ability) throw 'Pick one of the rolled abilities.';
+				const ability = any ? abilityByName(any) : p.options[Number(index)];
+				if (!ability) throw any ? `"${any}" isn't an ability.` : 'Pick one of the rolled abilities.';
 				const open = unassigned(me);
 				if (!state.settings.freeAbilities) slot = open[0]; // in pick order
 				else if (slot === undefined || slot === null) {
@@ -423,14 +429,24 @@
 				slot = Number(slot);
 				if (!open.includes(slot)) throw 'That Pokémon already has an ability.';
 				const entry = p.team[slot];
+				if (any) {
+					// shiny buff: any ability you haven't given out yet
+					if (!entry.final.shiny) throw 'Only shiny Pokémon can take any ability.';
+					if (p.team.some(e => e.ability && e.ability.n === ability.n)) throw `You already gave out ${ability.n}.`;
+					// keep it out of your later rolls
+					for (let r = p.round; r < p.abilityRounds.length; r++) {
+						p.abilityRounds[r] = p.abilityRounds[r].map(a => a.n === ability.n ? (p.abilityReserve.shift() || a) : a);
+					}
+					p.abilityReserve = p.abilityReserve.filter(a => a.n !== ability.n);
+				}
 				entry.ability = resolveAbility(ability, entry.final);
 				let extra = '';
 				if (entry.ability.n === 'Battle Bond' && entry.final.n === 'Greninja') {
 					const bond = POKEMON.find(x => x.n === 'Greninja-Bond');
-					if (bond) { entry.final = { n: bond.n, s: bond.s, t: bond.t, st: bond.st }; extra = ' Greninja becomes Greninja-Bond!'; }
+					if (bond) { entry.final = { n: bond.n, s: bond.s, t: bond.t, st: bond.st, shiny: entry.final.shiny }; extra = ' Greninja becomes Greninja-Bond!'; }
 				}
 				const ability2 = entry.ability;
-				log(`${p.name}'s ${entry.final.n} gets ${ability2.n}.${extra}`, {
+				log(`${p.name}'s ${entry.final.n} gets ${ability2.n}${any ? ' (✨shiny pick)' : ''}.${extra}`, {
 					h: `${p.name} gave out an ability.`,
 					hm: `${p.name} gave an ability to ${entry.final.n}.`,
 					ha: `${p.name} gave ${ability2.n} to a Pokémon.`,
