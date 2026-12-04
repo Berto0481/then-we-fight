@@ -118,20 +118,18 @@ function natureLabel(n) {
 }
 function cardHTML(entry, set, i) {
 	const learnable = learnableMoves(entry.final.s);
-	const listId = learnableOnly && learnable ? `dl-moves-${i}` : 'dl-allmoves';
 	const stats = calcStats(entry, set), nat = NATURES[set.nature] || [];
 	const left = EV_TOTAL - evTotal(set);
 	return `<div class="panel bcard" data-i="${i}">
 		<div class="bhead">${sprite(entry.final.s)}<div><h3>${esc(entry.final.n)}</h3>${types(entry.final.t)}
 			<div class="ab">${esc(entry.ability.n)}</div></div></div>
-		${learnable ? `<datalist id="dl-moves-${i}">${learnable.map(m => `<option value="${esc(m.n)}">`).join('')}</datalist>` : ''}
 		<div class="bgrid">
-			<label>Item</label><input data-f="item" list="dl-items" value="${esc(set.item)}" placeholder="(none)">
+			<label>Item</label><input data-f="item" value="${esc(set.item)}" placeholder="(none)" autocomplete="off">
 			<label>Nature</label><select data-f="nature">${Object.keys(NATURES).map(n => `<option value="${n}" ${n === set.nature ? 'selected' : ''}>${natureLabel(n)}</option>`).join('')}</select>
 			<label>Tera Type</label><select data-f="tera">${TERA_TYPES.map(t => `<option ${t === set.tera ? 'selected' : ''}>${t}</option>`).join('')}</select>
 			<label>Level</label><input data-f="level" type="number" min="1" max="100" value="${set.level}">
 		</div>
-		<div class="bmoves">${set.moves.map((m, k) => `<div class="bmove"><input data-move="${k}" list="${listId}" value="${esc(m)}" placeholder="Move ${k + 1}">
+		<div class="bmoves">${set.moves.map((m, k) => `<div class="bmove"><input data-move="${k}" value="${esc(m)}" placeholder="Move ${k + 1}" autocomplete="off">
 			<div class="minfo" data-minfo="${k}">${moveInfo(m, learnable)}</div></div>`).join('')}</div>
 		<table class="bstats"><tr><th></th><th>Base</th><th>EVs</th><th>IVs</th><th>Stat</th></tr>
 			${B_STATS.map((s, k) => `<tr><td>${B_LABELS[k]}</td><td class="muted">${entry.final.st[k]}</td>
@@ -173,6 +171,7 @@ async function openBuilder(seat) {
 	window.scrollTo(0, 0);
 }
 function closeBuilder() {
+	closePicker();
 	$('builder').style.display = 'none';
 	document.querySelector('main').style.display = '';
 }
@@ -184,10 +183,8 @@ function renderBuilder() {
 			<button id="bBack">← Back to draft</button>
 			<h2 style="flex:1;text-align:center">${esc(p.name)}'s team</h2>
 			${other}
-			<label class="note"><input type="checkbox" id="bLearn" ${learnableOnly ? 'checked' : ''}> Only suggest moves each Pokémon can learn</label>
+			<label class="note"><input type="checkbox" id="bLearn" ${learnableOnly ? 'checked' : ''}> Only list moves each Pokémon can learn</label>
 		</div>
-		<datalist id="dl-items">${BD.items.map(i => `<option value="${esc(i.n)}">`).join('')}</datalist>
-		<datalist id="dl-allmoves">${BD.moves.map(m => `<option value="${esc(m.n)}">`).join('')}</datalist>
 		<div class="bcards">${BUILD.team.map((e, i) => cardHTML(e, BUILD.sets[i], i)).join('')}</div>
 		<div class="panel">
 			<h3 class="display" style="margin-bottom:6px">Showdown paste</h3>
@@ -203,6 +200,7 @@ function bindBuilder() {
 	$('bBack').onclick = closeBuilder;
 	if ($('bOther')) $('bOther').onclick = () => openBuilder(1 - BUILD.seat);
 	$('bLearn').onchange = e => {
+		closePicker();
 		learnableOnly = e.target.checked;
 		localStorage.setItem('dr-learnable', learnableOnly ? '1' : '0');
 		renderBuilder();
@@ -214,8 +212,12 @@ function bindBuilder() {
 	document.querySelectorAll('.bcard').forEach(card => {
 		const i = Number(card.dataset.i), set = BUILD.sets[i];
 		const clampInt = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(v) || 0)));
+		card.addEventListener('focusin', e => { if (e.target.dataset.move !== undefined || e.target.dataset.f === 'item') openPicker(e.target); });
+		card.addEventListener('focusout', e => { if (PICK && e.target === PICK.input) setTimeout(() => { if (PICK && document.activeElement !== PICK.input) closePicker(); }, 0); });
+		card.addEventListener('keydown', e => { if (PICK && e.target === PICK.input) pickerKey(e); });
 		card.oninput = e => {
 			const t = e.target;
+			if (PICK && t === PICK.input) { PICK.q = t.value; PICK.hi = 0; renderPicker(); }
 			if (t.dataset.f === 'item') set.item = t.value.trim();
 			else if (t.dataset.f === 'level') set.level = clampInt(t.value, 1, 100);
 			else if (t.dataset.move !== undefined) set.moves[Number(t.dataset.move)] = t.value;
@@ -246,4 +248,121 @@ function bindBuilder() {
 			refreshCard(i);
 		};
 	});
+}
+
+// ---------- Showdown-style picker: a table of moves / items under the box you're typing in ----------
+let PICK = null; // { input, kind: 'move' | 'item', i, k, q, hi }
+const POPULAR_ITEMS = ['Air Balloon', 'Assault Vest', 'Choice Band', 'Choice Scarf', 'Choice Specs', 'Eviolite', 'Expert Belt',
+	'Focus Sash', 'Heavy-Duty Boots', 'Leftovers', 'Life Orb', 'Loaded Dice', 'Mental Herb', 'Power Herb', 'Rocky Helmet',
+	'Sitrus Berry', 'Weakness Policy', 'Booster Energy', 'Covert Cloak', 'Clear Amulet', 'Black Sludge', 'Light Clay'];
+const CAT = { Physical: ['Physical', 'cat-p'], Special: ['Special', 'cat-s'], Status: ['Status', 'cat-x'] };
+const itemIcon = it => it && it.i ? `<span class="iicon" style="background-position:-${(it.i % 16) * 24}px -${Math.floor(it.i / 16) * 24}px"></span>` : '<span class="iicon"></span>';
+
+function pickerEl() {
+	let el = $('picker');
+	if (!el) {
+		el = document.createElement('div'); el.id = 'picker'; el.className = 'picker';
+		el.addEventListener('mousedown', e => e.preventDefault()); // keep focus in the box
+		el.addEventListener('click', e => { const r = e.target.closest('[data-pick]'); if (r) choosePick(r.dataset.pick); });
+		el.addEventListener('mousemove', e => {
+			const r = e.target.closest('[data-pick]');
+			if (r && PICK && Number(r.dataset.idx) !== PICK.hi) { PICK.hi = Number(r.dataset.idx); markHi(false); }
+		});
+		document.body.appendChild(el);
+		addEventListener('resize', placePicker);
+		addEventListener('scroll', placePicker, { passive: true });
+	}
+	return el;
+}
+function openPicker(input) {
+	const card = input.closest('.bcard');
+	PICK = { input, kind: input.dataset.move !== undefined ? 'move' : 'item', i: Number(card.dataset.i), k: Number(input.dataset.move), q: '', hi: 0 };
+	renderPicker();
+	input.select();
+}
+function closePicker() { PICK = null; const el = $('picker'); if (el) el.style.display = 'none'; }
+function placePicker() {
+	const el = $('picker');
+	if (!PICK || !el || el.style.display === 'none') return;
+	const ui = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ui')) || 1;
+	const r = PICK.input.getBoundingClientRect(), card = PICK.input.closest('.bcard').getBoundingClientRect();
+	const w = Math.min(820, innerWidth - 16);
+	const left = Math.max(8, Math.min(card.left, innerWidth - w * ui - 8));
+	el.style.width = w + 'px';
+	el.style.left = (left + scrollX) / ui + 'px';
+	el.style.top = (r.bottom + scrollY + 4) / ui + 'px';
+	el.style.maxHeight = Math.max(240, Math.min(460, (innerHeight - r.bottom) / ui - 16)) + 'px';
+}
+function pickerItems() {
+	const q = PICK.q.trim().toLowerCase();
+	const match = (name, extra) => !q || name.toLowerCase().includes(q) || (extra && extra.toLowerCase() === q);
+	const sections = [];
+	if (PICK.kind === 'move') {
+		const entry = BUILD.team[PICK.i], learnable = learnableMoves(entry.final.s);
+		const taken = new Set(BUILD.sets[PICK.i].moves.filter((m, k) => k !== PICK.k && m).map(m => m.toLowerCase()));
+		const ok = m => match(m.n, m.t) && !taken.has(m.n.toLowerCase());
+		const first = learnable || BD.moves;
+		sections.push([learnable ? `Moves ${esc(entry.final.n)} can learn` : 'Moves', first.filter(ok)]);
+		if (learnable && !learnableOnly) sections.push(['Other moves (not learnable)', BD.moves.filter(m => ok(m) && !learnable.includes(m))]);
+	} else {
+		const ok = it => match(it.n);
+		const popular = POPULAR_ITEMS.map(n => BD.itemByName.get(n.toLowerCase())).filter(it => it && ok(it));
+		sections.push(['Popular items', popular]);
+		sections.push(['Items', BD.items.filter(it => ok(it) && !POPULAR_ITEMS.includes(it.n))]);
+		if (!q) sections.unshift(['', [{ n: '', d: 'No item', none: true }]]);
+	}
+	return sections.filter(([, list]) => list.length);
+}
+function renderPicker() {
+	if (!PICK) return;
+	const el = pickerEl();
+	const sections = pickerItems();
+	let idx = 0;
+	const head = PICK.kind === 'move'
+		? '<div class="prow phead"><span>Name</span><span>Type</span><span>Cat</span><span class="num">Pow</span><span class="num">Acc</span><span class="num">PP</span><span class="pdesc"></span></div>' : '';
+	const rows = sections.map(([title, list]) => (title ? `<div class="psec">${title}</div>` : '') + list.map(x => {
+		const i = idx++;
+		if (PICK.kind === 'move') {
+			const [cat, cls] = CAT[x.c] || [x.c, ''];
+			return `<div class="prow" data-pick="${esc(x.n)}" data-idx="${i}"><span class="pname">${esc(x.n)}</span>
+				<span><span class="type" style="background:${TYPE_COLORS[x.t] || '#777'}">${x.t}</span></span>
+				<span><span class="cat ${cls}">${cat}</span></span>
+				<span class="num">${x.p || '—'}</span><span class="num">${x.a ? x.a + '%' : '—'}</span><span class="num">${Math.floor(x.pp * 8 / 5)}</span>
+				<span class="pdesc">${esc(x.d)}</span></div>`;
+		}
+		return `<div class="prow irow" data-pick="${esc(x.n)}" data-idx="${i}">${x.none ? '<span class="iicon"></span>' : itemIcon(x)}<span class="pname">${x.none ? '<i>(none)</i>' : esc(x.n)}</span><span class="pdesc">${esc(x.none ? 'Hold nothing.' : x.d)}</span></div>`;
+	}).join('')).join('');
+	el.innerHTML = head + (rows || `<div class="psec">No ${PICK.kind === 'move' ? 'moves' : 'items'} match "${esc(PICK.q)}"</div>`);
+	el.style.display = 'block';
+	PICK.count = idx;
+	placePicker();
+	el.scrollTop = 0;
+	markHi(false);
+}
+function markHi(scroll) {
+	const el = $('picker');
+	el.querySelectorAll('.prow.hi').forEach(r => r.classList.remove('hi'));
+	const row = el.querySelector(`[data-idx="${PICK.hi}"]`);
+	if (row) { row.classList.add('hi'); if (scroll) row.scrollIntoView({ block: 'nearest' }); }
+}
+function pickerKey(e) {
+	if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+		e.preventDefault();
+		PICK.hi = Math.max(0, Math.min(PICK.count - 1, PICK.hi + (e.key === 'ArrowDown' ? 1 : -1)));
+		markHi(true);
+	} else if (e.key === 'Enter') {
+		e.preventDefault();
+		const row = $('picker').querySelector(`[data-idx="${PICK.hi}"]`);
+		if (row) choosePick(row.dataset.pick);
+	} else if (e.key === 'Escape') closePicker();
+}
+function choosePick(name) {
+	const { input, kind, i, k } = PICK, set = BUILD.sets[i];
+	input.value = name;
+	if (kind === 'move') set.moves[k] = name; else set.item = name;
+	refreshCard(i);
+	// like Showdown: jump to the next empty box
+	const card = input.closest('.bcard');
+	const next = kind === 'item' ? card.querySelector('[data-move="0"]') : k < 3 ? card.querySelector(`[data-move="${k + 1}"]`) : null;
+	if (next) next.focus(); else { closePicker(); input.blur(); }
 }

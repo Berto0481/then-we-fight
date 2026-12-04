@@ -122,7 +122,7 @@ const moves = moveList.map(m => ({
 const items = dex.items.all()
 	.filter(i => i.exists && !['CAP', 'Custom'].includes(i.isNonstandard))
 	.sort((a, b) => a.name.localeCompare(b.name))
-	.map(i => ({ n: i.name, d: (ItemsText[i.id] && (ItemsText[i.id].shortDesc || ItemsText[i.id].desc)) || '' }));
+	.map(i => ({ n: i.name, d: (ItemsText[i.id] && (ItemsText[i.id].shortDesc || ItemsText[i.id].desc)) || '', i: i.spritenum || 0 }));
 // learnsets: one compact list per distinct movepool, looked up by sprite id
 const lists = [], listIds = new Map(), learn = {};
 function learnsetFor(name) {
