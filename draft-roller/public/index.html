@@ -50,13 +50,12 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 button.primary { background: var(--yellow); font-size: 18px; color: #3a2a00; }
 button.primary:hover:not(:disabled) { background: #ffdc4a; }
 button.danger { color: var(--hi); }
-.modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 4px 0 14px; }
+.modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin: 4px 0 14px; }
 .mode { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 10px 12px; border-radius: 12px; }
 .mode b { font-family: 'Pixelify Sans', Nunito, sans-serif; font-size: 17px; }
 .mode span { font-size: 12.5px; font-weight: 600; color: var(--dim); line-height: 1.3; }
 button.mode.on { background: var(--yellow); color: #26304f; box-shadow: inset 0 0 0 3px var(--frame-in); }
 button.mode.on span { color: #26304f; }
-@media (max-width: 900px) { .modes { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 560px) { .modes { grid-template-columns: 1fr; } }
 input, select { font: 600 15px Nunito, sans-serif; background: var(--field); color: var(--ink); border: 2px solid var(--frame-in); border-radius: 8px; padding: 7px 10px; }
 input:focus, select:focus { border-color: var(--p1); outline: none; }
@@ -171,6 +170,11 @@ textarea { width: 100%; min-height: 160px; background: var(--field); color: var(
 .abwrap { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .abwrap .card { width: 100%; flex: 1; }
 .abwrap { position: relative; }
+.wheelwrap { position: relative; width: min(340px, 80vw); margin: 4px auto 10px; }
+.wheel { width: 100%; aspect-ratio: 1; }
+.wheelsvg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 6px 0 rgba(43,53,88,.25)); }
+.wlabel { font: 700 17px 'Pixelify Sans', Nunito, sans-serif; fill: #fff; paint-order: stroke; stroke: #2b3558; stroke-width: 4px; }
+.pointer { position: absolute; top: -18px; left: 50%; transform: translateX(-50%); z-index: 2; font-size: 34px; color: var(--hi); text-shadow: 0 3px 0 #2b3558; line-height: 1; }
 .cards.fuse3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 560px) { .cards.fuse3 { grid-template-columns: 1fr; } }
 .rolebtns { display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; }
@@ -534,6 +538,7 @@ function lobbyHTML(seat) {
 		standard: ['Standard Draft', 'Any Pokémon. Pool filters below add Legendaries, Megas and more.'],
 		legendary: ['Legendary Draft', 'Only Legendary and Mythical Pokémon, final forms.'],
 		mega: ['Mega Draft', 'Only Mega Evolutions and Primals.'],
+		generations: ['Generations Draft', 'Spin a wheel of Gens 1–9 each round. You roll from that Gen, then it leaves your wheel.'],
 		fusion: ['Fusion Draft', 'Roll 3, fuse them: one gives the body, one the types, one the ability.'],
 	};
 	const modePicker = `<div class="modes">${Object.entries(MODE_INFO).map(([k, [name, desc]]) =>
@@ -564,7 +569,7 @@ function lobbyHTML(seat) {
 			<label><input type="checkbox" id="s_megas" ${st.megas ? 'checked' : ''}> Mega &amp; Primal <span class="note">(all of them, even legendary ones)</span></label>
 			<label><input type="checkbox" id="s_gmax" ${st.gmax ? 'checked' : ''}> Gigantamax &amp; Eternamax</label>` : ''}
 			<div class="note" ${short ? 'style="color:var(--hi);font-weight:800"' : ''}>This draft shows ${S.monsNeeded} Pokémon across both players, ${['standard', 'fusion'].includes(mode) ? 'each from a different evolution line' : 'no repeats'}. The pool has ${S.linesAvailable} ${['standard', 'fusion'].includes(mode) ? 'lines' : 'Pokémon'}${short ? (['standard', 'fusion'].includes(mode) ? ': lower the rounds or include more groups.' : ': lower the rolls.') : '.'}</div>
-			<div class="note">You both draft at the same time, at your own pace. ${mode === 'fusion' ? 'Every roll is 3 fully evolved Pokémon. You fuse all three: one gives the body (stats), one the types, one the ability (from its own abilities).' : (mode !== 'standard' ? '' : 'After each pick you choose its stage: as rolled or any later evolution. ') + 'Abilities come after all the Pokémon.'}</div>
+			<div class="note">You both draft at the same time, at your own pace. ${mode === 'generations' ? 'Before each roll you spin your wheel of Gens 1–9: the Pokémon come from that Gen, and it leaves your wheel (it refills if there are more than 9 rounds). ' : ''}${mode === 'fusion' ? 'Every roll is 3 fully evolved Pokémon. You fuse all three: one gives the body (stats), one the types, one the ability (from its own abilities).' : (!['standard', 'generations'].includes(mode) ? '' : 'After each pick you choose its stage: as rolled or any later evolution. ') + 'Abilities come after all the Pokémon.'}</div>
 		</div>
 		<div class="center"><button class="primary" id="startBtn" ${S.players[0] && S.players[1] && !short ? '' : 'disabled'}>Start draft</button>
 		<div class="sub">${S.players[0] && S.players[1] ? 'Both players are here.' : 'Waiting for the other player to take a seat…'}</div>
@@ -599,6 +604,8 @@ function stageHTML(seat) {
 			<button class="primary" data-build="${seat}" style="font-size:19px;padding:14px 28px">Build my team while I wait</button></div>`;
 	}
 
+	if (P.stage === 'roll' && st.mode === 'generations') return switcher + wheelHTML(P, st);
+
 	if (P.stage === 'roll') {
 		const n = st.mode === 'fusion' ? 3 : Math.max(1, Math.min(st.maxOptions, st.monOptions + st.increment * (P.round - 1)));
 		return `${switcher}<h2>Pokémon round ${P.round}</h2><div class="center">
@@ -607,7 +614,7 @@ function stageHTML(seat) {
 	}
 
 	if (P.stage === 'pickMon') {
-		return `${switcher}<h2>Choose your Pokémon</h2>
+		return `${switcher}<h2>Choose your ${P.lastGen ? `Gen ${P.lastGen} ` : ''}Pokémon</h2>
 			<div class="sub">After picking, you choose its stage: as rolled or any later evolution.</div>
 			<div class="cards">${P.options.map((p, i) => monCard(p, i, true)).join('')}</div>`;
 	}
@@ -642,6 +649,51 @@ function stageHTML(seat) {
 					return `<button data-give="${x.k}" ${w ? '' : 'class="nogo" title="This ability does nothing on this Pokémon"'}>${sprite(finalOf(x.e).s)}${esc(finalOf(x.e).n)}${w ? (P.options[selectedAbility].sig ? ' ★' : '') : ' ✗'}</button>`; }).join('')}</div>`);
 	}
 	return switcher;
+}
+
+// ---------- Generations Draft: the wheel ----------
+const GEN_COLORS = ['#e2574c', '#f2a33a', '#f4d03f', '#7cc95a', '#3fb6a8', '#4a90d9', '#7a6fd6', '#c86bc9', '#e0679a'];
+const SPIN_MS = 4200;
+let wheelAnim = { key: '', t0: 0, timer: null };
+function wheelSVG(gens) {
+	const n = gens.length, a = 360 / n, R = 140;
+	const pt = deg => { const r = (deg - 90) * Math.PI / 180; return [150 + R * Math.cos(r), 150 + R * Math.sin(r)]; };
+	const segs = gens.map((g, i) => {
+		const [x1, y1] = pt(i * a - a / 2), [x2, y2] = pt(i * a + a / 2);
+		const path = n === 1 ? `<circle cx="150" cy="150" r="${R}" fill="${GEN_COLORS[g - 1]}"/>`
+			: `<path d="M150 150 L${x1} ${y1} A${R} ${R} 0 ${a > 180 ? 1 : 0} 1 ${x2} ${y2} Z" fill="${GEN_COLORS[g - 1]}" stroke="#2b3558" stroke-width="3"/>`;
+		const [tx, ty] = (() => { const r = (i * a - 90) * Math.PI / 180; return [150 + R * 0.66 * Math.cos(r), 150 + R * 0.66 * Math.sin(r)]; })();
+		return `${path}<text x="${tx}" y="${ty}" transform="rotate(${i * a + 90 + ((i * a) % 360 > 0 && (i * a) % 360 < 180 ? 180 : 0)} ${tx} ${ty})" text-anchor="middle" dominant-baseline="central" class="wlabel">Gen ${g}</text>`;
+	}).join('');
+	return `<svg viewBox="0 0 300 300" class="wheelsvg"><circle cx="150" cy="150" r="${R + 6}" fill="#2b3558"/>${segs}<circle cx="150" cy="150" r="16" fill="#fff" stroke="#2b3558" stroke-width="4"/></svg>`;
+}
+function wheelHTML(P, st) {
+	const n = Math.max(1, Math.min(st.maxOptions, st.monOptions + st.increment * (P.round - 1)));
+	const left = P.wheel || [];
+	if (P.gen === null || P.gen === undefined) {
+		const gens = left.length ? left : [1, 2, 3, 4, 5, 6, 7, 8, 9];
+		return `<h2>Pokémon round ${P.round}</h2><div class="wheelwrap"><div class="pointer">▼</div><div class="wheel">${wheelSVG(gens)}</div></div>
+			<div class="center"><button class="primary" id="spinBtn" style="font-size:24px;padding:14px 34px">Spin the wheel</button>
+			<div class="sub">${gens.length === 9 && P.round > 1 ? 'Your wheel refilled. ' : ''}Whatever Gen it lands on, you roll ${n} Pokémon from it, and that Gen leaves your wheel.</div></div>`;
+	}
+	const before = P.wheelBefore && P.wheelBefore.length ? P.wheelBefore : [P.gen];
+	const key = `${P.round}|${P.gen}`;
+	if (wheelAnim.key !== key) wheelAnim = { key, t0: performance.now(), timer: null };
+	const elapsed = performance.now() - wheelAnim.t0, done = elapsed >= SPIN_MS || matchMedia('(prefers-reduced-motion: reduce)').matches;
+	if (!done && !wheelAnim.timer) wheelAnim.timer = setTimeout(() => { wheelAnim.timer = 'fired'; render(); }, SPIN_MS - elapsed + 30);
+	return `<h2>${done ? `Gen ${P.gen}!` : 'Spinning…'}</h2><div class="wheelwrap"><div class="pointer">▼</div>
+		<div class="wheel" data-spin="${before.indexOf(P.gen)}:${before.length}:${Math.round(elapsed)}:${done ? 1 : 0}">${wheelSVG(before)}</div></div>
+		<div class="center">${done ? `<button class="primary" id="rollBtn" style="font-size:24px;padding:14px 34px">Roll ${n} Gen ${P.gen} Pokémon</button>
+		<div class="sub">These are yours alone: nobody else can roll them, or anything from their evolution lines.</div>` : '<div class="sub">&nbsp;</div>'}</div>`;
+}
+function animateWheel() {
+	const w = document.querySelector('.wheel[data-spin]');
+	if (!w) return;
+	const [j, n, elapsed, done] = w.dataset.spin.split(':').map(Number);
+	const end = -(j * 360 / n) - 360 * 6; // six full turns, then stop with the Gen under the pointer
+	if (done) { w.style.transform = `rotate(${end}deg)`; return; }
+	w.animate([{ transform: 'rotate(0deg)' }, { transform: `rotate(${end}deg)` }],
+		{ duration: SPIN_MS, delay: -elapsed, easing: 'cubic-bezier(.12,.75,.15,1)', fill: 'forwards' });
 }
 
 // ---------- fusion round ----------
@@ -718,6 +770,8 @@ function bindStage(seat) {
 	};
 	if ($('leaveBtn')) $('leaveBtn').onclick = async () => { if (await act('leave')) { me.seat = null; localStorage.removeItem('dr-seat'); refreshNow(); } };
 	if ($('rollBtn')) $('rollBtn').onclick = () => act('roll');
+	if ($('spinBtn')) $('spinBtn').onclick = () => act('spin');
+	animateWheel();
 	q('[data-as]').forEach(b => b.onclick = () => { testSeat = Number(b.dataset.as); render(); });
 	q('[data-info]').forEach(el => el.onclick = () => {
 		const [s, k] = el.dataset.info.split(':').map(Number);

@@ -63,6 +63,10 @@ never repeat. Each round reveals your next batch.
 - **Standard Draft**: any Pokémon. The pool filters add Legendaries, Mythicals, Ultra Beasts, Paradox, Megas and Gigantamax.
 - **Legendary Draft**: only Legendary and Mythical Pokémon, final forms only. Each Pokémon/form counts on its own, so Solgaleo and Lunala (or both Urshifu) can both show up.
 - **Mega Draft**: only Mega Evolutions and Primals. Each Mega counts on its own: if Charizard-Mega-X shows up, Charizard-Mega-Y can still appear. They paste into Showdown as their Mega form, no Mega Stone needed.
+- **Generations Draft**: Standard's rules, plus a wheel of Gens 1–9. Each round you spin your own wheel first;
+  your roll comes from the Gen it lands on, and that Gen leaves your wheel (it refills if you play more than 9
+  rounds). A Pokémon's Gen is the Gen it (or its form) came out in: Alolan forms are Gen 7, Galarian and Hisuian
+  forms Gen 8, Megas Gen 6.
 - **Fusion Draft**: every roll is 3 fully evolved Pokémon (Standard's pool filters apply). Give each one a role:
   **Body** (its stats, sprite and the species you paste into Showdown), **Type** (its typing) and **Ability**
   (pick one of that Pokémon's own abilities, hidden ability included). All 3 are used up, and there are no

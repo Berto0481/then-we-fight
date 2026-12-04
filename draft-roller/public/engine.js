@@ -23,6 +23,7 @@
 		standard: 'Standard Draft', // everything, shaped by the pool filters below
 		legendary: 'Legendary Draft', // only Legendary and Mythical Pokémon (no Megas, no Gigantamax)
 		mega: 'Mega Draft', // only Megas and Primals
+		generations: 'Generations Draft', // spin a wheel of Gens 1-9 each round; your roll comes from that Gen, which then leaves your wheel
 		fusion: 'Fusion Draft', // roll 3 fully evolved Pokémon, fuse them: one gives the body, one the types, one the ability
 	};
 	const DEFAULT_SETTINGS = {
@@ -55,12 +56,14 @@
 	const NEVER_WORKS = ['Tera Shell', 'Teraform Zero'];
 	const MASKS = { 'Ogerpon': 'Teal', 'Ogerpon-Wellspring': 'Wellspring', 'Ogerpon-Hearthflame': 'Hearthflame', 'Ogerpon-Cornerstone': 'Cornerstone' };
 
+	const GENS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 	function freshPlayer(name) {
 		return {
 			name, team: [], // [{ mon, final, ability }]
 			stage: 'waiting', // waiting | roll | pickMon | chooseEvo | pickAbility | done
 			round: 1, options: [],
 			monRounds: [], abilityRounds: [], abilityReserve: [], // pre-generated, never sent to other players
+			wheel: [], gen: null, wheelBefore: [], lastGen: null, // Generations Draft
 		};
 	}
 	function freshState(settings) {
@@ -156,7 +159,7 @@
 		// that exact Pokémon (Solgaleo and Lunala, or Charizard-Mega-X and -Y, can both show up)
 		// (forms that only change with the held item, like Arceus and Silvally types, still count as one Pokémon)
 		const SAME_MON = ['Arceus', 'Silvally', 'Genesect', 'Magearna', 'Zarude'];
-		const blockKey = p => ['standard', 'fusion'].includes(state.settings.mode) || !state.settings.mode ? p.f
+		const blockKey = p => ['standard', 'fusion', 'generations'].includes(state.settings.mode) || !state.settings.mode ? p.f
 			: state.settings.mode === 'legendary' && SAME_MON.includes(p.b) ? p.b : p.n;
 		const linesAvailable = () => new Set(filteredPool().map(blockKey)).size;
 		function optionsForRound(r) {
@@ -179,8 +182,9 @@
 			if (lines.length < need) {
 				throw `Not enough Pokémon for these settings: the draft needs ${need} different ${['standard', 'fusion'].includes(state.settings.mode) ? 'evolution lines' : 'Pokémon'} but the pool has ${lines.length}. Lower the rolls or include more groups.`;
 			}
+			if (state.settings.mode === 'generations') state.usedLines = []; // rolls are drawn when you spin, from that Gen
 			let k = 0;
-			for (let r = 1; r <= R(); r++) {
+			for (let r = 1; r <= R() && state.settings.mode !== 'generations'; r++) {
 				for (const seat of [0, 1]) {
 					state.players[seat].monRounds.push(lines.slice(k, k + optionsForRound(r)));
 					k += optionsForRound(r);
@@ -201,7 +205,7 @@
 		function requireStage(me, stage) {
 			if (state.phase !== 'drafting') throw 'The draft is not running.';
 			if (me === undefined || !P(me)) throw 'Take a seat first.';
-			if (P(me).stage !== stage) throw ({ roll: 'Not time to roll.', pickMon: 'Not time to pick a Pokémon.', chooseEvo: 'Not time to choose an evolution.', pickAbility: 'Not time to pick an ability.', fuse: 'Not time to make a fusion.' })[stage];
+			if (P(me).stage !== stage) throw ({ roll: 'Not time to roll or spin.', pickMon: 'Not time to pick a Pokémon.', chooseEvo: 'Not time to choose an evolution.', pickAbility: 'Not time to pick an ability.', fuse: 'Not time to make a fusion.' })[stage];
 		}
 		function nextMon(me) {
 			const p = P(me);
@@ -307,13 +311,35 @@
 					state.players[seat] = freshPlayer(keep);
 				}
 				generatePools(); // throws if the pool is too small
-				for (const seat of [0, 1]) P(seat).stage = 'roll';
+				for (const seat of [0, 1]) { P(seat).stage = 'roll'; P(seat).wheel = GENS.slice(); }
 				state.phase = 'drafting';
 				log(state.settings.mode === 'fusion' ? `${MODES.fusion} started: ${R()} fusions each. Draft at your own pace!` : `${MODES[state.settings.mode] || MODES.standard} started: ${R()} Pokémon each, then abilities. Draft at your own pace!`);
+			},
+			spin(_, me) {
+				requireStage(me, 'roll');
+				const p = P(me);
+				if (state.settings.mode !== 'generations') throw 'There is no wheel in this mode.';
+				if (p.gen !== null) throw 'You already spun this round.';
+				if (!p.wheel.length) p.wheel = GENS.slice(); // more rounds than Gens: the wheel refills
+				p.wheelBefore = p.wheel.slice();
+				p.gen = p.wheel[randomInt(p.wheel.length)];
+				p.wheel = p.wheel.filter(g => g !== p.gen);
+				log(`${p.name} spun the wheel: Gen ${p.gen}!`, { h: `${p.name} spun the wheel.`, seat: me, k: 'opt' });
 			},
 			roll(_, me) {
 				requireStage(me, 'roll');
 				const p = P(me);
+				if (state.settings.mode === 'generations') {
+					if (p.gen === null) throw 'Spin the wheel first.';
+					// one Pokémon per evolution line, from this Gen, never one either player has already rolled
+					const used = new Set(state.usedLines), byLine = new Map();
+					for (const m of shuffle(filteredPool())) if (m.g === p.gen && !used.has(blockKey(m)) && !byLine.has(blockKey(m))) byLine.set(blockKey(m), m);
+					const opts = shuffle([...byLine.values()]).slice(0, optionsForRound(p.round));
+					if (!opts.length) throw `No Pokémon left from Gen ${p.gen} with these filters.`;
+					opts.forEach(m => state.usedLines.push(blockKey(m)));
+					p.monRounds[p.round - 1] = opts;
+					p.lastGen = p.gen; p.gen = null;
+				}
 				p.options = p.monRounds[p.round - 1];
 				p.stage = state.settings.mode === 'fusion' ? 'fuse' : 'pickMon';
 				log(`${p.name} rolled ${p.options.map(o => o.n).join(', ')}.`,
@@ -459,6 +485,7 @@
 				players: state.players.map((p, seat) => p && {
 					name: p.name, stage: p.stage, round: p.round,
 					...optionsFor(p, seat),
+					...(state.settings.mode === 'generations' && (mine(seat) || state.settings.showOptions) ? { wheel: p.wheel, gen: p.gen, wheelBefore: p.wheelBefore, lastGen: p.lastGen } : {}),
 					team: p.team.map(e => {
 						const out = seesMons(seat) ? { mon: e.mon, final: e.final, fusion: e.fusion } : { hidden: true };
 						if (seesAbilities(seat)) out.ability = e.ability;
