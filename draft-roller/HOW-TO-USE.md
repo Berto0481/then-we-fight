@@ -61,9 +61,10 @@ never repeat. Each round reveals your next batch.
 
 **Shinies** (every mode except Fusion Draft). Each rolled Pokémon has a chance to be shiny (setting "Shiny odds",
 1 in 100 by default, from 1 in 10 to 1 in 4096, or off). Shinies glow on their card and keep their shiny sprite
-if you evolve them. **Shiny buff:** when it's that Pokémon's turn for an ability, you can still take one of the
-rolled cards, or press "✨ Shiny! Choose any ability" and pick any ability you haven't given out yet (searchable
-list). Abilities that would do nothing on that Pokémon (another Pokémon's signature ability, doubles-only ones in
+if you evolve them. **Shiny buff:** when it's that Pokémon's turn for an ability, no abilities are rolled: press
+"✨ Shiny! Choose any ability" and pick any ability you haven't given out yet (searchable list). Because nothing is
+rolled for a shiny, no good rolled abilities get used up. With "Choose which Pokémon gets each ability" on, the
+rolled cards on screen stay there for your next Pokémon after a shiny pick. Abilities that would do nothing on that Pokémon (another Pokémon's signature ability, doubles-only ones in
 Singles, move boosters it has no moves for) are left out. The team builder adds `Shiny: Yes` to the paste.
 
 **Game modes.** Pick one in the setup screen before starting:

@@ -651,7 +651,8 @@ function stageHTML(seat) {
 				${a.dead ? `<div class="deadnote">Does nothing ${st.freeAbilities ? 'on your remaining Pokémon' : 'on ' + esc(finalOf(P.team[openSlot(P)]).n)}</div>` : ''}</div>
 			${a.dead ? `<button class="reroll" data-reroll="${i}" title="Swap this card for a new ability" aria-label="Reroll ${esc(a.n)}">↻ Reroll</button>` : ''}
 		</div>`).join('')}</div>`;
-		const shinyBtn = k => `<div class="center" style="padding:8px 0 2px"><button class="shinybtn" data-anyab="${k}">✨ Shiny! Choose any ability for ${esc(finalOf(P.team[k]).n)}</button></div>`;
+		const shinyBtn = k => `<div class="center" style="padding:8px 0 2px"><button class="shinybtn" data-anyab="${k}">✨ Shiny! Choose any ability for ${esc(finalOf(P.team[k]).n)}</button>
+			${P.options.length ? '' : '<div class="sub">Shinies don\'t roll abilities: pick any one you like. No rolled abilities get used up.</div>'}</div>`;
 		if (!st.freeAbilities) {
 			const cur = P.team[openSlot(P)];
 			return `${switcher}<h2>Choose an ability for ${esc(finalOf(cur).n)}</h2>${miniCard(cur)}${finalOf(cur).shiny ? shinyBtn(openSlot(P)) : ''}${abilityCards}

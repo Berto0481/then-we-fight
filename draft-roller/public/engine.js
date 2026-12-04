@@ -65,6 +65,7 @@
 			stage: 'waiting', // waiting | roll | pickMon | chooseEvo | pickAbility | done
 			round: 1, options: [],
 			monRounds: [], abilityRounds: [], abilityReserve: [], // pre-generated, never sent to other players
+			abilityNext: 0, // next pre-rolled ability set to show
 			wheel: [], gen: null, wheelBefore: [], lastGen: null, // Generations Draft
 		};
 	}
@@ -250,9 +251,21 @@
 			p.round = 1;
 			showAbilityRound(me);
 		}
+		// shinies choose any ability, so a turn that's only for shinies doesn't roll (or use up) a set of abilities
+		function onlyShiniesWaiting(me) {
+			const p = P(me), open = unassigned(me);
+			const targets = state.settings.freeAbilities ? open : open.slice(0, 1);
+			return targets.length > 0 && targets.every(i => p.team[i].final.shiny);
+		}
 		function showAbilityRound(me) {
 			const p = P(me);
-			p.options = p.abilityRounds[p.round - 1].slice();
+			if (p.abilityNext === undefined) p.abilityNext = p.round - 1;
+			if (onlyShiniesWaiting(me)) {
+				p.options = [];
+				log(`${p.name} gets to choose any ability for a ✨shiny.`, { h: `${p.name} is choosing an ability.`, seat: me, k: 'aopt' });
+				return;
+			}
+			p.options = p.abilityRounds[p.abilityNext++].slice();
 			logAbilityRoll(me);
 		}
 		function logAbilityRoll(me) {
@@ -435,9 +448,9 @@
 					if (p.team.some(e => e.ability && e.ability.n === ability.n)) throw `You already gave out ${ability.n}.`;
 					if (!works(ability, entry.final)) throw `${ability.n} would do nothing on ${entry.final.n}.`;
 					// keep it out of your later rolls
-					for (let r = p.round; r < p.abilityRounds.length; r++) {
-						p.abilityRounds[r] = p.abilityRounds[r].map(a => a.n === ability.n ? (p.abilityReserve.shift() || a) : a);
-					}
+					const swap = a => a.n === ability.n ? (p.abilityReserve.shift() || a) : a;
+					for (let r = p.abilityNext || 0; r < p.abilityRounds.length; r++) p.abilityRounds[r] = p.abilityRounds[r].map(swap);
+					p.options = p.options.map(swap);
 					p.abilityReserve = p.abilityReserve.filter(a => a.n !== ability.n);
 				}
 				entry.ability = resolveAbility(ability, entry.final);
@@ -464,6 +477,8 @@
 					return;
 				}
 				p.round++;
+				// a shiny's pick doesn't use up the abilities on screen: they stay for your next Pokémon
+				if (any && p.options.length && !onlyShiniesWaiting(me)) return;
 				showAbilityRound(me);
 			},
 			rerollAbility({ index }, me) {
