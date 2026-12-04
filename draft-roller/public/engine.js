@@ -433,6 +433,7 @@
 					// shiny buff: any ability you haven't given out yet
 					if (!entry.final.shiny) throw 'Only shiny Pokémon can take any ability.';
 					if (p.team.some(e => e.ability && e.ability.n === ability.n)) throw `You already gave out ${ability.n}.`;
+					if (!works(ability, entry.final)) throw `${ability.n} would do nothing on ${entry.final.n}.`;
 					// keep it out of your later rolls
 					for (let r = p.round; r < p.abilityRounds.length; r++) {
 						p.abilityRounds[r] = p.abilityRounds[r].map(a => a.n === ability.n ? (p.abilityReserve.shift() || a) : a);
@@ -495,7 +496,12 @@
 			const seesMons = seat => mine(seat) || s.showPicks;
 			const seesAbilities = seat => mine(seat) || s.showAbilityPicks;
 			function optionsFor(p, seat) {
-				if (mine(seat)) return { options: p.stage === 'pickAbility' ? p.options.map(a => cardInfo(seat, a)) : p.stage === 'fuse' ? fusionOptions(p) : p.options, optionsHidden: false };
+				if (mine(seat)) return {
+					options: p.stage === 'pickAbility' ? p.options.map(a => cardInfo(seat, a)) : p.stage === 'fuse' ? fusionOptions(p) : p.options, optionsHidden: false,
+					// shiny buff: abilities that would do nothing on each shiny still waiting for one (left out of its list)
+					...(p.stage === 'pickAbility' ? { anyDead: Object.fromEntries(p.team.map((e, k) => [k, e]).filter(([, e]) => !e.ability && e.final.shiny)
+						.map(([k, e]) => [k, ABILITIES.filter(a => !works(a, e.final) || (/^Embody Aspect/.test(a.n) && resolveAbility(a, e.final).n !== a.n)).map(a => a.n)])) } : {}),
+				};
 				const visible = p.stage === 'pickAbility' ? s.showAbilityOptions
 					: p.stage === 'chooseEvo' ? s.showOptions && s.showPicks : s.showOptions;
 				return visible ? { options: p.options, optionsHidden: false } : { options: p.options.map(() => ({ hidden: true })), optionsHidden: true };

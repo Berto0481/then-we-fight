@@ -673,7 +673,7 @@ let ALL_ABILITIES = null;
 async function openAnyAbility(seat, slot) {
 	if (!ALL_ABILITIES) ALL_ABILITIES = (typeof DATA !== 'undefined' && DATA && DATA.abil) || await fetch('data/abilities.json?v=__BUILD__').then(r => r.json());
 	const P = S.players[seat], mon = finalOf(P.team[slot]);
-	const taken = new Set(P.team.filter(e => e.ability).map(e => e.ability.n));
+	const taken = new Set([...P.team.filter(e => e.ability).map(e => e.ability.n), ...((P.anyDead || {})[slot] || [])]); // given out already, or would do nothing here
 	const box = document.createElement('div');
 	box.className = 'modal';
 	box.innerHTML = `<div class="panel modal-card anyab" role="dialog" aria-label="Choose any ability">
