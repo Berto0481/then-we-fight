@@ -13,7 +13,8 @@ const PUBLIC = path.join(__dirname, 'public');
 const POKEMON = JSON.parse(fs.readFileSync(path.join(PUBLIC, 'data/pokemon.json'), 'utf8'));
 const ABILITIES = JSON.parse(fs.readFileSync(path.join(PUBLIC, 'data/abilities.json'), 'utf8'));
 
-const draft = DraftEngine.create(POKEMON, ABILITIES, n => crypto.randomInt(n));
+const MOVEDATA = { moves: JSON.parse(fs.readFileSync(path.join(PUBLIC, 'data/moves.json'), 'utf8')), learn: JSON.parse(fs.readFileSync(path.join(PUBLIC, 'data/learnsets.json'), 'utf8')) };
+const draft = DraftEngine.create(POKEMON, ABILITIES, n => crypto.randomInt(n), MOVEDATA);
 const tokens = {}; // seat -> secret token, so only you can act for your seat
 let version = 1;
 const waiters = [];

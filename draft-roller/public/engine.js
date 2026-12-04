@@ -71,7 +71,20 @@
 		};
 	}
 
-	function create(POKEMON, ABILITIES, randomInt) {
+	// abilities that only help certain moves: dead if the Pokémon can't learn a single move they help
+	const MOVE_NEEDS = {
+		'Gale Wings': m => m.t === 'Flying',
+		'Aerilate': m => m.f.includes('N'), 'Pixilate': m => m.f.includes('N'),
+		'Refrigerate': m => m.f.includes('N'), 'Galvanize': m => m.f.includes('N'),
+		'Iron Fist': m => m.f.includes('P'), 'Strong Jaw': m => m.f.includes('B'), 'Mega Launcher': m => m.f.includes('U'),
+		'Sharpness': m => m.f.includes('S'), 'Skill Link': m => m.f.includes('M'), 'Reckless': m => m.f.includes('R'),
+		'Triage': m => m.f.includes('H'),
+		'Steelworker': m => m.t === 'Steel' && m.c !== 'Status', 'Dragon\'s Maw': m => m.t === 'Dragon' && m.c !== 'Status',
+		'Transistor': m => m.t === 'Electric' && m.c !== 'Status', 'Rocky Payload': m => m.t === 'Rock' && m.c !== 'Status',
+	};
+
+	// MOVEDATA (optional): { moves, learn } from moves.json / learnsets.json, for the move-based dead check
+	function create(POKEMON, ABILITIES, randomInt, MOVEDATA) {
 		randomInt = randomInt || (n => Math.floor(Math.random() * n));
 		let state = freshState();
 
@@ -98,7 +111,17 @@
 			if (ab.n === 'Commander') return doubles && baseOf(mon.n) === 'Tatsugiri';
 			if (ab.n === 'Battle Bond') return mon.n === 'Greninja' || mon.n === 'Greninja-Bond'; // Greninja turns into Greninja-Bond
 			if (SIGNATURE[ab.n]) return baseOf(mon.n) === SIGNATURE[ab.n] && !/-Mega/.test(mon.n);
+			if (MOVE_NEEDS[ab.n]) { const ms = learnable(mon); return !ms || ms.some(MOVE_NEEDS[ab.n]); }
 			return true;
+		}
+		const learnCache = new Map();
+		function learnable(mon) { // null = unknown (no data): treat the ability as working
+			if (!MOVEDATA || !MOVEDATA.learn) return null;
+			if (!learnCache.has(mon.s)) {
+				const li = MOVEDATA.learn.by[mon.s], list = li === undefined ? null : MOVEDATA.learn.lists[li];
+				learnCache.set(mon.s, list ? list.split(',').map(x => MOVEDATA.moves[parseInt(x, 36)]).filter(Boolean) : null);
+			}
+			return learnCache.get(mon.s);
 		}
 		// Embody Aspect always becomes the one that matches Ogerpon's mask
 		function resolveAbility(ab, mon) {

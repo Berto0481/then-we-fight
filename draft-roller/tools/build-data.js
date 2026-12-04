@@ -99,10 +99,25 @@ const moveList = dex.moves.all()
 	.filter(m => m.exists && !m.isMax && !m.isZ && !['CAP', 'Custom'].includes(m.isNonstandard))
 	.sort((a, b) => a.name.localeCompare(b.name));
 const moveIndex = new Map(moveList.map((m, i) => [m.id, i]));
+// P punch, B bite, U pulse, S slicing, M multi-hit, R recoil/crash, H healing, N Normal move that -ate abilities convert
+const NO_ATE = ['judgment', 'multiattack', 'naturalgift', 'revelationdance', 'technoblast', 'terrainpulse', 'weatherball'];
+function moveFlags(m) {
+	let f = '';
+	if (m.flags.punch) f += 'P';
+	if (m.flags.bite) f += 'B';
+	if (m.flags.pulse) f += 'U';
+	if (m.flags.slicing) f += 'S';
+	if (Array.isArray(m.multihit)) f += 'M';
+	if (m.recoil || m.hasCrashDamage) f += 'R';
+	if (m.flags.heal) f += 'H';
+	if (m.type === 'Normal' && m.category !== 'Status' && !NO_ATE.includes(m.id)) f += 'N';
+	return f;
+}
 const moves = moveList.map(m => ({
 	n: m.name, t: m.type, c: m.category, // Physical / Special / Status
 	p: m.basePower || 0, a: m.accuracy === true ? 0 : m.accuracy, pp: m.pp,
 	d: (MovesText[m.id] && (MovesText[m.id].shortDesc || MovesText[m.id].desc)) || '',
+	f: moveFlags(m), // what move-boosting abilities care about (see engine.js)
 }));
 const items = dex.items.all()
 	.filter(i => i.exists && !['CAP', 'Custom'].includes(i.isNonstandard))

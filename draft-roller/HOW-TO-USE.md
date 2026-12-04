@@ -44,6 +44,11 @@ Only needs Node.js. Runs on port 8080, so it works alongside your Showdown serve
     lands on one that works. You can also just keep it. If a signature ability lands on its own Pokémon, it's live
     and gets a ★ Signature badge. Battle Bond turns Greninja into Greninja-Bond, and Embody Aspect always matches
     Ogerpon's mask. You never get an ability you've already seen.
+    Move-boosting abilities also count as dead if the Pokémon can't learn a single move they help:
+    Gale Wings (Flying moves), Aerilate / Pixilate / Refrigerate / Galvanize (Normal attacks), Iron Fist (punches),
+    Strong Jaw (bites), Mega Launcher (pulse moves), Sharpness (slicing moves), Skill Link (multi-hit moves),
+    Reckless (recoil moves), Triage (healing moves), Steelworker / Dragon's Maw / Transistor / Rocky Payload
+    (attacks of that type). One learnable move is enough to make it count.
   - **Choose which Pokémon gets each ability**: off by default (ability 1 goes to Pokémon 1, and so on).
   - **Your opponent can see**: the Pokémon you roll / draft, the abilities you roll / give out.
     All off by default. Anything hidden **stays hidden after the draft too**: you'll see it in battle.

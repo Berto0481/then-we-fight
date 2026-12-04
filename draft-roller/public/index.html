@@ -689,8 +689,9 @@ const shareLink = code => location.origin + queryWith(code);
 let DATA = null; // { mons, abil }
 async function loadData() {
 	if (!DATA) {
-		const [mons, abil] = await Promise.all([fetch('data/pokemon.json?v=__BUILD__').then(r => r.json()), fetch('data/abilities.json?v=__BUILD__').then(r => r.json())]);
-		DATA = { mons, abil };
+		const get = f => fetch(`data/${f}.json?v=__BUILD__`).then(r => r.json());
+		const [mons, abil, moves, learn] = await Promise.all([get('pokemon'), get('abilities'), get('moves'), get('learnsets')]);
+		DATA = { mons, abil, moveData: { moves, learn } };
 	}
 	return DATA;
 }
@@ -708,10 +709,10 @@ function hostSync() {
 }
 async function startHosting(name, code, savedState) {
 	if (typeof Peer === 'undefined') return toast("Couldn't load the online library. Check your internet connection.");
-	const { mons, abil } = await loadData();
+	const { mons, abil, moveData } = await loadData();
 	MODE = 'host'; myName = name; localStorage.setItem('dr-name', name);
 	NET = { peer: null, conn: null, code: code || makeCode(), friend: false, status: 'Opening room…', tries: 0 };
-	LOCAL = DraftEngine.create(mons, abil);
+	LOCAL = DraftEngine.create(mons, abil, null, moveData);
 	if (savedState) LOCAL.restore(savedState);
 	if (!LOCAL.state.players[0]) LOCAL.act('join', { name, seat: 0 });
 	history.replaceState(null, '', queryWith());
@@ -867,8 +868,8 @@ function bindMenu() {
 	if ($('joinBtn')) $('joinBtn').onclick = () => { const n = nameOf(); if (n) joinRoom(n, $('joinCode').value); };
 	if ($('joinCode')) $('joinCode').onkeydown = e => { if (e.key === 'Enter') $('joinBtn').click(); };
 	if ($('testBtn')) $('testBtn').onclick = async () => {
-		const { mons, abil } = await loadData();
-		MODE = 'test'; LOCAL = DraftEngine.create(mons, abil); localRefresh();
+		const { mons, abil, moveData } = await loadData();
+		MODE = 'test'; LOCAL = DraftEngine.create(mons, abil, null, moveData); localRefresh();
 	};
 	if ($('copyLinkBtn')) $('copyLinkBtn').onclick = () => {
 		const link = shareLink(NET.code);
