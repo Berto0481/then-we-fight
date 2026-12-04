@@ -67,6 +67,9 @@ never repeat. Each round reveals your next batch.
   your roll comes from the Gen it lands on, and that Gen leaves your wheel (it refills if you play more than 9
   rounds). A Pokémon's Gen is the Gen it (or its form) came out in: Alolan forms are Gen 7, Galarian and Hisuian
   forms Gen 8, Megas Gen 6.
+  You can only evolve into stages from the same Gen: Charmander (Gen 1) can become Charizard, but Scyther (Gen 1)
+  stays Scyther, because Scizor (Gen 2) and Kleavor (Gen 8) belong to their own Gens and show up there as
+  Pokémon of their own. Lines only block within a Gen, so rolling Scyther doesn't stop Scizor appearing in Gen 2.
 - **Fusion Draft**: every roll is 3 fully evolved Pokémon (Standard's pool filters apply). Give each one a role:
   **Body** (its stats, sprite and the species you paste into Showdown), **Type** (its typing) and **Ability**
   (pick one of that Pokémon's own abilities, hidden ability included). All 3 are used up, and there are no

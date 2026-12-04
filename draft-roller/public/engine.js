@@ -159,7 +159,9 @@
 		// that exact Pokémon (Solgaleo and Lunala, or Charizard-Mega-X and -Y, can both show up)
 		// (forms that only change with the held item, like Arceus and Silvally types, still count as one Pokémon)
 		const SAME_MON = ['Arceus', 'Silvally', 'Genesect', 'Magearna', 'Zarude'];
-		const blockKey = p => ['standard', 'fusion', 'generations'].includes(state.settings.mode) || !state.settings.mode ? p.f
+		// Generations: a line only blocks itself within one Gen (Scyther in Gen 1, Scizor in Gen 2, Kleavor in Gen 8 are separate)
+		const blockKey = p => state.settings.mode === 'generations' ? `${p.f}:${p.g}`
+			: ['standard', 'fusion'].includes(state.settings.mode) || !state.settings.mode ? p.f
 			: state.settings.mode === 'legendary' && SAME_MON.includes(p.b) ? p.b : p.n;
 		const linesAvailable = () => new Set(filteredPool().map(blockKey)).size;
 		function optionsForRound(r) {
@@ -334,7 +336,8 @@
 					// one Pokémon per evolution line, from this Gen, never one either player has already rolled
 					const used = new Set(state.usedLines), byLine = new Map();
 					for (const m of shuffle(filteredPool())) if (m.g === p.gen && !used.has(blockKey(m)) && !byLine.has(blockKey(m))) byLine.set(blockKey(m), m);
-					const opts = shuffle([...byLine.values()]).slice(0, optionsForRound(p.round));
+					const sameGen = m => (m.v || []).filter(x => { const full = POKEMON.find(q => q.n === x.n); return full && full.g === m.g; });
+					const opts = shuffle([...byLine.values()]).slice(0, optionsForRound(p.round)).map(m => ({ ...m, v: sameGen(m), e: [] }));
 					if (!opts.length) throw `No Pokémon left from Gen ${p.gen} with these filters.`;
 					opts.forEach(m => state.usedLines.push(blockKey(m)));
 					p.monRounds[p.round - 1] = opts;
@@ -353,7 +356,9 @@
 				const entry = { mon, final: null, ability: null };
 				p.team.push(entry);
 				// you can keep it as rolled or take any later stage (Porygon -> Porygon, Porygon2 or Porygon-Z)
-				const later = mon.v || mon.e || [];
+				let later = mon.v || mon.e || [];
+				// Generations: you can only evolve into stages from the same Gen (Scyther can't become Scizor or Kleavor)
+				if (state.settings.mode === 'generations') later = later.filter(x => { const full = POKEMON.find(q => q.n === x.n); return full && full.g === mon.g; });
 				if (later.length) {
 					p.options = [{ n: mon.n, s: mon.s, t: mon.t, st: mon.st }, ...later];
 					p.stage = 'chooseEvo';
