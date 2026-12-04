@@ -171,6 +171,11 @@ textarea { width: 100%; min-height: 160px; background: var(--field); color: var(
 .abwrap .card { width: 100%; flex: 1; }
 .reroll { font-size: 14px; padding: 5px 14px; background: color-mix(in srgb, var(--yellow) 30%, var(--box)); }
 .reroll:disabled { background: var(--box2); }
+.ability-card.dead { opacity: .72; }
+.deadnote { margin-top: 8px; font-size: 12.5px; font-weight: 800; color: var(--hi); }
+.sigbadge { position: absolute; top: 8px; right: 8px; background: var(--yellow); color: #3a2a00; font: 700 12px 'Pixelify Sans', Nunito, sans-serif; padding: 2px 8px; border-radius: 999px; }
+.ability-card { position: relative; }
+button.nogo { opacity: .6; }
 .slot[data-info] { cursor: pointer; }
 .slot[data-info]:hover { border-color: var(--p1); }
 .modal { position: fixed; inset: 0; background: rgba(38,48,82,.45); display: grid; place-items: center; z-index: 20; padding: 16px; }
@@ -500,8 +505,8 @@ function lobbyHTML(seat) {
 			<div class="hint">0 = always the same. 1 = round 1 rolls ${st.monOptions}, round 2 rolls ${st.monOptions + 1}, and so on.</div>
 			<label>Most Pokémon per roll</label><input type="number" id="s_maxOptions" min="1" max="30" value="${st.maxOptions}">
 			<label>Abilities per roll</label><input type="number" id="s_abilityOptions" min="1" max="30" value="${st.abilityOptions}">
-			<label>Rerolls per ability card</label><input type="number" id="s_abilityRerolls" min="0" max="5" value="${st.abilityRerolls}">
-			<div class="hint">Each ability card gets its own reroll button, every ability round. 0 = no rerolls.</div>
+			<label>Battle format</label><select id="s_format"><option value="singles" ${st.format !== 'doubles' ? 'selected' : ''}>Singles</option><option value="doubles" ${st.format === 'doubles' ? 'selected' : ''}>Doubles</option></select>
+			<div class="hint">Abilities that would do nothing (doubles-only ones in Singles, or another Pokémon's signature ability like Zen Mode) can be rerolled until they work.</div>
 		</div>
 		<div class="checks">
 			<label><input type="checkbox" id="s_freeAbilities" ${st.freeAbilities ? 'checked' : ''}> Choose which Pokémon gets each ability <span class="note">(off: ability 1 goes to Pokémon 1, and so on)</span></label>
@@ -575,11 +580,12 @@ function stageHTML(seat) {
 	}
 
 	if (P.stage === 'pickAbility') {
-		const left = P.rerollsLeft || [];
 		const abilityCards = `<div class="cards">${P.options.map((a, i) => `<div class="abwrap">
-			<div class="card ability-card clickable ${selectedAbility === i ? 'selected' : ''}" data-ab="${i}" style="animation-delay:${i * 90}ms">
-				<h3>${esc(a.n)}</h3><p>${esc(a.d)}</p></div>
-			${st.abilityRerolls ? `<button class="reroll" data-reroll="${i}" ${left[i] > 0 ? '' : 'disabled'} title="Swap this card for a new ability" aria-label="Reroll ${esc(a.n)}">↻ ${left[i] > 0 ? (st.abilityRerolls > 1 ? left[i] : 'Reroll') : 'Used'}</button>` : ''}
+			<div class="card ability-card clickable ${selectedAbility === i ? 'selected' : ''} ${a.dead ? 'dead' : ''}" data-ab="${i}" style="animation-delay:${i * 90}ms">
+				${a.sig ? '<div class="sigbadge">★ Signature!</div>' : ''}
+				<h3>${esc(a.n)}</h3><p>${esc(a.d)}</p>
+				${a.dead ? `<div class="deadnote">Does nothing ${st.freeAbilities ? 'on your remaining Pokémon' : 'on ' + esc(finalOf(P.team[openSlot(P)]).n)}</div>` : ''}</div>
+			${a.dead ? `<button class="reroll" data-reroll="${i}" title="Swap this card for a new ability" aria-label="Reroll ${esc(a.n)}">↻ Reroll</button>` : ''}
 		</div>`).join('')}</div>`;
 		if (!st.freeAbilities) {
 			const cur = P.team[openSlot(P)];
@@ -590,7 +596,8 @@ function stageHTML(seat) {
 		return `${switcher}<h2>Choose an ability</h2>${abilityCards}` + (selectedAbility === null
 			? `<div class="sub">Click an ability, then pick which of your Pokémon gets it. Click a Pokémon on your team to see its stats.</div>`
 			: `<div class="sub">Give <b>${esc(P.options[selectedAbility].n)}</b> to:</div>
-				<div class="assign-row">${open.map(x => `<button data-give="${x.k}">${sprite(finalOf(x.e).s)}${esc(finalOf(x.e).n)}</button>`).join('')}</div>`);
+				<div class="assign-row">${open.map(x => { const w = (P.options[selectedAbility].liveFor || []).includes(finalOf(x.e).n);
+					return `<button data-give="${x.k}" ${w ? '' : 'class="nogo" title="This ability does nothing on this Pokémon"'}>${sprite(finalOf(x.e).s)}${esc(finalOf(x.e).n)}${w ? (P.options[selectedAbility].sig ? ' ★' : '') : ' ✗'}</button>`; }).join('')}</div>`);
 	}
 	return switcher;
 }

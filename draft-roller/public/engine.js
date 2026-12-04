@@ -28,7 +28,7 @@
 		mode: 'standard',
 		rounds: 7, monOptions: 3, increment: 0, maxOptions: 10, abilityOptions: 3,
 		freeAbilities: false, // false: abilities go to Pokémon in pick order. true: you choose who gets each one
-		abilityRerolls: 1, // rerolls for each ability card, every ability round (0 = none)
+		format: 'singles', // singles | doubles: in singles, doubles-only abilities (Plus, Friend Guard...) count as dead
 		// pool filters, one per label. Megas/Primals and Gigantamax/Eternamax follow ONLY their own toggle.
 		megas: false, gmax: false, legendary: false, mythical: false, ultraBeasts: false, paradox: false,
 		// hidden by default. What's hidden stays hidden, even after the draft.
@@ -38,13 +38,28 @@
 		showAbilityPicks: false, // opponent can see the abilities you give out
 	};
 
+	// ---- dead abilities: a card can be rerolled only while its ability can't work on the Pokémon it's for
+	const DOUBLES_ONLY = ['Plus', 'Minus', 'Friend Guard', 'Healer', 'Telepathy', 'Battery', 'Power Spot', 'Symbiosis',
+		'Receiver', 'Power of Alchemy', 'Curious Medicine', 'Costar', 'Hospitality', 'Stalwart', 'Propeller Tail'];
+	// signature abilities: they only do something on this Pokémon (any of its forms)
+	const SIGNATURE = {
+		'Zen Mode': 'Darmanitan', 'Power Construct': 'Zygarde', 'Schooling': 'Wishiwashi', 'Shields Down': 'Minior',
+		'Stance Change': 'Aegislash', 'Disguise': 'Mimikyu', 'Ice Face': 'Eiscue', 'Gulp Missile': 'Cramorant',
+		'Hunger Switch': 'Morpeko', 'Zero to Hero': 'Palafin', 'Forecast': 'Castform', 'Flower Gift': 'Cherrim',
+		'Commander': 'Tatsugiri', 'Tera Shift': 'Terapagos', 'Multitype': 'Arceus', 'RKS System': 'Silvally',
+		'Battle Bond': 'Greninja', 'Embody Aspect (Teal)': 'Ogerpon', 'Embody Aspect (Wellspring)': 'Ogerpon',
+		'Embody Aspect (Hearthflame)': 'Ogerpon', 'Embody Aspect (Cornerstone)': 'Ogerpon',
+	};
+	// need a form a drafted Pokémon can't start in (Terapagos-Terastal / -Stellar): dead everywhere
+	const NEVER_WORKS = ['Tera Shell', 'Teraform Zero'];
+	const MASKS = { 'Ogerpon': 'Teal', 'Ogerpon-Wellspring': 'Wellspring', 'Ogerpon-Hearthflame': 'Hearthflame', 'Ogerpon-Cornerstone': 'Cornerstone' };
+
 	function freshPlayer(name) {
 		return {
 			name, team: [], // [{ mon, final, ability }]
 			stage: 'waiting', // waiting | roll | pickMon | chooseEvo | pickAbility | done
 			round: 1, options: [],
 			monRounds: [], abilityRounds: [], abilityReserve: [], // pre-generated, never sent to other players
-			rerollsLeft: [], // one counter per ability card this round
 		};
 	}
 	function freshState(settings) {
@@ -73,6 +88,34 @@
 			return a;
 		};
 		const R = () => state.settings.rounds;
+		const baseOf = name => { const p = POKEMON.find(x => x.n === name); return p ? p.b : name; };
+		const abilityByName = name => ABILITIES.find(a => a.n === name);
+		// does this ability do anything on this Pokémon, in this format?
+		function works(ab, mon) {
+			const doubles = state.settings.format === 'doubles';
+			if (DOUBLES_ONLY.includes(ab.n)) return doubles;
+			if (NEVER_WORKS.includes(ab.n)) return false;
+			if (ab.n === 'Commander') return doubles && baseOf(mon.n) === 'Tatsugiri';
+			if (ab.n === 'Battle Bond') return mon.n === 'Greninja' || mon.n === 'Greninja-Bond'; // Greninja turns into Greninja-Bond
+			if (SIGNATURE[ab.n]) return baseOf(mon.n) === SIGNATURE[ab.n] && !/-Mega/.test(mon.n);
+			return true;
+		}
+		// Embody Aspect always becomes the one that matches Ogerpon's mask
+		function resolveAbility(ab, mon) {
+			if (/^Embody Aspect/.test(ab.n) && MASKS[mon.n]) return abilityByName(`Embody Aspect (${MASKS[mon.n]})`) || ab;
+			return ab;
+		}
+		// who the current ability round is for: the next Pokémon in pick order, or anyone still without one
+		function abilityTargets(seat) {
+			const p = P(seat), open = unassigned(seat);
+			return (state.settings.freeAbilities ? open : open.slice(0, 1)).map(i => p.team[i].final);
+		}
+		function cardInfo(seat, ab) {
+			const targets = abilityTargets(seat);
+			const live = targets.filter(t => works(ab, t));
+			const shown = targets.length === 1 ? resolveAbility(ab, targets[0]) : ab;
+			return { ...shown, dead: !live.length, sig: !!SIGNATURE[ab.n] && live.length > 0, liveFor: live.map(t => t.n) };
+		}
 
 		function allowedByFilters(p, s) {
 			if (s.mode === 'legendary') return !p.m && !p.x && /[LM]/.test(p.tag) && !(p.v || p.e || []).length; // final forms only
@@ -149,7 +192,6 @@
 		function showAbilityRound(me) {
 			const p = P(me);
 			p.options = p.abilityRounds[p.round - 1].slice();
-			p.rerollsLeft = p.options.map(() => state.settings.abilityRerolls);
 			logAbilityRoll(me);
 		}
 		function logAbilityRoll(me) {
@@ -193,7 +235,7 @@
 					increment: n(settings.increment, -10, 10, s.increment),
 					maxOptions: n(settings.maxOptions, 1, 30, s.maxOptions),
 					abilityOptions: n(settings.abilityOptions, 1, 30, s.abilityOptions),
-					abilityRerolls: n(settings.abilityRerolls, 0, 5, s.abilityRerolls),
+					format: ['singles', 'doubles'].includes(settings.format) ? settings.format : (s.format || 'singles'),
 					freeAbilities: b(settings.freeAbilities, s.freeAbilities),
 					megas: b(settings.megas, s.megas), gmax: b(settings.gmax, s.gmax),
 					legendary: b(settings.legendary, s.legendary), mythical: b(settings.mythical, s.mythical),
@@ -268,11 +310,17 @@
 				slot = Number(slot);
 				if (!open.includes(slot)) throw 'That Pokémon already has an ability.';
 				const entry = p.team[slot];
-				entry.ability = ability;
-				log(`${p.name}'s ${entry.final.n} gets ${ability.n}.`, {
+				entry.ability = resolveAbility(ability, entry.final);
+				let extra = '';
+				if (entry.ability.n === 'Battle Bond' && entry.final.n === 'Greninja') {
+					const bond = POKEMON.find(x => x.n === 'Greninja-Bond');
+					if (bond) { entry.final = { n: bond.n, s: bond.s, t: bond.t, st: bond.st }; extra = ' Greninja becomes Greninja-Bond!'; }
+				}
+				const ability2 = entry.ability;
+				log(`${p.name}'s ${entry.final.n} gets ${ability2.n}.${extra}`, {
 					h: `${p.name} gave out an ability.`,
 					hm: `${p.name} gave an ability to ${entry.final.n}.`,
-					ha: `${p.name} gave ${ability.n} to a Pokémon.`,
+					ha: `${p.name} gave ${ability2.n} to a Pokémon.`,
 					seat: me, k: 'apick',
 				});
 				if (!unassigned(me).length) {
@@ -293,11 +341,10 @@
 				const p = P(me);
 				const i = Number(index);
 				if (!p.options[i]) throw 'Pick one of the ability cards.';
-				if (!(p.rerollsLeft[i] > 0)) throw 'No rerolls left for that card.';
+				if (!cardInfo(me, p.options[i]).dead) throw 'You can only reroll an ability that would do nothing.';
 				if (!p.abilityReserve.length) throw 'No abilities left to reroll into.';
 				const old = p.options[i];
 				p.options[i] = p.abilityReserve.shift();
-				p.rerollsLeft[i]--;
 				log(`${p.name} rerolled ${old.n} into ${p.options[i].n}.`,
 					{ h: `${p.name} rerolled an ability.`, seat: me, k: 'aopt' });
 			},
@@ -319,7 +366,7 @@
 			const seesMons = seat => mine(seat) || s.showPicks;
 			const seesAbilities = seat => mine(seat) || s.showAbilityPicks;
 			function optionsFor(p, seat) {
-				if (mine(seat)) return { options: p.options, optionsHidden: false, rerollsLeft: p.rerollsLeft || [] };
+				if (mine(seat)) return { options: p.stage === 'pickAbility' ? p.options.map(a => cardInfo(seat, a)) : p.options, optionsHidden: false };
 				const visible = p.stage === 'pickAbility' ? s.showAbilityOptions
 					: p.stage === 'chooseEvo' ? s.showOptions && s.showPicks : s.showOptions;
 				return visible ? { options: p.options, optionsHidden: false } : { options: p.options.map(() => ({ hidden: true })), optionsHidden: true };
