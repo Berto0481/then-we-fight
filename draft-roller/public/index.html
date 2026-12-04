@@ -355,7 +355,7 @@ function teamSlot(entry, k, seat, mySeat) {
 	let ab;
 	if (entry.abilityHidden) ab = hiddenAbility();
 	else if (entry.ability) ab = `<div class="ab">${esc(entry.ability.n)}</div>`;
-	else if (!entry.final) ab = `<div class="ab none">choosing evolution…</div>`;
+	else if (!entry.final) ab = `<div class="ab none">choosing stage…</div>`;
 	else if (MON_STAGES.includes(p.stage)) ab = `<div class="ab none">ability round comes later</div>`;
 	else ab = `<div class="ab none">${assignable ? '← click to give the ability' : next ? 'choosing its ability now' : 'needs an ability'}</div>`;
 	return `<div class="slot ${assignable ? 'assignable' : ''} ${next ? 'assignable' : ''}" ${assignable ? `data-slot="${k}"` : `data-info="${seat}:${k}"`} title="Click to see stats">
@@ -363,19 +363,10 @@ function teamSlot(entry, k, seat, mySeat) {
 		${f.n !== entry.mon.n ? `<div class="was">drafted as ${esc(entry.mon.n)}</div>` : ''}${types(f.t)}${ab}</div></div>`;
 }
 function monCard(p, i, clickable) {
-	const fin = p.e || [];
-	let evo = '', stats;
-	if (fin.length === 1) {
-		evo = `<div class="evo">→ ${esc(fin[0].n)} <small>(final evolution)</small></div>${types(fin[0].t)}`;
-		stats = statBars(fin[0].st);
-	} else if (fin.length > 1) {
-		evo = `<div class="evo">→ you choose <small>(${fin.length} evolutions)</small></div>`;
-		stats = `<div class="branches">${fin.map(f => `<div>${esc(f.n)}: ${f.t.join('/')}, BST ${f.st.reduce((a, b) => a + b, 0)}</div>`).join('')}</div>`;
-	} else {
-		evo = types(p.t);
-		stats = statBars(p.st);
-	}
-	const tint = TYPE_COLORS[(fin.length === 1 ? fin[0] : p).t[0]] || '#9aa3b8';
+	const later = p.v || p.e || [];
+	let evo = types(p.t), stats = statBars(p.st);
+	if (later.length) stats += `<div class="branches"><div><small>Can become:</small></div>${later.map(f => `<div>${esc(f.n)}: ${f.t.join('/')}, BST ${f.st.reduce((a, b) => a + b, 0)}</div>`).join('')}</div>`;
+	const tint = TYPE_COLORS[p.t[0]] || '#9aa3b8';
 	return `<div class="card ${clickable ? 'clickable' : ''}" data-mon="${i}" style="--tc:${tint};animation-delay:${i * 90}ms">
 		<div class="big">${sprite(p.s)}</div>
 		${p.m ? `<div class="tag">${/Primal/.test(p.n) ? 'Primal' : 'Mega'}</div>` : p.x ? '<div class="tag">Gigantamax</div>' : p.tag ? `<div class="tag">${p.tag.split('').map(c => TAGS[c]).join(' / ')}</div>` : ''}
@@ -513,7 +504,7 @@ function lobbyHTML(seat) {
 			<label><input type="checkbox" id="s_megas" ${st.megas ? 'checked' : ''}> Mega &amp; Primal <span class="note">(all of them, even legendary ones)</span></label>
 			<label><input type="checkbox" id="s_gmax" ${st.gmax ? 'checked' : ''}> Gigantamax &amp; Eternamax</label>
 			<div class="note" ${short ? 'style="color:var(--hi);font-weight:800"' : ''}>This draft shows ${S.monsNeeded} Pokémon across both players, each from a different evolution line. The pool has ${S.linesAvailable} lines${short ? ': lower the rolls or include more groups.' : '.'}</div>
-			<div class="note">You both draft at the same time, at your own pace. Every Pokémon you draft becomes its final evolution. Abilities come after all the Pokémon.</div>
+			<div class="note">You both draft at the same time, at your own pace. After each pick you choose its stage: as rolled or any later evolution. Abilities come after all the Pokémon.</div>
 		</div>
 		<div class="center"><button class="primary" id="startBtn" ${S.players[0] && S.players[1] && !short ? '' : 'disabled'}>Start draft</button>
 		<div class="sub">${S.players[0] && S.players[1] ? 'Both players are here.' : 'Waiting for the other player to take a seat…'}</div>
@@ -557,13 +548,13 @@ function stageHTML(seat) {
 
 	if (P.stage === 'pickMon') {
 		return `${switcher}<h2>Choose your Pokémon</h2>
-			<div class="sub">Whatever you pick becomes its final evolution.</div>
+			<div class="sub">After picking, you choose its stage: as rolled or any later evolution.</div>
 			<div class="cards">${P.options.map((p, i) => monCard(p, i, true)).join('')}</div>`;
 	}
 
 	if (P.stage === 'chooseEvo') {
 		const cur = P.team[P.team.length - 1];
-		return `${switcher}<h2>What should ${esc(cur.mon.n)} evolve into?</h2>
+		return `${switcher}<h2>Which stage of ${esc(cur.mon.n)} do you want?</h2><div class="sub">Keep it as rolled or take a later evolution (Eviolite users welcome).</div>
 			<div class="cards">${P.options.map((f, i) => `<div class="card clickable" data-evo="${i}" style="--tc:${TYPE_COLORS[f.t[0]]};animation-delay:${i * 70}ms">
 				<div class="big">${sprite(f.s)}</div><h3>${esc(f.n)}</h3>${types(f.t)}${statBars(f.st)}</div>`).join('')}</div>`;
 	}

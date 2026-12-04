@@ -47,6 +47,17 @@ function finals(s, seen = new Set()) {
 	for (const id of kids) for (const f of finals(byId.get(id), seen)) if (!out.includes(f)) out.push(f);
 	return out;
 }
+// every later stage, nearest first (Charmander -> Charmeleon, Charizard; Charcadet -> Armarouge, Ceruledge)
+function laterStages(s) {
+	const out = [], seen = new Set([s.id]);
+	let level = [s.id];
+	while (level.length) {
+		const next = [];
+		for (const id of level) for (const c of children.get(id)) if (!seen.has(c)) { seen.add(c); next.push(c); out.push(byId.get(c)); }
+		level = next;
+	}
+	return out;
+}
 // L legendary, M mythical, U ultra beast, P paradox (can have several, e.g. "LP")
 const EXTRA_PARADOX = ['gougingfire', 'ragingbolt', 'ironboulder', 'ironcrown']; // untagged in Showdown's data
 function tagsOf(s) {
@@ -74,6 +85,7 @@ for (const s of all) {
 		tag: tagsOf(s),
 		f: find(s.id),
 		e: fin.map(brief),
+		v: laterStages(s).map(brief),
 	});
 }
 const abilities = dex.abilities.all()

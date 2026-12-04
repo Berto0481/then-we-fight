@@ -48,8 +48,9 @@ Only needs Node.js. Runs on port 8080, so it works alongside your Showdown serve
 generated up front: no Pokémon and no evolution line appears twice across both players, and your abilities
 never repeat. Each round reveals your next batch.
 
-**Pokémon.** **Roll**, then click one. Every pick becomes its **final evolution** (Squirtle or Wartortle →
-Blastoise). If the line branches (Eevee, Applin, Kubfu...), you choose which one.
+**Pokémon.** **Roll**, then click one. Then you choose its **stage**: the Pokémon as rolled or any
+later evolution, never an earlier one. Charmander → Charmander, Charmeleon or Charizard; Charmeleon → Charmeleon or
+Charizard; Charizard stays Charizard. Branching lines (Charcadet, Eevee...) list every branch.
 
 **Abilities.** After your last Pokémon, you get one ability roll per Pokémon: ability 1 goes to Pokémon 1,
 and so on. The Pokémon you're choosing for is shown with its stats. Click any Pokémon on your team to see its stats.

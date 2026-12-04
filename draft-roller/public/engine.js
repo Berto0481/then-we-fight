@@ -8,8 +8,8 @@
 // Standard Draft (both players draft at the same time, each at their own pace):
 //   - When the draft starts, every roll for both players is generated up front: no Pokémon and no
 //     evolution line appears twice across both players. Abilities never repeat within a player.
-//   - Each round you reveal your next batch of Pokémon and pick one. Picks become their final
-//     evolution (you choose when the line branches).
+//   - Each round you reveal your next batch of Pokémon and pick one. Then you choose its stage:
+//     the Pokémon you rolled or any later evolution (never an earlier one), branches included.
 //   - After all your Pokémon, you get one ability roll per Pokémon. By default ability 1 goes to
 //     Pokémon 1 and so on; a setting lets you choose which Pokémon gets each ability instead.
 (function (root, factory) {
@@ -215,14 +215,16 @@
 				if (!mon) throw 'Pick one of the rolled Pokémon.';
 				const entry = { mon, final: null, ability: null };
 				p.team.push(entry);
-				if (mon.e.length > 1) {
-					p.options = mon.e;
+				// you can keep it as rolled or take any later stage (Porygon -> Porygon, Porygon2 or Porygon-Z)
+				const later = mon.v || mon.e || [];
+				if (later.length) {
+					p.options = [{ n: mon.n, s: mon.s, t: mon.t, st: mon.st }, ...later];
 					p.stage = 'chooseEvo';
 					log(`${p.name} picked ${mon.n}.`, { h: `${p.name} picked a Pokémon.`, seat: me, k: 'pick' });
 					return;
 				}
-				entry.final = mon.e[0] || mon;
-				log(`${p.name} picked ${mon.n}${entry.final.n !== mon.n ? ` → ${entry.final.n}` : ''}.`,
+				entry.final = mon;
+				log(`${p.name} picked ${mon.n}.`,
 					{ h: `${p.name} picked a Pokémon.`, seat: me, k: 'pick' });
 				nextMon(me);
 			},
@@ -230,10 +232,10 @@
 				requireStage(me, 'chooseEvo');
 				const p = P(me);
 				const fin = p.options[Number(index)];
-				if (!fin) throw 'Pick one of the evolutions.';
+				if (!fin) throw 'Pick one of the stages.';
 				const entry = p.team[p.team.length - 1];
 				entry.final = fin;
-				log(`${p.name}'s ${entry.mon.n} will be ${fin.n}.`, { h: `${p.name} chose an evolution.`, seat: me, k: 'pick' });
+				log(fin.n === entry.mon.n ? `${p.name} keeps ${fin.n} as it is.` : `${p.name}'s ${entry.mon.n} will be ${fin.n}.`, { h: `${p.name} chose a stage.`, seat: me, k: 'pick' });
 				nextMon(me);
 			},
 			pickAbility({ index, slot }, me) {
