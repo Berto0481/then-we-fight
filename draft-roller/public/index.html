@@ -488,7 +488,7 @@ function lobbyHTML(seat) {
 	const mode = st.mode || 'standard';
 	const MODE_INFO = {
 		standard: ['Standard Draft', 'Any Pokémon. Pool filters below add Legendaries, Megas and more.'],
-		legendary: ['Legendary Draft', 'Only Legendary and Mythical Pokémon.'],
+		legendary: ['Legendary Draft', 'Only Legendary and Mythical Pokémon, final forms.'],
 		mega: ['Mega Draft', 'Only Mega Evolutions and Primals.'],
 	};
 	const modePicker = `<div class="modes">${Object.entries(MODE_INFO).map(([k, [name, desc]]) =>
@@ -518,8 +518,8 @@ function lobbyHTML(seat) {
 			<label><input type="checkbox" id="s_paradox" ${st.paradox ? 'checked' : ''}> Paradox</label>
 			<label><input type="checkbox" id="s_megas" ${st.megas ? 'checked' : ''}> Mega &amp; Primal <span class="note">(all of them, even legendary ones)</span></label>
 			<label><input type="checkbox" id="s_gmax" ${st.gmax ? 'checked' : ''}> Gigantamax &amp; Eternamax</label>` : ''}
-			<div class="note" ${short ? 'style="color:var(--hi);font-weight:800"' : ''}>This draft shows ${S.monsNeeded} Pokémon across both players, each from a different evolution line. The pool has ${S.linesAvailable} lines${short ? (mode === 'standard' ? ': lower the rolls or include more groups.' : ': lower the rolls.') : '.'}</div>
-			<div class="note">You both draft at the same time, at your own pace. ${mode === 'mega' ? '' : 'After each pick you choose its stage: as rolled or any later evolution. '}Abilities come after all the Pokémon.</div>
+			<div class="note" ${short ? 'style="color:var(--hi);font-weight:800"' : ''}>This draft shows ${S.monsNeeded} Pokémon across both players, ${mode === 'standard' ? 'each from a different evolution line' : 'no repeats'}. The pool has ${S.linesAvailable} ${mode === 'standard' ? 'lines' : 'Pokémon'}${short ? (mode === 'standard' ? ': lower the rolls or include more groups.' : ': lower the rolls.') : '.'}</div>
+			<div class="note">You both draft at the same time, at your own pace. ${mode !== 'standard' ? '' : 'After each pick you choose its stage: as rolled or any later evolution. '}Abilities come after all the Pokémon.</div>
 		</div>
 		<div class="center"><button class="primary" id="startBtn" ${S.players[0] && S.players[1] && !short ? '' : 'disabled'}>Start draft</button>
 		<div class="sub">${S.players[0] && S.players[1] ? 'Both players are here.' : 'Waiting for the other player to take a seat…'}</div>

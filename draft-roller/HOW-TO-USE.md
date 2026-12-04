@@ -50,8 +50,8 @@ never repeat. Each round reveals your next batch.
 
 **Game modes.** Pick one in the setup screen before starting:
 - **Standard Draft**: any Pokémon. The pool filters add Legendaries, Mythicals, Ultra Beasts, Paradox, Megas and Gigantamax.
-- **Legendary Draft**: only Legendary and Mythical Pokémon (161 of them, 88 different lines).
-- **Mega Draft**: only Mega Evolutions and Primals (99 of them, 87 different lines). They paste into Showdown as their Mega form, no Mega Stone needed.
+- **Legendary Draft**: only Legendary and Mythical Pokémon, final forms only. Each Pokémon/form counts on its own, so Solgaleo and Lunala (or both Urshifu) can both show up.
+- **Mega Draft**: only Mega Evolutions and Primals. Each Mega counts on its own: if Charizard-Mega-X shows up, Charizard-Mega-Y can still appear. They paste into Showdown as their Mega form, no Mega Stone needed.
 
 **Pokémon.** **Roll**, then click one. Then you choose its **stage**: the Pokémon as rolled or any
 later evolution, never an earlier one. Charmander → Charmander, Charmeleon or Charizard; Charmeleon → Charmeleon or

@@ -75,7 +75,7 @@
 		const R = () => state.settings.rounds;
 
 		function allowedByFilters(p, s) {
-			if (s.mode === 'legendary') return !p.m && !p.x && /[LM]/.test(p.tag);
+			if (s.mode === 'legendary') return !p.m && !p.x && /[LM]/.test(p.tag) && !(p.v || p.e || []).length; // final forms only
 			if (s.mode === 'mega') return !!p.m;
 			if (p.m) return s.megas; // Megas & Primals: only the Mega toggle matters
 			if (p.x) return s.gmax; // Gigantamax & Eternamax: only the Gigantamax toggle matters
@@ -84,7 +84,13 @@
 		}
 		const filteredPool = () => POKEMON.filter(p => allowedByFilters(p, state.settings));
 		// one Pokémon per evolution line: that's the most a draft can ever show
-		const linesAvailable = () => new Set(filteredPool().map(p => p.f)).size;
+		// what can't repeat in a draft: Standard blocks whole evolution lines; Legendary and Mega block only
+		// that exact Pokémon (Solgaleo and Lunala, or Charizard-Mega-X and -Y, can both show up)
+		// (forms that only change with the held item, like Arceus and Silvally types, still count as one Pokémon)
+		const SAME_MON = ['Arceus', 'Silvally', 'Genesect', 'Magearna', 'Zarude'];
+		const blockKey = p => state.settings.mode === 'standard' || !state.settings.mode ? p.f
+			: state.settings.mode === 'legendary' && SAME_MON.includes(p.b) ? p.b : p.n;
+		const linesAvailable = () => new Set(filteredPool().map(blockKey)).size;
 		function optionsForRound(r) {
 			const s = state.settings;
 			return Math.max(1, Math.min(s.maxOptions || 30, s.monOptions + s.increment * (r - 1)));
@@ -98,11 +104,11 @@
 		function generatePools() {
 			// pick one random Pokémon from each evolution line, in random order
 			const byLine = new Map();
-			for (const p of shuffle(filteredPool())) if (!byLine.has(p.f)) byLine.set(p.f, p);
+			for (const p of shuffle(filteredPool())) if (!byLine.has(blockKey(p))) byLine.set(blockKey(p), p);
 			const lines = shuffle([...byLine.values()]);
 			const need = monsNeeded();
 			if (lines.length < need) {
-				throw `Not enough Pokémon for these settings: the draft needs ${need} different evolution lines but the pool has ${lines.length}. Lower the rolls or include more groups.`;
+				throw `Not enough Pokémon for these settings: the draft needs ${need} different ${state.settings.mode === 'standard' ? 'evolution lines' : 'Pokémon'} but the pool has ${lines.length}. Lower the rolls or include more groups.`;
 			}
 			let k = 0;
 			for (let r = 1; r <= R(); r++) {
