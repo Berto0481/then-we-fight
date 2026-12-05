@@ -21,7 +21,7 @@ Open **https://berto0481.github.io/then-we-fight/**
 
 ## Backup option: run your own server
 If the online mode can't connect on your network:
-1. Open a terminal in the `draft-roller` folder and run `node server.js`, then open http://localhost:8080
+1. Open a terminal in the `app` folder and run `node server.js`, then open http://localhost:8080
    (or double-click START-DRAFT-WINDOWS.bat / START-DRAFT-MAC.command if your PC allows it).
 2. In a second terminal: `cloudflared tunnel --protocol http2 --url http://localhost:8080`
    (or SHARE-DRAFT-WINDOWS.bat / SHARE-DRAFT-MAC.command).

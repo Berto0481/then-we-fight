@@ -1,37 +1,39 @@
 # And Then We Fight
 
-Draft, build and battle Then We Fight–style with a friend: roll Pokémon and abilities, build your sets, and fight best-of-3 matches right in the browser.
+Draft, build and battle Then We Fight–style with a friend: roll Pokémon and abilities, build your sets, and fight
+best-of-3 matches right in the browser.
+
+**Play: https://berto0481.github.io/then-we-fight/** — click **HOST ONLINE**, send your friend the invite link,
+and play from two houses. Nothing to install. There's also a one-screen test mode, and a watch link for spectators.
 
 | Folder | What it is |
 |---|---|
-| [`draft-roller/`](draft-roller/HOW-TO-USE.md) | **And Then We Fight**, the website: draft modes (Standard, Legendary, Mega, Generations, Fusion), team builder and in-browser Showdown battles. |
-| [`fusion-showdown/`](fusion-showdown/HOW-TO-PLAY-FUSIONS.md) | Your own Pokémon Showdown server: every Pokémon and form, any ability or move, and custom types/base stats with `/fusion`. |
-
-## Draft right now
-**https://berto0481.github.io/then-we-fight/** — click **HOST ONLINE**, send your friend the invite link,
-and draft live from two houses. Nothing to install. (There's also a one-screen test mode.)
-
-## Play with a friend
-You need [Node.js](https://nodejs.org) (LTS).
-
-```
-cd draft-roller     && node server.js     # draft site on http://localhost:8080 (backup to the online mode)
-cd fusion-showdown  && node start.js      # Showdown server on port 8000 (first run installs it)
-```
-Share either one with a friend through a free Cloudflare tunnel:
-```
-cloudflared tunnel --protocol http2 --url http://localhost:8080   # or 8000 for Showdown
-```
-Full steps are in each folder's guide.
+| [`app/`](app/HOW-TO-USE.md) | **And Then We Fight**, the website (this is the game): draft modes (Standard, Legendary, Mega, Generations, Fusion), team builder and in-browser Showdown battles. |
+| [`fusion-showdown/`](fusion-showdown/HOW-TO-PLAY-FUSIONS.md) | **Backup only.** Your own Pokémon Showdown server (every Pokémon and form, any ability or move, custom types/base stats with `/fusion`). Use it if you ever want to battle on Showdown itself instead of in the website. |
 
 ## The flow
-1. **Draft** in And Then We Fight (Pokémon + abilities).
-2. **Build** in And Then We Fight: items, moves, nature, EVs, IVs, Tera Type. Copy the finished team.
-3. Battle right in And Then We Fight (⚔ Battle! in the team builder: Showdown's simulator and battle viewer in the browser),
-   or paste the team into Fusion Showdown (Teambuilder → Import from text), optionally with `/fusion` types and stats.
-4. Battle in **[Gen 9] National Dex Hackmons Fusions**.
+1. **Draft** (Pokémon + abilities, or fusions).
+2. **Build**: items, moves, nature, EVs, IVs, Tera Type.
+3. **Battle** right on the site: ⚔ Battle! in the team builder runs Showdown's simulator and battle viewer in the
+   browser, best of 3 with bans. (Or copy the paste into the backup Fusion Showdown server.)
 
-Sprites are loaded from Pokémon Showdown's servers. In-app battles use [@pkmn/sim](https://github.com/pkmn/ps) (MIT; built from `draft-roller/battle-src`) and Pokémon Showdown's battle viewer, loaded from play.pokemonshowdown.com. Pokémon is © Nintendo / Game Freak / The Pokémon Company; this is a fan project for private use.
+## Running things yourself (optional)
+You need [Node.js](https://nodejs.org) (LTS).
+```
+cd app              && node server.js     # draft site on http://localhost:8080 (old backup for the online mode)
+cd fusion-showdown  && node start.js      # backup Showdown server on port 8000 (first run installs it)
+cd app/tests        && npm install && npm test    # the automated tests (also run on every push)
+```
+Share a local server with a friend through a free Cloudflare tunnel:
+`cloudflared tunnel --protocol http2 --url http://localhost:8080` (or 8000 for Showdown).
 
-Background sprites: [PMD SpriteCollab](https://sprites.pmdcollab.org), CC BY-NC 4.0. Artist credits in
-[`draft-roller/public/scene/CREDITS.md`](draft-roller/public/scene/CREDITS.md).
+## Credits and legal
+A free, non-commercial fan project for private play. Not affiliated with or endorsed by Nintendo, Game Freak,
+The Pokémon Company or Smogon. Pokémon is © Nintendo / Game Freak / The Pokémon Company. Please don't monetize it.
+
+- Battles: [@pkmn/sim](https://github.com/pkmn/ps) (MIT; bundled from `app/battle-src`) and Pokémon Showdown's battle
+  viewer, loaded from play.pokemonshowdown.com ([pokemon-showdown-client](https://github.com/smogon/pokemon-showdown-client)).
+- Damage calcs: [@smogon/calc](https://github.com/smogon/damage-calc) (MIT).
+- Pokémon and item sprites: loaded from Pokémon Showdown's servers.
+- Background sprites: [PMD SpriteCollab](https://sprites.pmdcollab.org), CC BY-NC 4.0. Artist credits in
+  [`app/public/scene/CREDITS.md`](app/public/scene/CREDITS.md).

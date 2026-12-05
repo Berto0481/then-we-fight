@@ -20,11 +20,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # stamp this version into the page so browsers never mix old and new files
-      - run: sed -i "s/__BUILD__/${GITHUB_SHA::8}/g" draft-roller/public/index.html draft-roller/public/builder.js draft-roller/public/scene.js draft-roller/public/battles.js draft-roller/public/battle-view.html
+      - run: sed -i "s/__BUILD__/${GITHUB_SHA::8}/g" app/public/index.html app/public/builder.js app/public/scene.js app/public/battles.js app/public/battle-view.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: draft-roller/public
+          path: app/public
       # GitHub sometimes fails this step with "Fetching artifact metadata failed";
       # waiting a bit and trying again fixes it, so retry up to two more times.
       - id: deploy1
