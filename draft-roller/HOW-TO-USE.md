@@ -108,6 +108,7 @@ The page checks the team as you go ("✓ Team is ready to paste"). Then click **
 Fusion Showdown: Teambuilder → New Team → format **[Gen 9] National Dex Hackmons Fusions** →
 Import from text → paste → Save. Challenge your friend and fight.
 
+Each held item can only be used once per team (items already held drop out of the item list).
 Your builds are saved in your browser, so refreshing doesn't lose them. Nothing you build is sent to your opponent.
 
 ## Battle right in And Then We Fight
