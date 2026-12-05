@@ -209,11 +209,13 @@ function chooseMoves(P, pool, slotLists, ctx, opts) {
 	const byName = n => pool.find(m => m.n === n);
 	const withTag = ch => pool.filter(m => tagged(m, ch));
 	const status = pool.filter(m => m.c === 'Status');
-	const physical = P.atk >= P.spa * 1.1, special = P.spa >= P.atk * 1.1;
+	// one main attacking side; the other side's attacks only if that stat is nearly as good
+	const physical = P.atk >= P.spa, special = !physical;
+	const offOk = Math.min(P.atk, P.spa) >= 0.9 * Math.max(P.atk, P.spa);
 	const cands = pool.filter(m => m.c !== 'Status').map(m => ({ m, type: moveType(m, P), v: attackValue(m, P, ctx) })).filter(a => a.v > 0);
 	// keep to the better attacking side (mixed sets only for truly mixed attackers)
 	const side = a => (a.m.c === 'Physical' && !tagged(a.m, 'U') && !tagged(a.m, 'Y') && !tagged(a.m, 'Z') ? 'p' : a.m.c === 'Special' && !tagged(a.m, 'Z') ? 's' : 'x');
-	const ok = a => !(physical && side(a) === 's' && a.v < 60) && !(special && side(a) === 'p' && a.v < 60);
+	const ok = a => offOk || !(physical && side(a) === 's') && !(special && side(a) === 'p');
 	const atkCands = cands.filter(ok);
 	const why = [];
 
@@ -228,7 +230,7 @@ function chooseMoves(P, pool, slotLists, ctx, opts) {
 	if (ctx.doubles && opts.tailwind) extras.push([opts.tailwind, 'Tailwind: doubles your side\'s speed']);
 	if (opts.screens) for (const s of opts.screens) extras.push([s, `${s.n}: Prankster/Light Clay screen support`]);
 	const setupFor = () => {
-		const want = physical ? ['atk'] : special ? ['spa'] : ['atk', 'spa'];
+		const want = physical ? ['atk'] : ['spa'];
 		const list = status.filter(m => mm(m.n).b && want.some(k => (mm(m.n).b[k] || 0) > 0) && !(P.ab === 'Contrary' && Object.values(mm(m.n).b).some(x => x > 0)));
 		const score = m => { const b = mm(m.n).b; return want.reduce((a, k) => a + (b[k] || 0), 0) * 2 + (b.spe || 0) * 1.5 + ((b.def || 0) + (b.spd || 0)) * 0.6 - (m.n === 'Shell Smash' && P.bulk > 100 ? 2 : 0) - (m.n === 'Belly Drum' ? 3 : 0) - (['Tidy Up', 'Growth', 'Work Up', 'Howl', 'Hone Claws', 'Charge'].includes(m.n) ? 1 : 0); };
 		return list.sort((a, b) => score(b) - score(a))[0];
@@ -243,8 +245,10 @@ function chooseMoves(P, pool, slotLists, ctx, opts) {
 	const pivot = pool.filter(m => tagged(m, 'V')).sort((a, b) => (b.c !== 'Status' ? attackValue(b, P, ctx) : 30) - (a.c !== 'Status' ? attackValue(a, P, ctx) : 30))[0];
 
 	if (!opts.allAttacks) {
-		if (P.role === 'sweeper' || (P.role === 'bulkyattacker' && P.bulk >= 90)) {
-			const s = setupFor();
+		const s0 = setupFor();
+		const speedSetup = s0 && ((mm(s0.n).b.spe || 0) > 0 || s0.n === 'Shell Smash'); // Dragon Dance, Shell Smash…: makes slower Pokémon sweepers too
+		if (P.role === 'sweeper' || (P.role === 'bulkyattacker' && (P.bulk >= 90 || speedSetup))) {
+			const s = s0;
 			if (s && P.ab !== 'Gorilla Tactics' && !(ctx.doubles && P.role !== 'sweeper')) extras.push([s, `${s.n}: boosts it, then it sweeps`]);
 		}
 		if (P.role === 'wall') {
@@ -268,7 +272,13 @@ function chooseMoves(P, pool, slotLists, ctx, opts) {
 		if (picked.length >= 4 - minAttacks) break;
 		if (add(m)) why.push(reason);
 	}
-	// 2) attacks: greedy best coverage, with a nudge for priority on slower attackers
+	// 2) attacks: its best same-type attack of each of its types first (if it's a decent one)…
+	const top = Math.max(0, ...atkCands.map(a => a.v));
+	for (const t of P.types) {
+		const best = atkCands.filter(a => a.type === t && (mm(a.m.n).p || 0) <= 0 && can(a.m)).sort((a, b) => b.v - a.v)[0];
+		if (best && best.v >= 0.55 * top && picked.length < 4) { attacks.push(best); add(best.m); }
+	}
+	// …then greedy best coverage, with a nudge for priority on slower attackers
 	while (picked.length < 4) {
 		const base = coverage(attacks, P, ctx);
 		let best = null, gain = 0;
@@ -310,7 +320,7 @@ function spreadFor(P, picked, ctx) {
 	if (slowTR && attacker) {
 		evs.hp = 252; evs[cat] = 252; evs[P.st[2] < P.st[4] ? 'def' : 'spd'] = 6; ivs.spe = 0;
 		nature = cat === 'atk' ? 'Brave' : 'Quiet'; label = `Trick Room attacker: HP/${cat === 'atk' ? 'Atk' : 'SpA'} 252, ${nature}, 0 Speed IVs`;
-	} else if (attacker && P.role === 'sweeper') {
+	} else if (attacker && (P.role === 'sweeper' || picked.some(m => m.c === 'Status' && ((mm(m.n).b || {}).spe || 0) > 0))) {
 		evs[cat] = 252; evs.spe = 252; evs.hp = 6;
 		const speedNature = P.spe < 115 || ctx.doubles;
 		nature = speedNature ? NAT[`spe+${minus}`] : NAT[`${cat}+${minus}`];
@@ -482,17 +492,17 @@ function recommendTeam(which) {
 	const pickOne = (names, scoreFn) => {
 		let best = null;
 		for (const i of which) for (const n of names) { const m = pools[i].find(x => x.n === n); if (m) { const s = scoreFn(profiles[i], n); if (!best || s > best.s) best = { i, m, s }; break; } }
-		return best;
+		return best && best.s > -500 ? best : null;
 	};
 	const smog = {};
 	for (const i of which) smog[i] = smogonFor(profiles[i], ctx, learns[i]);
 	const smogHas = n => which.some(i => smog[i] && smog[i].m.some(o => o[0] === n));
 	if (!ctx.hazardTaken && !smogHas('Stealth Rock') && !doubles) {
-		const h = pickOne(['Stealth Rock', 'Spikes'], P => P.bulk + (P.role === 'wall' || P.role === 'support' ? 30 : 0) - (P.role === 'sweeper' ? 40 : 0));
+		const h = pickOne(['Stealth Rock', 'Spikes'], P => P.bulk + (P.role === 'wall' || P.role === 'support' ? 30 : 0) - (P.role === 'sweeper' ? 1000 : 0));
 		if (h) roles[h.i] = { ...roles[h.i], hazard: h.m };
 	}
 	if (!doubles && !hasMove('Rapid Spin') && !hasMove('Defog') && !smogHas('Rapid Spin') && !smogHas('Defog')) {
-		const r = pickOne(['Mortal Spin', 'Rapid Spin', 'Defog', 'Tidy Up'], P => P.bulk + (P.role === 'wall' ? 20 : 0));
+		const r = pickOne(['Mortal Spin', 'Rapid Spin', 'Defog', 'Tidy Up'], P => P.bulk + (P.role === 'wall' || P.role === 'support' ? 20 : 0) - (P.role === 'sweeper' ? 1000 : 0));
 		if (r && !(roles[r.i] && roles[r.i].hazard)) roles[r.i] = { ...roles[r.i], removal: r.m };
 	}
 	if (ctx.trickRoom && !hasMove('Trick Room')) {
