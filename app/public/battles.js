@@ -320,7 +320,7 @@ window.addEventListener('message', e => {
 	else if (d.ev === 'busy') { BT.view.idle = false; armWatchdog(); renderControls(); }
 	else if (d.ev === 'log' && $('blogwrap')) $('blogwrap').style.display = d.outside ? '' : 'none';
 	else if (d.ev === 'relayout') { BT.view.side = null; syncViewer(); }
-	else if (d.ev === 'size' && $('bview')) $('bview').style.height = Math.max(240, Math.ceil(d.height)) + 'px';
+	else if (d.ev === 'size' && $('bview')) $('bview').style.height = Math.max(120, Math.ceil(d.height)) + 'px';
 });
 // Your options wait for the animations to finish, but never more than a few seconds: a phone that was asleep or
 // in the background can leave the viewer's animation queue paused, and the move buttons must still show up.

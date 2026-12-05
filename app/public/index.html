@@ -74,6 +74,7 @@ header h1 { font-size: 26px; text-shadow: 2px 2px 0 #8f1f17; }
 header h1 { white-space: nowrap; }
 @media (max-width: 1200px) { header h1 { font-size: 21px; } header .leds, #poolPill { display: none; } }
 @media (max-width: 900px) { #mePill { display: none; } header { gap: 10px; padding: 8px 14px; } }
+@media (max-width: 700px) { header { position: static; } } /* on phones the header scrolls away, leaving the screen for the battle */
 .pill { background: var(--pillbg); color: var(--dim); border-radius: 999px; padding: 4px 12px; font-size: 13px; border: 2px solid #8f1f17; }
 .pill b { color: var(--ink); }
 header button { border-color: var(--headerline); box-shadow: 0 3px 0 var(--headerline); }
