@@ -201,6 +201,16 @@ textarea { width: 100%; min-height: 160px; background: var(--field); color: var(
 .vols label { display: flex; align-items: center; gap: 6px; }
 .vols input[type=range] { width: 110px; accent-color: var(--yellow); }
 .netbanner { display: none; position: fixed; left: 50%; top: 70px; transform: translateX(-50%); z-index: 80; max-width: min(720px, 94vw); background: #ffe3a3; color: #4a2c00; border: 3px solid #c47a00; border-radius: 12px; padding: 10px 16px; font-weight: 700; box-shadow: 0 8px 22px rgba(0,0,0,.3); }
+.timers { display: flex; gap: 14px; justify-content: center; font-size: 13px; margin-top: 2px; }
+.timers b { font-variant-numeric: tabular-nums; }
+.timers b.low { color: var(--hi); }
+.modal .modal-card.hist { width: min(760px, 94vw); max-width: none; max-height: 86vh; display: flex; flex-direction: column; }
+.hlist { overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+.hmatch { border: 2px solid var(--frame-in); border-radius: 12px; padding: 8px 12px; background: var(--box2); }
+.hhead { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.hgame { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 4px; font-size: 14px; }
+.hreplay { padding: 2px 10px; font-size: 12px; }
+.hdetails { margin-top: 12px; } .hdetails summary { cursor: pointer; font-weight: 800; text-align: center; }
 button.ghost { background: transparent; box-shadow: none; border-color: var(--dim); color: var(--dim); }
 .card.shiny { box-shadow: 0 0 0 3px #ffe066, 0 0 22px 4px rgba(255, 214, 64, .75); }
 .shinybadge { position: absolute; top: 8px; right: 8px; background: linear-gradient(90deg, #ffe066, #ff9de2, #9fd4ff); color: #2b3558; font: 400 13px 'Silkscreen', Nunito, sans-serif; padding: 2px 9px; border-radius: 999px; }
@@ -601,6 +611,8 @@ function lobbyHTML(seat) {
 			<label>Abilities per roll</label><input type="number" id="s_abilityOptions" min="1" max="30" value="${st.abilityOptions}">`}
 			${mode === 'fusion' ? '' : `<label>Shiny odds</label><select id="s_shinyOdds">${[[0, 'Off'], [10, '1 in 10'], [25, '1 in 25'], [50, '1 in 50'], [100, '1 in 100'], [256, '1 in 256'], [512, '1 in 512'], [1024, '1 in 1024'], [4096, '1 in 4096 (the real games)']].map(([v, l]) => `<option value="${v}" ${Number(st.shinyOdds ?? 100) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
 			<div class="hint">Each rolled Pokémon has this chance to be shiny. A shiny you draft can take <b>any</b> ability instead of one of the rolled ones.</div>`}
+			<label>Battle timer</label><select id="s_battleTimer">${[[0, 'Off'], [30, '30 s per turn'], [60, '1 min per turn'], [90, '90 s per turn'], [120, '2 min per turn'], [180, '3 min per turn'], [300, '5 min per turn']].map(([v, l]) => `<option value="${v}" ${Number(st.battleTimer || 0) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+			<div class="hint">In battles: if someone takes longer than this to choose, their first available move (or switch) is picked for them.</div>
 			<label>Battle format</label><select id="s_format"><option value="singles" ${st.format !== 'doubles' ? 'selected' : ''}>Singles</option><option value="doubles" ${st.format === 'doubles' ? 'selected' : ''}>Doubles</option></select>
 			<div class="hint">Abilities that would do nothing (doubles-only ones in Singles, or another Pokémon's signature ability like Zen Mode) can be rerolled until they work.</div>
 		</div>
@@ -1172,7 +1184,7 @@ function menuHTML() {
 			<button ${joinCode ? 'class="primary"' : ''} id="joinBtn">Join</button></div>
 			<div class="sub">Your friend hosts, you type their code.</div>
 		</div>
-		<div class="center" style="padding:4px 0"><button id="testBtn" style="font-size:13px;padding:6px 12px">Test mode (one screen, you play both seats)</button></div>`;
+		<div class="center" style="padding:4px 0"><button id="testBtn" style="font-size:13px;padding:6px 12px">Test mode (one screen, you play both seats)</button> <button id="histBtn" style="font-size:13px;padding:6px 12px">Match history</button></div>`;
 }
 function roomBoxHTML() {
 	if (MODE !== 'host' && MODE !== 'guest') return '';
@@ -1195,6 +1207,7 @@ function bindMenu() {
 	};
 	if ($('joinBtn')) $('joinBtn').onclick = () => { const n = nameOf(); if (n) joinRoom(n, $('joinCode').value); };
 	if ($('joinCode')) $('joinCode').onkeydown = e => { if (e.key === 'Enter') $('joinBtn').click(); };
+	if ($('histBtn')) $('histBtn').onclick = () => openHistory();
 	if ($('testBtn')) $('testBtn').onclick = async () => {
 		const { mons, abil, moveData } = await loadData();
 		MODE = 'test'; LOCAL = DraftEngine.create(mons, abil, null, moveData); localRefresh();

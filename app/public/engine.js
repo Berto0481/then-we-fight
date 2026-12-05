@@ -30,6 +30,7 @@
 		mode: 'standard',
 		rounds: 7, monOptions: 3, increment: 0, maxOptions: 10, abilityOptions: 3,
 		freeAbilities: false, // false: abilities go to Pokémon in pick order. true: you choose who gets each one
+		battleTimer: 0, // seconds per battle decision (0 = no timer); when it runs out, the default move is picked
 		shinyOdds: 100, // 1 in N rolled Pokémon is shiny (0 = off). Shinies can take any ability. Not in Fusion Draft.
 		format: 'singles', // singles | doubles: in singles, doubles-only abilities (Plus, Friend Guard...) count as dead
 		// pool filters, one per label. Megas/Primals and Gigantamax/Eternamax follow ONLY their own toggle.
@@ -310,6 +311,7 @@
 					maxOptions: n(settings.maxOptions, 1, 30, s.maxOptions),
 					abilityOptions: n(settings.abilityOptions, 1, 30, s.abilityOptions),
 					format: ['singles', 'doubles'].includes(settings.format) ? settings.format : (s.format || 'singles'),
+					battleTimer: [0, 30, 60, 90, 120, 180, 300].includes(Number(settings.battleTimer)) ? Number(settings.battleTimer) : (s.battleTimer ?? 0),
 					shinyOdds: SHINY_ODDS.includes(Number(settings.shinyOdds)) ? Number(settings.shinyOdds) : (s.shinyOdds ?? DEFAULT_SETTINGS.shinyOdds),
 					freeAbilities: b(settings.freeAbilities, s.freeAbilities),
 					megas: b(settings.megas, s.megas), gmax: b(settings.gmax, s.gmax),

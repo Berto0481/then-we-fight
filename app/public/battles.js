@@ -41,7 +41,7 @@ function loadBattleEngine() {
 // ---------- host side: runs the battle ----------
 function hbInit() {
 	if (!HB) HB = { teams: [null, null], battle: null, seed: null, inputLog: [], score: [0, 0], game: 1, doubles: false, winner: null,
-		picks: [null, null], bans: [[], []], banPending: null, matchWinner: null };
+		picks: [null, null], bans: [[], []], banPending: null, matchWinner: null, matchId: Date.now().toString(36) };
 	if (!HB.bans) { HB.picks = [null, null]; HB.bans = [[], []]; HB.banPending = null; HB.matchWinner = null; }
 	return HB;
 }
@@ -51,6 +51,8 @@ function hbStatus() {
 		phase: h.battle ? (h.battle.ended ? 'over' : 'battle') : 'waiting',
 		ready: [!!h.teams[0], !!h.teams[1]],
 		score: h.score.slice(), game: h.game, doubles: h.doubles, winner: h.winner,
+		timer: Number(S.settings.battleTimer) || 0, matchId: h.matchId || 'm',
+		timeLeft: ['p1', 'p2'].map(s => h.battle && !h.battle.ended && h.deadline && h.deadline[s] && !BT.chosen[s] ? Math.max(0, h.deadline[s] - Date.now()) : null),
 		names: [S.players[0] ? S.players[0].name : 'Player 1', S.players[1] ? S.players[1].name : 'Player 2'],
 		bans: [0, 1].map(seat => h.bans[seat].map(i => monBrief(seat, i))),
 		banPending: h.banPending ? { ...h.banPending, options: (h.picks[h.banPending.target] || []).filter(i => !h.bans[h.banPending.target].includes(i)).map(i => monBrief(h.banPending.target, i)) } : null,
@@ -66,7 +68,7 @@ function bringCount(seat) { return Math.min(6, draftedTeam(seat).length - hbInit
 function hbSave() {
 	if (MODE !== 'host') return;
 	const h = HB;
-	try { localStorage.setItem('dr-battle', JSON.stringify({ code: NET.code, teams: h.teams, seed: h.seed, inputLog: h.inputLog, score: h.score, game: h.game, doubles: h.doubles, winner: h.winner, counted: h.counted, picks: h.picks, bans: h.bans, banPending: h.banPending, matchWinner: h.matchWinner })); } catch {}
+	try { localStorage.setItem('dr-battle', JSON.stringify({ code: NET.code, teams: h.teams, seed: h.seed, inputLog: h.inputLog, score: h.score, game: h.game, doubles: h.doubles, winner: h.winner, counted: h.counted, picks: h.picks, bans: h.bans, banPending: h.banPending, matchWinner: h.matchWinner, matchId: h.matchId })); } catch {}
 }
 async function hbStart(replay) {
 	const h = HB;
@@ -83,7 +85,12 @@ async function hbStart(replay) {
 			if ((who === 'p1' || who === 'p2' || who === 'spectator') && text) BT.logs[who].push(...text.split('\n'));
 			if (who.endsWith('error')) toast(text.replace(/^\[[^\]]*\] /, ''));
 		},
-		onRequest: (who, req) => { BT.req[who] = req; BT.chosen[who] = false; },
+		onRequest: (who, req) => {
+			BT.req[who] = req; BT.chosen[who] = false;
+			const t = Number(S.settings.battleTimer) || 0;
+			h.deadline = h.deadline || {};
+			h.deadline[who] = t && !req.wait ? Date.now() + t * 1000 : null;
+		},
 		onEnd: info => {
 			h.winner = info.winner || null;
 			if (!h.counted) {
@@ -151,6 +158,7 @@ async function hbAction(seat, action, data = {}) {
 function hbBroadcast() {
 	const h = HB, status = hbStatus();
 	BT.status = status;
+	noteHistory();
 	if (!BT.open && S) render();
 	if (MODE === 'host' && NET.conn && NET.conn.open) {
 		const from = (h.lastSent && h.lastSent.p2) || 0;
@@ -170,7 +178,7 @@ async function hbRestore() {
 	try { saved = JSON.parse(localStorage.getItem('dr-battle') || 'null'); } catch {}
 	if (!saved || saved.code !== NET.code || !S || S.phase !== 'done') return;
 	HB = { teams: saved.teams, battle: null, seed: saved.seed, inputLog: [], score: saved.score || [0, 0], game: saved.game || 1, doubles: !!saved.doubles, winner: saved.winner || null, counted: !!saved.counted,
-		picks: saved.picks || [null, null], bans: saved.bans || [[], []], banPending: saved.banPending || null, matchWinner: saved.matchWinner ?? null };
+		picks: saved.picks || [null, null], bans: saved.bans || [[], []], banPending: saved.banPending || null, matchWinner: saved.matchWinner ?? null, matchId: saved.matchId || 'm' };
 	if (saved.teams[0] && saved.teams[1] && saved.seed) {
 		try { await hbStart(saved.inputLog || []); } catch (e) { console.error(e); } // (a game that already ended was counted before: HB.counted stops a double count)
 	}
@@ -186,6 +194,7 @@ function hbReset() { HB = null; BT.status = null; BT.logs = { p1: [], p2: [], sp
 // ---------- guest side ----------
 function guestBattle(msg) {
 	BT.status = msg.status;
+	setTimeout(noteHistory, 0); // (after the new lines are in)
 	const key = watching() ? 'spectator' : 'p2';
 	if (msg.from === 0 || msg.from === BT.logs[key].length) {
 		BT.logs[key] = msg.from === 0 ? msg.lines.slice() : BT.logs[key].concat(msg.lines);
@@ -352,7 +361,8 @@ function renderBattle(forceFrame) {
 	const names = st ? st.names : ['Player 1', 'Player 2'];
 	$('battleHead').innerHTML = `<button id="btBack">${watching() ? '← Teams' : '← Team builder'}</button>
 		<div style="flex:1;text-align:center"><h2 style="margin:0">${esc(names[0])} <span class="score">${st ? st.score[0] : 0} – ${st ? st.score[1] : 0}</span> ${esc(names[1])}</h2>
-		<div class="note">Best of 3 · Game ${st ? st.game : 1}${st && st.doubles ? ' · Doubles' : ''}${MODE === 'test' ? ` · playing as <b>${esc(names[seat])}</b>` : ''}${watching() ? ' · 👀 Spectating' : ''}</div></div>
+		<div class="note">Best of 3 · Game ${st ? st.game : 1}${st && st.doubles ? ' · Doubles' : ''}${MODE === 'test' ? ` · playing as <b>${esc(names[seat])}</b>` : ''}${watching() ? ' · 👀 Spectating' : ''}</div>
+		${st && st.timer ? `<div class="timers"><span>${esc(names[0])} <b data-timer="0"></b></span> <span>${esc(names[1])} <b data-timer="1"></b></span></div>` : ''}</div>
 		${MODE === 'test' ? `<button id="btSwap">Play as ${esc(names[1 - seat])}</button>` : ''}
 		<div class="vols"><label title="Battle music">🎵 <input type="range" min="0" max="100" step="5" id="volMusic" value="${BT.vol.music}"></label>
 		<label title="Sound effects">🔊 <input type="range" min="0" max="100" step="5" id="volFx" value="${BT.vol.fx}"></label></div>`;
@@ -411,9 +421,11 @@ function renderControls() {
 		html = choiceHTML(req, seat);
 	}
 	if (st && st.phase === 'battle') html += `<div class="center" style="padding-top:12px"><button class="ghost" id="btForfeit">Forfeit</button></div>`;
+	if (st && st.phase === 'over') html += `<details class="hdetails"><summary>This match so far</summary>${historyHTML(`${NET.code || 'test'}-${st.matchId}`)}</details>`;
 	hideTip();
 	box.innerHTML = html;
 	bindControls(req, seat);
+	bindHistory(box);
 }
 function spectatorHTML(st, names) {
 	if (!st || st.phase === 'waiting') return `<h2 class="center">Waiting for the players to start game ${st ? st.game : 1}…</h2>`;
@@ -537,9 +549,10 @@ function bindControls(req, seat) {
 		});
 	}
 }
-function saveReplay() {
-	const side = viewSide(), st = BT.status;
-	const log = BT.logs[side].join('\n').replace(/<\/script/gi, '<\\/script');
+function saveReplay() { downloadReplay(BT.logs[viewSide()], BT.status.names, BT.status.game); }
+function downloadReplay(lines, names, game) {
+	const st = { names, game };
+	const log = lines.join('\n').replace(/<\/script/gi, '<\\/script');
 	const html = `<!DOCTYPE html>\n<meta charset="utf-8">\n<title>${esc(st.names[0])} vs. ${esc(st.names[1])}, game ${st.game}</title>\n<div class="wrapper replay-wrapper" style="max-width:1180px;margin:0 auto">\n<input type="hidden" name="replayid" value="draftroller">\n<div class="battle"></div><div class="battle-log"></div><div class="replay-controls"></div><div class="replay-controls-2"></div>\n<script type="text/plain" class="battle-log-data">${log}</script>\n</div>\n<script src="https://play.pokemonshowdown.com/js/replay-embed.js"></script>\n`;
 	const a = document.createElement('a');
 	a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
@@ -586,3 +599,77 @@ function hideTip() { if (tipEl) tipEl.style.display = 'none'; }
 document.addEventListener('mouseover', e => { const t = e.target.closest && e.target.closest('#bcontrols [data-tip-move], #bcontrols [data-tip-mon]'); if (t) showTip(t); else hideTip(); });
 document.addEventListener('focusin', e => { const t = e.target.closest && e.target.closest('#bcontrols [data-tip-move], #bcontrols [data-tip-mon]'); if (t) showTip(t); });
 document.addEventListener('click', hideTip, true);
+
+// ---------- battle timer (optional) ----------
+setInterval(() => {
+	// host: when someone's time runs out, pick the default for them
+	if (runsBattles() && HB && HB.battle && !HB.battle.ended && HB.deadline) {
+		for (const [seat, side] of [[0, 'p1'], [1, 'p2']]) {
+			const d = HB.deadline[side];
+			if (d && Date.now() > d && !BT.chosen[side] && BT.req[side] && !BT.req[side].wait) {
+				HB.deadline[side] = null;
+				BT.plan = []; BT.pendingTarget = null;
+				hbAction(seat, 'choose', { choice: 'default' }).then(err => { if (!err) toast(`Time's up for ${hbStatus().names[seat]}: picked their default.`); });
+			}
+		}
+	}
+	// everyone: tick the countdowns on screen
+	const st = BT.status;
+	if (!st || !st.timer || !BT.open) return;
+	if (st.timeLeft && BT.timerBase !== st) { BT.timerBase = st; BT.timerAt = Date.now(); }
+	document.querySelectorAll('[data-timer]').forEach(el => {
+		const i = Number(el.dataset.timer), left = st.timeLeft && st.timeLeft[i];
+		if (left === null || left === undefined) { el.textContent = ''; return; }
+		const ms = Math.max(0, left - (Date.now() - BT.timerAt)), s = Math.ceil(ms / 1000);
+		el.textContent = `⏱ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+		el.classList.toggle('low', s <= 10);
+	});
+}, 500);
+
+// ---------- match history (kept in this browser) ----------
+// dr-history: [{ id, code, date, names, games: [{ game, winner, bans, log }], score, winner }] newest first
+function loadHistory() { try { return JSON.parse(localStorage.getItem('dr-history') || '[]'); } catch { return []; } }
+function saveHistory(list) {
+	for (let n = list.length; n > 0; n--) { // keep it small: drop old replays first, then old matches
+		try { localStorage.setItem('dr-history', JSON.stringify(list.slice(0, n))); return; } catch {}
+		list.forEach((m, k) => { if (k >= 3) m.games.forEach(g => { g.log = null; }); });
+	}
+}
+function noteHistory() {
+	const st = BT.status;
+	if (!st || st.phase !== 'over' || !st.matchId) return;
+	const id = `${NET.code || 'test'}-${st.matchId}`, list = loadHistory();
+	let m = list.find(x => x.id === id);
+	if (!m) { m = { id, code: NET.code || '', date: Date.now(), names: st.names, games: [], mode: S.settings.mode }; list.unshift(m); }
+	const bans = st.bans.map(b => b.map(x => x.n));
+	let g = m.games.find(x => x.game === st.game);
+	if (!g) { g = { game: st.game, winner: st.winner, log: BT.logs[viewSide()].slice() }; m.games.push(g); }
+	g.bans = bans;
+	m.score = st.score.slice(); m.winner = st.matchWinner !== null && st.matchWinner !== undefined ? st.names[st.matchWinner] : null;
+	saveHistory(list);
+}
+function historyHTML(filterId) {
+	const list = loadHistory().filter(m => !filterId || m.id === filterId);
+	if (!list.length) return '<div class="sub center">No battles yet. Finished games show up here, with replays.</div>';
+	return list.map(m => `<div class="hmatch"><div class="hhead"><b>${esc(m.names[0])} ${m.score ? m.score[0] : 0} – ${m.score ? m.score[1] : 0} ${esc(m.names[1])}</b>
+		<span class="note">${new Date(m.date).toLocaleString()}${m.winner ? ` · 🏆 ${esc(m.winner)}` : ' · in progress'}</span></div>
+		${m.games.map(g => `<div class="hgame">Game ${g.game}: ${g.winner ? `<b>${esc(g.winner)}</b> won` : 'tie'}${g.bans && (g.bans[0].length || g.bans[1].length) ? ` <span class="note">· bans so far: ${[0, 1].filter(s => g.bans[s].length).map(s => `${esc(m.names[s])}: ${g.bans[s].map(esc).join(', ')}`).join(' · ')}</span>` : ''}
+			${g.log ? `<button class="hreplay" data-replay="${esc(m.id)}|${g.game}">Replay</button>` : ''}</div>`).join('')}</div>`).join('');
+}
+function bindHistory(root) {
+	root.querySelectorAll('[data-replay]').forEach(b => b.onclick = () => {
+		const [id, game] = b.dataset.replay.split('|'), m = loadHistory().find(x => x.id === id), g = m && m.games.find(x => x.game === Number(game));
+		if (g && g.log) downloadReplay(g.log, m.names, g.game);
+	});
+}
+function openHistory() {
+	const box = document.createElement('div');
+	box.className = 'modal';
+	box.innerHTML = `<div class="panel modal-card hist" role="dialog" aria-label="Match history"><h2 style="margin:0 0 6px">Match history</h2>
+		<div class="note">Kept in this browser. Replays download as a file you can open anytime.</div>
+		<div class="hlist">${historyHTML()}</div><div class="center" style="padding-top:8px"><button id="histClose">Close</button></div></div>`;
+	document.body.appendChild(box);
+	bindHistory(box);
+	box.querySelector('#histClose').onclick = () => box.remove();
+	box.onclick = e => { if (e.target === box) box.remove(); };
+}
