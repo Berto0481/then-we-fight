@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Battle</title>
+<!-- Pokémon Showdown's battle viewer (the one replays use), fed live by the Draft Roller.
+     Pokémon Showdown client © Guangcong Luo and contributors, https://github.com/smogon/pokemon-showdown-client -->
+<link rel="stylesheet" href="https://play.pokemonshowdown.com/style/font-awesome.css">
+<link rel="stylesheet" href="https://play.pokemonshowdown.com/style/battle.css">
+<link rel="stylesheet" href="https://play.pokemonshowdown.com/style/replay.css">
+<link rel="stylesheet" href="https://play.pokemonshowdown.com/style/utilichart.css">
+<style>
+	html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; }
+	body { font: 13px Verdana, Helvetica, Arial, sans-serif; }
+	.wrap { display: flex; gap: 8px; align-items: stretch; }
+	.stage { width: 640px; height: 360px; flex: none; position: relative; }
+	.battle { position: relative; width: 640px; height: 360px; margin: 0; border-radius: 8px; overflow: hidden; }
+	.battle-log { position: relative; flex: 1; min-width: 220px; height: 360px; overflow-y: auto; margin: 0; border-radius: 8px; background: #f8f8f8; border: 1px solid #aaa; }
+	.battle-log .inner { padding: 4px 8px; }
+	body.narrow .wrap { flex-direction: column; }
+	body.narrow .battle-log { height: 160px; }
+	/* plain fallback if Showdown's viewer can't load */
+	#plain { display: none; height: 360px; overflow-y: auto; background: #fff; border-radius: 8px; padding: 8px 12px; font: 14px/1.5 sans-serif; color: #223; }
+	#plain .turn { font-weight: bold; margin-top: 6px; border-top: 1px solid #ccd; padding-top: 4px; }
+	#plain .hp { color: #557; }
+</style>
+<script src="https://play.pokemonshowdown.com/js/lib/ps-polyfill.js"></script>
+<script src="https://play.pokemonshowdown.com/config/config.js"></script>
+<script src="https://play.pokemonshowdown.com/js/lib/jquery-1.11.0.min.js"></script>
+<script src="https://play.pokemonshowdown.com/js/lib/html-sanitizer-minified.js"></script>
+<script src="https://play.pokemonshowdown.com/js/battle-sound.js"></script>
+<script src="https://play.pokemonshowdown.com/js/battledata.js"></script>
+<script src="https://play.pokemonshowdown.com/data/pokedex-mini.js"></script>
+<script src="https://play.pokemonshowdown.com/data/pokedex-mini-bw.js"></script>
+<script src="https://play.pokemonshowdown.com/data/graphics.js"></script>
+<script src="https://play.pokemonshowdown.com/data/pokedex.js"></script>
+<script src="https://play.pokemonshowdown.com/data/moves.js"></script>
+<script src="https://play.pokemonshowdown.com/data/abilities.js"></script>
+<script src="https://play.pokemonshowdown.com/data/items.js"></script>
+<script src="https://play.pokemonshowdown.com/data/teambuilder-tables.js"></script>
+<script src="https://play.pokemonshowdown.com/js/battle-tooltips.js"></script>
+<script src="https://play.pokemonshowdown.com/js/battle.js"></script>
+</head>
+<body>
+<div class="wrap" id="wrap"><div class="stage"><div class="battle"></div></div><div class="battle-log"></div></div>
+<div id="plain"></div>
+<script>
+'use strict';
+// Messages from the Draft Roller page:
+//   { cmd: 'reset', side: 'p1'|'p2', lines: [...] }   start over (new battle, or switched seats / refreshed)
+//   { cmd: 'add', lines: [...] }                        new protocol lines
+//   { cmd: 'mute', on: true|false }
+// Messages to the page: { ev: 'ready' | 'idle' | 'busy', plain: bool }
+const post = msg => parent.postMessage({ from: 'battle-view', ...msg }, '*');
+const fancy = typeof Battle === 'function' && typeof $ === 'function';
+let battle = null, muted = true;
+
+function fit() {
+	const w = document.documentElement.clientWidth;
+	document.body.classList.toggle('narrow', w < 880);
+	const stage = document.querySelector('.stage');
+	const s = Math.min(1, w / 640);
+	stage.style.transform = s < 1 ? `scale(${s})` : '';
+	stage.style.transformOrigin = 'top left';
+	stage.style.width = 640 * s + 'px'; stage.style.height = 360 * s + 'px';
+	document.querySelector('.battle').style.transform = '';
+	post({ ev: 'size', height: document.body.scrollHeight });
+}
+
+function reset(side, lines) {
+	if (!fancy) return plainReset(side, lines);
+	if (battle) { try { battle.destroy(); } catch (e) {} }
+	$('.battle').empty(); $('.battle-log').empty();
+	battle = new Battle({ id: 'battle-draftroller', $frame: $('.battle'), $logFrame: $('.battle-log'), log: lines.slice(), paused: false, autoresize: false });
+	if (side === 'p2') battle.setViewpoint('p2');
+	battle.subscribe(state => {
+		if (state === 'atqueueend') post({ ev: 'idle' });
+	});
+	try { BattleSound.setMute(muted); } catch (e) {}
+	post({ ev: 'busy' });
+	// catching up on an earlier part of the battle: skip straight to now
+	if (lines.some(l => l.startsWith('|turn|'))) battle.seekTurn(Infinity);
+	else battle.play();
+	if (!lines.length) post({ ev: 'idle' });
+}
+function add(lines) {
+	if (!fancy) return plainAdd(lines);
+	if (!battle) return reset('p1', lines);
+	post({ ev: 'busy' });
+	battle.addBatch(lines);
+	if (battle.atQueueEnd) post({ ev: 'idle' });
+}
+
+// ---- plain text fallback ----
+let plainSide = 'p1';
+const nm = s => (s || '').replace(/^p\da?: /, '');
+function plainReset(side, lines) { plainSide = side; document.getElementById('plain').innerHTML = ''; plainAdd(lines); }
+function plainAdd(lines) {
+	const el = document.getElementById('plain');
+	for (const line of lines) {
+		const a = line.split('|');
+		let html = '';
+		switch (a[1]) {
+		case 'turn': html = `<div class="turn">Turn ${a[2]}</div>`; break;
+		case 'switch': case 'drag': html = `<div>${a[2].startsWith(plainSide) ? 'Go' : 'Foe sent out'} <b>${nm(a[2])}</b> <span class="hp">(${a[4] || ''})</span></div>`; break;
+		case 'move': html = `<div><b>${nm(a[2])}</b> used <b>${a[3]}</b>!</div>`; break;
+		case '-damage': case '-heal': html = `<div class="hp">${nm(a[2])}: ${a[3]}${a[4] ? ' ' + a[4] : ''}</div>`; break;
+		case 'faint': html = `<div><b>${nm(a[2])}</b> fainted!</div>`; break;
+		case '-supereffective': html = '<div>It\'s super effective!</div>'; break;
+		case '-resisted': html = '<div>It\'s not very effective…</div>'; break;
+		case '-immune': html = `<div>It doesn't affect ${nm(a[2])}…</div>`; break;
+		case '-crit': html = '<div>A critical hit!</div>'; break;
+		case '-status': html = `<div>${nm(a[2])} is now ${a[3]}.</div>`; break;
+		case '-terastallize': html = `<div><b>${nm(a[2])}</b> terastallized into ${a[3]}!</div>`; break;
+		case 'message': case 'raw': html = `<div>${a.slice(2).join('|').replace(/</g, '&lt;')}</div>`; break;
+		case 'win': html = `<div class="turn">${a[2]} won the battle!</div>`; break;
+		}
+		if (html) el.insertAdjacentHTML('beforeend', html);
+	}
+	el.scrollTop = el.scrollHeight;
+	post({ ev: 'idle', plain: true });
+}
+
+window.addEventListener('message', e => {
+	const d = e.data || {};
+	if (d.cmd === 'reset') reset(d.side, d.lines || []);
+	else if (d.cmd === 'add') add(d.lines || []);
+	else if (d.cmd === 'mute') { muted = !!d.on; try { BattleSound.setMute(muted); } catch (err) {} }
+});
+if (!fancy) { document.getElementById('wrap').style.display = 'none'; document.getElementById('plain').style.display = 'block'; }
+addEventListener('resize', fit);
+fit();
+post({ ev: 'ready', plain: !fancy });
+</script>
+</body>
+</html>

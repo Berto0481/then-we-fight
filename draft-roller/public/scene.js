@@ -35,7 +35,7 @@
 
 	// ---------- what's visible ----------
 	function uiRects() {
-		return [...document.querySelectorAll('main > .panel, .textbox, #builder .panel, header, .credits')]
+		return [...document.querySelectorAll('main > .panel, .textbox, #builder .panel, #battle .panel, header, .credits')]
 			.filter(el => el.offsetParent !== null).map(el => el.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0);
 	}
 	function updateBlocked() {
@@ -76,7 +76,7 @@
 
 	// ---------- layout ----------
 	function openAreas() {
-		const panels = [...document.querySelectorAll('main, .textbox, #builder')].filter(el => el.offsetParent !== null).map(el => el.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0);
+		const panels = [...document.querySelectorAll('main, .textbox, #builder, #battle')].filter(el => el.offsetParent !== null).map(el => el.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0);
 		if (!panels.length) return { left: W / 2, right: W / 2, bottom: horizon };
 		return { left: Math.max(0, Math.min(...panels.map(r => r.left))), right: Math.min(W, Math.max(...panels.map(r => r.right))), bottom: Math.min(H, Math.max(...panels.map(r => r.bottom))) };
 	}

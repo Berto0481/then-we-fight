@@ -170,6 +170,23 @@ textarea { width: 100%; min-height: 160px; background: var(--field); color: var(
 .abwrap { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .abwrap .card { width: 100%; flex: 1; }
 .abwrap { position: relative; }
+#battle .bbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+#battle .score { display: inline-block; background: var(--yellow); color: #2b3558; border-radius: 10px; padding: 0 10px; margin: 0 6px; }
+.bviewwrap { padding: 8px; }
+#bview { width: 100%; height: 372px; border: 0; display: block; }
+@media (max-width: 880px) { #bview { height: calc(56.25vw + 180px); } }
+.bmovegrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-width: 640px; margin: 10px auto 0; }
+.bmove-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 14px; border-left: 10px solid var(--mc); text-align: left; }
+.bmove-btn b { font-size: 17px; }
+.bmove-btn span { font-size: 12.5px; color: var(--dim); font-weight: 700; }
+.bmons { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 8px; }
+.bmon { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; width: 118px; padding: 6px; font-size: 13px; }
+.bmon img { height: 64px; image-rendering: pixelated; }
+.bmon .hp { font-size: 12px; color: var(--dim); }
+.bmon.on { background: var(--yellow); }
+.bmon .ord { position: absolute; top: 4px; left: 6px; background: var(--frame); color: #fff; border-radius: 999px; width: 22px; height: 22px; line-height: 22px; font-weight: 800; }
+.tera { display: block; text-align: center; margin-top: 8px; }
+button.ghost { background: transparent; box-shadow: none; border-color: var(--dim); color: var(--dim); }
 .card.shiny { box-shadow: 0 0 0 3px #ffe066, 0 0 22px 4px rgba(255, 214, 64, .75); }
 .shinybadge { position: absolute; top: 8px; right: 8px; background: linear-gradient(90deg, #ffe066, #ff9de2, #9fd4ff); color: #2b3558; font: 700 13px 'Pixelify Sans', Nunito, sans-serif; padding: 2px 9px; border-radius: 999px; }
 .card { position: relative; }
@@ -213,7 +230,7 @@ button.nogo { opacity: .6; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* team builder */
-#builder { max-width: 1240px; margin: 0 auto; padding: 18px 22px; display: flex; flex-direction: column; gap: 16px; }
+#builder, #battle { max-width: 1240px; margin: 0 auto; padding: 18px 22px; display: flex; flex-direction: column; gap: 16px; }
 .bbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .bcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
 .bcard { display: flex; flex-direction: column; gap: 10px; }
@@ -259,7 +276,7 @@ button.nogo { opacity: .6; }
 .evleft { font-size: 12px; color: var(--dim); text-align: right; font-weight: 700; }
 .evleft.over { color: var(--hi); }
 /* UI grows on big monitors (set by the script below); the background canvas is not zoomed */
-header, main, #builder, .logwrap, .credits, .modal-card, .toast { zoom: var(--ui, 1); }
+header, main, #builder, #battle, .logwrap, .credits, .modal-card, .toast { zoom: var(--ui, 1); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
 </head>
@@ -280,6 +297,7 @@ header, main, #builder, .logwrap, .credits, .modal-card, .toast { zoom: var(--ui
 	<section class="panel team" id="team1"></section>
 </main>
 <section id="builder" style="display:none"></section>
+<section id="battle" style="display:none"></section>
 <div class="logwrap" style="max-width:1240px;margin:0 auto;padding:0 22px 14px">
 	<div class="textbox"><h3>What's happening</h3><div class="log" id="log"></div></div>
 </div>
@@ -358,6 +376,7 @@ function localSeatFor(type) {
 function localRefresh() {
 	if (MODE === 'host') return hostSync();
 	S = { version: (S ? S.version : 0) + 1, ...LOCAL.view('all') };
+	if (HB && S.phase !== 'done') hbReset();
 	render();
 }
 async function act(type, data = {}) {
@@ -604,9 +623,10 @@ function stageHTML(seat) {
 		const exp = i => S.players[i].team.map(e => `${finalOf(e).n}\nAbility: ${e.ability.n}\n`).join('\n');
 		const mineIdx = MODE === 'test' ? [0, 1] : [seat];
 		const buildBtns = mineIdx.map(i => `<button class="primary" data-build="${i}" style="font-size:19px;padding:14px 28px">${MODE === 'test' ? `Build ${esc(S.players[i].name)}'s team` : 'Build my team'}</button>`).join(' ');
+		const inBattle = typeof BT !== 'undefined' && BT.status && BT.status.phase === 'battle';
 		return `<h2>Draft complete!</h2>
-			<div class="center" style="padding:6px 0">${buildBtns}
-			<div class="sub">Pick items, moves, nature, EVs and IVs, then copy one ready-to-paste team for Showdown.</div></div>
+			<div class="center" style="padding:6px 0">${inBattle ? '<button class="primary" id="toBattle" style="font-size:19px;padding:14px 28px">⚔ Back to the battle</button> ' : ''}${buildBtns}
+			<div class="sub">Pick items, moves, nature, EVs and IVs, then press <b>⚔ Battle!</b> to fight right here${typeof BT !== 'undefined' && BT.status ? ` (score ${BT.status.score[0]} – ${BT.status.score[1]})` : ''}, or copy a ready-to-paste team for Showdown.</div></div>
 			<div class="sub">Or copy just the drafted Pokémon and abilities:</div>
 			${mineIdx.map(i => `<div><h3 style="margin:6px 0">${esc(S.players[i].name)}'s team</h3><textarea readonly id="exp${i}">${esc(exp(i))}</textarea>
 			<button data-copy="${i}" style="margin-top:6px">Copy ${MODE === 'test' ? esc(S.players[i].name) + "'s" : 'my'} team</button></div>`).join('')}
@@ -855,6 +875,7 @@ function bindStage(seat) {
 	});
 	if ($('againBtn')) $('againBtn').onclick = () => act('reset');
 	q('[data-build]').forEach(b => b.onclick = () => openBuilder(Number(b.dataset.build)));
+	if ($('toBattle')) $('toBattle').onclick = () => openBattle();
 }
 
 $('resetBtn').onclick = () => {
@@ -901,6 +922,7 @@ function saveHost() {
 // ---- host ----
 function hostSync() {
 	S = { version: (S ? S.version : 0) + 1, ...LOCAL.view(0) };
+	if (HB && S.phase !== 'done') hbReset();
 	render();
 	if (NET.conn && NET.conn.open) NET.conn.send({ type: 'state', state: LOCAL.view(1) });
 	saveHost();
@@ -916,6 +938,7 @@ async function startHosting(name, code, savedState) {
 	history.replaceState(null, '', queryWith());
 	hostSync();
 	openHostPeer();
+	hbRestore();
 }
 function openHostPeer() {
 	const peer = new Peer(PEER_PREFIX + NET.code, peerOptions());
@@ -951,7 +974,13 @@ function hostHandle(conn, msg) {
 			return setTimeout(() => conn.close(), 500);
 		}
 		NET.conn = conn; NET.friend = true;
-		return hostSync();
+		hostSync();
+		if (HB) { if (HB.lastSent) HB.lastSent.p2 = 0; hbBroadcast(); }
+		return;
+	}
+	if (msg.type === 'battle-act' && conn === NET.conn) {
+		hbAction(1, msg.action, msg.data || {}).then(err => { if (msg.id) conn.send({ type: 'battle-result', id: msg.id, error: err || null }); });
+		return;
 	}
 	if (msg.type === 'act' && conn === NET.conn) {
 		let reply;
@@ -1000,6 +1029,8 @@ function connectToHost() {
 	conn.on('open', () => { NET.conn = conn; conn.send({ type: 'hello', name: myName }); setStatus('connected'); });
 	conn.on('data', msg => {
 		if (msg.type === 'state') { S = { version: (S ? S.version : 0) + 1, ...msg.state }; render(); }
+		else if (msg.type === 'battle') guestBattle(msg);
+		else if (msg.type === 'battle-result') guestBattleResult(msg);
 		else if (msg.type === 'result') { const r = pending.get(msg.id); if (r) { pending.delete(msg.id); if (msg.error) toast(msg.error); r(msg.error ? null : msg); } }
 		else if (msg.type === 'denied') { toast(msg.error); localStorage.removeItem('dr-guest'); NET.denied = true; setStatus(msg.error); }
 	});
@@ -1028,7 +1059,7 @@ function menuHTML() {
 	const joinCode = new URLSearchParams(location.search).get('join') || '';
 	let saved = null;
 	try { saved = JSON.parse(localStorage.getItem('dr-host') || 'null'); } catch {}
-	const resumable = saved && saved.state && Date.now() - saved.at < 12 * 3600 * 1000 && saved.state.phase !== 'done';
+	const resumable = saved && saved.state && Date.now() - saved.at < 12 * 3600 * 1000 && saved.state.phase !== 'lobby';
 	return `<h2>${joinCode ? 'Join your friend\'s draft' : 'How do you want to play?'}</h2>
 		<div class="center" style="gap:10px">
 			<input id="menuName" placeholder="Your name" maxlength="20" value="${esc(myName)}" style="width:260px;text-align:center;font-size:17px">
@@ -1036,7 +1067,7 @@ function menuHTML() {
 		${joinCode ? '' : `<div class="center" style="padding:6px 0">
 			<button class="primary" id="hostBtn" style="font-size:19px;padding:14px 28px">Host online</button>
 			<div class="sub">Get a room code and send your friend the link.</div>
-			${resumable ? `<button id="resumeBtn">Resume room ${esc(saved.code)} (draft in progress)</button>` : ''}
+			${resumable ? `<button id="resumeBtn">Resume room ${esc(saved.code)} (${saved.state.phase === 'done' ? 'teams and battles' : 'draft in progress'})</button>` : ''}
 		</div>`}
 		<div class="center" style="padding:6px 0">
 			<div class="seat-row"><input id="joinCode" placeholder="Room code" maxlength="5" value="${esc(joinCode.toUpperCase())}" style="width:150px;text-align:center;font-size:17px;letter-spacing:.15em;text-transform:uppercase">
@@ -1105,6 +1136,7 @@ async function boot() {
 boot();
 </script>
 <script src="builder.js?v=__BUILD__"></script>
+<script src="battles.js?v=__BUILD__"></script>
 <script src="scene.js?v=__BUILD__"></script>
 <script>
 // day / night: follows your clock until you pick one, then remembers it

@@ -109,3 +109,22 @@ Fusion Showdown: Teambuilder → New Team → format **[Gen 9] National Dex Hack
 Import from text → paste → Save. Challenge your friend and fight.
 
 Your builds are saved in your browser, so refreshing doesn't lose them. Nothing you build is sent to your opponent.
+
+## Battle right in the Draft Roller
+No Showdown server needed. In online play or test mode, press **⚔ Battle!** at the top of the team builder.
+When both players have pressed it, the battle starts:
+- It's Pokémon Showdown's own battle simulator (running in the host's browser) and Showdown's own battle
+  viewer, with animations, HP bars and the battle log. Rules are "anything goes" like your server: every
+  Pokémon and form, any ability, any move. Fusion Draft types, shinies, levels and Singles/Doubles all carry over.
+- **Team preview**: click your Pokémon in the order you want them (the first one leads; in Doubles the first two).
+- Each turn, pick a move (tick **Terastallize** to tera) or a Pokémon to switch to. In Doubles you choose for
+  both slots, and pick a target when the move needs one. "Cancel my choice" lets you change your mind
+  until your friend has chosen.
+- No timer. **Forfeit** ends the game. **Sound off/on** toggles Showdown's music and sounds.
+- When a game ends, the score updates (Bo3 style). **Save replay** downloads the game as an HTML file you can
+  open anytime. **Next game** goes back to the team builder: tweak your sets if you like and press ⚔ Battle! again.
+- Refreshing is fine: the host's page rebuilds the battle exactly (use "Resume room"), and a guest who reloads
+  rejoins and catches up. In test mode you play both sides; the page hops to whoever still has to choose.
+- If Showdown's site can't be reached, the battle still works with a plain text view.
+
+Your server is still there as a backup: copy the paste below and use it in Fusion Showdown as before.

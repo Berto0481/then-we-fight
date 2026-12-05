@@ -206,12 +206,13 @@ function renderBuilder() {
 			<button id="bBack">← Back to draft</button>
 			<h2 style="flex:1;text-align:center">${esc(p.name)}'s team</h2>
 			${other}
+			${typeof battleOK === 'function' && battleOK() ? (BT.status && BT.status.phase === 'battle' ? '<button class="primary" id="bBattle">⚔ Back to the battle</button>' : '<button class="primary" id="bBattle">⚔ Battle!</button>') : ''}
 			<label class="note"><input type="checkbox" id="bLearn" ${learnableOnly ? 'checked' : ''}> Only list moves each Pokémon can learn</label>
 		</div>
 		<div class="bcards">${BUILD.team.map((e, i) => cardHTML(e, BUILD.sets[i], i)).join('')}</div>
 		<div class="panel">
 			<h3 class="display" style="margin-bottom:6px">Showdown paste</h3>
-			<div class="note">In your Fusion Showdown: Teambuilder → New Team → format <b>[Gen 9] National Dex Hackmons Fusions</b> → Import from text → paste → Save. Then challenge your friend.</div>
+			<div class="note">To battle right here, press <b>⚔ Battle!</b> at the top. Or use your Fusion Showdown server: Teambuilder → New Team → format <b>[Gen 9] National Dex Hackmons Fusions</b> → Import from text → paste → Save. Then challenge your friend.</div>
 			<div id="bproblems" style="margin-top:8px"></div>
 			<textarea id="bpaste" readonly style="min-height:260px;margin-top:8px">${esc(exportTeam())}</textarea>
 			<div class="center" style="padding:8px 0"><button class="primary" id="bCopy">Copy team</button></div>
@@ -226,6 +227,7 @@ function renderBuilder() {
 }
 function bindBuilder() {
 	$('bBack').onclick = closeBuilder;
+	if ($('bBattle')) $('bBattle').onclick = () => BT.status && BT.status.phase === 'battle' ? openBattle() : pressBattle();
 	if ($('bOther')) $('bOther').onclick = () => openBuilder(1 - BUILD.seat);
 	$('bLearn').onchange = e => {
 		closePicker();
