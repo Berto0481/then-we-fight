@@ -1,5 +1,5 @@
 @echo off
-title Draft Roller
+title And Then We Fight
 cd /d "%~dp0"
 where node >nul 2>nul
 if errorlevel 1 (

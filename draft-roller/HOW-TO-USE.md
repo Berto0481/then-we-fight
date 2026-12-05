@@ -1,4 +1,4 @@
-# Draft Roller
+# And Then We Fight
 
 A Then We Fight-style draft for two players: roll Pokémon, pick one, roll abilities, pick one, take turns.
 Covers 1,303 Pokémon and forms (Megas, Primals, regional forms, Paradox, Gen 9...) and 317 abilities,
@@ -110,7 +110,7 @@ Import from text → paste → Save. Challenge your friend and fight.
 
 Your builds are saved in your browser, so refreshing doesn't lose them. Nothing you build is sent to your opponent.
 
-## Battle right in the Draft Roller
+## Battle right in And Then We Fight
 No Showdown server needed. In online play or test mode, press **⚔ Battle!** at the top of the team builder.
 When both players have pressed it, the battle starts:
 - It's Pokémon Showdown's own battle simulator (running in the host's browser) and Showdown's own battle

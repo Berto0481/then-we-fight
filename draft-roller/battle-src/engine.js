@@ -1,4 +1,4 @@
-// Draft Roller battles: Showdown's battle simulator (@pkmn/sim) running in the browser.
+// And Then We Fight battles: Showdown's battle simulator (@pkmn/sim) running in the browser.
 // The host runs the battle; each player gets their own view of it (hidden info stays hidden).
 import { Battle, Dex, extractChannelMessages, Teams, PRNG, Pokemon } from '@pkmn/sim';
 
@@ -7,7 +7,7 @@ import { Battle, Dex, extractChannelMessages, Teams, PRNG, Pokemon } from '@pkmn
 function makeFormat(doubles) {
 	const base = Dex.formats.get(doubles ? 'gen9doublescustomgame' : 'gen9customgame');
 	const fmt = Object.assign(Object.create(Object.getPrototypeOf(base)), base);
-	fmt.name = doubles ? 'Draft Roller Doubles' : 'Draft Roller Singles';
+	fmt.name = doubles ? 'And Then We Fight Doubles' : 'And Then We Fight Singles';
 	fmt.id = doubles ? 'draftrollerdoubles' : 'draftrollersingles';
 	fmt.ruleTable = null; fmt.customRules = null; // computed from the ruleset below, not the base format's
 	fmt.baseRuleset = [];

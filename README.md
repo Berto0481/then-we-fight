@@ -1,10 +1,10 @@
-# Then We Fight — at home
+# And Then We Fight
 
-Tools for playing Then We Fight–style Pokémon drafts and fusion battles with a friend.
+Draft, build and battle Then We Fight–style with a friend: roll Pokémon and abilities, build your sets, and fight best-of-3 matches right in the browser.
 
 | Folder | What it is |
 |---|---|
-| [`draft-roller/`](draft-roller/HOW-TO-USE.md) | Roll random Pokémon and abilities, take turns drafting. 1,303 Pokémon and forms with animated sprites. |
+| [`draft-roller/`](draft-roller/HOW-TO-USE.md) | **And Then We Fight**, the website: draft modes (Standard, Legendary, Mega, Generations, Fusion), team builder and in-browser Showdown battles. |
 | [`fusion-showdown/`](fusion-showdown/HOW-TO-PLAY-FUSIONS.md) | Your own Pokémon Showdown server: every Pokémon and form, any ability or move, and custom types/base stats with `/fusion`. |
 
 ## Draft right now
@@ -25,9 +25,9 @@ cloudflared tunnel --protocol http2 --url http://localhost:8080   # or 8000 for 
 Full steps are in each folder's guide.
 
 ## The flow
-1. **Draft** in the Draft Roller (Pokémon + abilities).
-2. **Build** in the Draft Roller: items, moves, nature, EVs, IVs, Tera Type. Copy the finished team.
-3. Battle right in the Draft Roller (⚔ Battle! in the team builder: Showdown's simulator and battle viewer in the browser),
+1. **Draft** in And Then We Fight (Pokémon + abilities).
+2. **Build** in And Then We Fight: items, moves, nature, EVs, IVs, Tera Type. Copy the finished team.
+3. Battle right in And Then We Fight (⚔ Battle! in the team builder: Showdown's simulator and battle viewer in the browser),
    or paste the team into Fusion Showdown (Teambuilder → Import from text), optionally with `/fusion` types and stats.
 4. Battle in **[Gen 9] National Dex Hackmons Fusions**.
 

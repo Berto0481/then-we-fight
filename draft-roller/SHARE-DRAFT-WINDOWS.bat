@@ -1,5 +1,5 @@
 @echo off
-title Share Draft Roller with friend
+title Share And Then We Fight with friend
 where cloudflared >nul 2>nul
 if errorlevel 1 (
   echo Installing cloudflared...

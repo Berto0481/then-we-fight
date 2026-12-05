@@ -1,5 +1,5 @@
-# Publishes the Draft Roller (test mode) to GitHub Pages on every push to main.
-name: Deploy Draft Roller to GitHub Pages
+# Publishes And Then We Fight (test mode) to GitHub Pages on every push to main.
+name: Deploy And Then We Fight to GitHub Pages
 on:
   push:
     branches: [main]

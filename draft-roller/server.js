@@ -1,4 +1,4 @@
-// Draft Roller server — lets two players on different PCs share one draft.
+// And Then We Fight server — lets two players on different PCs share one draft.
 // No packages needed: `node server.js`, then open http://localhost:8080
 // (The same page also works without this server, as a one-screen test mode.)
 'use strict';
@@ -86,6 +86,6 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, () => {
-	console.log(`Draft Roller running: open http://localhost:${PORT}`);
+	console.log(`And Then We Fight running: open http://localhost:${PORT}`);
 	console.log(`${POKEMON.length} Pokémon/forms and ${ABILITIES.length} abilities loaded.`);
 });
