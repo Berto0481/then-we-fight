@@ -52,10 +52,16 @@
 //   { cmd: 'reset', side: 'p1'|'p2', lines: [...] }   start over (new battle, or switched seats / refreshed)
 //   { cmd: 'add', lines: [...] }                        new protocol lines
 //   { cmd: 'mute', on: true|false }
+//   { cmd: 'request', req }                            your side's details (stats, item, ability, moves) for the tooltips
 // Messages to the page: { ev: 'ready' | 'idle' | 'busy', plain: bool }
 const post = msg => parent.postMessage({ from: 'battle-view', ...msg }, '*');
 const fancy = typeof Battle === 'function' && typeof $ === 'function';
-let battle = null, muted = true;
+let battle = null, muted = true, myRequest = null;
+// Draft abilities are random, so the usual "possible abilities" guesses for a species would be wrong: hide them.
+if (fancy && window.BattleTooltips) {
+	const orig = BattleTooltips.prototype.getPokemonAbilityData;
+	BattleTooltips.prototype.getPokemonAbilityData = function (c, s) { const d = orig.call(this, c, s); d.possibilities = []; return d; };
+}
 
 function fit() {
 	const w = document.documentElement.clientWidth;
@@ -75,6 +81,7 @@ function reset(side, lines) {
 	$('.battle').empty(); $('.battle-log').empty();
 	battle = new Battle({ id: 'battle-draftroller', $frame: $('.battle'), $logFrame: $('.battle-log'), log: lines.slice(), paused: false, autoresize: false });
 	if (side === 'p2') battle.setViewpoint('p2');
+	if (myRequest && myRequest.side && myRequest.side.id === side) battle.myPokemon = myRequest.side.pokemon;
 	battle.subscribe(state => {
 		if (state === 'atqueueend') post({ ev: 'idle' });
 	});
@@ -127,6 +134,7 @@ window.addEventListener('message', e => {
 	const d = e.data || {};
 	if (d.cmd === 'reset') reset(d.side, d.lines || []);
 	else if (d.cmd === 'add') add(d.lines || []);
+	else if (d.cmd === 'request') { myRequest = d.req; if (battle && d.req && d.req.side) battle.myPokemon = d.req.side.pokemon; }
 	else if (d.cmd === 'mute') { muted = !!d.on; try { BattleSound.setMute(muted); } catch (err) {} }
 });
 if (!fancy) { document.getElementById('wrap').style.display = 'none'; document.getElementById('plain').style.display = 'block'; }

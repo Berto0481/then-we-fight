@@ -185,6 +185,11 @@ textarea { width: 100%; min-height: 160px; background: var(--field); color: var(
 .bmon.on { background: var(--yellow); }
 .bmon .ord { position: absolute; top: 4px; left: 6px; background: var(--frame); color: #fff; border-radius: 999px; width: 22px; height: 22px; line-height: 22px; font-weight: 800; }
 .tera { display: block; text-align: center; margin-top: 8px; }
+.btip { position: absolute; z-index: 60; display: none; max-width: 340px; background: var(--box); color: var(--ink); border: 3px solid var(--frame); border-radius: 12px; padding: 8px 12px; box-shadow: 0 8px 22px rgba(20,30,60,.35); font-size: 13px; pointer-events: none; zoom: var(--ui, 1); }
+.btip .tt-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; font-size: 15px; }
+.btip .type { font-size: 10px; padding: 1px 6px; }
+.btip .tt-row { margin: 2px 0; color: var(--ink); }
+.btip .tt-desc { margin-top: 4px; color: var(--dim); line-height: 1.35; }
 button.ghost { background: transparent; box-shadow: none; border-color: var(--dim); color: var(--dim); }
 .card.shiny { box-shadow: 0 0 0 3px #ffe066, 0 0 22px 4px rgba(255, 214, 64, .75); }
 .shinybadge { position: absolute; top: 8px; right: 8px; background: linear-gradient(90deg, #ffe066, #ff9de2, #9fd4ff); color: #2b3558; font: 700 13px 'Pixelify Sans', Nunito, sans-serif; padding: 2px 9px; border-radius: 999px; }

@@ -232,12 +232,15 @@ function syncViewer() {
 	if (BT.view.side !== side || BT.view.game !== BT.status.game || BT.view.sent > log.length) {
 		BT.view.side = side; BT.view.game = BT.status.game; BT.view.sent = log.length; BT.view.idle = false;
 		w.postMessage({ cmd: 'mute', on: BT.muted }, '*');
+		BT.view.req = null;
 		w.postMessage({ cmd: 'reset', side, lines: log.slice() }, '*');
 	} else if (BT.view.sent < log.length) {
 		const lines = log.slice(BT.view.sent);
 		BT.view.sent = log.length; BT.view.idle = false;
 		w.postMessage({ cmd: 'add', lines }, '*');
 	}
+	const req = BT.req[side];
+	if (req && req.side && BT.view.req !== req) { BT.view.req = req; w.postMessage({ cmd: 'request', req }, '*'); }
 }
 
 // ---------- rendering ----------
@@ -301,6 +304,7 @@ function renderControls() {
 		html = choiceHTML(req, seat);
 	}
 	if (st && st.phase === 'battle') html += `<div class="center" style="padding-top:12px"><button class="ghost" id="btForfeit">Forfeit</button></div>`;
+	hideTip();
 	box.innerHTML = html;
 	bindControls(req, seat);
 }
@@ -310,7 +314,7 @@ function teamPreviewHTML(req, seat) {
 	return `<h2 class="center">Team preview: choose your ${need === 2 ? 'two leads' : 'lead'}</h2>
 		<div class="center sub">Click in the order you want them${need === 2 ? ' (first two lead)' : ' (first one leads)'}. You can just pick ${need === 2 ? 'two' : 'one'} and start.</div>
 		<div class="bmons">${mons.map((p, i) => { const f = monFromDetails(seat, p.details) || {}; const pos = BT.order.indexOf(i + 1);
-			return `<button class="bmon ${pos >= 0 ? 'on' : ''}" data-tp="${i + 1}">${f.s ? sprite(f) : ''}<b>${esc(p.details.split(',')[0])}</b>${pos >= 0 ? `<span class="ord">${pos + 1}</span>` : ''}</button>`; }).join('')}</div>
+			return `<button class="bmon ${pos >= 0 ? 'on' : ''}" data-tp="${i + 1}" data-tip-mon="${i + 1}">${f.s ? sprite(f) : ''}<b>${esc(p.details.split(',')[0])}</b>${pos >= 0 ? `<span class="ord">${pos + 1}</span>` : ''}</button>`; }).join('')}</div>
 		<div class="center" style="padding-top:10px"><button class="primary" id="btTeam" ${BT.order.length >= need ? '' : 'disabled'}>Start the battle</button> ${BT.order.length ? '<button id="btClear">Clear</button>' : ''}</div>`;
 }
 function choiceHTML(req, seat) {
@@ -322,7 +326,7 @@ function choiceHTML(req, seat) {
 	const mons = req.side.pokemon;
 	const switchable = mons.map((p, i) => ({ p, i: i + 1 })).filter(x => !x.p.active && !x.p.condition.endsWith(' fnt') && !BT.plan.includes(`switch ${x.i}`));
 	const switches = list => `<div class="bmons">${list.map(x => { const f = monFromDetails(seat, x.p.details) || {};
-		return `<button class="bmon" data-sw="${x.i}">${f.s ? sprite(f) : ''}<b>${esc(x.p.details.split(',')[0])}</b><span class="hp">${hpText(x.p.condition)}</span></button>`; }).join('')}</div>`;
+		return `<button class="bmon" data-sw="${x.i}" data-tip-mon="${x.i}">${f.s ? sprite(f) : ''}<b>${esc(x.p.details.split(',')[0])}</b><span class="hp">${hpText(x.p.condition)}</span></button>`; }).join('')}</div>`;
 	const activeMon = mons.filter(p => p.active)[slot];
 	const who = activeMon ? activeMon.details.split(',')[0] : '';
 	if (req.forceSwitch) {
@@ -343,7 +347,7 @@ function choiceHTML(req, seat) {
 		const info = (typeof BD !== 'undefined' && BD.moveByName && BD.moveByName.get(m.move.toLowerCase())) || null;
 		const type = info ? info.t : '';
 		const off = m.disabled || (m.pp === 0 && m.maxpp);
-		return `<button class="bmove-btn" data-mv="${k + 1}" data-target-kind="${m.target || ''}" data-name="${esc(m.move)}" ${off ? 'disabled' : ''} style="--mc:${TYPE_COLORS[type] || '#9aa3b8'}">
+		return `<button class="bmove-btn" data-mv="${k + 1}" data-tip-move="${esc(m.move)}" data-target-kind="${m.target || ''}" data-name="${esc(m.move)}" ${off ? 'disabled' : ''} style="--mc:${TYPE_COLORS[type] || '#9aa3b8'}">
 			<b>${esc(m.move)}</b><span>${type ? `${type}` : ''}${m.maxpp ? ` · ${m.pp}/${m.maxpp} PP` : ''}</span></button>`;
 	}).join('');
 	const tera = act.canTerastallize ? `<label class="note tera"><input type="checkbox" id="btTera" ${BT.tera ? 'checked' : ''}> Terastallize (${esc(act.canTerastallize)})</label>` : '';
@@ -420,3 +424,42 @@ function saveReplay() {
 	a.click();
 	setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
+
+// ---------- tooltips on the move and switch buttons (the battle itself has Showdown's own) ----------
+function moveTip(name) {
+	const m = typeof BD !== 'undefined' && BD.moveByName && BD.moveByName.get(String(name).toLowerCase());
+	if (!m) return `<b>${esc(name)}</b>`;
+	return `<div class="tt-head"><b>${esc(m.n)}</b><span class="type" style="background:${TYPE_COLORS[m.t] || '#777'}">${m.t}</span><span class="cat ${({ Physical: 'cat-p', Special: 'cat-s' })[m.c] || 'cat-x'}">${m.c}</span></div>
+		<div class="tt-row">Power <b>${m.p || '—'}</b> · Accuracy <b>${m.a ? m.a + '%' : '—'}</b> · PP <b>${Math.floor(m.pp * 8 / 5)}</b></div>
+		<div class="tt-desc">${esc(m.d || '')}</div>`;
+}
+function monTip(seat, p) { // p: a Pokémon from the battle request (your own side)
+	const f = monFromDetails(seat, p.details) || {};
+	const st = p.stats || {};
+	const item = p.item ? (BD.itemByName && [...BD.itemByName.values()].find(i => i.n.toLowerCase().replace(/[^a-z0-9]/g, '') === p.item)) : null;
+	const ab = p.baseAbility || p.ability || '';
+	const entry = teamEntries(seat).find(e => e.final === f);
+	const abName = entry && entry.ability && entry.ability.n.toLowerCase().replace(/[^a-z0-9]/g, '') === ab ? entry.ability : null;
+	return `<div class="tt-head"><b>${esc(p.details.split(',')[0])}</b>${(f.t || []).map(t => `<span class="type" style="background:${TYPE_COLORS[t] || '#777'}">${t}</span>`).join('')}${f.shiny ? ' ✨' : ''}</div>
+		<div class="tt-row">HP <b>${hpText(p.condition)}</b>${p.condition && !p.condition.endsWith(' fnt') ? ` (${esc(p.condition.split(' ')[0])})` : ''}${p.condition && / (\w+)$/.test(p.condition) && !p.condition.endsWith(' fnt') ? ` · <b>${p.condition.split(' ')[1].toUpperCase()}</b>` : ''}</div>
+		<div class="tt-row">Ability <b>${esc(abName ? abName.n : ab || '?')}</b> · Item <b>${esc(item ? item.n : (p.item || 'none'))}</b>${p.teraType ? ` · Tera <b>${esc(p.teraType)}</b>` : ''}</div>
+		<div class="tt-row">Atk <b>${st.atk ?? '?'}</b> · Def <b>${st.def ?? '?'}</b> · SpA <b>${st.spa ?? '?'}</b> · SpD <b>${st.spd ?? '?'}</b> · Spe <b>${st.spe ?? '?'}</b></div>
+		<div class="tt-desc">${(p.moves || []).map(id => { const m = BD.moveByName && [...BD.moveByName.values()].find(x => x.n.toLowerCase().replace(/[^a-z0-9]/g, '') === id); return '• ' + esc(m ? m.n : id); }).join('<br>')}</div>`;
+}
+let tipEl = null;
+function showTip(target) {
+	const html = target.dataset.tipMove ? moveTip(target.dataset.tipMove) : target.dataset.tipMon ? monTip(battleSeat(), BT.req[sideOf(battleSeat())].side.pokemon[Number(target.dataset.tipMon) - 1]) : '';
+	if (!html) return;
+	if (!tipEl) { tipEl = document.createElement('div'); tipEl.className = 'btip'; document.body.appendChild(tipEl); }
+	tipEl.innerHTML = html;
+	tipEl.style.display = 'block';
+	const ui = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ui')) || 1;
+	const r = target.getBoundingClientRect(), w = tipEl.offsetWidth * ui, h = tipEl.offsetHeight * ui;
+	let top = r.top - h - 8; if (top < 8) top = r.bottom + 8;
+	const left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2));
+	tipEl.style.left = (left + scrollX) / ui + 'px'; tipEl.style.top = (top + scrollY) / ui + 'px';
+}
+function hideTip() { if (tipEl) tipEl.style.display = 'none'; }
+document.addEventListener('mouseover', e => { const t = e.target.closest && e.target.closest('#bcontrols [data-tip-move], #bcontrols [data-tip-mon]'); if (t) showTip(t); else hideTip(); });
+document.addEventListener('focusin', e => { const t = e.target.closest && e.target.closest('#bcontrols [data-tip-move], #bcontrols [data-tip-mon]'); if (t) showTip(t); });
+document.addEventListener('click', hideTip, true);
