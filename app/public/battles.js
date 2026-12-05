@@ -316,23 +316,31 @@ window.addEventListener('message', e => {
 	const d = e.data || {};
 	if (d.from !== 'battle-view') return;
 	if (d.ev === 'ready') { BT.view.ready = true; BT.view.plain = !!d.plain; BT.view.side = null; syncViewer(); }
-	else if (d.ev === 'idle') { BT.view.idle = true; renderControls(); }
-	else if (d.ev === 'busy') { BT.view.idle = false; renderControls(); }
+	else if (d.ev === 'idle') { BT.view.idle = true; clearTimeout(BT.view.watchdog); renderControls(); }
+	else if (d.ev === 'busy') { BT.view.idle = false; armWatchdog(); renderControls(); }
+	else if (d.ev === 'log' && $('blogwrap')) $('blogwrap').style.display = d.outside ? '' : 'none';
+	else if (d.ev === 'relayout') { BT.view.side = null; syncViewer(); }
 	else if (d.ev === 'size' && $('bview')) $('bview').style.height = Math.max(240, Math.ceil(d.height)) + 'px';
 });
+// Your options wait for the animations to finish, but never more than a few seconds: a phone that was asleep or
+// in the background can leave the viewer's animation queue paused, and the move buttons must still show up.
+function armWatchdog() {
+	clearTimeout(BT.view.watchdog);
+	BT.view.watchdog = setTimeout(() => { if (!BT.view.idle) { BT.view.idle = true; renderControls(); } }, 8000);
+}
 function viewerWin() { const f = $('bview'); return f && f.contentWindow; }
 function syncViewer() {
 	const w = viewerWin();
 	if (!w || !BT.view.ready || !BT.status || BT.status.phase === 'waiting') return;
 	const side = viewSide(), log = BT.logs[side];
 	if (BT.view.side !== side || BT.view.game !== BT.status.game || BT.view.sent > log.length) {
-		BT.view.side = side; BT.view.game = BT.status.game; BT.view.sent = log.length; BT.view.idle = false;
+		BT.view.side = side; BT.view.game = BT.status.game; BT.view.sent = log.length; BT.view.idle = false; armWatchdog();
 		w.postMessage({ cmd: 'volume', ...BT.vol }, '*');
 		BT.view.req = null;
 		w.postMessage({ cmd: 'reset', side, lines: log.slice() }, '*');
 	} else if (BT.view.sent < log.length) {
 		const lines = log.slice(BT.view.sent);
-		BT.view.sent = log.length; BT.view.idle = false;
+		BT.view.sent = log.length; BT.view.idle = false; armWatchdog();
 		w.postMessage({ cmd: 'add', lines }, '*');
 	}
 	const req = BT.req[side];
@@ -355,7 +363,8 @@ function renderBattle(forceFrame) {
 		$('battle').innerHTML = `
 			<div class="panel bbar" id="battleHead"></div>
 			<div class="panel bviewwrap" id="bviewwrap"><iframe id="bview" title="Battle" src="battle-view.html?v=__BUILD__"></iframe></div>
-			<div class="panel" id="bcontrols"></div>`;
+			<div class="panel" id="bcontrols"></div>
+			<div class="panel blogwrap" id="blogwrap" style="display:none"><div class="battle-log" id="blog"></div></div>`;
 		BT.view.ready = false;
 	}
 	const names = st ? st.names : ['Player 1', 'Player 2'];
@@ -410,7 +419,7 @@ function renderControls() {
 			${banLine(st, names)}
 			<div class="center" style="padding-top:10px"><button class="primary" id="btNext">⚔ ${st.winner ? `Start game ${st.game + 1}` : 'Replay this game'}</button> <button id="btEdit">Edit sets first</button> <button id="btSave">Save replay</button></div>`;
 	} else if (!BT.view.idle && !BT.view.plain) {
-		html = '<div class="center sub" style="padding:14px">…</div>';
+		html = '<div class="center sub" style="padding:14px">… <button class="ghost" id="btSkipAnim">Skip animation</button></div>';
 	} else if (!req || req.wait) {
 		html = `<div class="center sub" style="padding:14px">Waiting for ${esc(names[1 - seat])}…</div>`;
 	} else if (BT.chosen[side]) {
@@ -454,14 +463,17 @@ function choiceHTML(req, seat) {
 	while (BT.plan.length < slots.length && (req.forceSwitch ? !req.forceSwitch[BT.plan.length] : false)) BT.plan.push('pass');
 	const slot = BT.plan.length;
 	const mons = req.side.pokemon;
-	const switchable = mons.map((p, i) => ({ p, i: i + 1 })).filter(x => !x.p.active && !x.p.condition.endsWith(' fnt') && !BT.plan.includes(`switch ${x.i}`));
+	// Revival Blessing: the user's slot asks for a fainted Pokémon to bring back instead of a switch
+	const reviving = !!(req.forceSwitch && (mons.filter(p => p.active)[slot] || {}).reviving);
+	const switchable = mons.map((p, i) => ({ p, i: i + 1 })).filter(x => !x.p.active && x.p.condition.endsWith(' fnt') === reviving && !BT.plan.includes(`switch ${x.i}`));
 	const switches = list => `<div class="bmons">${list.map(x => { const f = monFromDetails(seat, x.p.details) || {};
 		return `<button class="bmon" data-sw="${x.i}" data-tip-mon="${x.i}">${f.s ? sprite(f) : ''}<b>${esc(x.p.details.split(',')[0])}</b><span class="hp">${hpText(x.p.condition)}</span></button>`; }).join('')}</div>`;
 	const activeMon = mons.filter(p => p.active)[slot];
 	const who = activeMon ? activeMon.details.split(',')[0] : '';
 	if (req.forceSwitch) {
-		if (!switchable.length) return '<div class="center sub">No one left to send out here.</div><div class="center" style="padding-top:8px"><button class="primary" id="btPass">Continue</button></div>';
-		return `<h2 class="center">Choose who to send out${doubles ? ` (slot ${slot + 1})` : ''}</h2>${switches(switchable)}`;
+		if (!switchable.length) return `<div class="center sub">${reviving ? 'No fainted Pokémon to revive.' : 'No one left to send out here.'}</div><div class="center" style="padding-top:8px"><button class="primary" id="btPass">Continue</button></div>`;
+		return reviving ? `<h2 class="center">Revival Blessing: choose who to revive</h2><div class="center sub">They come back with half their HP.</div>${switches(switchable)}`
+			: `<h2 class="center">Choose who to send out${doubles ? ` (slot ${slot + 1})` : ''}</h2>${switches(switchable)}`;
 	}
 	const act = req.active[slot];
 	if (BT.pendingTarget) {
@@ -507,6 +519,7 @@ function bindControls(req, seat) {
 	if ($('btNewMatch')) $('btNewMatch').onclick = () => battleAct('newmatch').then(ok => { if (ok) closeBattle(); });
 	if ($('btSwapBan')) $('btSwapBan').onclick = () => { testSeat = 1 - testSeat; renderBattle(); };
 	document.querySelectorAll('#bcontrols [data-ban]').forEach(b => b.onclick = () => { if (confirm(`Ban ${b.textContent.trim()} for the rest of the match?`)) battleAct('ban', { index: Number(b.dataset.ban) }); });
+	if ($('btSkipAnim')) $('btSkipAnim').onclick = () => { const w = viewerWin(); if (w) w.postMessage({ cmd: 'skip' }, '*'); BT.view.idle = true; renderControls(); };
 	if ($('btUndo')) $('btUndo').onclick = () => { BT.plan = []; battleAct('undo'); };
 	if ($('btForfeit')) $('btForfeit').onclick = () => { if (confirm('Forfeit this game?')) battleAct('forfeit'); };
 	q2('[data-tp]').forEach(b => b.onclick = () => {

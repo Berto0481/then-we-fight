@@ -126,6 +126,13 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			await page.waitForTimeout(400);
 		}
 		ok(calcSeen, 'reached a move choice');
+
+		// Revival Blessing asks for a fainted Pokémon, not a healthy one
+		const rb = await page.evaluate(() => { const plan = BT.plan; BT.plan = []; const h = choiceHTML({ forceSwitch: [true], side: { pokemon: [
+			{ active: true, reviving: true, details: 'Rabsca, L50', condition: '150/150' },
+			{ active: false, details: 'Arbok, L50', condition: '135/135' },
+			{ active: false, details: 'Noivern, L50', condition: '0 fnt' }] } }, battleSeat()); BT.plan = plan; return h; });
+		ok(/revive/i.test(rb) && rb.includes('data-sw="3"') && !rb.includes('data-sw="2"'), 'Revival Blessing offers only fainted Pokémon');
 		ok(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
 	} catch (e) {
 		ok(false, String(e && e.stack || e));

@@ -286,8 +286,9 @@
 				if (taken && me !== seat && taken.name.toLowerCase() !== who.toLowerCase()) {
 					throw `Seat ${seat + 1} is taken by ${taken.name}.`;
 				}
+				const same = taken && taken.name === who;
 				if (taken) taken.name = who; else state.players[seat] = freshPlayer(who);
-				log(`${who} sat in seat ${seat + 1}.`);
+				if (!same) log(`${who} sat in seat ${seat + 1}.`); // reconnecting doesn't repeat it
 				return { seat };
 			},
 			leave(_, me) {
