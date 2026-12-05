@@ -57,6 +57,7 @@
 const post = msg => parent.postMessage({ from: 'battle-view', ...msg }, '*');
 const fancy = typeof Battle === 'function' && typeof $ === 'function';
 let battle = null, muted = true, myRequest = null, vol = { music: 50, fx: 50 };
+window.peekBattle = () => battle; // the page reads the visible battle state for its damage calcs
 // Draft abilities are random, so the usual "possible abilities" guesses for a species would be wrong: hide them.
 if (fancy && window.BattleTooltips) {
 	const orig = BattleTooltips.prototype.getPokemonAbilityData;

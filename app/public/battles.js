@@ -562,12 +562,89 @@ function downloadReplay(lines, names, game) {
 }
 
 // ---------- tooltips on the move and switch buttons (the battle itself has Showdown's own) ----------
-function moveTip(name) {
+function moveTip(name, slot) {
 	const m = typeof BD !== 'undefined' && BD.moveByName && BD.moveByName.get(String(name).toLowerCase());
 	if (!m) return `<b>${esc(name)}</b>`;
 	return `<div class="tt-head"><b>${esc(m.n)}</b><span class="type" style="background:${TYPE_COLORS[m.t] || '#777'}">${m.t}</span><span class="cat ${({ Physical: 'cat-p', Special: 'cat-s' })[m.c] || 'cat-x'}">${m.c}</span></div>
 		<div class="tt-row">Power <b>${m.p || '—'}</b> · Accuracy <b>${m.a ? m.a + '%' : '—'}</b> · PP <b>${Math.floor(m.pp * 8 / 5)}</b></div>
+		${m.c !== 'Status' ? calcHTML(m, slot) : ''}
 		<div class="tt-desc">${esc(m.d || '')}</div>`;
+}
+
+// ---------- damage calc in the move tooltip (Smogon's calc, loaded on first use) ----------
+// Your side: your real set. The foe: only what the battle has shown (species, types, HP, boosts, status, revealed
+// item/ability, Tera). Its EVs are unknown, so the calc shows two cases: no bulk investment, and max bulk.
+let calcLoad = null;
+function loadCalc() {
+	if (window.DraftCalc) return Promise.resolve();
+	if (!calcLoad) calcLoad = new Promise((resolve, reject) => {
+		const s = document.createElement('script');
+		s.src = 'battle/calc.js?v=__BUILD__';
+		s.onload = resolve;
+		s.onerror = () => { calcLoad = null; reject(new Error('calc')); };
+		document.head.appendChild(s);
+	});
+	return calcLoad;
+}
+const toId = x => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const CALC_WEATHER = { sunnyday: 'Sun', raindance: 'Rain', sandstorm: 'Sand', snowscape: 'Snow', snow: 'Snow', hail: 'Hail', desolateland: 'Harsh Sunshine', primordialsea: 'Heavy Rain', deltastream: 'Strong Winds' };
+const CALC_STATUS = { brn: 'brn', par: 'par', psn: 'psn', tox: 'tox', slp: 'slp', frz: 'frz' };
+function viewerBattle() { try { const w = viewerWin(); return w && w.peekBattle ? w.peekBattle() : null; } catch { return null; } }
+function calcHTML(m, slot) {
+	if (watching() || !BT.req) return '';
+	if (!window.DraftCalc) { loadCalc().then(() => { if (tipEl && tipEl.style.display === 'block' && tipTarget) showTip(tipTarget); }, () => {}); return '<div class="tt-row calc muted">Damage calc loading…</div>'; }
+	const seat = battleSeat(), me = sideOf(seat), foe = me === 'p1' ? 'p2' : 'p1';
+	const req = BT.req[me], vb = viewerBattle();
+	if (!req || !req.side || !vb || !vb[foe]) return '';
+	const actives = req.side.pokemon.filter(p => p.active);
+	const mine = actives[slot || 0];
+	if (!mine) return '';
+	// attacker: our own set from the team builder, plus what the battle has changed
+	const name = mine.details.split(',')[0];
+	const lvl = Number((mine.details.match(/, L(\d+)/) || [])[1]) || 100;
+	const teamI = teamEntries(seat).findIndex(e => e.final && e.final.n === name) ;
+	const entry = teamEntries(seat)[teamI];
+	const saved = entry && BUILD && BUILD.seat === seat ? BUILD.sets[teamI] : null;
+	const vMine = (vb[me].active || [])[slot || 0];
+	const itemName = id => { if (!id) return undefined; const it = [...BD.itemByName.values()].find(i => toId(i.n) === id); return it ? it.n : undefined; };
+	const att = { species: name, opts: {
+		level: lvl, ability: entry && toId(entry.ability.n) === mine.baseAbility ? entry.ability.n : (mine.ability || mine.baseAbility),
+		item: itemName(mine.item), nature: saved ? saved.nature : 'Serious',
+		evs: saved ? saved.evs : {}, ivs: saved ? saved.ivs : {},
+		boosts: vMine ? { ...vMine.boosts } : {}, status: vMine ? CALC_STATUS[vMine.status] : undefined,
+		teraType: mine.terastallized || undefined,
+		overrides: entry && entry.fusion ? { types: entry.final.t.slice(0, 2) } : undefined,
+	} };
+	// field
+	const pw = (vb.pseudoWeather || []).map(x => toId(x[0]));
+	const terrain = ['electric', 'grassy', 'psychic', 'misty'].find(t => pw.includes(t + 'terrain'));
+	const sc = vb[foe].sideConditions || {};
+	const field = {
+		gameType: BT.status && BT.status.doubles ? 'Doubles' : 'Singles',
+		weather: CALC_WEATHER[toId(vb.weather)], terrain: terrain ? terrain[0].toUpperCase() + terrain.slice(1) : undefined,
+		isGravity: pw.includes('gravity'), isMagicRoom: pw.includes('magicroom'), isWonderRoom: pw.includes('wonderroom'),
+		defenderSide: { isReflect: !!sc.reflect, isLightScreen: !!sc.lightscreen, isAuroraVeil: !!sc.auroraveil },
+	};
+	const rows = (vb[foe].active || []).filter(f => f && f.hp > 0).map(f => {
+		const tc = f.volatiles && f.volatiles.typechange;
+		const types = tc && tc[1] ? String(tc[1]).split('/').filter(Boolean) : null;
+		const base = {
+			level: f.level || 100, ability: f.ability || 'No Ability', item: f.item || undefined,
+			boosts: { ...f.boosts }, status: CALC_STATUS[f.status], teraType: f.terastallized || undefined,
+			overrides: types && !f.terastallized ? { types } : undefined,
+		};
+		const bulk = m.c === 'Physical' ? 'def' : 'spd';
+		const lo = DraftCalc.damage(att, { species: f.speciesForme, opts: { ...base, nature: 'Serious' } }, m.n, field);
+		const hi = DraftCalc.damage(att, { species: f.speciesForme, opts: { ...base, evs: { hp: 252, [bulk]: 252 }, nature: bulk === 'def' ? 'Bold' : 'Calm' } }, m.n, field);
+		if (!lo || !hi) return '';
+		const pct = r => r.max === 0 ? 'no effect' : `${Math.round(r.min / r.hp * 1000) / 10}–${Math.round(r.max / r.hp * 1000) / 10}%`;
+		const left = f.maxhp ? Math.round(f.hp / f.maxhp * 100) : 100;
+		const ko = r => r.max === 0 ? '' : r.min / r.hp * 100 >= left ? ' <b class="ko">KO</b>' : r.max / r.hp * 100 >= left ? ' <b class="ko">maybe KO</b>' : '';
+		const who = (vb[foe].active || []).length > 1 ? `${esc(f.speciesForme)}: ` : `vs ${esc(f.speciesForme)} (${left}% left): `;
+		if (lo.max === 0) return `<div class="tt-row calc">${who}<b>no effect</b></div>`;
+		return `<div class="tt-row calc">${who}<b>${pct(lo)}</b>${ko(lo)} <span class="muted">· max bulk ${pct(hi)}${ko(hi)}</span></div>`;
+	}).filter(Boolean);
+	return rows.join('');
 }
 function monTip(seat, p) { // p: a Pokémon from the battle request (your own side)
 	const f = monFromDetails(seat, p.details) || {};
@@ -582,9 +659,10 @@ function monTip(seat, p) { // p: a Pokémon from the battle request (your own si
 		<div class="tt-row">Atk <b>${st.atk ?? '?'}</b> · Def <b>${st.def ?? '?'}</b> · SpA <b>${st.spa ?? '?'}</b> · SpD <b>${st.spd ?? '?'}</b> · Spe <b>${st.spe ?? '?'}</b></div>
 		<div class="tt-desc">${(p.moves || []).map(id => { const m = BD.moveByName && [...BD.moveByName.values()].find(x => x.n.toLowerCase().replace(/[^a-z0-9]/g, '') === id); return '• ' + esc(m ? m.n : id); }).join('<br>')}</div>`;
 }
-let tipEl = null;
+let tipEl = null, tipTarget = null;
 function showTip(target) {
-	const html = target.dataset.tipMove ? moveTip(target.dataset.tipMove) : target.dataset.tipMon ? monTip(battleSeat(), BT.req[sideOf(battleSeat())].side.pokemon[Number(target.dataset.tipMon) - 1]) : '';
+	tipTarget = target;
+	const html = target.dataset.tipMove ? moveTip(target.dataset.tipMove, (BT.plan || []).length) : target.dataset.tipMon ? monTip(battleSeat(), BT.req[sideOf(battleSeat())].side.pokemon[Number(target.dataset.tipMon) - 1]) : '';
 	if (!html) return;
 	if (!tipEl) { tipEl = document.createElement('div'); tipEl.className = 'btip'; document.body.appendChild(tipEl); }
 	tipEl.innerHTML = html;
