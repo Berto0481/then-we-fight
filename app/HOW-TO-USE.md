@@ -16,6 +16,10 @@ Open **https://berto0481.github.io/then-we-fight/**
 - Your browsers connect directly to each other; a free public service (PeerJS) only introduces them.
   A few strict networks (some school/work Wi-Fi) block direct connections. If you can't connect, use the
   server option below.
+- If the connection drops, a red banner says so on both screens and the game picks up where it was once you're
+  back. While you host, the page keeps your screen awake (where the browser allows it).
+- **Watch link**: **Copy watch link** in the room lets anyone spectate the draft and the battles. Spectators
+  only see what's public (no hidden picks, no held items, no exact HP) and can't do anything.
 
 **Test mode**: on the same page, click "Test mode" to play both seats on one screen.
 
@@ -102,6 +106,9 @@ Click **BUILD MY TEAM** (in test mode there's a button for each player). For eve
 - **4 moves**: suggestions are the moves it can learn; untick "Only suggest moves each Pokémon can learn"
   to see every move (your Fusions format allows any move; non-learnable ones are marked)
 - **EVs** (max 252 per stat, 510 total) and **IVs**, with the final stats calculated live
+- **Preset spread**: one click for a common spread, following the 252 / 252 / 6 rule: Fast physical (Jolly),
+  Fast special (Timid), Strong physical (Adamant), Strong special (Modest), Bulky physical/special, Physical or
+  Special wall, Mixed wall, and Trick Room spreads (0 Speed IVs). Tweak the numbers after if you like.
 - The drafted ability is locked in.
 
 The page checks the team as you go ("✓ Team is ready to paste"). Then click **COPY TEAM** and in your
@@ -110,6 +117,12 @@ Import from text → paste → Save. Challenge your friend and fight.
 
 Each held item can only be used once per team (items already held drop out of the item list).
 Your builds are saved in your browser, so refreshing doesn't lose them. Nothing you build is sent to your opponent.
+
+**Import paste or backup** (under the Showdown paste):
+- Paste a Showdown team and its sets (item, moves, nature, EVs, IVs, level, Tera Type) go onto your Pokémon with the
+  same names. Handy for sets you already have in Showdown.
+- **Back up all builds** copies a code with every build saved in this browser. Paste it into Import on another
+  device (phone, other PC) to bring them over.
 
 ## Battle right in And Then We Fight
 No Showdown server needed. In online play or test mode, press **⚔ Battle!** at the top of the team builder.
@@ -121,7 +134,8 @@ When both players have pressed it, the battle starts:
 - Each turn, pick a move (tick **Terastallize** to tera) or a Pokémon to switch to. In Doubles you choose for
   both slots, and pick a target when the move needs one. "Cancel my choice" lets you change your mind
   until your friend has chosen.
-- No timer. **Forfeit** ends the game. The 🎵 and 🔊 sliders set the music and sound-effect volume (0 = off).
+- **Battle timer** (optional, set in the lobby, off by default): each decision gets that many seconds, with a
+  countdown on screen. If it runs out, the game picks the default move for you. **Forfeit** ends the game. The 🎵 and 🔊 sliders set the music and sound-effect volume (0 = off).
 - **Best of 3 match:** first to 2 wins takes the match.
   - **Bring up to 6** each game. If you have more than 6 available, ⚔ Battle! asks which 6 to bring (it remembers
     your last pick); the rest sit out and stay secret.
@@ -139,6 +153,15 @@ When both players have pressed it, the battle starts:
   ability, item and stats. For your opponent's you only see what the battle has revealed: no ability guesses,
   and **held items stay secret until revealed** (even Air Balloon: it shows up only when it
   pops or when a Ground move fails because of it). Showdown's usual speed range estimate is shown.
+- **Damage calc**: hovering one of your attacking moves shows how much it does to the opposing Pokémon, using
+  Smogon's damage calc: e.g. "vs Garchomp (100% left): 34–40% · max bulk 22–26%". It uses your real set and only
+  what the battle has shown about theirs (types, boosts, status, screens, weather, terrain, revealed item and
+  ability). Their EVs are unknown, so you see two cases: no bulk investment, and max HP + defense. "KO" / "maybe KO"
+  compare with the HP they have left. Crits and random extras aren't included.
+- **Match history** (on the menu): every finished match on this browser, with the score, bans and a replay of
+  each game to download.
+- **Draft summary image**: after the draft, **📸 Draft summary image** makes a card with both teams (sprites, types,
+  abilities) to download or copy. Hidden picks stay hidden on it.
 - If Showdown's site can't be reached, the battle still works with a plain text view.
 
 Your server is still there as a backup: copy the paste below and use it in Fusion Showdown as before.

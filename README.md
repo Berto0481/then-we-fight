@@ -22,7 +22,7 @@ You need [Node.js](https://nodejs.org) (LTS).
 ```
 cd app              && node server.js     # draft site on http://localhost:8080 (old backup for the online mode)
 cd fusion-showdown  && node start.js      # backup Showdown server on port 8000 (first run installs it)
-cd app/tests        && npm install && npm test    # the automated tests (also run on every push)
+cd app/tests        && npm install && npx playwright install chromium && npm test   # automated tests (also run on every push; the site only deploys if they pass)
 ```
 Share a local server with a friend through a free Cloudflare tunnel:
 `cloudflared tunnel --protocol http2 --url http://localhost:8080` (or 8000 for Showdown).
