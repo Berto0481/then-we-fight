@@ -81,7 +81,7 @@ function reset(side, lines) {
 	$('.battle').empty(); $('.battle-log').empty();
 	battle = new Battle({ id: 'battle-draftroller', $frame: $('.battle'), $logFrame: $('.battle-log'), log: lines.slice(), paused: false, autoresize: false });
 	if (side === 'p2') battle.setViewpoint('p2');
-	if (myRequest && myRequest.side && myRequest.side.id === side) battle.myPokemon = myRequest.side.pokemon;
+	useRequest();
 	battle.subscribe(state => {
 		if (state === 'atqueueend') post({ ev: 'idle' });
 	});
@@ -91,6 +91,15 @@ function reset(side, lines) {
 	if (lines.some(l => l.startsWith('|turn|'))) battle.seekTurn(Infinity);
 	else battle.play();
 	if (!lines.length) post({ ev: 'idle' });
+}
+// hand the viewer your own side's details, prepared the way Showdown's client does it
+function useRequest() {
+	if (!battle || !myRequest || !myRequest.side) return;
+	try {
+		if (window.BattleChoiceBuilder && BattleChoiceBuilder.fixRequest) BattleChoiceBuilder.fixRequest(myRequest, battle);
+		else for (const p of myRequest.side.pokemon) { battle.parseDetails(p.ident.substr(4), p.ident, p.details, p); battle.parseHealth(p.condition, p); }
+	} catch (e) {}
+	battle.myPokemon = myRequest.side.pokemon;
 }
 function add(lines) {
 	if (!fancy) return plainAdd(lines);
@@ -134,7 +143,7 @@ window.addEventListener('message', e => {
 	const d = e.data || {};
 	if (d.cmd === 'reset') reset(d.side, d.lines || []);
 	else if (d.cmd === 'add') add(d.lines || []);
-	else if (d.cmd === 'request') { myRequest = d.req; if (battle && d.req && d.req.side) battle.myPokemon = d.req.side.pokemon; }
+	else if (d.cmd === 'request') { myRequest = d.req; useRequest(); }
 	else if (d.cmd === 'mute') { muted = !!d.on; try { BattleSound.setMute(muted); } catch (err) {} }
 });
 if (!fancy) { document.getElementById('wrap').style.display = 'none'; document.getElementById('plain').style.display = 'block'; }
