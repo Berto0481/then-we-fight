@@ -211,6 +211,8 @@ textarea { width: 100%; min-height: 160px; background: var(--field); color: var(
 .hgame { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 4px; font-size: 14px; }
 .hreplay { padding: 2px 10px; font-size: 12px; }
 .hdetails { margin-top: 12px; } .hdetails summary { cursor: pointer; font-weight: 800; text-align: center; }
+.modal .modal-card.sumcard { width: min(1000px, 94vw); max-width: none; }
+a.btnlike { display: inline-block; text-decoration: none; padding: 10px 18px; border: 3px solid var(--frame); border-radius: 12px; background: var(--yellow); color: #26304f; font-weight: 800; box-shadow: 0 4px 0 var(--frame); }
 button.ghost { background: transparent; box-shadow: none; border-color: var(--dim); color: var(--dim); }
 .card.shiny { box-shadow: 0 0 0 3px #ffe066, 0 0 22px 4px rgba(255, 214, 64, .75); }
 .shinybadge { position: absolute; top: 8px; right: 8px; background: linear-gradient(90deg, #ffe066, #ff9de2, #9fd4ff); color: #2b3558; font: 400 13px 'Silkscreen', Nunito, sans-serif; padding: 2px 9px; border-radius: 999px; }
@@ -663,7 +665,7 @@ function stageHTML(seat) {
 			<div class="sub">Or copy just the drafted Pokémon and abilities:</div>
 			${mineIdx.map(i => `<div><h3 style="margin:6px 0">${esc(S.players[i].name)}'s team</h3><textarea readonly id="exp${i}">${esc(exp(i))}</textarea>
 			<button data-copy="${i}" style="margin-top:6px">Copy ${MODE === 'test' ? esc(S.players[i].name) + "'s" : 'my'} team</button></div>`).join('')}
-			<div class="center"><button class="primary" id="againBtn">New draft</button></div>`;
+			<div class="center"><button id="summaryBtn">📸 Draft summary image</button> <button class="primary" id="againBtn">New draft</button></div>`;
 	}
 
 	if (P.stage === 'done') {
@@ -850,6 +852,7 @@ function fuseHTML(P) {
 function bindStage(seat) {
 	const q = s => document.querySelectorAll(s);
 	if ($('toBattle')) $('toBattle').onclick = () => { if (typeof BT !== 'undefined') BT.watchClosed = false; openBattle(); };
+	if ($('summaryBtn')) $('summaryBtn').onclick = () => openSummary();
 	q('[data-seat]').forEach(b => b.onclick = async () => {
 		const name = $('nameIn').value.trim();
 		if (!name) return toast('Type your name first.');
@@ -1255,6 +1258,7 @@ boot();
 </script>
 <script src="builder.js?v=__BUILD__"></script>
 <script src="battles.js?v=__BUILD__"></script>
+<script src="summary.js?v=__BUILD__"></script>
 <script src="scene.js?v=__BUILD__"></script>
 <script>
 // day / night: follows your clock until you pick one, then remembers it
