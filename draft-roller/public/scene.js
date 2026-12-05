@@ -522,8 +522,8 @@
 		for (const f of flyers) { const y0 = f.y; f.y += Math.sin(f.bob) * 5; drawSprite(f); f.y = y0; }
 		for (const q of particles) {
 			ctx.globalAlpha = Math.max(0, Math.min(1, q.life));
-			if (q.kind === 'z') { ctx.fillStyle = night ? '#cfe0ff' : '#5c6e9a'; ctx.font = `bold ${7 * SCALE}px "Pixelify Sans", monospace`; ctx.fillText('z', q.x, q.y); }
-			else if (q.kind === 'note') { ctx.fillStyle = night ? '#ffd1e6' : '#e2487a'; ctx.font = `bold ${7 * SCALE}px "Pixelify Sans", monospace`; ctx.fillText('♪', q.x, q.y); }
+			if (q.kind === 'z') { ctx.fillStyle = night ? '#cfe0ff' : '#5c6e9a'; ctx.font = `bold ${7 * SCALE}px "Silkscreen", monospace`; ctx.fillText('z', q.x, q.y); }
+			else if (q.kind === 'note') { ctx.fillStyle = night ? '#ffd1e6' : '#e2487a'; ctx.font = `bold ${7 * SCALE}px "Silkscreen", monospace`; ctx.fillText('♪', q.x, q.y); }
 			else if (q.kind === 'berry') { ctx.fillStyle = '#e0483e'; ctx.fillRect(q.x, q.y, 2 * SCALE, 2 * SCALE); }
 			else { ctx.fillStyle = night ? '#9cc4ff' : '#e9f8ff'; ctx.fillRect(q.x, q.y, 1.5 * SCALE, 1.5 * SCALE); }
 		}
