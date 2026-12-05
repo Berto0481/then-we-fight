@@ -200,6 +200,7 @@ textarea { width: 100%; min-height: 160px; background: var(--field); color: var(
 .vols { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
 .vols label { display: flex; align-items: center; gap: 6px; }
 .vols input[type=range] { width: 110px; accent-color: var(--yellow); }
+.netbanner { display: none; position: fixed; left: 50%; top: 70px; transform: translateX(-50%); z-index: 80; max-width: min(720px, 94vw); background: #ffe3a3; color: #4a2c00; border: 3px solid #c47a00; border-radius: 12px; padding: 10px 16px; font-weight: 700; box-shadow: 0 8px 22px rgba(0,0,0,.3); }
 button.ghost { background: transparent; box-shadow: none; border-color: var(--dim); color: var(--dim); }
 .card.shiny { box-shadow: 0 0 0 3px #ffe066, 0 0 22px 4px rgba(255, 214, 64, .75); }
 .shinybadge { position: absolute; top: 8px; right: 8px; background: linear-gradient(90deg, #ffe066, #ff9de2, #9fd4ff); color: #2b3558; font: 400 13px 'Silkscreen', Nunito, sans-serif; padding: 2px 9px; border-radius: 999px; }
@@ -520,6 +521,7 @@ function render() {
 	$('mePill').innerHTML = MODE === 'test' ? '<b>Test mode</b>: you play both seats'
 		: MODE === 'menu' ? 'Choose how to play'
 		: MODE === 'host' ? `Room <b>${esc(NET.code)}</b>, ${NET.friend ? '<span style="color:var(--good)">friend connected</span>' : 'waiting for friend'}`
+		: MODE === 'watch' ? `👀 Watching room <b>${esc(NET.code)}</b>${NET.status === 'connected' ? '' : ', ' + esc(NET.status || 'connecting…')}`
 		: MODE === 'guest' ? `Room <b>${esc(NET.code)}</b>, ${NET.status === 'connected' ? '<span style="color:var(--good)">connected</span>' : esc(NET.status || 'connecting…')}`
 		: seat === null ? 'Spectating' : `You: <b>${esc(S.players[seat].name)}</b>`;
 	$('resetBtn').style.display = seat === null || MODE === 'menu' ? 'none' : '';
@@ -564,6 +566,7 @@ function lobbyHTML(seat) {
 	const st = S.settings;
 	let html = `<h2>Set up the draft</h2>`;
 	if (MODE === 'menu') return menuHTML();
+	if (MODE === 'watch') return `<h2>You're watching</h2><div class="center sub">${NET.status === 'connected' ? `Room <b>${esc(NET.code)}</b>. The draft shows up here when the players start. You see what a spectator would: anything the players hid stays hidden.` : esc(NET.status || 'Connecting…')}</div>`;
 	if ((MODE === 'host' || MODE === 'guest') && seat === null) return html + `<div class="center"><div class="sub"><span class="spin">◐</span> ${esc(NET.status || 'Connecting…')}</div></div>`;
 	if (MODE === 'test' && seat === null) {
 		return html + `<div class="center"><div class="sub">Test mode runs entirely in this browser. You play both seats.<br>To draft with a friend on another PC, use Host online.</div>
@@ -630,7 +633,11 @@ function stageHTML(seat) {
 	const P = seat !== null ? S.players[seat] : null;
 	// test mode: switch between the two players
 	const switcher = MODE === 'test' ? `<div class="seat-row">${[0, 1].map(i => `<button data-as="${i}" ${i === testSeat ? 'class="primary"' : ''}>${esc(S.players[i].name)}: ${stageLabel(S.players[i])}</button>`).join('')}</div>` : '';
-	if (!P) return `<h2>Drafting…</h2><div class="sub">Two players are drafting.</div>`;
+	if (!P && S.phase === 'done') {
+		const live = typeof BT !== 'undefined' && BT.status && BT.status.phase !== 'waiting';
+		return `<h2>Draft complete!</h2><div class="center">${live ? '<button class="primary" id="toBattle" style="font-size:19px;padding:14px 28px">👀 Watch the battle</button>' : '<div class="sub">The players are building their teams. The battle shows up here when it starts.</div>'}</div>`;
+	}
+	if (!P) return `<h2>Drafting…</h2><div class="sub">Two players are drafting${MODE === 'watch' ? '. Their picks show up on the team boards as they make them (unless hidden).' : '.'}</div>`;
 	const other = S.players[1 - seat];
 
 	if (S.phase === 'done') {
@@ -830,6 +837,7 @@ function fuseHTML(P) {
 
 function bindStage(seat) {
 	const q = s => document.querySelectorAll(s);
+	if ($('toBattle')) $('toBattle').onclick = () => { if (typeof BT !== 'undefined') BT.watchClosed = false; openBattle(); };
 	q('[data-seat]').forEach(b => b.onclick = async () => {
 		const name = $('nameIn').value.trim();
 		if (!name) return toast('Type your name first.');
@@ -911,14 +919,15 @@ const peerOptions = () => {
 	return { host, port: Number(port) || 9000, path: '/', secure: location.protocol === 'https:', debug: 0 };
 };
 const makeCode = () => Array.from({ length: 5 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
-function queryWith(join) {
+function queryWith(join, watch) {
 	const q = new URLSearchParams();
 	if (STARTUP_QUERY.get('peerhost')) q.set('peerhost', STARTUP_QUERY.get('peerhost'));
-	if (join) q.set('join', join);
+	if (join) q.set(watch ? 'watch' : 'join', join);
 	const str = q.toString();
 	return location.pathname + (str ? '?' + str : '');
 }
 const shareLink = code => location.origin + queryWith(code);
+const watchLink = code => location.origin + queryWith(code, true);
 let DATA = null; // { mons, abil }
 async function loadData() {
 	if (!DATA) {
@@ -939,6 +948,7 @@ function hostSync() {
 	if (HB && S.phase !== 'done') hbReset();
 	render();
 	if (NET.conn && NET.conn.open) NET.conn.send({ type: 'state', state: LOCAL.view(1) });
+	sendWatchers({ type: 'state', state: LOCAL.view(null) });
 	saveHost();
 }
 async function startHosting(name, code, savedState) {
@@ -959,12 +969,12 @@ function openHostPeer() {
 	NET.peer = peer;
 	peer.on('open', () => { NET.tries = 0; setStatus('Room open'); });
 	peer.on('connection', conn => {
-		conn.on('open', () => {
-			if (NET.conn && NET.conn !== conn) try { NET.conn.close(); } catch {}
-			NET.conn = conn;
-		});
+		// a connection becomes the player (hello) or a spectator (watch) once it says which
 		conn.on('data', msg => hostHandle(conn, msg));
-		conn.on('close', () => { if (NET.conn === conn) { NET.conn = null; NET.friend = false; render(); } });
+		conn.on('close', () => {
+			if (NET.watchers) NET.watchers.delete(conn);
+			if (NET.conn === conn) { NET.conn = null; NET.friend = false; render(); updateNetBanner(); }
+		});
 	});
 	peer.on('disconnected', () => { if (!peer.destroyed) setTimeout(() => peer.reconnect(), 1500); });
 	peer.on('error', err => {
@@ -978,8 +988,21 @@ function openHostPeer() {
 		if (err.type !== 'peer-unavailable') toast('Online error: ' + err.type);
 	});
 }
+function sendWatchers(msg) {
+	if (!NET.watchers) return;
+	for (const c of NET.watchers) if (c.open) try { c.send(msg); } catch {}
+}
 function hostHandle(conn, msg) {
 	if (!msg || typeof msg !== 'object') return;
+	if (conn === NET.conn) NET.lastSeen = Date.now();
+	if (msg.type === 'ping') return;
+	if (msg.type === 'watch') {
+		(NET.watchers = NET.watchers || new Set()).add(conn);
+		conn.send({ type: 'state', state: LOCAL.view(null) });
+		if (typeof hbWatchSync === 'function') hbWatchSync(conn);
+		render();
+		return;
+	}
 	if (msg.type === 'hello') {
 		try {
 			LOCAL.act('join', { name: String(msg.name || 'Friend'), seat: 1 });
@@ -987,11 +1010,13 @@ function hostHandle(conn, msg) {
 			conn.send({ type: 'denied', error: typeof e === 'string' ? e : 'Could not join.' });
 			return setTimeout(() => conn.close(), 500);
 		}
-		NET.conn = conn; NET.friend = true;
+		if (NET.conn && NET.conn !== conn) try { NET.conn.close(); } catch {}
+		NET.conn = conn; NET.friend = true; NET.lastSeen = Date.now();
 		hostSync();
 		if (HB) { if (HB.lastSent) HB.lastSent.p2 = 0; hbBroadcast(); }
 		return;
 	}
+	if (msg.type === 'battle-act' && NET.watchers && NET.watchers.has(conn)) { if (msg.action === 'sync') hbWatchSync(conn); return; }
 	if (msg.type === 'battle-act' && conn === NET.conn) {
 		hbAction(1, msg.action, msg.data || {}).then(err => { if (msg.id) conn.send({ type: 'battle-result', id: msg.id, error: err || null }); });
 		return;
@@ -1017,6 +1042,24 @@ function guestAct(type, data) {
 		setTimeout(() => { if (pending.has(id)) { pending.delete(id); toast('The host did not answer.'); resolve(null); } }, 8000);
 	});
 }
+// spectators: read-only view of the draft and the battles
+async function watchRoom(code) {
+	if (typeof Peer === 'undefined') return toast("Couldn't load the online library. Check your internet connection.");
+	code = code.toUpperCase().replace(/[^A-Z0-9]/g, '');
+	MODE = 'watch'; myName = '';
+	NET = { peer: null, conn: null, code, friend: true, status: 'Connecting to the room…' };
+	S = S || { version: 0, ...DraftEngine.create([], []).view(null) };
+	history.replaceState(null, '', queryWith(code, true));
+	render();
+	const peer = new Peer(peerOptions());
+	NET.peer = peer;
+	peer.on('open', () => connectToHost());
+	peer.on('disconnected', () => { if (!peer.destroyed) setTimeout(() => peer.reconnect(), 1500); });
+	peer.on('error', err => {
+		if (err.type === 'peer-unavailable') { setStatus('Room not found yet. Retrying…'); return setTimeout(connectToHost, 4000); }
+		setStatus('Connection problem, retrying…');
+	});
+}
 async function joinRoom(name, code) {
 	if (typeof Peer === 'undefined') return toast("Couldn't load the online library. Check your internet connection.");
 	code = code.toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -1038,10 +1081,13 @@ async function joinRoom(name, code) {
 	});
 }
 function connectToHost() {
-	if (MODE !== 'guest' || !NET.peer || NET.peer.destroyed) return;
+	if ((MODE !== 'guest' && MODE !== 'watch') || !NET.peer || NET.peer.destroyed) return;
 	const conn = NET.peer.connect(PEER_PREFIX + NET.code, { reliable: true });
-	conn.on('open', () => { NET.conn = conn; conn.send({ type: 'hello', name: myName }); setStatus('connected'); });
+	conn.on('open', () => { NET.conn = conn; NET.lastSeen = Date.now(); conn.send(MODE === 'watch' ? { type: 'watch' } : { type: 'hello', name: myName }); setStatus('connected'); });
 	conn.on('data', msg => {
+		NET.lastSeen = Date.now();
+		if (NET.lost) { NET.lost = false; updateNetBanner(); }
+		if (msg.type === 'ping') return;
 		if (msg.type === 'state') { S = { version: (S ? S.version : 0) + 1, ...msg.state }; render(); }
 		else if (msg.type === 'battle') guestBattle(msg);
 		else if (msg.type === 'battle-result') guestBattleResult(msg);
@@ -1050,7 +1096,7 @@ function connectToHost() {
 	});
 	conn.on('close', () => {
 		if (NET.conn === conn) NET.conn = null;
-		if (MODE === 'guest' && !NET.denied) { setStatus('Lost the host. Reconnecting…'); setTimeout(connectToHost, 3000); }
+		if ((MODE === 'guest' || MODE === 'watch') && !NET.denied) { NET.lost = true; updateNetBanner(); setStatus('Lost the host. Reconnecting…'); setTimeout(connectToHost, 3000); }
 	});
 }
 function leaveOnline() {
@@ -1062,6 +1108,44 @@ function leaveOnline() {
 	history.replaceState(null, '', queryWith());
 	showMenu();
 }
+
+// ---- connection health: heartbeats, a banner when the other side drops, and keeping the host awake ----
+setInterval(() => {
+	if (!['host', 'guest', 'watch'].includes(MODE)) return;
+	if (MODE === 'host') {
+		if (NET.conn && NET.conn.open) try { NET.conn.send({ type: 'ping' }); } catch {}
+		sendWatchers({ type: 'ping' });
+		const lost = NET.friend && NET.lastSeen && Date.now() - NET.lastSeen > 15000;
+		if (lost !== !!NET.lost) { NET.lost = lost; updateNetBanner(); }
+	} else {
+		if (NET.conn && NET.conn.open) try { NET.conn.send({ type: 'ping' }); } catch {}
+		if (NET.conn && NET.lastSeen && Date.now() - NET.lastSeen > 15000 && !NET.lost) {
+			// nothing from the host for a while: treat it as gone and reconnect
+			NET.lost = true; updateNetBanner();
+			try { NET.conn.close(); } catch {}
+			NET.conn = null;
+			setTimeout(connectToHost, 1000);
+		}
+	}
+}, 4000);
+function updateNetBanner() {
+	let el = $('netBanner');
+	if (!el) { el = document.createElement('div'); el.id = 'netBanner'; el.className = 'netbanner'; document.body.appendChild(el); }
+	const other = S && S.players ? S.players[MODE === 'host' ? 1 : 0] : null, name = other ? other.name : MODE === 'host' ? 'Your friend' : 'The host';
+	if (!NET.lost || !['host', 'guest', 'watch'].includes(MODE)) { el.style.display = 'none'; return; }
+	el.innerHTML = MODE === 'host'
+		? `⚠ <b>${esc(name)}</b> disconnected. Nothing is lost: they rejoin automatically as soon as their page is open again.`
+		: `⚠ Lost the connection to <b>${esc(name)}</b> (the host). Reconnecting… Their page has to be open; if they refreshed, they press <b>Resume room</b>.`;
+	el.style.display = 'block';
+}
+let wakeLock = null;
+async function keepAwake() {
+	// the host's browser runs the draft and the battle: ask the device not to sleep while this tab is showing
+	if (MODE !== 'host' || !('wakeLock' in navigator) || document.hidden || wakeLock) return;
+	try { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } catch {}
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) keepAwake(); });
+setInterval(keepAwake, 30000);
 
 // ---- menu (shown on GitHub Pages) ----
 function showMenu() {
@@ -1096,7 +1180,8 @@ function roomBoxHTML() {
 	return `<div class="panel" style="background:var(--panel2);padding:12px 14px;text-align:center">
 		<div class="sub">Room code</div>
 		<div class="display" style="font-size:34px;letter-spacing:.2em;color:var(--hi)">${esc(NET.code)}</div>
-		<div class="seat-row" style="margin-top:6px"><button id="copyLinkBtn">Copy invite link</button></div>
+		<div class="seat-row" style="margin-top:6px"><button id="copyLinkBtn">Copy invite link</button> <button id="copyWatchBtn" title="For anyone who wants to watch: they see what a spectator would, nothing hidden is revealed">Copy watch link</button></div>
+		${NET.watchers && NET.watchers.size ? `<div class="note">👀 ${NET.watchers.size} watching</div>` : ''}
 		<div class="note" style="margin-top:6px">${NET.friend ? 'Your friend is here.' : 'Send your friend the link (or the code). Keep this tab open while you draft.'}</div>
 	</div>`;
 }
@@ -1113,6 +1198,10 @@ function bindMenu() {
 	if ($('testBtn')) $('testBtn').onclick = async () => {
 		const { mons, abil, moveData } = await loadData();
 		MODE = 'test'; LOCAL = DraftEngine.create(mons, abil, null, moveData); localRefresh();
+	};
+	if ($('copyWatchBtn')) $('copyWatchBtn').onclick = () => {
+		const link = watchLink(NET.code);
+		(navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(() => toast('Watch link copied! Anyone with it can spectate.'), () => prompt('Copy this link:', link));
 	};
 	if ($('copyLinkBtn')) $('copyLinkBtn').onclick = () => {
 		const link = shareLink(NET.code);
@@ -1145,6 +1234,8 @@ async function boot() {
 	let guest = null;
 	try { guest = JSON.parse(localStorage.getItem('dr-guest') || 'null'); } catch {}
 	if (join && guest && guest.code === join.toUpperCase() && guest.name) return joinRoom(guest.name, join); // you refreshed: rejoin
+	const watch = new URLSearchParams(location.search).get('watch');
+	if (watch) return watchRoom(watch);
 	showMenu();
 }
 boot();

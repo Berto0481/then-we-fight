@@ -6,7 +6,7 @@
 const BT = {
 	open: false,
 	status: null, // { phase: 'waiting' | 'battle' | 'over', ready: [bool, bool], score: [n, n], game, names, doubles, winner }
-	logs: { p1: [], p2: [] }, // protocol lines each side has seen
+	logs: { p1: [], p2: [], spectator: [] }, // protocol lines each side has seen
 	req: { p1: null, p2: null }, // what each side has to choose now
 	chosen: { p1: false, p2: false }, // sent a choice, waiting for the other player
 	plan: [], // doubles: choices so far this turn, one per active slot
@@ -22,6 +22,8 @@ let engineLoad = null;
 const sideOf = seat => seat === 0 ? 'p1' : 'p2';
 const battleSeat = () => MODE === 'test' ? testSeat : MODE === 'host' ? 0 : 1;
 const battleOK = () => ['host', 'guest', 'test'].includes(MODE);
+const watching = () => MODE === 'watch';
+const viewSide = () => watching() ? 'spectator' : sideOf(battleSeat()); // whose view of the battle this page shows
 const runsBattles = () => MODE === 'host' || MODE === 'test';
 
 function loadBattleEngine() {
@@ -70,15 +72,15 @@ async function hbStart(replay) {
 	const h = HB;
 	await loadBattleEngine();
 	h.doubles = S.settings.format === 'doubles';
-	BT.logs = { p1: [], p2: [] }; BT.req = { p1: null, p2: null }; BT.chosen = { p1: false, p2: false };
-	h.lastSent = { p1: 0, p2: 0 };
+	BT.logs = { p1: [], p2: [], spectator: [] }; BT.req = { p1: null, p2: null }; BT.chosen = { p1: false, p2: false };
+	h.lastSent = { p1: 0, p2: 0, spectator: 0 };
 	const names = hbStatus().names;
 	h.battle = new DraftBattleEngine.DraftBattle({
 		doubles: h.doubles, seed: h.seed || undefined,
 		p1: { name: names[0], team: JSON.parse(JSON.stringify(h.teams[0])) },
 		p2: { name: names[1], team: JSON.parse(JSON.stringify(h.teams[1])) },
 		onOutput: (who, text) => {
-			if ((who === 'p1' || who === 'p2') && text) BT.logs[who].push(...text.split('\n'));
+			if ((who === 'p1' || who === 'p2' || who === 'spectator') && text) BT.logs[who].push(...text.split('\n'));
 			if (who.endsWith('error')) toast(text.replace(/^\[[^\]]*\] /, ''));
 		},
 		onRequest: (who, req) => { BT.req[who] = req; BT.chosen[who] = false; },
@@ -122,7 +124,7 @@ async function hbAction(seat, action, data = {}) {
 		h.bans[b.target].push(i); h.banPending = null;
 	} else if (action === 'newmatch') {
 		if (h.battle && !h.battle.ended) return 'Finish or forfeit the current game first.';
-		HB = null; hbInit().game = 1; BT.logs = { p1: [], p2: [] }; BT.req = { p1: null, p2: null };
+		HB = null; hbInit().game = 1; BT.logs = { p1: [], p2: [], spectator: [] }; BT.req = { p1: null, p2: null };
 	} else if (action === 'unready') {
 		if (h.battle && !h.battle.ended) return 'The battle already started.';
 		h.teams[seat] = null;
@@ -155,6 +157,11 @@ function hbBroadcast() {
 		NET.conn.send({ type: 'battle', status, from, lines: BT.logs.p2.slice(from), req: BT.req.p2, chosen: BT.chosen.p2 });
 		if (h.lastSent) h.lastSent.p2 = BT.logs.p2.length;
 	}
+	if (MODE === 'host' && NET.watchers && NET.watchers.size) {
+		const from = (h.lastSent && h.lastSent.spectator) || 0;
+		sendWatchers({ type: 'battle', status, from, lines: BT.logs.spectator.slice(from), req: null });
+		if (h.lastSent) h.lastSent.spectator = BT.logs.spectator.length;
+	}
 	renderBattle();
 }
 // restore a battle after the host refreshes the page
@@ -169,21 +176,26 @@ async function hbRestore() {
 	}
 	BT.status = hbStatus();
 }
-function hbReset() { HB = null; BT.status = null; BT.logs = { p1: [], p2: [] }; BT.req = { p1: null, p2: null }; try { localStorage.removeItem('dr-battle'); } catch {} }
+// a spectator joined (or got out of step): send them the whole battle so far
+function hbWatchSync(conn) {
+	if (!HB) return;
+	try { conn.send({ type: 'battle', status: hbStatus(), from: 0, lines: BT.logs.spectator.slice(), req: null }); } catch {}
+}
+function hbReset() { HB = null; BT.status = null; BT.logs = { p1: [], p2: [], spectator: [] }; BT.req = { p1: null, p2: null }; try { localStorage.removeItem('dr-battle'); } catch {} }
 
 // ---------- guest side ----------
 function guestBattle(msg) {
 	BT.status = msg.status;
-	if (msg.from === 0 || msg.from === BT.logs.p2.length) {
-		if (msg.from === 0 && BT.logs.p2.length && msg.lines.length < BT.logs.p2.length) BT.view.side = null; // new battle: reset the viewer
-		BT.logs.p2 = msg.from === 0 ? msg.lines.slice() : BT.logs.p2.concat(msg.lines);
-		if (msg.from === 0) BT.view.sent = 0, BT.view.side = null;
+	const key = watching() ? 'spectator' : 'p2';
+	if (msg.from === 0 || msg.from === BT.logs[key].length) {
+		BT.logs[key] = msg.from === 0 ? msg.lines.slice() : BT.logs[key].concat(msg.lines);
+		if (msg.from === 0) BT.view.sent = 0, BT.view.side = null; // (re)load the viewer from the start
 	} else {
 		NET.conn.send({ type: 'battle-act', action: 'sync' }); // missed something: ask for everything again
 		return;
 	}
-	BT.req.p2 = msg.req; BT.chosen.p2 = !!msg.chosen;
-	if (BT.status && BT.status.phase !== 'waiting' && !BT.open && document.querySelector('#builder').style.display !== 'none') openBattle();
+	if (!watching()) { BT.req.p2 = msg.req; BT.chosen.p2 = !!msg.chosen; }
+	if (BT.status && BT.status.phase !== 'waiting' && !BT.open && (watching() ? !BT.watchClosed : document.querySelector('#builder').style.display !== 'none')) openBattle();
 	if (!BT.open && typeof render === 'function' && S) render();
 	renderBattle();
 }
@@ -303,7 +315,7 @@ function viewerWin() { const f = $('bview'); return f && f.contentWindow; }
 function syncViewer() {
 	const w = viewerWin();
 	if (!w || !BT.view.ready || !BT.status || BT.status.phase === 'waiting') return;
-	const side = sideOf(battleSeat()), log = BT.logs[side];
+	const side = viewSide(), log = BT.logs[side];
 	if (BT.view.side !== side || BT.view.game !== BT.status.game || BT.view.sent > log.length) {
 		BT.view.side = side; BT.view.game = BT.status.game; BT.view.sent = log.length; BT.view.idle = false;
 		w.postMessage({ cmd: 'volume', ...BT.vol }, '*');
@@ -338,13 +350,13 @@ function renderBattle(forceFrame) {
 		BT.view.ready = false;
 	}
 	const names = st ? st.names : ['Player 1', 'Player 2'];
-	$('battleHead').innerHTML = `<button id="btBack">← Team builder</button>
+	$('battleHead').innerHTML = `<button id="btBack">${watching() ? '← Teams' : '← Team builder'}</button>
 		<div style="flex:1;text-align:center"><h2 style="margin:0">${esc(names[0])} <span class="score">${st ? st.score[0] : 0} – ${st ? st.score[1] : 0}</span> ${esc(names[1])}</h2>
-		<div class="note">Best of 3 · Game ${st ? st.game : 1}${st && st.doubles ? ' · Doubles' : ''}${MODE === 'test' ? ` · playing as <b>${esc(names[seat])}</b>` : ''}</div></div>
+		<div class="note">Best of 3 · Game ${st ? st.game : 1}${st && st.doubles ? ' · Doubles' : ''}${MODE === 'test' ? ` · playing as <b>${esc(names[seat])}</b>` : ''}${watching() ? ' · 👀 Spectating' : ''}</div></div>
 		${MODE === 'test' ? `<button id="btSwap">Play as ${esc(names[1 - seat])}</button>` : ''}
 		<div class="vols"><label title="Battle music">🎵 <input type="range" min="0" max="100" step="5" id="volMusic" value="${BT.vol.music}"></label>
 		<label title="Sound effects">🔊 <input type="range" min="0" max="100" step="5" id="volFx" value="${BT.vol.fx}"></label></div>`;
-	$('btBack').onclick = closeBattle;
+	$('btBack').onclick = () => { if (watching()) BT.watchClosed = true; closeBattle(); };
 	const setVol = () => {
 		BT.vol = { music: Number($('volMusic').value), fx: Number($('volFx').value) };
 		localStorage.setItem('dr-vol-music', BT.vol.music); localStorage.setItem('dr-vol-fx', BT.vol.fx);
@@ -362,6 +374,7 @@ function renderControls() {
 	const st = BT.status, seat = battleSeat(), side = sideOf(seat), names = st ? st.names : ['', ''];
 	const req = BT.req[side];
 	let html = '';
+	if (watching()) { box.innerHTML = spectatorHTML(st, names); return; }
 	if (!st || st.phase === 'waiting') {
 		const mine = st && st.ready[seat], theirs = st && st.ready[1 - seat];
 		html = `<h2 class="center">${mine ? `Waiting for ${esc(names[1 - seat])} to press Battle!` : 'Press Battle! in your team builder'}</h2>
@@ -401,6 +414,13 @@ function renderControls() {
 	hideTip();
 	box.innerHTML = html;
 	bindControls(req, seat);
+}
+function spectatorHTML(st, names) {
+	if (!st || st.phase === 'waiting') return `<h2 class="center">Waiting for the players to start game ${st ? st.game : 1}…</h2>`;
+	if (st.phase === 'battle') return `<div class="center sub" style="padding:10px">You're watching live. Hidden info stays hidden: you see what a spectator in Showdown would.</div>`;
+	if (st.banPending) return `<h2 class="center">${esc(names[st.banPending.target])} won game ${st.game}!</h2><div class="center sub">${esc(names[st.banPending.by])} is choosing a Pokémon to ban…</div>${banLine(st, names)}`;
+	if (st.matchWinner !== null && st.matchWinner !== undefined) return `<h2 class="center">🏆 ${esc(names[st.matchWinner])} wins the match ${st.score[st.matchWinner]}–${st.score[1 - st.matchWinner]}!</h2>${banLine(st, names)}`;
+	return `<h2 class="center">${st.winner ? `${esc(st.winner)} wins game ${st.game}!` : 'A tie!'}</h2>${banLine(st, names)}<div class="center sub">Waiting for the next game…</div>`;
 }
 function banLine(st, names) {
 	const parts = [0, 1].filter(s => st.bans[s].length).map(s => `${esc(names[s])}: ${st.bans[s].map(b => esc(b.n)).join(', ')}`);
@@ -518,7 +538,7 @@ function bindControls(req, seat) {
 	}
 }
 function saveReplay() {
-	const side = sideOf(battleSeat()), st = BT.status;
+	const side = viewSide(), st = BT.status;
 	const log = BT.logs[side].join('\n').replace(/<\/script/gi, '<\\/script');
 	const html = `<!DOCTYPE html>\n<meta charset="utf-8">\n<title>${esc(st.names[0])} vs. ${esc(st.names[1])}, game ${st.game}</title>\n<div class="wrapper replay-wrapper" style="max-width:1180px;margin:0 auto">\n<input type="hidden" name="replayid" value="draftroller">\n<div class="battle"></div><div class="battle-log"></div><div class="replay-controls"></div><div class="replay-controls-2"></div>\n<script type="text/plain" class="battle-log-data">${log}</script>\n</div>\n<script src="https://play.pokemonshowdown.com/js/replay-embed.js"></script>\n`;
 	const a = document.createElement('a');
