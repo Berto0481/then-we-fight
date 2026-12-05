@@ -16,6 +16,7 @@
 	.wrap { display: flex; gap: 8px; align-items: stretch; }
 	.stage { width: 640px; height: 360px; flex: none; position: relative; }
 	.battle { position: relative; width: 640px; height: 360px; margin: 0; border-radius: 8px; overflow: hidden; }
+	.battle, .battle-log { top: 0 !important; left: 0 !important; right: auto !important; bottom: auto !important; } /* Showdown's page layout offsets */
 	.battle-log { position: relative; flex: 1; min-width: 220px; height: 360px; overflow-y: auto; margin: 0; border-radius: 8px; background: #f8f8f8; border: 1px solid #aaa; }
 	.battle-log .inner { padding: 4px 8px; }
 	body.narrow .wrap { flex-direction: column; }
