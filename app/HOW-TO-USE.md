@@ -118,6 +118,19 @@ Import from text → paste → Save. Challenge your friend and fight.
 Each held item can only be used once per team (items already held drop out of the item list).
 Your builds are saved in your browser, so refreshing doesn't lose them. Nothing you build is sent to your opponent.
 
+**✨ Recommend** (new to competitive Pokémon? start here):
+- **✨ Recommend team** (top bar) builds the whole team; **✨ Recommend** on a card builds just that Pokémon.
+- It fills in moves, item, nature, EVs, IVs and Tera Type, and shows **Why this build** on each card.
+- It reads each Pokémon's stats, types, learnable moves and **its drafted ability** (Technician picks weak multi-hit
+  moves, Guts gets a Flame Orb and Facade, Drought makes teammates lean on Fire moves, and so on).
+- When Smogon has a competitive set for that Pokémon that still works with your random ability, it starts from that
+  (sets built around a different ability, like a Guts set when you rolled Levitate, are skipped).
+- Team synergy: one hazard setter, one hazard remover, no repeated items, Tera types spread out, Trick Room when the
+  team is slow, weather teams use their weather, and Doubles gets Protect, Fake Out, Tailwind and spread moves.
+  Your opponent's visible Pokémon count extra when it picks coverage moves.
+- Fusion Draft follows the slot rules (each move from the right fused Pokémon).
+- **↶ Undo recommend** puts your previous sets back. You can still tweak anything after.
+
 **Import paste or backup** (under the Showdown paste):
 - Paste a Showdown team and its sets (item, moves, nature, EVs, IVs, level, Tera Type) go onto your Pokémon with the
   same names. Handy for sets you already have in Showdown.

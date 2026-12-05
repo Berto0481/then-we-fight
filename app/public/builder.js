@@ -75,6 +75,20 @@ function saveSets() {
 	try { localStorage.setItem('dr-builds', JSON.stringify(saved)); } catch {}
 }
 
+// ---------- ✨ Recommend (see recommend.js) ----------
+async function recommend(which) {
+	closePicker();
+	try { await loadRecommendData(); } catch (e) { return toast("Couldn't load the recommendation data. Check your connection and try again."); }
+	const before = JSON.parse(JSON.stringify(BUILD.sets));
+	let r;
+	try { r = recommendTeam(which); } catch (e) { console.error(e); return toast('Something went wrong building that. Your sets are unchanged.'); }
+	BUILD.undo = before;
+	BUILD.why = which ? { ...(BUILD.why || {}), ...r.why } : r.why;
+	for (const [i, set] of Object.entries(r.sets)) BUILD.sets[i] = set;
+	saveSets(); renderBuilder();
+	toast(which ? `Recommended a build for ${BUILD.team[which[0]].final.n}. Undo is at the top.` : 'Recommended builds for the whole team. Undo is at the top.');
+}
+
 // ---------- spread presets (252 / 252 / 6) ----------
 const SPREADS = {
 	'Fast physical': [{ atk: 252, spe: 252, hp: 6 }, 'Jolly'],
@@ -276,7 +290,9 @@ function cardHTML(entry, set, i) {
 	return `<div class="panel bcard ${banned ? 'banned' : ''}" data-i="${i}">
 		${banned ? '<div class="banbadge">Banned this match</div>' : ''}
 		<div class="bhead">${sprite(entry.final)}<div><h3>${esc(entry.final.n)}</h3>${types(entry.final.t)}
-			<div class="ab">${esc(entry.ability.n)}</div></div></div>
+			<div class="ab">${esc(entry.ability.n)}</div></div>
+			<button class="recbtn" data-rec="${i}" title="Fill in moves, item, nature, EVs, IVs and Tera for this Pokémon">✨ Recommend</button></div>
+		${BUILD.why && BUILD.why[i] ? `<details class="bwhy" open><summary>Why this build</summary><ul>${BUILD.why[i].map(w => `<li>${esc(w)}</li>`).join('')}</ul></details>` : ''}
 		<div class="bgrid">
 			<label>Item</label><input data-f="item" value="${esc(set.item)}" placeholder="(none)" autocomplete="off">
 			<label>Nature</label><select data-f="nature">${Object.keys(NATURES).map(n => `<option value="${n}" ${n === set.nature ? 'selected' : ''}>${natureLabel(n)}</option>`).join('')}</select>
@@ -339,6 +355,8 @@ function renderBuilder() {
 			<button id="bBack">← Back to draft</button>
 			<h2 style="flex:1;text-align:center">${esc(p.name)}'s team</h2>
 			${other}
+			<button id="bRecAll" title="Builds the whole team for you: moves, items, natures, EVs, IVs and Tera, with team synergy">✨ Recommend team</button>
+			${BUILD.undo ? '<button id="bUndo">↶ Undo recommend</button>' : ''}
 			${typeof battleOK === 'function' && battleOK() ? (BT.status && BT.status.phase === 'battle' ? '<button class="primary" id="bBattle">⚔ Back to the battle</button>' : '<button class="primary" id="bBattle">⚔ Battle!</button>') : ''}
 			<label class="note"><input type="checkbox" id="bLearn" ${learnableOnly ? 'checked' : ''}> Only list moves each Pokémon can learn</label>
 		</div>
@@ -360,6 +378,12 @@ function renderBuilder() {
 }
 function bindBuilder() {
 	$('bBack').onclick = closeBuilder;
+	$('bRecAll').onclick = () => recommend(null);
+	if ($('bUndo')) $('bUndo').onclick = () => {
+		BUILD.sets = BUILD.undo; BUILD.undo = null; BUILD.why = {};
+		saveSets(); renderBuilder(); toast('Back to your previous sets.');
+	};
+	document.querySelectorAll('[data-rec]').forEach(b => b.onclick = () => recommend([Number(b.dataset.rec)]));
 	$('bImport').onclick = openImport;
 	$('bBackup').onclick = () => {
 		const code = backupCode();

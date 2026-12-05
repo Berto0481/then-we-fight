@@ -302,6 +302,7 @@ function openBattle() {
 	document.querySelector('main').style.display = 'none';
 	$('battle').style.display = '';
 	BT.view.side = null; // (re)load the viewer for this seat
+	if (!watching()) loadCalc().catch(() => {}); // ready before the first hover
 	renderBattle(true);
 	window.scrollTo(0, 0);
 }

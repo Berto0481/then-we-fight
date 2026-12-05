@@ -57,15 +57,33 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			await page.evaluate(s => openBuilder(s), seat);
 			await page.waitForSelector('.bcard');
 			const paste = await page.evaluate(() => BUILD.team.map(e => {
-				const moves = (learnableMoves(e.final.s) || []).filter(m => m.c !== 'Status' && m.p >= 60 && !/Explosion|Self-Destruct|Misty Explosion|Memento|Final Gambit/.test(m.n)).slice(0, 4).map(m => m.n);
+				const all = learnableMoves(e.final.s) || [];
+				const strong = all.filter(m => m.c !== 'Status' && m.p >= 60 && !/Explosion|Self-Destruct|Misty Explosion|Memento|Final Gambit/.test(m.n));
+				const moves = (strong.length ? strong : all).slice(0, 4).map(m => m.n);
 				return `Nick (${e.final.n}) (M)\nAbility: ${e.ability.n}\nLevel: 50\nTera Type: ${e.final.t[0]}\nEVs: 252 HP / 252 Atk / 6 Spe\nAdamant Nature\nIVs: 0 SpA\n${moves.map(m => `- ${m}`).join('\n')}`;
 			}).join('\n\n'));
 			await page.click('#bImport');
 			await page.fill('#impText', paste);
 			await page.click('#impGo');
 			const s0 = await page.evaluate(() => BUILD.sets[0]);
+			if (!(s0.nature === 'Adamant' && s0.moves.filter(Boolean).length)) console.log('     import debug:', await page.evaluate(() => BUILD.team[0].final.n), JSON.stringify(s0), paste.split('\n\n')[0]);
 			ok(s0.nature === 'Adamant' && s0.evs.hp === 252 && s0.evs.atk === 252 && s0.ivs.spa === 0 && s0.moves.filter(Boolean).length > 0, `seat ${seat}: paste import fills nature, EVs, IVs and moves`);
 		}
+
+		// ✨ Recommend team: every Pokémon gets moves, an item (no repeats), nature, EVs within the limits, and reasons
+		await page.click('#bRecAll');
+		await page.waitForSelector('#bUndo', { timeout: 15000 });
+		const rec = await page.evaluate(() => ({ sets: BUILD.sets, why: BUILD.why, names: BUILD.team.map(e => `${e.final.n} (${e.ability.n})`), problems: problems() }));
+		if (process.env.SHOW_RECS) rec.sets.forEach((s, i) => console.log(`\n${rec.names[i]} @ ${s.item} | ${s.nature} | Tera ${s.tera} | ${JSON.stringify(s.evs)}\n  ${s.moves.join(' / ')}\n  - ${(rec.why[i] || []).join('\n  - ')}`));
+		const items = rec.sets.map(s => s.item).filter(Boolean);
+		const thin = await page.evaluate(() => BUILD.sets.map((s, i) => [BUILD.team[i].final.n, s.moves.filter(Boolean).length, (learnableMoves(BUILD.team[i].final.s) || []).length]).filter(([, n, l]) => n < Math.min(4, l)));
+		ok(thin.length === 0, `recommend: every Pokémon gets 4 moves (or all it can learn)${thin.length ? ': ' + JSON.stringify(thin) + ' ' + JSON.stringify(rec.sets.map(s => s.moves)) : ''}`);
+		ok(new Set(items).size === items.length && items.length === rec.sets.length, `recommend: an item each, no repeats (${items.join(', ')})`);
+		ok(rec.sets.every(s => Object.values(s.evs).every(v => v <= 252) && Object.values(s.evs).reduce((a, b) => a + b, 0) <= 510), 'recommend: EVs within 252 / 510');
+		ok(rec.problems.length === 0, `recommend: team passes the builder's checks${rec.problems.length ? ': ' + rec.problems.join(' | ') : ''}`);
+		ok(Object.keys(rec.why).length === rec.sets.length, 'recommend: every Pokémon has reasons');
+		await page.click('#bUndo');
+		ok(await page.evaluate(() => BUILD.sets[0].nature === 'Adamant' && !document.getElementById('bUndo')), 'recommend: Undo brings back the previous sets');
 
 		// spread preset on card 2
 		await page.selectOption('.bcard[data-i="1"] [data-f="spread"]', 'Fast special');
@@ -83,6 +101,10 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		for (const seat of [0, 1]) {
 			await page.evaluate(s => { testSeat = s; return openBuilder(s); }, seat);
 			await page.waitForSelector('#bBattle');
+			await page.click('#bRecAll'); // recommended builds for everyone (and checks they're battle-ready)
+			await page.waitForSelector('#bUndo');
+			const probs = await page.evaluate(() => problems());
+			ok(probs.length === 0, `seat ${seat}: recommended team is battle-ready${probs.length ? ': ' + probs.join(' | ') : ''}`);
 			await page.click('#bBattle');
 			await page.waitForSelector('.modal-card.party');
 			await page.click('.modal-card.party button.primary');
@@ -103,8 +125,11 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 				continue;
 			}
 			await page.evaluate(() => { const me = sideOf(battleSeat()); if (!BT.req[me] || BT.req[me].wait || !BT.req[me].active) { testSeat = 1 - testSeat; renderBattle(); } });
-			const isMove = await page.$('#bcontrols [data-tip-move]:not([disabled])');
-			if (!isMove) continue;
+			// an attacking move (status moves have no damage calc)
+			const atkIdx = await page.evaluate(() => [...document.querySelectorAll('#bcontrols [data-tip-move]')].findIndex(b => !b.disabled && (BD.moveByName.get(b.dataset.tipMove.toLowerCase()) || {}).c !== 'Status'));
+			if (atkIdx < 0) continue;
+			const sel = `#bcontrols [data-tip-move] >> nth=${atkIdx}`;
+			const stub = async () => {
 			// the Showdown viewer may not load offline: give the calc a minimal battle state if so
 			await page.evaluate(() => {
 				const w = viewerWin();
@@ -114,15 +139,20 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 				const mon = { speciesForme: fr.details.split(',')[0], level: 50, hp: 100, maxhp: 100, boosts: {}, status: '', volatiles: {}, item: '', ability: '' };
 				w.peekBattle = () => ({ [me]: { active: [{ boosts: {} }], sideConditions: {} }, [foe]: { active: [mon], sideConditions: {} }, pseudoWeather: [], weather: '' });
 			});
-			await page.hover('#bcontrols [data-tip-move]:not([disabled])');
+			};
+			await stub();
+			await page.hover(sel);
 			await page.waitForFunction(() => window.DraftCalc, null, { timeout: 15000 });
+			await page.waitForTimeout(500);
+			await stub();
 			await page.mouse.move(0, 0);
-			await page.hover('#bcontrols [data-tip-move]:not([disabled])');
+			await page.hover(sel);
 			const tip = (await page.$eval('.btip', el => el.textContent)).replace(/\s+/g, ' ');
+			if (!/vs /.test(tip)) console.log('     calc debug:', await page.evaluate(() => { const me = sideOf(battleSeat()), foe = me === 'p1' ? 'p2' : 'p1'; const vb = viewerBattle(); return JSON.stringify({ foe: vb && vb[foe].active.map(f => f && f.speciesForme), mine: BT.req[me].side.pokemon.filter(p => p.active).map(p => p.details), knows: vb && vb[foe].active.map(f => f && DraftCalc.knows(f.speciesForme)) }); }));
 			ok(/vs .*(%|no effect)/.test(tip), `move tooltip has a damage calc: ${(tip.match(/vs [^·]*·[^%]*%|vs .*no effect/) || [tip])[0]}`);
 			calcSeen = true;
 			// and a full turn goes through
-			await page.click('#bcontrols [data-tip-move]:not([disabled])');
+			await page.click(sel);
 			await page.waitForTimeout(400);
 		}
 		ok(calcSeen, 'reached a move choice');
