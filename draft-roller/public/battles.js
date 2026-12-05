@@ -14,7 +14,7 @@ const BT = {
 	tera: false,
 	order: [], // team preview: chosen order
 	view: { side: null, sent: 0, idle: true, ready: false, plain: false },
-	muted: localStorage.getItem('dr-mute') !== '0',
+	vol: { music: Number(localStorage.getItem('dr-vol-music') ?? 30), fx: Number(localStorage.getItem('dr-vol-fx') ?? 50) },
 };
 let HB = null; // host only: { teams: [sets|null, sets|null], battle, seed, inputLog, score, game, doubles }
 let engineLoad = null;
@@ -233,6 +233,12 @@ async function pressBattle() {
 	if (avail.length > n) return chooseParty(avail, n); // more than 6: pick who comes
 	sendParty(avail);
 }
+// straight into the next game with the sets you already built (the party picker opens if there's a choice to make)
+async function nextGame() {
+	const seat = battleSeat();
+	if (!BUILD || BUILD.seat !== seat) { await openBuilder(seat); if (MODE === 'test') testSeat = seat; }
+	await pressBattle();
+}
 function myBans(seat) { return ((BT.status && BT.status.bans && BT.status.bans[seat]) || []).map(b => b.i); }
 async function sendParty(picks) {
 	const issues = problems(picks);
@@ -300,7 +306,7 @@ function syncViewer() {
 	const side = sideOf(battleSeat()), log = BT.logs[side];
 	if (BT.view.side !== side || BT.view.game !== BT.status.game || BT.view.sent > log.length) {
 		BT.view.side = side; BT.view.game = BT.status.game; BT.view.sent = log.length; BT.view.idle = false;
-		w.postMessage({ cmd: 'mute', on: BT.muted }, '*');
+		w.postMessage({ cmd: 'volume', ...BT.vol }, '*');
 		BT.view.req = null;
 		w.postMessage({ cmd: 'reset', side, lines: log.slice() }, '*');
 	} else if (BT.view.sent < log.length) {
@@ -336,9 +342,15 @@ function renderBattle(forceFrame) {
 		<div style="flex:1;text-align:center"><h2 style="margin:0">${esc(names[0])} <span class="score">${st ? st.score[0] : 0} – ${st ? st.score[1] : 0}</span> ${esc(names[1])}</h2>
 		<div class="note">Best of 3 · Game ${st ? st.game : 1}${st && st.doubles ? ' · Doubles' : ''}${MODE === 'test' ? ` · playing as <b>${esc(names[seat])}</b>` : ''}</div></div>
 		${MODE === 'test' ? `<button id="btSwap">Play as ${esc(names[1 - seat])}</button>` : ''}
-		<button id="btMute" title="Battle music and sounds">${BT.muted ? '🔇 Sound off' : '🔊 Sound on'}</button>`;
+		<div class="vols"><label title="Battle music">🎵 <input type="range" min="0" max="100" step="5" id="volMusic" value="${BT.vol.music}"></label>
+		<label title="Sound effects">🔊 <input type="range" min="0" max="100" step="5" id="volFx" value="${BT.vol.fx}"></label></div>`;
 	$('btBack').onclick = closeBattle;
-	$('btMute').onclick = () => { BT.muted = !BT.muted; localStorage.setItem('dr-mute', BT.muted ? '1' : '0'); const w = viewerWin(); if (w) w.postMessage({ cmd: 'mute', on: BT.muted }, '*'); renderBattle(); };
+	const setVol = () => {
+		BT.vol = { music: Number($('volMusic').value), fx: Number($('volFx').value) };
+		localStorage.setItem('dr-vol-music', BT.vol.music); localStorage.setItem('dr-vol-fx', BT.vol.fx);
+		const w = viewerWin(); if (w) w.postMessage({ cmd: 'volume', ...BT.vol }, '*');
+	};
+	$('volMusic').oninput = setVol; $('volFx').oninput = setVol;
 	if ($('btSwap')) $('btSwap').onclick = () => { testSeat = 1 - testSeat; BT.plan = []; BT.order = []; BT.pendingTarget = null; renderBattle(); };
 	$('bviewwrap').style.display = st && st.phase !== 'waiting' ? '' : 'none';
 	syncViewer();
@@ -354,8 +366,8 @@ function renderControls() {
 		const mine = st && st.ready[seat], theirs = st && st.ready[1 - seat];
 		html = `<h2 class="center">${mine ? `Waiting for ${esc(names[1 - seat])} to press Battle!` : 'Press Battle! in your team builder'}</h2>
 			<div class="center sub">${mine ? 'Your team is locked in.' : ''} ${theirs ? `${esc(names[1 - seat])} is ready.` : ''}</div>
-			<div class="center" style="padding-top:10px">${mine ? '<button id="btUnready">Change my team</button>' : ''}
-			${MODE === 'test' && !theirs ? `<button class="primary" id="btOther">Build ${esc(names[1 - seat])}'s team</button>` : ''}</div>`;
+			<div class="center" style="padding-top:10px">${mine ? '<button id="btUnready">Change my team</button>' : '<button class="primary" id="btReady">⚔ Battle with my team</button> <button id="btEdit">Edit sets first</button>'}
+			${MODE === 'test' && !theirs ? `<button class="primary" id="btOther">Ready ${esc(names[1 - seat])}'s team</button>` : ''}</div>`;
 	} else if (st.phase === 'over' && st.banPending) {
 		const b = st.banPending;
 		html = b.by === seat ? `<h2 class="center">${esc(names[b.target])} won game ${st.game}. Ban one of their Pokémon</h2>
@@ -373,7 +385,7 @@ function renderControls() {
 		html = `<h2 class="center">${st.winner ? `${esc(st.winner)} wins game ${st.game}!` : 'It\'s a tie!'}</h2>
 			<div class="center sub">Score: ${esc(names[0])} ${st.score[0]} – ${st.score[1]} ${esc(names[1])}. ${MODE === 'test' ? '' : won ? 'Nice!' : 'Get them next game.'}</div>
 			${banLine(st, names)}
-			<div class="center" style="padding-top:10px"><button class="primary" id="btNext">${st.winner ? 'Next game' : 'Replay this game'}: back to the team builder</button> <button id="btSave">Save replay</button></div>`;
+			<div class="center" style="padding-top:10px"><button class="primary" id="btNext">⚔ ${st.winner ? `Start game ${st.game + 1}` : 'Replay this game'}</button> <button id="btEdit">Edit sets first</button> <button id="btSave">Save replay</button></div>`;
 	} else if (!BT.view.idle && !BT.view.plain) {
 		html = '<div class="center sub" style="padding:14px">…</div>';
 	} else if (!req || req.wait) {
@@ -455,8 +467,10 @@ function bindControls(req, seat) {
 	const side = sideOf(seat);
 	const q2 = sel => document.querySelectorAll('#bcontrols ' + sel);
 	if ($('btUnready')) $('btUnready').onclick = () => battleAct('unready').then(closeBattle);
-	if ($('btOther')) $('btOther').onclick = () => { closeBattle(); testSeat = 1 - testSeat; openBuilder(testSeat); };
-	if ($('btNext')) $('btNext').onclick = () => { closeBattle(); };
+	if ($('btOther')) $('btOther').onclick = () => { testSeat = 1 - testSeat; nextGame(); };
+	if ($('btNext')) $('btNext').onclick = () => nextGame();
+	if ($('btReady')) $('btReady').onclick = () => nextGame();
+	if ($('btEdit')) $('btEdit').onclick = () => { closeBattle(); openBuilder(battleSeat()); };
 	if ($('btSave')) $('btSave').onclick = saveReplay;
 	if ($('btNewMatch')) $('btNewMatch').onclick = () => battleAct('newmatch').then(ok => { if (ok) closeBattle(); });
 	if ($('btSwapBan')) $('btSwapBan').onclick = () => { testSeat = 1 - testSeat; renderBattle(); };

@@ -56,14 +56,12 @@
 // Messages to the page: { ev: 'ready' | 'idle' | 'busy', plain: bool }
 const post = msg => parent.postMessage({ from: 'battle-view', ...msg }, '*');
 const fancy = typeof Battle === 'function' && typeof $ === 'function';
-let battle = null, muted = true, myRequest = null;
+let battle = null, muted = true, myRequest = null, vol = { music: 50, fx: 50 };
 // Draft abilities are random, so the usual "possible abilities" guesses for a species would be wrong: hide them.
 if (fancy && window.BattleTooltips) {
 	const orig = BattleTooltips.prototype.getPokemonAbilityData;
 	BattleTooltips.prototype.getPokemonAbilityData = function (c, s) { const d = orig.call(this, c, s); d.possibilities = []; return d; };
-	// house rule: find out who's faster by playing, not from a speed-range estimate of the opponent
-	const origStats = BattleTooltips.prototype.renderStats;
-	BattleTooltips.prototype.renderStats = function (c, sp, short) { if (!sp || (c && c.volatiles && c.volatiles.transform)) return ''; return origStats.call(this, c, sp, short); };
+
 }
 
 function fit() {
@@ -88,12 +86,21 @@ function reset(side, lines) {
 	battle.subscribe(state => {
 		if (state === 'atqueueend') post({ ev: 'idle' });
 	});
-	try { BattleSound.setMute(muted); } catch (e) {}
+	applyVolume();
 	post({ ev: 'busy' });
 	// catching up on an earlier part of the battle: skip straight to now
 	if (lines.some(l => l.startsWith('|turn|'))) battle.seekTurn(Infinity);
 	else battle.play();
 	if (!lines.length) post({ ev: 'idle' });
+}
+function applyVolume() {
+	try {
+		BattleSound.setBgmVolume(vol.music); BattleSound.setEffectVolume(vol.fx);
+		BattleSound.setMute(muted);
+		const bgm = BattleSound.currentBgm && BattleSound.currentBgm(); // apply to music that's already playing
+		if (bgm && bgm.sound) bgm.sound.volume = BattleSound.bgmVolume / 100;
+		if (BattleSound.updateBgm) BattleSound.updateBgm();
+	} catch (e) {}
 }
 // hand the viewer your own side's details, prepared the way Showdown's client does it
 function useRequest() {
@@ -147,7 +154,8 @@ window.addEventListener('message', e => {
 	if (d.cmd === 'reset') reset(d.side, d.lines || []);
 	else if (d.cmd === 'add') add(d.lines || []);
 	else if (d.cmd === 'request') { myRequest = d.req; useRequest(); }
-	else if (d.cmd === 'mute') { muted = !!d.on; try { BattleSound.setMute(muted); } catch (err) {} }
+	else if (d.cmd === 'mute') { muted = !!d.on; applyVolume(); }
+	else if (d.cmd === 'volume') { vol = { music: +d.music, fx: +d.fx }; muted = !vol.music && !vol.fx; applyVolume(); }
 });
 if (!fancy) { document.getElementById('wrap').style.display = 'none'; document.getElementById('plain').style.display = 'block'; }
 addEventListener('resize', fit);

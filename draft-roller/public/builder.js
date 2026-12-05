@@ -116,6 +116,9 @@ function problems(only) { // only: the team indices you're bringing (default: ev
 		if (set.item && !BD.itemByName.has(set.item.toLowerCase())) out.push(`${n}: "${set.item}" isn't an item.`);
 		if (evTotal(set) > EV_TOTAL) out.push(`${n} has more than ${EV_TOTAL} EVs.`);
 	});
+		const items = BUILD.team.map((e, i) => (!only || only.includes(i)) && BUILD.sets[i].item.trim().toLowerCase()).filter(Boolean);
+	const dup = items.find((it, k) => items.indexOf(it) !== k);
+	if (dup) out.push(`Two Pokémon hold ${BD.itemByName.get(dup) ? BD.itemByName.get(dup).n : dup}: each item only once per team.`);
 	return out;
 }
 function renderProblems() {
@@ -343,7 +346,8 @@ function pickerItems() {
 		sections.push([learnable ? `Moves ${esc(who)} can learn` : 'Moves', first.filter(ok)]);
 		if (learnable && !learnableOnly && !entry.fusion) sections.push(['Other moves (not learnable)', BD.moves.filter(m => ok(m) && !learnable.includes(m))]);
 	} else {
-		const ok = it => match(it.n);
+		const held = new Set(BUILD.sets.filter((s, k) => k !== PICK.i && s.item).map(s => s.item.trim().toLowerCase())); // one of each item per team
+		const ok = it => match(it.n) && !held.has(it.n.toLowerCase());
 		const popular = POPULAR_ITEMS.map(n => BD.itemByName.get(n.toLowerCase())).filter(it => it && ok(it));
 		sections.push(['Popular items', popular]);
 		sections.push(['Items', BD.items.filter(it => ok(it) && !POPULAR_ITEMS.includes(it.n))]);

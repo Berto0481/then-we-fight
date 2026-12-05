@@ -120,7 +120,7 @@ When both players have pressed it, the battle starts:
 - Each turn, pick a move (tick **Terastallize** to tera) or a Pokémon to switch to. In Doubles you choose for
   both slots, and pick a target when the move needs one. "Cancel my choice" lets you change your mind
   until your friend has chosen.
-- No timer. **Forfeit** ends the game. **Sound off/on** toggles Showdown's music and sounds.
+- No timer. **Forfeit** ends the game. The 🎵 and 🔊 sliders set the music and sound-effect volume (0 = off).
 - **Best of 3 match:** first to 2 wins takes the match.
   - **Bring up to 6** each game. If you have more than 6 available, ⚔ Battle! asks which 6 to bring (it remembers
     your last pick); the rest sit out and stay secret.
@@ -128,15 +128,16 @@ When both players have pressed it, the battle starts:
     It's out for the rest of the match (shown greyed out in the builder). With 7 drafted, a 1–1 game 3 means each
     player has exactly 6 left. With 6 or fewer drafted there are no bans.
   - Forfeits count as a loss. A tie gives no point and no ban: just replay the game.
-  - **Next game** goes back to the team builder: tweak your sets if you like and press ⚔ Battle! again.
+  - **Start game N** goes straight into the next game with the sets you built (choose your 6 if there's a
+    choice). **Edit sets first** takes you to the team builder.
     **Start a new match** (after someone wins it) clears the score and bans. **Save replay** downloads a game as
     an HTML file you can open anytime.
 - Refreshing is fine: the host's page rebuilds the battle exactly (use "Resume room"), and a guest who reloads
   rejoins and catches up. In test mode you play both sides; the page hops to whoever still has to choose.
 - **Hover** a Pokémon in the battle (or a move / switch button) for details. Your own Pokémon show their real
   ability, item and stats. For your opponent's you only see what the battle has revealed: no ability guesses,
-  no speed estimates, and **held items stay secret until revealed** (even Air Balloon: it shows up only when it
-  pops or when a Ground move fails because of it).
+  and **held items stay secret until revealed** (even Air Balloon: it shows up only when it
+  pops or when a Ground move fails because of it). Showdown's usual speed range estimate is shown.
 - If Showdown's site can't be reached, the battle still works with a plain text view.
 
 Your server is still there as a backup: copy the paste below and use it in Fusion Showdown as before.
