@@ -1,6 +1,6 @@
 // Draft Roller battles: Showdown's battle simulator (@pkmn/sim) running in the browser.
 // The host runs the battle; each player gets their own view of it (hidden info stays hidden).
-import { Battle, Dex, extractChannelMessages, Teams, PRNG } from '@pkmn/sim';
+import { Battle, Dex, extractChannelMessages, Teams, PRNG, Pokemon } from '@pkmn/sim';
 
 // [Gen 9] Custom Game rules (anything goes, like the Fusion Showdown server), plus fusion types:
 // a set with `fusionTypes` keeps its stats but uses those types (Fusion Draft).
@@ -32,6 +32,24 @@ function makeFormat(doubles) {
 		}
 	};
 	return fmt;
+}
+
+// House rule: held items stay secret until the battle reveals them. Air Balloon normally announces itself on
+// switch-in; here it only shows up when it pops, or when a Ground move fails because of it.
+{
+	const balloon = Dex.items.get('airballoon');
+	balloon.onStart = undefined;
+	const runImmunity = Pokemon.prototype.runImmunity;
+	Pokemon.prototype.runImmunity = function (source, message) {
+		const type = source && (typeof source === 'string' ? source : source.type);
+		if (message && type === 'Ground' && this.item === 'airballoon' && !this.ignoringItem() && !this.itemState.revealed) {
+			this.item = '';
+			const grounded = this.isGrounded(); // would it be hit without the balloon?
+			this.item = 'airballoon';
+			if (grounded) { this.itemState.revealed = true; this.battle.add('-item', this, 'Air Balloon'); }
+		}
+		return runImmunity.call(this, source, message);
+	};
 }
 
 // One battle. onOutput(who, text): who is 'p1' | 'p2' | 'spectator' | 'omniscient'; text is Showdown protocol.

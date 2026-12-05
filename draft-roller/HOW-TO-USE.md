@@ -125,6 +125,10 @@ When both players have pressed it, the battle starts:
   open anytime. **Next game** goes back to the team builder: tweak your sets if you like and press ⚔ Battle! again.
 - Refreshing is fine: the host's page rebuilds the battle exactly (use "Resume room"), and a guest who reloads
   rejoins and catches up. In test mode you play both sides; the page hops to whoever still has to choose.
+- **Hover** a Pokémon in the battle (or a move / switch button) for details. Your own Pokémon show their real
+  ability, item and stats. For your opponent's you only see what the battle has revealed: no ability guesses,
+  no speed estimates, and **held items stay secret until revealed** (even Air Balloon: it shows up only when it
+  pops or when a Ground move fails because of it).
 - If Showdown's site can't be reached, the battle still works with a plain text view.
 
 Your server is still there as a backup: copy the paste below and use it in Fusion Showdown as before.

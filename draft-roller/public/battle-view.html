@@ -61,6 +61,9 @@ let battle = null, muted = true, myRequest = null;
 if (fancy && window.BattleTooltips) {
 	const orig = BattleTooltips.prototype.getPokemonAbilityData;
 	BattleTooltips.prototype.getPokemonAbilityData = function (c, s) { const d = orig.call(this, c, s); d.possibilities = []; return d; };
+	// house rule: find out who's faster by playing, not from a speed-range estimate of the opponent
+	const origStats = BattleTooltips.prototype.renderStats;
+	BattleTooltips.prototype.renderStats = function (c, sp, short) { if (!sp || (c && c.volatiles && c.volatiles.transform)) return ''; return origStats.call(this, c, sp, short); };
 }
 
 function fit() {
