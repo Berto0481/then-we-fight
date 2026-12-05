@@ -65,7 +65,7 @@ function fit() {
 	stage.style.transformOrigin = 'top left';
 	stage.style.width = 640 * s + 'px'; stage.style.height = 360 * s + 'px';
 	document.querySelector('.battle').style.transform = '';
-	post({ ev: 'size', height: document.body.scrollHeight });
+	requestAnimationFrame(() => post({ ev: 'size', height: document.getElementById(fancy ? 'wrap' : 'plain').getBoundingClientRect().height + 4 }));
 }
 
 function reset(side, lines) {

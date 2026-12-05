@@ -222,6 +222,7 @@ window.addEventListener('message', e => {
 	if (d.ev === 'ready') { BT.view.ready = true; BT.view.plain = !!d.plain; BT.view.side = null; syncViewer(); }
 	else if (d.ev === 'idle') { BT.view.idle = true; renderControls(); }
 	else if (d.ev === 'busy') { BT.view.idle = false; renderControls(); }
+	else if (d.ev === 'size' && $('bview')) $('bview').style.height = Math.max(240, Math.ceil(d.height)) + 'px';
 });
 function viewerWin() { const f = $('bview'); return f && f.contentWindow; }
 function syncViewer() {
