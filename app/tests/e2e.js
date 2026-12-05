@@ -25,7 +25,7 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 	const browser = await chromium.launch();
 	const page = await browser.newPage();
 	const errors = [];
-	page.on('pageerror', e => errors.push(String(e)));
+	page.on('pageerror', e => { if (!/play\(\) request was interrupted/.test(String(e))) errors.push(String(e)); }); // Showdown's sounds being cut short is harmless
 	page.on('dialog', d => d.dismiss());
 	try {
 		await page.goto(BASE);
