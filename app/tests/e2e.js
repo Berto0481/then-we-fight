@@ -1,0 +1,138 @@
+// End-to-end: the real page in a headless browser, in one-screen test mode.
+// Drafts a team, builds it (paste import, spread presets, backup codes), then battles a few turns with
+// damage calcs in the move tooltips. Run: npm test (needs `npx playwright install chromium` once).
+'use strict';
+const { chromium } = require('playwright');
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+
+const PORT = 8123, BASE = `http://localhost:${PORT}/`;
+let failures = 0;
+const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if (!cond) failures++; };
+
+(async () => {
+	// serve public/ as plain files, like GitHub Pages does (server.js would switch the page to its own server mode)
+	const PUB = path.join(__dirname, '../public');
+	const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.css': 'text/css' };
+	const server = http.createServer((req, res) => {
+		const rel = decodeURIComponent(req.url.split('?')[0]).replace(/^\/+/, '') || 'index.html';
+		const file = path.join(PUB, rel);
+		if (!file.startsWith(PUB) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end(); }
+		res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
+		fs.createReadStream(file).pipe(res);
+	}).listen(PORT);
+	const browser = await chromium.launch();
+	const page = await browser.newPage();
+	const errors = [];
+	page.on('pageerror', e => errors.push(String(e)));
+	page.on('dialog', d => d.dismiss());
+	try {
+		await page.goto(BASE);
+		await page.click('#testBtn');
+		await page.waitForFunction(() => typeof LOCAL !== 'undefined' && LOCAL);
+
+		// ---- draft: 7 Pokémon each, Standard Draft, through the engine the page uses
+		await page.evaluate(() => {
+			LOCAL.act('join', { name: 'Ash', seat: 0 }, 0);
+			LOCAL.act('join', { name: 'Gary', seat: 1 }, 1);
+			LOCAL.act('settings', { settings: { mode: 'standard', rounds: 7, shinyOdds: 0 } }, 0);
+			LOCAL.act('start', {}, 0);
+			const step = seat => {
+				const p = LOCAL.view(seat).players[seat];
+				if (p.stage === 'done') return false;
+				if (p.stage === 'roll') LOCAL.act('roll', {}, seat);
+				else if (p.stage === 'chooseEvo') LOCAL.act('chooseEvo', { index: p.options.length - 1 }, seat);
+				else if (p.stage === 'pickAbility') LOCAL.act('pickAbility', { index: 0 }, seat);
+				else LOCAL.act('pickMon', { index: 0 }, seat);
+				return true;
+			};
+			for (let i = 0; i < 200 && (step(0) | step(1)); i++);
+			localRefresh();
+		});
+		ok(await page.evaluate(() => S.phase === 'done'), 'draft finishes');
+
+		// ---- builder: import a Showdown paste with four learnable attacks for each Pokémon
+		for (const seat of [0, 1]) {
+			await page.evaluate(s => openBuilder(s), seat);
+			await page.waitForSelector('.bcard');
+			const paste = await page.evaluate(() => BUILD.team.map(e => {
+				const moves = (learnableMoves(e.final.s) || []).filter(m => m.c !== 'Status' && m.p >= 60 && !/Explosion|Self-Destruct|Misty Explosion|Memento|Final Gambit/.test(m.n)).slice(0, 4).map(m => m.n);
+				return `Nick (${e.final.n}) (M)\nAbility: ${e.ability.n}\nLevel: 50\nTera Type: ${e.final.t[0]}\nEVs: 252 HP / 252 Atk / 6 Spe\nAdamant Nature\nIVs: 0 SpA\n${moves.map(m => `- ${m}`).join('\n')}`;
+			}).join('\n\n'));
+			await page.click('#bImport');
+			await page.fill('#impText', paste);
+			await page.click('#impGo');
+			const s0 = await page.evaluate(() => BUILD.sets[0]);
+			ok(s0.nature === 'Adamant' && s0.evs.hp === 252 && s0.evs.atk === 252 && s0.ivs.spa === 0 && s0.moves.filter(Boolean).length > 0, `seat ${seat}: paste import fills nature, EVs, IVs and moves`);
+		}
+
+		// spread preset on card 2
+		await page.selectOption('.bcard[data-i="1"] [data-f="spread"]', 'Fast special');
+		const s1 = await page.evaluate(() => BUILD.sets[1]);
+		ok(s1.nature === 'Timid' && s1.evs.spa === 252 && s1.evs.spe === 252 && s1.evs.hp === 6 && s1.evs.atk === 0, 'preset spread sets EVs and nature');
+		ok(await page.$eval('.bcard[data-i="1"] [data-ev="spa"]', el => el.value) === '252', 'preset shows in the EV boxes');
+
+		// backup code round trip
+		const code = await page.evaluate(() => backupCode());
+		await page.evaluate(() => { localStorage.setItem('dr-builds', '{}'); });
+		const n = await page.evaluate(c => restoreCode(c), code);
+		ok(n >= 14, `backup code restores every saved build (${n})`);
+
+		// ---- battle: both seats bring 6 of their 7 (the party picker), then play turns
+		for (const seat of [0, 1]) {
+			await page.evaluate(s => { testSeat = s; return openBuilder(s); }, seat);
+			await page.waitForSelector('#bBattle');
+			await page.click('#bBattle');
+			await page.waitForSelector('.modal-card.party');
+			await page.click('.modal-card.party button.primary');
+			await page.waitForTimeout(300);
+		}
+		await page.waitForFunction(() => BT.status && BT.status.phase === 'battle', null, { timeout: 20000 });
+		ok(true, 'battle starts');
+
+		// team preview, then a move: hover it and look for the damage calc
+		let calcSeen = false;
+		for (let turn = 0; turn < 20 && !calcSeen; turn++) {
+			await page.waitForTimeout(400);
+			if (await page.evaluate(() => BT.status.phase !== 'battle')) break;
+			// team preview: both sides take their default order
+			const preview = await page.evaluate(() => ['p1', 'p2'].find(s => BT.req[s] && BT.req[s].teamPreview && !BT.chosen[s]));
+			if (preview) {
+				await page.evaluate(s => { testSeat = s === 'p1' ? 0 : 1; BT.plan = []; renderBattle(); return battleAct('choose', { choice: 'default' }); }, preview);
+				continue;
+			}
+			await page.evaluate(() => { const me = sideOf(battleSeat()); if (!BT.req[me] || BT.req[me].wait || !BT.req[me].active) { testSeat = 1 - testSeat; renderBattle(); } });
+			const isMove = await page.$('#bcontrols [data-tip-move]:not([disabled])');
+			if (!isMove) continue;
+			// the Showdown viewer may not load offline: give the calc a minimal battle state if so
+			await page.evaluate(() => {
+				const w = viewerWin();
+				if (w.peekBattle && w.peekBattle()) return;
+				const me = sideOf(battleSeat()), foe = me === 'p1' ? 'p2' : 'p1';
+				const fr = BT.req[foe].side.pokemon.find(p => p.active);
+				const mon = { speciesForme: fr.details.split(',')[0], level: 50, hp: 100, maxhp: 100, boosts: {}, status: '', volatiles: {}, item: '', ability: '' };
+				w.peekBattle = () => ({ [me]: { active: [{ boosts: {} }], sideConditions: {} }, [foe]: { active: [mon], sideConditions: {} }, pseudoWeather: [], weather: '' });
+			});
+			await page.hover('#bcontrols [data-tip-move]:not([disabled])');
+			await page.waitForFunction(() => window.DraftCalc, null, { timeout: 15000 });
+			await page.mouse.move(0, 0);
+			await page.hover('#bcontrols [data-tip-move]:not([disabled])');
+			const tip = (await page.$eval('.btip', el => el.textContent)).replace(/\s+/g, ' ');
+			ok(/vs .*(%|no effect)/.test(tip), `move tooltip has a damage calc: ${(tip.match(/vs [^·]*·[^%]*%|vs .*no effect/) || [tip])[0]}`);
+			calcSeen = true;
+			// and a full turn goes through
+			await page.click('#bcontrols [data-tip-move]:not([disabled])');
+			await page.waitForTimeout(400);
+		}
+		ok(calcSeen, 'reached a move choice');
+		ok(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
+	} catch (e) {
+		ok(false, String(e && e.stack || e));
+		await page.screenshot({ path: path.join(__dirname, 'failure.png') }).catch(() => {});
+	} finally {
+		await browser.close();
+		server.close();
+		process.exit(failures ? 1 : 0);
+	}
+})();

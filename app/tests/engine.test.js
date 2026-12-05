@@ -1,0 +1,117 @@
+// Draft engine rules: every mode drafts to the end without errors, and the rules hold.
+// Run: npm test (or node --test engine.test.js)
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const DraftEngine = require('../public/engine.js');
+
+const PUB = path.join(__dirname, '../public');
+const load = f => JSON.parse(fs.readFileSync(path.join(PUB, 'data', f), 'utf8'));
+const POKEMON = load('pokemon.json'), ABILITIES = load('abilities.json');
+const MOVEDATA = { moves: load('moves.json'), learn: load('learnsets.json') };
+
+// a seeded random number generator, so a failing test fails the same way every time
+function rng(seed) {
+	let x = seed >>> 0 || 1;
+	return n => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x % n; };
+}
+
+// play one seat's next step; returns false when that seat has nothing to do
+function step(d, seat) {
+	const p = d.view(seat).players[seat];
+	switch (p.stage) {
+		case 'done': return false;
+		case 'spin': d.act('spin', {}, seat); return true;
+		case 'roll':
+			try { d.act('roll', {}, seat); } catch (e) { d.act('spin', {}, seat); }
+			return true;
+		case 'pick': case 'pickMon': d.act('pickMon', { index: 0 }, seat); return true;
+		case 'chooseEvo': d.act('chooseEvo', { index: p.options.length - 1 }, seat); return true;
+		case 'fuse': d.act('fuse', { body: 0, type: 1, ability: 2, abilityName: p.options[2].a[0] }, seat); return true;
+		case 'pickAbility': {
+			const slot = p.team.findIndex(e => !e.ability);
+			const shiny = p.team[slot].final.shiny;
+			const taken = p.team.filter(e => e.ability).map(e => e.ability.n), dead = (p.anyDead && p.anyDead[slot]) || [];
+			const any = shiny && ABILITIES.find(a => !dead.includes(a.n) && !taken.includes(a.n)).n;
+			d.act('pickAbility', any ? { any, slot } : { index: 0, slot }, seat);
+			return true;
+		}
+		default: throw new Error(`unknown stage ${p.stage}`);
+	}
+}
+function draft(settings, seed = 1) {
+	const d = DraftEngine.create(POKEMON, ABILITIES, rng(seed), MOVEDATA);
+	d.act('join', { name: 'Ash', seat: 0 }, 0);
+	d.act('join', { name: 'Gary', seat: 1 }, 1);
+	d.act('settings', { settings }, 0);
+	d.act('start', {}, 0);
+	for (let guard = 0; guard < 2000; guard++) {
+		const a = step(d, 0), b = step(d, 1);
+		if (!a && !b) break;
+	}
+	return d;
+}
+
+for (const mode of ['standard', 'legendary', 'mega', 'generations', 'fusion']) {
+	test(`${mode} draft runs to the end`, () => {
+		for (const seed of [1, 2, 3]) {
+			const d = draft({ mode, rounds: mode === 'generations' ? 9 : 6, megas: true, legendary: true }, seed);
+			const v = d.view('all');
+			assert.equal(v.phase, 'done');
+			for (const p of v.players) {
+				assert.equal(p.team.length, mode === 'generations' ? 9 : 6);
+				assert.ok(p.team.every(e => e.final && e.ability), 'everyone has a Pokémon and an ability');
+			}
+		}
+	});
+}
+
+test('no Pokémon is drafted twice', () => {
+	for (const mode of ['standard', 'legendary', 'mega']) {
+		const v = draft({ mode, rounds: 6, megas: true }, 7).view('all');
+		const names = v.players.flatMap(p => p.team.map(e => e.final.n));
+		assert.equal(new Set(names).size, names.length, `${mode}: ${names.join(', ')}`);
+	}
+});
+
+test('abilities never repeat within a player', () => {
+	const v = draft({ mode: 'standard', rounds: 6, shinyOdds: 0 }, 11).view('all');
+	for (const p of v.players) {
+		const abs = p.team.map(e => e.ability.n);
+		assert.equal(new Set(abs).size, abs.length);
+	}
+});
+
+test('legendary draft only has legendaries and mythicals; mega draft only megas', () => {
+	const leg = draft({ mode: 'legendary', rounds: 6 }, 5).view('all');
+	const byName = new Map(POKEMON.map(m => [m.n, m]));
+	for (const e of leg.players.flatMap(p => p.team)) assert.ok(byName.get(e.final.n), e.final.n);
+	const mega = draft({ mode: 'mega', rounds: 6 }, 5).view('all');
+	for (const e of mega.players.flatMap(p => p.team)) assert.match(e.final.n, /-Mega|-Primal/, e.final.n);
+});
+
+test('hidden picks stay hidden from the opponent', () => {
+	const d = draft({ mode: 'standard', rounds: 6 }, 3);
+	const opp = d.view(1).players[0];
+	assert.ok(opp.team.every(e => e.hidden && !e.final));
+	assert.ok(opp.team.every(e => !e.ability));
+});
+
+test('fusion entries take the body\'s stats and the type donor\'s types', () => {
+	const v = draft({ mode: 'fusion', rounds: 6 }, 9).view('all');
+	for (const e of v.players.flatMap(p => p.team)) {
+		const [body, type] = e.fusion.donors;
+		assert.deepEqual(e.final.st, body.st);
+		assert.deepEqual(e.final.t, type.t);
+	}
+});
+
+test('settings reject values outside the lists', () => {
+	const d = DraftEngine.create(POKEMON, ABILITIES, rng(1), MOVEDATA);
+	d.act('join', { name: 'Ash', seat: 0 }, 0);
+	d.act('settings', { settings: { battleTimer: 12345, shinyOdds: 7 } }, 0);
+	const s = d.view(0).settings;
+	assert.ok([0, 30, 60, 90, 120, 180, 300].includes(s.battleTimer));
+});

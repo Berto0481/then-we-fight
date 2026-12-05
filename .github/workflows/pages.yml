@@ -1,8 +1,7 @@
-# Publishes And Then We Fight (test mode) to GitHub Pages on every push to main.
+# Tests And Then We Fight on every push, then publishes it to GitHub Pages (main only, and only if the tests pass).
 name: Deploy And Then We Fight to GitHub Pages
 on:
   push:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,7 +11,28 @@ concurrency:
   group: pages
   cancel-in-progress: true
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+        working-directory: app/tests
+      - run: npx playwright install --with-deps chromium
+        working-directory: app/tests
+      - run: npm test
+        working-directory: app/tests
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failure-screenshot
+          path: app/tests/failure.png
+          if-no-files-found: ignore
   deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

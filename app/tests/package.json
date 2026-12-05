@@ -1,0 +1,11 @@
+{
+  "name": "and-then-we-fight-tests",
+  "private": true,
+  "description": "Engine unit tests and an end-to-end browser test: npm install && npx playwright install chromium && npm test",
+  "scripts": {
+    "test": "node --test engine.test.js && node e2e.js"
+  },
+  "devDependencies": {
+    "playwright": "1.57.0"
+  }
+}
