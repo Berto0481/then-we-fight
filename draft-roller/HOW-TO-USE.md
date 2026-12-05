@@ -121,8 +121,16 @@ When both players have pressed it, the battle starts:
   both slots, and pick a target when the move needs one. "Cancel my choice" lets you change your mind
   until your friend has chosen.
 - No timer. **Forfeit** ends the game. **Sound off/on** toggles Showdown's music and sounds.
-- When a game ends, the score updates (Bo3 style). **Save replay** downloads the game as an HTML file you can
-  open anytime. **Next game** goes back to the team builder: tweak your sets if you like and press ⚔ Battle! again.
+- **Best of 3 match:** first to 2 wins takes the match.
+  - **Bring up to 6** each game. If you have more than 6 available, ⚔ Battle! asks which 6 to bring (it remembers
+    your last pick); the rest sit out and stay secret.
+  - **Bans:** if more than 6 Pokémon were drafted, the loser of a game bans one of the Pokémon the winner brought.
+    It's out for the rest of the match (shown greyed out in the builder). With 7 drafted, a 1–1 game 3 means each
+    player has exactly 6 left. With 6 or fewer drafted there are no bans.
+  - Forfeits count as a loss. A tie gives no point and no ban: just replay the game.
+  - **Next game** goes back to the team builder: tweak your sets if you like and press ⚔ Battle! again.
+    **Start a new match** (after someone wins it) clears the score and bans. **Save replay** downloads a game as
+    an HTML file you can open anytime.
 - Refreshing is fine: the host's page rebuilds the battle exactly (use "Resume room"), and a guest who reloads
   rejoins and catches up. In test mode you play both sides; the page hops to whoever still has to choose.
 - **Hover** a Pokémon in the battle (or a move / switch button) for details. Your own Pokémon show their real

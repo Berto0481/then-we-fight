@@ -38,7 +38,9 @@ function loadBattleEngine() {
 
 // ---------- host side: runs the battle ----------
 function hbInit() {
-	if (!HB) HB = { teams: [null, null], battle: null, seed: null, inputLog: [], score: [0, 0], game: 1, doubles: false, winner: null };
+	if (!HB) HB = { teams: [null, null], battle: null, seed: null, inputLog: [], score: [0, 0], game: 1, doubles: false, winner: null,
+		picks: [null, null], bans: [[], []], banPending: null, matchWinner: null };
+	if (!HB.bans) { HB.picks = [null, null]; HB.bans = [[], []]; HB.banPending = null; HB.matchWinner = null; }
 	return HB;
 }
 function hbStatus() {
@@ -48,12 +50,21 @@ function hbStatus() {
 		ready: [!!h.teams[0], !!h.teams[1]],
 		score: h.score.slice(), game: h.game, doubles: h.doubles, winner: h.winner,
 		names: [S.players[0] ? S.players[0].name : 'Player 1', S.players[1] ? S.players[1].name : 'Player 2'],
+		bans: [0, 1].map(seat => h.bans[seat].map(i => monBrief(seat, i))),
+		banPending: h.banPending ? { ...h.banPending, options: (h.picks[h.banPending.target] || []).filter(i => !h.bans[h.banPending.target].includes(i)).map(i => monBrief(h.banPending.target, i)) } : null,
+		matchWinner: h.matchWinner,
+		teamSizes: [0, 1].map(seat => draftedTeam(seat).length),
 	};
 }
+// Bo3 match rules: bring up to 6 per game; with more than 6 drafted, the loser of a game bans one of the
+// Pokémon the winner brought (for the rest of the match); first to 2 wins takes the match.
+function draftedTeam(seat) { const p = LOCAL && LOCAL.state.players[seat]; return (p && p.team) || []; }
+function monBrief(seat, i) { const e = draftedTeam(seat)[i], f = e && e.final; return f ? { i, n: f.n, s: f.s, shiny: !!f.shiny } : { i, n: '?' }; }
+function bringCount(seat) { return Math.min(6, draftedTeam(seat).length - hbInit().bans[seat].length); }
 function hbSave() {
 	if (MODE !== 'host') return;
 	const h = HB;
-	try { localStorage.setItem('dr-battle', JSON.stringify({ code: NET.code, teams: h.teams, seed: h.seed, inputLog: h.inputLog, score: h.score, game: h.game, doubles: h.doubles, winner: h.winner, counted: h.counted })); } catch {}
+	try { localStorage.setItem('dr-battle', JSON.stringify({ code: NET.code, teams: h.teams, seed: h.seed, inputLog: h.inputLog, score: h.score, game: h.game, doubles: h.doubles, winner: h.winner, counted: h.counted, picks: h.picks, bans: h.bans, banPending: h.banPending, matchWinner: h.matchWinner })); } catch {}
 }
 async function hbStart(replay) {
 	const h = HB;
@@ -75,7 +86,12 @@ async function hbStart(replay) {
 			h.winner = info.winner || null;
 			if (!h.counted) {
 				h.counted = true;
-				if (h.winner === names[0]) h.score[0]++; else if (h.winner === names[1]) h.score[1]++;
+				const w = h.winner === names[0] ? 0 : h.winner === names[1] ? 1 : null; // null: a tie, replay the game
+				if (w !== null) {
+					h.score[w]++;
+					if (h.score[w] >= 2) h.matchWinner = w;
+					else if (draftedTeam(w).length > 6 && draftedTeam(w).length - h.bans[w].length > 6) h.banPending = { by: 1 - w, target: w };
+				}
 			}
 		},
 	});
@@ -87,12 +103,26 @@ async function hbAction(seat, action, data = {}) {
 	const h = hbInit(), side = sideOf(seat);
 	if (action === 'ready') {
 		if (h.battle && !h.battle.ended) return 'The battle already started.';
-		if (h.battle && h.battle.ended) { h.battle = null; h.teams = [null, null]; h.seed = null; h.inputLog = []; h.winner = null; h.counted = false; h.game++; }
+		if (h.banPending) return `Waiting for ${hbStatus().names[h.banPending.by]} to ban a Pokémon.`;
+		if (h.matchWinner !== null) return 'The match is over. Start a new match first.';
+		if (h.battle && h.battle.ended) { h.battle = null; h.teams = [null, null]; h.picks = [null, null]; h.seed = null; h.inputLog = []; h.winner = null; h.counted = false; h.game++; }
 		if (!Array.isArray(data.team) || !data.team.length) return 'Your team is empty.';
-		h.teams[seat] = data.team;
+		const picks = Array.isArray(data.picks) ? data.picks.map(Number) : null;
+		if (!picks || picks.length !== data.team.length || new Set(picks).size !== picks.length) return 'Choose which Pokémon to bring.';
+		if (picks.some(i => h.bans[seat].includes(i) || !draftedTeam(seat)[i])) return 'You can\'t bring a banned Pokémon.';
+		if (picks.length !== bringCount(seat)) return `Bring ${bringCount(seat)} Pokémon.`;
+		h.teams[seat] = data.team; h.picks[seat] = picks;
 		if (h.teams[0] && h.teams[1]) {
 			try { await hbStart(); } catch (e) { console.error(e); h.battle = null; return "Couldn't load the battle engine. Check your connection and try again."; }
 		}
+	} else if (action === 'ban') {
+		const b = h.banPending, i = Number(data.index);
+		if (!b || b.by !== seat) return 'Not your ban.';
+		if (!(h.picks[b.target] || []).includes(i) || h.bans[b.target].includes(i)) return 'Ban one of the Pokémon they brought.';
+		h.bans[b.target].push(i); h.banPending = null;
+	} else if (action === 'newmatch') {
+		if (h.battle && !h.battle.ended) return 'Finish or forfeit the current game first.';
+		HB = null; hbInit().game = 1; BT.logs = { p1: [], p2: [] }; BT.req = { p1: null, p2: null };
 	} else if (action === 'unready') {
 		if (h.battle && !h.battle.ended) return 'The battle already started.';
 		h.teams[seat] = null;
@@ -132,7 +162,8 @@ async function hbRestore() {
 	let saved = null;
 	try { saved = JSON.parse(localStorage.getItem('dr-battle') || 'null'); } catch {}
 	if (!saved || saved.code !== NET.code || !S || S.phase !== 'done') return;
-	HB = { teams: saved.teams, battle: null, seed: saved.seed, inputLog: [], score: saved.score || [0, 0], game: saved.game || 1, doubles: !!saved.doubles, winner: saved.winner || null, counted: !!saved.counted };
+	HB = { teams: saved.teams, battle: null, seed: saved.seed, inputLog: [], score: saved.score || [0, 0], game: saved.game || 1, doubles: !!saved.doubles, winner: saved.winner || null, counted: !!saved.counted,
+		picks: saved.picks || [null, null], bans: saved.bans || [[], []], banPending: saved.banPending || null, matchWinner: saved.matchWinner ?? null };
 	if (saved.teams[0] && saved.teams[1] && saved.seed) {
 		try { await hbStart(saved.inputLog || []); } catch (e) { console.error(e); } // (a game that already ended was counted before: HB.counted stops a double count)
 	}
@@ -177,8 +208,9 @@ function guestBattleResult(msg) {
 }
 
 // ---------- opening the battle screen ----------
-function battleSets() { // the team builder's sets, in the simulator's format
-	return BUILD.team.map((e, i) => {
+function battleSets(picks) { // the team builder's sets for the Pokémon you bring, in the simulator's format
+	return picks.map(i => {
+		const e = BUILD.team[i];
 		const set = BUILD.sets[i];
 		return {
 			name: '', species: e.final.n, item: set.item || '', ability: e.ability.n,
@@ -191,13 +223,50 @@ function battleSets() { // the team builder's sets, in the simulator's format
 }
 async function pressBattle() {
 	if (!battleOK()) return toast('Battles work in online play and test mode.');
-	const issues = problems();
-	if (issues.length) return toast(`Fix your team first: ${issues[0]}`);
 	if (MODE === 'test' && BUILD.seat !== testSeat) testSeat = BUILD.seat;
+	const st = BT.status;
+	if (st && st.banPending) return toast(`Waiting for ${st.names[st.banPending.by]} to ban a Pokémon.`);
+	if (st && st.matchWinner !== null && st.matchWinner !== undefined) return openBattle();
+	const banned = myBans(BUILD.seat);
+	const avail = BUILD.team.map((e, i) => i).filter(i => !banned.includes(i));
+	const n = Math.min(6, avail.length);
+	if (avail.length > n) return chooseParty(avail, n); // more than 6: pick who comes
+	sendParty(avail);
+}
+function myBans(seat) { return ((BT.status && BT.status.bans && BT.status.bans[seat]) || []).map(b => b.i); }
+async function sendParty(picks) {
+	const issues = problems(picks);
+	if (issues.length) return toast(`Fix your team first: ${issues[0]}`);
 	saveSets();
+	try { localStorage.setItem('dr-party-' + BUILD.seat, JSON.stringify(picks)); } catch {}
 	if (runsBattles()) toast('Loading the battle engine…');
-	const ok = await battleAct('ready', { team: battleSets() });
+	const ok = await battleAct('ready', { team: battleSets(picks), picks });
 	if (ok) openBattle();
+}
+function chooseParty(avail, n) {
+	let last = [];
+	try { last = JSON.parse(localStorage.getItem('dr-party-' + BUILD.seat) || '[]'); } catch {}
+	let chosen = last.filter(i => avail.includes(i)).slice(0, n);
+	for (const i of avail) if (chosen.length < n && !chosen.includes(i)) chosen.push(i);
+	const box = document.createElement('div');
+	box.className = 'modal';
+	const draw = () => {
+		box.innerHTML = `<div class="panel modal-card party" role="dialog" aria-label="Choose your party">
+			<h2 style="margin:0 0 4px">Choose your ${n}</h2>
+			<div class="sub">Pick ${n} of your ${avail.length} Pokémon for this game.${myBans(BUILD.seat).length ? ` Banned this match: ${myBans(BUILD.seat).map(i => esc(BUILD.team[i].final.n)).join(', ')}.` : ''}</div>
+			<div class="bmons">${avail.map(i => { const f = BUILD.team[i].final; const on = chosen.includes(i);
+				return `<button class="bmon ${on ? 'on' : ''}" data-party="${i}">${sprite(f)}<b>${esc(f.n)}</b>${on ? '<span class="ord">✓</span>' : ''}</button>`; }).join('')}</div>
+			<div class="center" style="padding-top:10px"><button class="primary" id="partyGo" ${chosen.length === n ? '' : 'disabled'}>⚔ Battle with these ${n}</button> <button id="partyCancel">Cancel</button></div></div>`;
+		box.querySelectorAll('[data-party]').forEach(b => b.onclick = () => {
+			const i = Number(b.dataset.party), k = chosen.indexOf(i);
+			if (k >= 0) chosen.splice(k, 1); else if (chosen.length < n) chosen.push(i); else { chosen.shift(); chosen.push(i); }
+			draw();
+		});
+		box.querySelector('#partyCancel').onclick = () => box.remove();
+		box.querySelector('#partyGo').onclick = () => { box.remove(); sendParty(chosen.slice().sort((a, b) => a - b)); };
+	};
+	draw();
+	document.body.appendChild(box);
 }
 function openBattle() {
 	BT.open = true;
@@ -265,7 +334,7 @@ function renderBattle(forceFrame) {
 	const names = st ? st.names : ['Player 1', 'Player 2'];
 	$('battleHead').innerHTML = `<button id="btBack">← Team builder</button>
 		<div style="flex:1;text-align:center"><h2 style="margin:0">${esc(names[0])} <span class="score">${st ? st.score[0] : 0} – ${st ? st.score[1] : 0}</span> ${esc(names[1])}</h2>
-		<div class="note">Game ${st ? st.game : 1}${st && st.doubles ? ' · Doubles' : ''}${MODE === 'test' ? ` · playing as <b>${esc(names[seat])}</b>` : ''}</div></div>
+		<div class="note">Best of 3 · Game ${st ? st.game : 1}${st && st.doubles ? ' · Doubles' : ''}${MODE === 'test' ? ` · playing as <b>${esc(names[seat])}</b>` : ''}</div></div>
 		${MODE === 'test' ? `<button id="btSwap">Play as ${esc(names[1 - seat])}</button>` : ''}
 		<button id="btMute" title="Battle music and sounds">${BT.muted ? '🔇 Sound off' : '🔊 Sound on'}</button>`;
 	$('btBack').onclick = closeBattle;
@@ -287,11 +356,24 @@ function renderControls() {
 			<div class="center sub">${mine ? 'Your team is locked in.' : ''} ${theirs ? `${esc(names[1 - seat])} is ready.` : ''}</div>
 			<div class="center" style="padding-top:10px">${mine ? '<button id="btUnready">Change my team</button>' : ''}
 			${MODE === 'test' && !theirs ? `<button class="primary" id="btOther">Build ${esc(names[1 - seat])}'s team</button>` : ''}</div>`;
+	} else if (st.phase === 'over' && st.banPending) {
+		const b = st.banPending;
+		html = b.by === seat ? `<h2 class="center">${esc(names[b.target])} won game ${st.game}. Ban one of their Pokémon</h2>
+			<div class="center sub">It can't be used for the rest of the match. You can ban any of the ${b.options.length} they brought.</div>
+			<div class="bmons">${b.options.map(o => `<button class="bmon" data-ban="${o.i}">${o.s ? sprite(o) : ''}<b>${esc(o.n)}</b></button>`).join('')}</div>`
+			: `<h2 class="center">You won game ${st.game}!</h2><div class="center sub">Score ${esc(names[0])} ${st.score[0]} – ${st.score[1]} ${esc(names[1])}. Waiting for ${esc(names[b.by])} to ban one of your Pokémon…</div>`;
+		if (MODE === 'test' && b.by !== seat) html += `<div class="center" style="padding-top:10px"><button id="btSwapBan">Play as ${esc(names[b.by])} to ban</button></div>`;
+	} else if (st.phase === 'over' && st.matchWinner !== null && st.matchWinner !== undefined) {
+		html = `<h2 class="center">🏆 ${esc(names[st.matchWinner])} wins the match ${st.score[st.matchWinner]}–${st.score[1 - st.matchWinner]}!</h2>
+			${banLine(st, names)}
+			<div class="center" style="padding-top:10px"><button class="primary" id="btNewMatch">Start a new match</button> <button id="btSave">Save replay of game ${st.game}</button></div>
+			<div class="center sub">A new match clears the score and bans. For new teams, start a new draft.</div>`;
 	} else if (st.phase === 'over') {
 		const won = st.winner === names[seat];
 		html = `<h2 class="center">${st.winner ? `${esc(st.winner)} wins game ${st.game}!` : 'It\'s a tie!'}</h2>
 			<div class="center sub">Score: ${esc(names[0])} ${st.score[0]} – ${st.score[1]} ${esc(names[1])}. ${MODE === 'test' ? '' : won ? 'Nice!' : 'Get them next game.'}</div>
-			<div class="center" style="padding-top:10px"><button class="primary" id="btNext">Next game: back to the team builder</button> <button id="btSave">Save replay</button></div>`;
+			${banLine(st, names)}
+			<div class="center" style="padding-top:10px"><button class="primary" id="btNext">${st.winner ? 'Next game' : 'Replay this game'}: back to the team builder</button> <button id="btSave">Save replay</button></div>`;
 	} else if (!BT.view.idle && !BT.view.plain) {
 		html = '<div class="center sub" style="padding:14px">…</div>';
 	} else if (!req || req.wait) {
@@ -307,6 +389,10 @@ function renderControls() {
 	hideTip();
 	box.innerHTML = html;
 	bindControls(req, seat);
+}
+function banLine(st, names) {
+	const parts = [0, 1].filter(s => st.bans[s].length).map(s => `${esc(names[s])}: ${st.bans[s].map(b => esc(b.n)).join(', ')}`);
+	return parts.length ? `<div class="center sub">Banned this match: ${parts.join(' · ')}</div>` : '';
 }
 function teamPreviewHTML(req, seat) {
 	const mons = req.side.pokemon, need = (BT.status && BT.status.doubles) ? 2 : 1;
@@ -372,6 +458,9 @@ function bindControls(req, seat) {
 	if ($('btOther')) $('btOther').onclick = () => { closeBattle(); testSeat = 1 - testSeat; openBuilder(testSeat); };
 	if ($('btNext')) $('btNext').onclick = () => { closeBattle(); };
 	if ($('btSave')) $('btSave').onclick = saveReplay;
+	if ($('btNewMatch')) $('btNewMatch').onclick = () => battleAct('newmatch').then(ok => { if (ok) closeBattle(); });
+	if ($('btSwapBan')) $('btSwapBan').onclick = () => { testSeat = 1 - testSeat; renderBattle(); };
+	document.querySelectorAll('#bcontrols [data-ban]').forEach(b => b.onclick = () => { if (confirm(`Ban ${b.textContent.trim()} for the rest of the match?`)) battleAct('ban', { index: Number(b.dataset.ban) }); });
 	if ($('btUndo')) $('btUndo').onclick = () => { BT.plan = []; battleAct('undo'); };
 	if ($('btForfeit')) $('btForfeit').onclick = () => { if (confirm('Forfeit this game?')) battleAct('forfeit'); };
 	q2('[data-tp]').forEach(b => b.onclick = () => {

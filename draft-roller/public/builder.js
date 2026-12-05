@@ -99,9 +99,10 @@ function exportSet(entry, set) {
 	for (const m of set.moves) if (m.trim()) lines.push(`- ${m.trim()}`);
 	return lines.join('\n');
 }
-function problems() {
+function problems(only) { // only: the team indices you're bringing (default: everyone)
 	const out = [];
 	BUILD.team.forEach((e, i) => {
+		if (only && !only.includes(i)) return;
 		const set = BUILD.sets[i], n = e.final.n;
 		const moves = set.moves.filter(m => m.trim());
 		if (!moves.length && !e.fusion) out.push(`${n} has no moves (Showdown needs at least one).`);
@@ -142,7 +143,9 @@ function cardHTML(entry, set, i) {
 	const learnable = learnableMoves(entry.final.s);
 	const stats = calcStats(entry, set), nat = NATURES[set.nature] || [];
 	const left = EV_TOTAL - evTotal(set);
-	return `<div class="panel bcard" data-i="${i}">
+	const banned = typeof myBans === 'function' && myBans(BUILD.seat).includes(i);
+	return `<div class="panel bcard ${banned ? 'banned' : ''}" data-i="${i}">
+		${banned ? '<div class="banbadge">Banned this match</div>' : ''}
 		<div class="bhead">${sprite(entry.final)}<div><h3>${esc(entry.final.n)}</h3>${types(entry.final.t)}
 			<div class="ab">${esc(entry.ability.n)}</div></div></div>
 		<div class="bgrid">

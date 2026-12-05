@@ -190,6 +190,10 @@ textarea { width: 100%; min-height: 160px; background: var(--field); color: var(
 .btip .type { font-size: 10px; padding: 1px 6px; }
 .btip .tt-row { margin: 2px 0; color: var(--ink); }
 .btip .tt-desc { margin-top: 4px; color: var(--dim); line-height: 1.35; }
+.bcard { position: relative; }
+.bcard.banned { opacity: .55; filter: grayscale(.7); }
+.banbadge { position: absolute; top: 10px; right: 12px; background: var(--hi); color: #fff; font: 700 13px 'Pixelify Sans', Nunito, sans-serif; padding: 3px 10px; border-radius: 999px; z-index: 2; }
+.modal .modal-card.party { width: min(760px, 94vw); max-width: none; }
 button.ghost { background: transparent; box-shadow: none; border-color: var(--dim); color: var(--dim); }
 .card.shiny { box-shadow: 0 0 0 3px #ffe066, 0 0 22px 4px rgba(255, 214, 64, .75); }
 .shinybadge { position: absolute; top: 8px; right: 8px; background: linear-gradient(90deg, #ffe066, #ff9de2, #9fd4ff); color: #2b3558; font: 700 13px 'Pixelify Sans', Nunito, sans-serif; padding: 2px 9px; border-radius: 999px; }
