@@ -75,6 +75,132 @@ function saveSets() {
 	try { localStorage.setItem('dr-builds', JSON.stringify(saved)); } catch {}
 }
 
+// ---------- spread presets (252 / 252 / 6) ----------
+const SPREADS = {
+	'Fast physical': [{ atk: 252, spe: 252, hp: 6 }, 'Jolly'],
+	'Fast special': [{ spa: 252, spe: 252, hp: 6 }, 'Timid'],
+	'Strong physical': [{ atk: 252, spe: 252, hp: 6 }, 'Adamant'],
+	'Strong special': [{ spa: 252, spe: 252, hp: 6 }, 'Modest'],
+	'Bulky physical': [{ hp: 252, atk: 252, def: 6 }, 'Adamant'],
+	'Bulky special': [{ hp: 252, spa: 252, spd: 6 }, 'Modest'],
+	'Physical wall': [{ hp: 252, def: 252, spd: 6 }, 'Impish'],
+	'Special wall': [{ hp: 252, spd: 252, def: 6 }, 'Careful'],
+	'Mixed wall': [{ hp: 252, def: 128, spd: 128 }, 'Bold'],
+	'Trick Room physical': [{ hp: 252, atk: 252, def: 6 }, 'Brave'],
+	'Trick Room special': [{ hp: 252, spa: 252, spd: 6 }, 'Quiet'],
+};
+function applySpread(set, name) {
+	const sp = SPREADS[name];
+	if (!sp) return;
+	for (const s of B_STATS) set.evs[s] = sp[0][s] || 0;
+	set.nature = sp[1];
+	if (/Trick Room/.test(name)) set.ivs.spe = 0;
+}
+
+// ---------- import: a Showdown paste, or a builds backup code ----------
+const clampInt = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(v) || 0)));
+const normName = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+function parseStatLine(txt, into) {
+	for (const part of txt.split('/')) {
+		const m = part.trim().match(/^(\d+)\s+(\w+)$/);
+		if (!m) continue;
+		const k = B_LABELS.findIndex(l => l.toLowerCase() === m[2].toLowerCase());
+		if (k >= 0) into[B_STATS[k]] = Number(m[1]);
+	}
+}
+function parsePaste(text) {
+	const out = [];
+	for (const block of String(text).replace(/\r/g, '').split(/\n\s*\n/)) {
+		const lines = block.split('\n').map(l => l.trim()).filter(Boolean);
+		if (lines.length && /^===/.test(lines[0])) lines.shift();
+		if (!lines.length) continue;
+		let head = lines[0], item = '';
+		const at = head.lastIndexOf(' @ ');
+		if (at >= 0) { item = head.slice(at + 3).trim(); head = head.slice(0, at); }
+		head = head.replace(/\s*\((M|F)\)\s*$/, '').trim();
+		const nick = head.match(/\(([^()]+)\)\s*$/);
+		const set = { species: nick ? nick[1].trim() : head, item, moves: [], evs: {}, ivs: {} };
+		for (const l of lines.slice(1)) {
+			let m;
+			if (l.startsWith('-')) set.moves.push(l.replace(/^-\s*/, '').replace(/\s*\[.*\]$/, '').trim());
+			else if ((m = l.match(/^EVs:\s*(.*)$/i))) parseStatLine(m[1], set.evs);
+			else if ((m = l.match(/^IVs:\s*(.*)$/i))) parseStatLine(m[1], set.ivs);
+			else if ((m = l.match(/^Level:\s*(\d+)/i))) set.level = clampInt(m[1], 1, 100);
+			else if ((m = l.match(/^Tera Type:\s*(\w+)/i))) set.tera = m[1][0].toUpperCase() + m[1].slice(1).toLowerCase();
+			else if ((m = l.match(/^(\w+)\s+Nature$/i))) set.nature = m[1][0].toUpperCase() + m[1].slice(1).toLowerCase();
+		}
+		out.push(set);
+	}
+	return out.filter(s => s.species);
+}
+// apply parsed sets to BUILD by species name; returns [applied, skipped names]
+function applyPaste(parsed) {
+	let applied = 0;
+	const skipped = [], used = new Set();
+	for (const p of parsed) {
+		const i = BUILD.team.findIndex((e, k) => !used.has(k) && normName(e.final.n) === normName(p.species));
+		if (i < 0) { skipped.push(p.species); continue; }
+		used.add(i);
+		const set = BUILD.sets[i], entry = BUILD.team[i];
+		const it = p.item && BD.itemByName.get(p.item.toLowerCase());
+		set.item = it ? it.n : '';
+		set.moves = [0, 1, 2, 3].map(k => { const m = p.moves[k] && BD.moveByName.get(p.moves[k].toLowerCase()); return m ? m.n : (p.moves[k] || ''); });
+		set.evs = Object.fromEntries(B_STATS.map(s => [s, Math.min(EV_MAX, p.evs[s] || 0)]));
+		set.ivs = Object.fromEntries(B_STATS.map(s => [s, p.ivs[s] === undefined ? 31 : Math.min(31, p.ivs[s])]));
+		if (evTotal(set) > EV_TOTAL) toast(`${entry.final.n} had more than ${EV_TOTAL} EVs: check the spread.`);
+		if (p.nature && NATURES[p.nature]) set.nature = p.nature;
+		if (p.level) set.level = p.level;
+		if (p.tera && TERA_TYPES.includes(p.tera)) set.tera = p.tera;
+		applied++;
+	}
+	return [applied, skipped];
+}
+// all saved builds on this device, as one code to paste on another device
+function backupCode() {
+	const raw = localStorage.getItem('dr-builds') || '{}';
+	return 'ATWF1:' + btoa(unescape(encodeURIComponent(raw)));
+}
+function restoreCode(code) {
+	const data = JSON.parse(decodeURIComponent(escape(atob(code.trim().slice(6)))));
+	if (!data || typeof data !== 'object') throw new Error('bad code');
+	let saved = {};
+	try { saved = JSON.parse(localStorage.getItem('dr-builds') || '{}'); } catch {}
+	Object.assign(saved, data);
+	localStorage.setItem('dr-builds', JSON.stringify(saved));
+	return Object.keys(data).length;
+}
+function openImport() {
+	closePicker();
+	const wrap = document.createElement('div');
+	wrap.className = 'modal';
+	wrap.innerHTML = `<div class="panel modal-card party">
+		<h3 class="display">Import builds</h3>
+		<div class="note">Paste a Showdown team (sets are matched to your Pokémon by name), or a backup code from <b>Back up all builds</b> on another device.</div>
+		<textarea id="impText" style="min-height:220px;margin-top:8px" placeholder="Garchomp @ Choice Scarf&#10;Ability: Rough Skin&#10;EVs: 252 Atk / 6 HP / 252 Spe&#10;Jolly Nature&#10;- Earthquake"></textarea>
+		<div class="center" style="padding-top:8px;display:flex;gap:8px;justify-content:center">
+			<button class="primary" id="impGo">Import</button><button id="impClose">Cancel</button></div></div>`;
+	document.body.appendChild(wrap);
+	const close = () => wrap.remove();
+	wrap.onclick = e => { if (e.target === wrap) close(); };
+	wrap.querySelector('#impClose').onclick = close;
+	wrap.querySelector('#impText').focus();
+	wrap.querySelector('#impGo').onclick = () => {
+		const text = wrap.querySelector('#impText').value.trim();
+		if (!text) return;
+		if (text.startsWith('ATWF1:')) {
+			let n;
+			try { n = restoreCode(text); } catch { return toast("That backup code didn't work. Copy the whole code."); }
+			BUILD.sets = loadSets(BUILD.seat, BUILD.team);
+			close(); renderBuilder();
+			return toast(`Restored ${n} saved build${n === 1 ? '' : 's'}.`);
+		}
+		const [n, skipped] = applyPaste(parsePaste(text));
+		if (!n) return toast(skipped.length ? `None of those Pokémon are on this team (${skipped.slice(0, 3).join(', ')}…).` : 'No sets found in that text.');
+		close(); renderBuilder(); saveSets();
+		toast(`Imported ${n} set${n === 1 ? '' : 's'}${skipped.length ? `. Not on this team: ${skipped.join(', ')}` : ''}.`);
+	};
+}
+
 // ---------- math + export ----------
 function calcStats(entry, set) {
 	const base = entry.final.st, L = set.level, nat = NATURES[set.nature] || [];
@@ -154,6 +280,7 @@ function cardHTML(entry, set, i) {
 		<div class="bgrid">
 			<label>Item</label><input data-f="item" value="${esc(set.item)}" placeholder="(none)" autocomplete="off">
 			<label>Nature</label><select data-f="nature">${Object.keys(NATURES).map(n => `<option value="${n}" ${n === set.nature ? 'selected' : ''}>${natureLabel(n)}</option>`).join('')}</select>
+			<label>Spread</label><select data-f="spread"><option value="">Preset spread…</option>${Object.keys(SPREADS).map(n => `<option>${n}</option>`).join('')}</select>
 			<label>Tera Type</label><select data-f="tera">${TERA_TYPES.map(t => `<option ${t === set.tera ? 'selected' : ''}>${t}</option>`).join('')}</select>
 			<label>Level</label><input data-f="level" type="number" min="1" max="100" value="${set.level}">
 		</div>
@@ -221,7 +348,7 @@ function renderBuilder() {
 			<div class="note">To battle right here, press <b>⚔ Battle!</b> at the top. Or use your Fusion Showdown server: Teambuilder → New Team → format <b>[Gen 9] National Dex Hackmons Fusions</b> → Import from text → paste → Save. Then challenge your friend.</div>
 			<div id="bproblems" style="margin-top:8px"></div>
 			<textarea id="bpaste" readonly style="min-height:260px;margin-top:8px">${esc(exportTeam())}</textarea>
-			<div class="center" style="padding:8px 0"><button class="primary" id="bCopy">Copy team</button></div>
+			<div class="center" style="padding:8px 0;display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button class="primary" id="bCopy">Copy team</button><button id="bImport">Import paste or backup</button><button id="bBackup">Back up all builds</button></div>
 		</div>
 		${BUILD.team.some(e => e.fusion) ? `<div class="panel">
 			<h3 class="display" style="margin-bottom:6px">Fusion commands</h3>
@@ -233,6 +360,13 @@ function renderBuilder() {
 }
 function bindBuilder() {
 	$('bBack').onclick = closeBuilder;
+	$('bImport').onclick = openImport;
+	$('bBackup').onclick = () => {
+		const code = backupCode();
+		(navigator.clipboard ? navigator.clipboard.writeText(code) : Promise.reject()).then(
+			() => toast('Backup code copied. On the other device: Import paste or backup → paste it.'),
+			() => prompt('Copy this backup code:', code));
+	};
 	if ($('bBattle')) $('bBattle').onclick = () => BT.status && BT.status.phase === 'battle' ? openBattle() : pressBattle();
 	if ($('bOther')) $('bOther').onclick = () => openBuilder(1 - BUILD.seat);
 	$('bLearn').onchange = e => {
@@ -251,7 +385,6 @@ function bindBuilder() {
 	};
 	document.querySelectorAll('.bcard').forEach(card => {
 		const i = Number(card.dataset.i), set = BUILD.sets[i];
-		const clampInt = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(v) || 0)));
 		card.addEventListener('focusin', e => { if (e.target.dataset.move !== undefined || e.target.dataset.f === 'item') openPicker(e.target); });
 		card.addEventListener('focusout', e => { if (PICK && e.target === PICK.input) setTimeout(() => { if (PICK && document.activeElement !== PICK.input) closePicker(); }, 0); });
 		card.addEventListener('keydown', e => { if (PICK && e.target === PICK.input) pickerKey(e); });
@@ -272,6 +405,13 @@ function bindBuilder() {
 		};
 		card.onchange = e => {
 			const t = e.target;
+			if (t.dataset.f === 'spread') {
+				applySpread(set, t.value);
+				for (const k of B_STATS) { card.querySelector(`[data-ev="${k}"]`).value = set.evs[k]; card.querySelector(`[data-iv="${k}"]`).value = set.ivs[k]; }
+				card.querySelector('[data-f="nature"]').value = set.nature;
+				t.value = '';
+				return refreshCard(i);
+			}
 			if (t.dataset.f === 'nature') set.nature = t.value;
 			else if (t.dataset.f === 'tera') set.tera = t.value;
 			else if (t.dataset.ev || t.dataset.iv || t.dataset.f === 'level') {
