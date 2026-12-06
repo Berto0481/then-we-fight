@@ -75,18 +75,43 @@ function defaultTrainer(seat) {
 	for (const c of String((HB && HB.matchId) || 'm')) n = (n * 31 + c.charCodeAt(0)) >>> 0;
 	return DEFAULT_TRAINERS[(n + seat * 7) % DEFAULT_TRAINERS.length];
 }
+// groups for the picker's filter
+const TRAINER_GROUPS = {
+	'Player characters': 'red,red-gen7,leaf-gen3,ethan,lyra,lyra-masters,kris,brendan,may,lucas,dawn,hilbert,hilda,rosa,nate,calem,serena,elio,selene,victor,victor-dojo,gloria,gloria-dojo,florian-s,juliana-s,akari,rei',
+	'Rivals & friends': 'blue,blue-gen7,barry,n,cheren,bianca,shauna,tierno,trevor,hau,gladion,lillie,lillie-z,hop,marnie,bede,nemona-s,arven-s,penny,kieran,carmine,wally,sonia',
+	'Champions & Elite Four': 'cynthia,cynthia-gen7,steven,steven-gen6,wallace,lance,diantha,alder,iris,leon,geeta,kukui,mustard,wikstrom,malva,drasna,siebold,acerola,olivia,hapu,rika,poppy,larry,hassel,crispin,amarys,drayton,lacey',
+	'Gym Leaders & captains': 'brock,misty,ltsurge,erika,sabrina,blaine,whitney,morty,clair,jasmine,elesa,skyla,roxie,korrina,valerie,olympia,nessa,kabu,bea,allister,opal,piers,raihan,iono,katy,brassius,kofu,ryme,tulip,grusha,mallow,lana,kiawe,sophocles',
+	'Villains': 'giovanni,teamrocket,rocketgrunt,rocketgruntf,cyrus,mars,jupiter,galacticgrunt,ghetsis,colress,plasmagrunt,lysandre,lusamine,guzma,rose,volo,giacomo,mela,atticus,ortega,eri',
+	'Professors & others': 'turo,sada,jacq,peony,briar,zinnia,akari',
+	'Anime': 'ash,ash-alola,ash-hoenn,serena-anime,liko,roy',
+};
+const trainerGroup = t => Object.keys(TRAINER_GROUPS).find(g => TRAINER_GROUPS[g].split(',').includes(t)) || 'Trainer classes';
 function myTrainer(seat) { const t = localStorage.getItem('dr-trainer-' + seat) || localStorage.getItem('dr-trainer'); return TRAINERS.includes(t) ? t : null; }
 function openTrainerPicker(seat, onPick) {
 	const box = document.createElement('div');
 	box.className = 'modal';
-	let cur = myTrainer(seat);
+	let cur = myTrainer(seat), group = 'All', query = '';
+	const groups = ['All', ...Object.keys(TRAINER_GROUPS), 'Trainer classes'];
+	const list = () => {
+		const q = query.trim().toLowerCase().replace(/[^a-z0-9 ]/g, '');
+		const shown = TRAINERS.filter((t, k) => TRAINERS.indexOf(t) === k && (group === 'All' || trainerGroup(t) === group) && (!q || trainerName(t).toLowerCase().replace(/[^a-z0-9 ]/g, '').includes(q) || t.includes(q)));
+		const grid = box.querySelector('.trainers');
+		grid.innerHTML = shown.length ? shown.map(t => `<button class="trainer ${t === cur ? 'on' : ''}" data-tr="${t}" title="${esc(trainerName(t))}"><img src="${trainerImg(t)}" alt="" loading="lazy"><span>${esc(trainerName(t))}</span></button>`).join('')
+			: '<div class="sub" style="grid-column:1/-1;padding:20px;text-align:center">No trainer by that name. Try another search or group.</div>';
+		grid.querySelectorAll('[data-tr]').forEach(b => b.onclick = () => { cur = b.dataset.tr; grid.querySelectorAll('.trainer').forEach(x => x.classList.toggle('on', x === b)); });
+		box.querySelectorAll('[data-trg]').forEach(b => b.classList.toggle('on', b.dataset.trg === group));
+	};
 	const draw = () => {
 		box.innerHTML = `<div class="panel modal-card party trainerpick" role="dialog" aria-label="Choose your trainer">
 			<h2 style="margin:0 0 4px">Choose your trainer</h2>
 			<div class="sub">The trainer that stands for you in battle. Both players see it. It's just for looks.</div>
-			<div class="trainers">${TRAINERS.map(t => `<button class="trainer ${t === cur ? 'on' : ''}" data-tr="${t}" title="${esc(trainerName(t))}"><img src="${trainerImg(t)}" alt="" loading="lazy"><span>${esc(trainerName(t))}</span></button>`).join('')}</div>
-			<div class="center" style="padding-top:10px;display:flex;gap:8px;justify-content:center"><button class="primary" id="trDone">Done</button><button id="trNone">Use the default</button></div></div>`;
-		box.querySelectorAll('[data-tr]').forEach(b => b.onclick = () => { cur = b.dataset.tr; box.querySelectorAll('.trainer').forEach(x => x.classList.toggle('on', x === b)); });
+			<div class="trtools"><input type="search" id="trSearch" placeholder="Search trainers (Cynthia, Ash, Lass…)" autocomplete="off">
+				<div class="trgroups">${groups.map(g => `<button class="chip" data-trg="${esc(g)}">${esc(g)}</button>`).join('')}</div></div>
+			<div class="trainers"></div>
+			<div class="center trbtns"><button class="primary" id="trDone">Done</button><button id="trNone">Use the default</button></div></div>`;
+		box.querySelector('#trSearch').oninput = e => { query = e.target.value; list(); };
+		box.querySelectorAll('[data-trg]').forEach(b => b.onclick = () => { group = b.dataset.trg; list(); });
+		list();
 		box.querySelector('#trDone').onclick = () => { if (cur) localStorage.setItem('dr-trainer-' + seat, cur); box.remove(); onPick && onPick(cur); };
 		box.querySelector('#trNone').onclick = () => { localStorage.removeItem('dr-trainer-' + seat); box.remove(); onPick && onPick(null); };
 	};
