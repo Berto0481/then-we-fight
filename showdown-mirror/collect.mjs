@@ -44,6 +44,12 @@ const urls = await page.evaluate(() => {
 	for (const t of ['Bug', 'Dark', 'Dragon', 'Electric', 'Fairy', 'Fighting', 'Fire', 'Flying', 'Ghost', 'Grass', 'Ground', 'Ice', 'Normal',
 		'Poison', 'Psychic', 'Rock', 'Steel', 'Stellar', 'Water', '???']) add(Dex.resourcePrefix + 'sprites/types/' + encodeURIComponent(t) + '.png');
 	for (const c of ['Physical', 'Special', 'Status']) add(Dex.resourcePrefix + 'sprites/categories/' + c + '.png');
+	for (const t of ['Bug', 'Dark', 'Dragon', 'Electric', 'Fairy', 'Fighting', 'Fire', 'Flying', 'Ghost', 'Grass', 'Ground', 'Ice', 'Normal',
+		'Poison', 'Psychic', 'Rock', 'Steel', 'Stellar', 'Water']) add(Dex.resourcePrefix + 'sprites/types/Tera' + t + '.png'); // Terastal icon
+	for (const m of ['mega', 'alpha', 'omega']) add(Dex.resourcePrefix + 'sprites/misc/' + m + '.png'); // Mega / Primal mark by the name
+	for (const g of ['m', 'f']) add(Dex.fxPrefix + 'gender-' + g + '.png');
+	for (const f of ['mail.png', 'item.png']) add(Dex.fxPrefix + f);
+	add(Dex.resourcePrefix + 'data/text/en.js');
 	add(Dex.resourcePrefix + 'sprites/trainers/unknown.png');
 	return [...out];
 });
