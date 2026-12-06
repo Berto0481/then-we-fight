@@ -59,6 +59,30 @@
 	const NEVER_WORKS = ['Tera Shell', 'Teraform Zero', 'Honey Gather', 'Ball Fetch', 'Run Away'];
 	const MASKS = { 'Ogerpon': 'Teal', 'Ogerpon-Wellspring': 'Wellspring', 'Ogerpon-Hearthflame': 'Hearthflame', 'Ogerpon-Cornerstone': 'Cornerstone' };
 
+	// ---- forms (house rules) ----
+	// Never rolled. Some of them can still be chosen when you pick the stage (see ALT_FORMS), and Greninja becomes
+	// Greninja-Bond in the draft when it gets Battle Bond. Genesect's drives only matter in battle (the held drive).
+	const NOT_ROLLED = s => /^pikachu-(?!gmax$)/.test(s) || /^genesect-/.test(s) || /^ogerpon-(wellspring|hearthflame|cornerstone)$/.test(s) ||
+		/^oricorio-/.test(s) || /^tauros-paldea(blaze|aqua)$/.test(s) || s === 'greninja-bond' || s === 'rockruff-dusk';
+	// When this form is one of your stage options, these forms are offered too (same Pokémon, same stats).
+	const ROTOM = ['rotom-heat', 'rotom-wash', 'rotom-frost', 'rotom-fan', 'rotom-mow'];
+	const ALT_FORMS = {
+		pikachu: s => /^pikachu-(?!gmax$)/.test(s), // staying Pikachu: any cap or costume
+		ogerpon: s => /^ogerpon-(wellspring|hearthflame|cornerstone)$/.test(s),
+		oricorio: s => /^oricorio-/.test(s),
+		'tauros-paldeacombat': s => /^tauros-paldea(blaze|aqua)$/.test(s),
+		urshifu: s => s === 'urshifu-rapidstrike', 'urshifu-rapidstrike': s => s === 'urshifu',
+		...Object.fromEntries(ROTOM.map(r => [r, s => ROTOM.includes(s) && s !== r])), // an appliance: any appliance (base Rotom stays Rotom)
+	};
+	// Evolutions changed from the games: Red-Striped Basculin -> Basculegion, Blue-Striped -> Basculegion-F (White-Striped: both);
+	// Rockruff -> any Lycanroc, Dusk included.
+	const EVO_OVERRIDE = { basculin: ['basculegion'], 'basculin-bluestriped': ['basculegion-f'], rockruff: ['lycanroc', 'lycanroc-midnight', 'lycanroc-dusk'] };
+	// Regional forms are their own Pokémon: Alolan Vulpix and Vulpix can both show up in one draft.
+	// (Pikachu-Alola is a cap, not a regional form.)
+	const REGION = /-(Alola|Galar|Hisui|Paldea)\b/;
+	// Forms that count as one Pokémon in Legendary / Mega Draft (Standard already counts whole evolution lines).
+	const SAME_MON = ['Arceus', 'Silvally', 'Genesect', 'Magearna', 'Zarude', 'Ogerpon', 'Urshifu', 'Keldeo', 'Tatsugiri', 'Meowstic', 'Rotom', 'Oricorio'];
+
 	const GENS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 	const SHINY_ODDS = [0, 10, 25, 50, 100, 256, 512, 1024, 4096];
 	function freshPlayer(name) {
@@ -96,6 +120,28 @@
 	function create(POKEMON, ABILITIES, randomInt, MOVEDATA) {
 		randomInt = randomInt || (n => Math.floor(Math.random() * n));
 		let state = freshState();
+		const bySprite = new Map(POKEMON.map(p => [p.s, p]));
+		const brief = m => ({ n: m.n, s: m.s, t: m.t, st: m.st });
+		// evolutions (with the house-rule changes)
+		const laterStages = mon => EVO_OVERRIDE[mon.s] ? EVO_OVERRIDE[mon.s].map(x => bySprite.get(x)).filter(Boolean).map(brief) : (mon.v || mon.e || []);
+		// regional line of a Pokémon: its own region, or the region of the regional form it evolves from (Perrserker: Galar)
+		const regionLine = new Map();
+		for (const p of POKEMON) {
+			const m = p.b !== 'Pikachu' && p.n.match(REGION);
+			if (m) for (const x of [...(p.v || []), ...(p.e || [])]) if (!REGION.test(x.n) && !regionLine.has(x.s)) regionLine.set(x.s, m[1]);
+		}
+		const regionOf = p => { if (p.b === 'Pikachu') return ''; const m = p.n.match(REGION); return m ? m[1] : regionLine.get(p.s) || ''; };
+		// stage options: as rolled or a later stage, plus the alternative forms of each (deduplicated)
+		function stageOptions(mon, later) {
+			const out = [], seen = new Set();
+			const add = o => { if (o && !seen.has(o.s)) { seen.add(o.s); out.push(o); } };
+			for (const o of [brief(mon), ...later]) {
+				add(o);
+				const alt = ALT_FORMS[o.s];
+				if (alt) for (const p of POKEMON) if (alt(p.s)) add(brief(p));
+			}
+			return out;
+		}
 
 		const log = (t, extra) => {
 			state.log.push({ t, ...extra });
@@ -158,16 +204,16 @@
 			return (s.legendary || !p.tag.includes('L')) && (s.mythical || !p.tag.includes('M')) &&
 				(s.ultraBeasts || !p.tag.includes('U')) && (s.paradox || !p.tag.includes('P'));
 		}
-		const filteredPool = () => POKEMON.filter(p => allowedByFilters(p, state.settings));
+		const filteredPool = () => POKEMON.filter(p => !NOT_ROLLED(p.s) && allowedByFilters(p, state.settings));
 		// one Pokémon per evolution line: that's the most a draft can ever show
 		// what can't repeat in a draft: Standard blocks whole evolution lines; Legendary and Mega block only
 		// that exact Pokémon (Solgaleo and Lunala, or Charizard-Mega-X and -Y, can both show up)
-		// (forms that only change with the held item, like Arceus and Silvally types, still count as one Pokémon)
-		const SAME_MON = ['Arceus', 'Silvally', 'Genesect', 'Magearna', 'Zarude'];
+		// (forms of one Pokémon count as one: see SAME_MON; regional forms are their own line)
+		const lineKey = p => { const r = regionOf(p); return r ? `${p.f}:${r}` : p.f; };
 		// Generations: a line only blocks itself within one Gen (Scyther in Gen 1, Scizor in Gen 2, Kleavor in Gen 8 are separate)
-		const blockKey = p => state.settings.mode === 'generations' ? `${p.f}:${p.g}`
-			: ['standard', 'fusion'].includes(state.settings.mode) || !state.settings.mode ? p.f
-			: state.settings.mode === 'legendary' && SAME_MON.includes(p.b) ? p.b : p.n;
+		const blockKey = p => state.settings.mode === 'generations' ? `${lineKey(p)}:${p.g}`
+			: ['standard', 'fusion'].includes(state.settings.mode) || !state.settings.mode ? lineKey(p)
+			: SAME_MON.includes(p.b) ? `${p.b}:${regionOf(p)}` : p.n;
 		const linesAvailable = () => new Set(filteredPool().map(blockKey)).size;
 		function optionsForRound(r) {
 			const s = state.settings;
@@ -379,11 +425,12 @@
 				const entry = { mon, final: null, ability: null };
 				p.team.push(entry);
 				// you can keep it as rolled or take any later stage (Porygon -> Porygon, Porygon2 or Porygon-Z)
-				let later = mon.v || mon.e || [];
+				let later = laterStages(mon);
 				// Generations: you can only evolve into stages from the same Gen (Scyther can't become Scizor or Kleavor)
 				if (state.settings.mode === 'generations') later = later.filter(x => { const full = POKEMON.find(q => q.n === x.n); return full && full.g === mon.g; });
-				if (later.length) {
-					p.options = [{ n: mon.n, s: mon.s, t: mon.t, st: mon.st }, ...later].map(o => mon.shiny ? { ...o, shiny: true } : o);
+				const choices = stageOptions(mon, later);
+				if (choices.length > 1) {
+					p.options = choices.map(o => mon.shiny ? { ...o, shiny: true } : o);
 					p.stage = 'chooseEvo';
 					log(`${p.name} picked ${mon.shiny ? 'a ✨shiny ' : ''}${mon.n}.`, { h: `${p.name} picked a Pokémon.`, seat: me, k: 'pick' });
 					return;
@@ -567,6 +614,8 @@
 				return fn(data || {}, me) || {};
 			},
 			view,
+			// for tests: the form rules
+			rules: { rollable: () => filteredPool(), blockKey: p => blockKey(p), stageOptions: s => { const m = bySprite.get(s); return stageOptions(m, laterStages(m)).map(o => o.s); } },
 			get state() { return state; },
 			exportState() { return JSON.parse(JSON.stringify(state)); },
 			restore(saved) {

@@ -119,3 +119,46 @@ test('settings reject values outside the lists', () => {
 test('abilities with no battle effect count as dead (reroll allowed)', () => {
 	for (const n of ['Honey Gather', 'Ball Fetch', 'Run Away', 'Tera Shell']) assert.ok(DraftEngine.NEVER_WORKS.includes(n), n);
 });
+
+// ---- forms house rules ----
+test('forms: never rolled, chosen at the stage instead', () => {
+	const d = DraftEngine.create(POKEMON, ABILITIES, rng(1), MOVEDATA);
+	d.act('join', { name: 'Ash', seat: 0 }, 0);
+	d.act('settings', { settings: { mode: 'standard', legendary: true, mythical: true } }, 0);
+	const rollable = new Set(d.rules.rollable().map(p => p.s));
+	for (const s of ['pikachu-hoenn', 'pikachu-partner', 'genesect-douse', 'ogerpon-wellspring', 'oricorio-pau', 'tauros-paldeablaze', 'greninja-bond', 'rockruff-dusk'])
+		assert.ok(!rollable.has(s), `${s} is never rolled`);
+	for (const s of ['pikachu', 'genesect', 'ogerpon', 'oricorio', 'tauros-paldeacombat', 'greninja', 'rockruff', 'vivillon-fancy', 'squawkabilly-blue', 'urshifu-rapidstrike', 'rotom', 'rotom-wash', 'pichu-spikyeared', 'tatsugiri-droopy'])
+		assert.ok(rollable.has(s), `${s} can be rolled`);
+	const so = s => d.rules.stageOptions(s);
+	assert.ok(so('pikachu').includes('pikachu-hoenn') && so('pikachu').includes('raichu'), 'Pikachu: stay (any cap/costume) or evolve');
+	assert.ok(so('pichu').includes('pikachu-partner'), 'from Pichu too');
+	assert.deepStrictEqual(so('ogerpon').sort(), ['ogerpon', 'ogerpon-cornerstone', 'ogerpon-hearthflame', 'ogerpon-wellspring']);
+	assert.strictEqual(so('oricorio').length, 4);
+	assert.deepStrictEqual(so('tauros-paldeacombat').sort(), ['tauros-paldeaaqua', 'tauros-paldeablaze', 'tauros-paldeacombat']);
+	assert.deepStrictEqual(so('urshifu').sort(), ['urshifu', 'urshifu-rapidstrike']);
+	assert.deepStrictEqual(so('rotom'), ['rotom'], 'base Rotom stays Rotom');
+	assert.strictEqual(so('rotom-wash').length, 5, 'an appliance: any appliance');
+	assert.deepStrictEqual(so('basculin'), ['basculin', 'basculegion']);
+	assert.deepStrictEqual(so('basculin-bluestriped'), ['basculin-bluestriped', 'basculegion-f']);
+	assert.deepStrictEqual(so('basculin-whitestriped'), ['basculin-whitestriped', 'basculegion', 'basculegion-f']);
+	assert.deepStrictEqual(so('rockruff'), ['rockruff', 'lycanroc', 'lycanroc-midnight', 'lycanroc-dusk']);
+	assert.deepStrictEqual(so('greninja'), ['greninja']);
+	assert.deepStrictEqual(so('genesect'), ['genesect']);
+});
+test('forms: one Pokémon, regional forms separate', () => {
+	const d = DraftEngine.create(POKEMON, ABILITIES, rng(1), MOVEDATA);
+	d.act('join', { name: 'Ash', seat: 0 }, 0);
+	const key = s => d.rules.blockKey(POKEMON.find(p => p.s === s));
+	const same = (...ids) => assert.strictEqual(new Set(ids.map(key)).size, 1, `${ids.join(' = ')}`);
+	const diff = (a, b) => assert.notStrictEqual(key(a), key(b), `${a} != ${b}`);
+	same('vivillon', 'vivillon-fancy', 'vivillon-pokeball'); same('squawkabilly', 'squawkabilly-blue'); same('rotom', 'rotom-wash');
+	same('urshifu', 'urshifu-rapidstrike'); same('sinistea', 'polteageist-antique');
+	diff('vulpix', 'vulpix-alola'); diff('meowth', 'perrserker'); diff('tauros', 'tauros-paldeacombat'); diff('wooper', 'wooper-paldea');
+	same('meowth-galar', 'perrserker'); same('pikachu', 'pikachu-alola');
+	for (const mode of ['legendary', 'mega']) {
+		d.act('settings', { settings: { mode, megas: true } }, 0);
+		same('ogerpon', 'ogerpon-wellspring'); same('urshifu', 'urshifu-rapidstrike'); same('keldeo', 'keldeo-resolute');
+		same('tatsugiri-curlymega', 'tatsugiri-droopymega'); same('magearna-mega', 'magearna-originalmega');
+	}
+});
