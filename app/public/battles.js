@@ -685,6 +685,7 @@ function monTip(seat, p) { // p: a Pokémon from the battle request (your own si
 		<div class="tt-row">HP <b>${hpText(p.condition)}</b>${p.condition && !p.condition.endsWith(' fnt') ? ` (${esc(p.condition.split(' ')[0])})` : ''}${p.condition && / (\w+)$/.test(p.condition) && !p.condition.endsWith(' fnt') ? ` · <b>${p.condition.split(' ')[1].toUpperCase()}</b>` : ''}</div>
 		<div class="tt-row">Ability <b>${esc(abName ? abName.n : ab || '?')}</b> · Item <b>${esc(item ? item.n : (p.item || 'none'))}</b>${p.teraType ? ` · Tera <b>${esc(p.teraType)}</b>` : ''}</div>
 		<div class="tt-row">Atk <b>${st.atk ?? '?'}</b> · Def <b>${st.def ?? '?'}</b> · SpA <b>${st.spa ?? '?'}</b> · SpD <b>${st.spd ?? '?'}</b> · Spe <b>${st.spe ?? '?'}</b></div>
+		${abName && abName.d ? `<div class="tt-desc"><b>${esc(abName.n)}:</b> ${esc(abName.d)}</div>` : ''}${item && item.d ? `<div class="tt-desc"><b>${esc(item.n)}:</b> ${esc(item.d)}</div>` : ''}
 		<div class="tt-desc">${(p.moves || []).map(id => { const m = BD.moveByName && [...BD.moveByName.values()].find(x => x.n.toLowerCase().replace(/[^a-z0-9]/g, '') === id); return '• ' + esc(m ? m.n : id); }).join('<br>')}</div>`;
 }
 let tipEl = null, tipTarget = null;

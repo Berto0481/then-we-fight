@@ -22,6 +22,7 @@
 	body.narrow .wrap { flex-direction: column; }
 	body.narrow .battle-log { height: 160px; }
 	body.outlog .battle-log { display: none; }
+	.draftdesc { font-size: 11px; line-height: 1.35; max-width: 300px; white-space: normal; }
 	/* plain fallback if Showdown's viewer can't load */
 	#plain { display: none; height: 360px; overflow-y: auto; background: #fff; border-radius: 8px; padding: 8px 12px; font: 14px/1.5 sans-serif; color: #223; }
 	#plain .turn { font-weight: bold; margin-top: 6px; border-top: 1px solid #ccd; padding-top: 4px; }
@@ -63,6 +64,31 @@ window.peekBattle = () => battle; // the page reads the visible battle state for
 if (fancy && window.BattleTooltips) {
 	const orig = BattleTooltips.prototype.getPokemonAbilityData;
 	BattleTooltips.prototype.getPokemonAbilityData = function (c, s) { const d = orig.call(this, c, s); d.possibilities = []; return d; };
+	// Pokémon tooltips also explain what the ability and held item do (only ones the tooltip already shows by name)
+	const DESC = { ab: new Map(), it: new Map() };
+	Promise.all(['abilities', 'items'].map(f => fetch(`data/${f}.json?v=__BUILD__`).then(r => r.json()))).then(([ab, it]) => {
+		for (const a of ab) DESC.ab.set(a.n.toLowerCase(), a);
+		for (const i of it) DESC.it.set(i.n.toLowerCase(), i);
+	}).catch(() => {});
+	const find = (map, raw) => { // the name, maybe followed by "(base: …)" or "was …"
+		const words = String(raw).replace(/&#?\w+;/g, ' ').trim().split(/\s+/);
+		for (let k = words.length; k > 0; k--) { const hit = map.get(words.slice(0, k).join(' ').toLowerCase()); if (hit) return hit; }
+		return null;
+	};
+	const escT = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+	const origShow = BattleTooltips.prototype.showPokemonTooltip;
+	BattleTooltips.prototype.showPokemonTooltip = function (...args) {
+		let text = origShow.apply(this, args);
+		try {
+			const extra = [];
+			const am = text.match(/<small>Ability:?\s*<\/small>\s*([^<(]+)/), im = text.match(/<small>Item:?\s*<\/small>\s*([^<(]+)/);
+			const a = am && find(DESC.ab, am[1]), i = im && find(DESC.it, im[1]);
+			if (a && a.d) extra.push(`<b>${escT(a.n)}:</b> ${escT(a.d)}`);
+			if (i && i.d) extra.push(`<b>${escT(i.n)}:</b> ${escT(i.d)}`);
+			if (extra.length) text += `<p class="section draftdesc">${extra.join('<br>')}</p>`;
+		} catch (e) {}
+		return text;
+	};
 
 }
 
