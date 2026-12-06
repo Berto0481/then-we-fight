@@ -690,8 +690,11 @@ function mySeatNow() {
 	return valid ? me.seat : null;
 }
 function render() {
-	// a new draft (or anything before the draft is done): leave the battle and team builder for the main screen
-	if (S.phase !== 'done' && ((typeof BT !== 'undefined' && BT.open) || $('builder').style.display !== 'none' || $('bview'))) {
+	// a new draft: leave the battle and team builder for the main screen. Not when you've finished drafting and your
+	// friend is still going: you can build your team and get ready meanwhile (free pace).
+	const meNow = S.players[mySeatNow()];
+	const newDraft = S.phase === 'lobby' || (S.phase === 'drafting' && !(meNow && meNow.stage === 'done'));
+	if (newDraft && ((typeof BT !== 'undefined' && BT.open) || $('builder').style.display !== 'none' || $('bview'))) {
 		if (typeof BT !== 'undefined') { BT.open = false; BT.status = null; BT.logs = { p1: [], p2: [], spectator: [] }; BT.req = { p1: null, p2: null }; BT.plan = []; }
 		$('battle').style.display = 'none';
 		$('battle').innerHTML = ''; // removes the battle viewer too, so its music and sounds stop (it's rebuilt for the next battle)
