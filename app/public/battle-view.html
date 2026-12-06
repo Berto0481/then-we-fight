@@ -113,7 +113,7 @@ function fit() {
 	requestAnimationFrame(() => post({ ev: 'size', height: document.getElementById(fancy ? 'wrap' : 'plain').getBoundingClientRect().height + 4 }));
 }
 
-function reset(side, lines) {
+function reset(side, lines, num) {
 	if (!fancy) return plainReset(side, lines);
 	if (battle) { try { battle.destroy(); } catch (e) {} }
 	$('.battle').empty(); $('.battle-log').empty();
@@ -122,7 +122,8 @@ function reset(side, lines) {
 	document.body.classList.toggle('outlog', !!out);
 	post({ ev: 'log', outside: !!out });
 	fit();
-	battle = new Battle({ id: 'battle-draftroller', $frame: $('.battle'), $logFrame: out ? $(out) : $('.battle-log'), log: lines.slice(), paused: false, autoresize: false });
+	// the number at the end of the id picks the backdrop and music: the same number on both screens = the same stage
+	battle = new Battle({ id: `battle-draftroller-${Number(num) || 1}`, $frame: $('.battle'), $logFrame: out ? $(out) : $('.battle-log'), log: lines.slice(), paused: false, autoresize: false });
 	if (side === 'p2') battle.setViewpoint('p2');
 	useRequest();
 	battle.subscribe(state => {
@@ -193,7 +194,7 @@ function plainAdd(lines) {
 
 window.addEventListener('message', e => {
 	const d = e.data || {};
-	if (d.cmd === 'reset') reset(d.side, d.lines || []);
+	if (d.cmd === 'reset') reset(d.side, d.lines || [], d.num);
 	else if (d.cmd === 'add') add(d.lines || []);
 	else if (d.cmd === 'request') { myRequest = d.req; useRequest(); }
 	else if (d.cmd === 'skip') { if (battle && !battle.atQueueEnd) { try { battle.seekTurn(Infinity); } catch (e) {} } post({ ev: 'idle' }); }

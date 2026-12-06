@@ -68,6 +68,13 @@ const TRAINERS = 'red,red-gen7,blue,blue-gen7,leaf-gen3,ethan,lyra,lyra-masters,
 const trainerImg = t => `https://play.pokemonshowdown.com/sprites/trainers/${t}.png`;
 const trainerName = t => t.replace(/-(gen\d+|s|z|dojo|masters|anime|alola|hoenn)$/, m => ({ '-s': ' (SV)', '-z': ' (Z)', '-dojo': ' (Dojo)', '-masters': ' (Masters)', '-anime': ' (anime)', '-alola': ' (Alola)', '-hoenn': ' (Hoenn)' })[m] || ` (${m.slice(1)})`)
 	.replace(/^./, c => c.toUpperCase()).replace(/^Ltsurge/, 'Lt. Surge').replace(/(acetrainer|rocketgrunt|pokemonranger|swimmer|psychic|veteran|pokefan|schoolkid|tuber)f$/i, '$1 ♀');
+// no trainer chosen: the host picks one, so both screens show the same trainer
+const DEFAULT_TRAINERS = ['red', 'ethan', 'lyra', 'brendan', 'may', 'lucas', 'dawn', 'hilbert', 'hilda', 'nate', 'rosa', 'calem', 'serena', 'elio', 'selene', 'victor', 'gloria', 'florian-s', 'juliana-s'];
+function defaultTrainer(seat) {
+	let n = (HB && HB.game) || 1;
+	for (const c of String((HB && HB.matchId) || 'm')) n = (n * 31 + c.charCodeAt(0)) >>> 0;
+	return DEFAULT_TRAINERS[(n + seat * 7) % DEFAULT_TRAINERS.length];
+}
 function myTrainer(seat) { const t = localStorage.getItem('dr-trainer-' + seat) || localStorage.getItem('dr-trainer'); return TRAINERS.includes(t) ? t : null; }
 function openTrainerPicker(seat, onPick) {
 	const box = document.createElement('div');
@@ -104,8 +111,8 @@ async function hbStart(replay) {
 	const names = hbStatus().names;
 	h.battle = new DraftBattleEngine.DraftBattle({
 		doubles: h.doubles, seed: h.seed || undefined,
-		p1: { name: names[0], team: JSON.parse(JSON.stringify(h.teams[0])), avatar: (h.avatars || [])[0] },
-		p2: { name: names[1], team: JSON.parse(JSON.stringify(h.teams[1])), avatar: (h.avatars || [])[1] },
+		p1: { name: names[0], team: JSON.parse(JSON.stringify(h.teams[0])), avatar: (h.avatars || [])[0] || defaultTrainer(0) },
+		p2: { name: names[1], team: JSON.parse(JSON.stringify(h.teams[1])), avatar: (h.avatars || [])[1] || defaultTrainer(1) },
 		onOutput: (who, text) => {
 			if ((who === 'p1' || who === 'p2' || who === 'spectator') && text) BT.logs[who].push(...text.split('\n'));
 			if (who.endsWith('error')) toast(text.replace(/^\[[^\]]*\] /, ''));
@@ -365,6 +372,13 @@ function armWatchdog() {
 	clearTimeout(BT.view.watchdog);
 	BT.view.watchdog = setTimeout(() => { if (!BT.view.idle) { BT.view.idle = true; renderControls(); } }, 8000);
 }
+// one number per game, the same on both screens (and for spectators): the viewer picks the stage and music from it
+function stageNumber() {
+	const key = `${NET.code || 'test'}|${(BT.status && BT.status.matchId) || 'm'}|${(BT.status && BT.status.game) || 1}`;
+	let h = 7;
+	for (const c of key) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+	return 1 + (h % 999983);
+}
 function viewerWin() { const f = $('bview'); return f && f.contentWindow; }
 function syncViewer() {
 	const w = viewerWin();
@@ -374,7 +388,7 @@ function syncViewer() {
 		BT.view.side = side; BT.view.game = BT.status.game; BT.view.sent = log.length; BT.view.idle = false; armWatchdog();
 		w.postMessage({ cmd: 'volume', ...BT.vol }, '*');
 		BT.view.req = null;
-		w.postMessage({ cmd: 'reset', side, lines: log.slice() }, '*');
+		w.postMessage({ cmd: 'reset', side, lines: log.slice(), num: stageNumber() }, '*');
 	} else if (BT.view.sent < log.length) {
 		const lines = log.slice(BT.view.sent);
 		BT.view.sent = log.length; BT.view.idle = false; armWatchdog();

@@ -134,6 +134,7 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		await page.waitForFunction(() => BT.status && BT.status.phase === 'battle', null, { timeout: 20000 });
 		ok(true, 'battle starts');
 		ok(await page.evaluate(() => BT.logs.p1.some(l => /^\|player\|p1\|[^|]*\|cynthia/.test(l))), 'your trainer shows in the battle');
+		ok(await page.evaluate(() => BT.logs.p1.some(l => /^\|player\|p2\|[^|]*\|[a-z]/.test(l))), 'a player with no trainer chosen still gets one (the same on both screens)');
 
 		// team preview, then a move: hover it and look for the damage calc
 		let calcSeen = false;
