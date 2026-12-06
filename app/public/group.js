@@ -310,13 +310,15 @@ GROUP.drawProfile = (box, uid) => {
 		</div>` : ''}
 		<div class="psection"><h3>Recent matches</h3>${recent.length ? recent.map(res).join('') : '<div class="note">No matches yet.</div>'}</div>
 		${mine && ACCOUNT.profile.admin ? `<div class="psection padmin"><h3>Admin</h3>
-			<div class="pfrow"><span>Test mode</span><span class="note">One screen, you play both seats. Test games aren't saved to history or records.</span><button id="pTest">Open</button></div></div>` : ''}
+			<div class="pfrow"><span>Test mode</span><span class="note">One screen, you play both seats. Test games aren't saved to history or records.</span><button id="pTest">Open</button></div>
+			<div class="pfrow"><span>Group admin</span><span class="note">Members, invite code, match results, open rooms.</span><button id="pAdmin">Open</button></div></div>` : ''}
 		${mine ? `<details class="psection pacct"><summary>Account & sync</summary>${accountSectionHTML()}</details>` : ''}
 		<div class="center" style="padding-top:8px"><button id="pClose">Close</button></div>`;
 	const q = s => box.querySelector(s), close = () => box.remove(), redraw = () => GROUP.drawProfile(box, uid);
 	q('#pClose').onclick = close;
 	if (!mine) return;
 	bindAccountSection(box, close);
+	if (q('#pAdmin')) q('#pAdmin').onclick = () => GROUP.openAdmin();
 	if (q('#pTest')) q('#pTest').onclick = () => { close(); document.querySelectorAll('.modal').forEach(m => m.remove()); startTestMode(); };
 	q('#pTrainer').onclick = () => openTrainerPicker(0, t => { localStorage.setItem('dr-trainer', t || ''); localStorage.removeItem('dr-trainer-0'); localStorage.removeItem('dr-trainer-1');
 		GROUP.saveLook({ trainer: t || '' }).catch(() => toast("Couldn't save. Check your connection.")).then(redraw); });
@@ -360,6 +362,92 @@ GROUP.openFavPicker = async (cur, onPick) => {
 	document.body.appendChild(box);
 	list();
 	box.querySelector('#favSearch').focus();
+};
+
+// ---------- admin tools (only work for the admin: the database rules check it) ----------
+GROUP.admin = { tab: 'members', data: null };
+GROUP.adminLoad = async () => {
+	const db = ACCOUNT.db;
+	const [mem, inv, res, pl, rooms] = await Promise.all([
+		db.collection('members').get(), db.doc('config/invite').get(),
+		db.collection('results').orderBy('updated', 'desc').limit(100).get(), db.collection('players').get(), db.collection('rooms').get()]);
+	const players = {}; pl.docs.forEach(d => { players[d.id] = d.data(); });
+	GROUP.admin.data = {
+		members: mem.docs.map(d => ({ uid: d.id, ...d.data(), look: players[d.id] || {} })).sort((a, b) => (a.created || 0) - (b.created || 0)),
+		invite: inv.exists ? inv.data().code : '',
+		results: res.docs.map(d => ({ id: d.id, ...d.data() })),
+		rooms: rooms.docs.map(d => ({ uid: d.id, ...d.data() })),
+	};
+};
+GROUP.openAdmin = async () => {
+	document.querySelectorAll('.modal.adminm').forEach(m => m.remove());
+	const box = document.createElement('div');
+	box.className = 'modal adminm';
+	box.innerHTML = '<div class="panel modal-card groupcard admincard" role="dialog" aria-label="Group admin"><div class="sub center" style="padding:30px">Loading…</div></div>';
+	box.onclick = ev => { if (ev.target === box) box.remove(); };
+	document.body.appendChild(box);
+	try { await GROUP.adminLoad(); }
+	catch (err) {
+		console.error(err);
+		box.querySelector('.admincard').innerHTML = `<div class="sub center" style="padding:20px">${err && err.code === 'permission-denied' ? 'Only the admin can open this.' : "Couldn't load. Check your connection and try again."}</div><div class="center"><button id="aClose">Close</button></div>`;
+		box.querySelector('#aClose').onclick = () => box.remove();
+		return;
+	}
+	GROUP.drawAdmin(box);
+};
+GROUP.drawAdmin = box => {
+	const A = GROUP.admin, D = A.data, e = GROUP.esc, me = ACCOUNT.profile.uid, now = Date.now();
+	const day = t => t ? new Date(t).toLocaleDateString() : '–';
+	let body = '';
+	if (A.tab === 'members') {
+		body = `<div class="note">${D.members.length} member${D.members.length === 1 ? '' : 's'}. Removing someone signs them out and keeps them out; their match results stay in the records.</div>
+		<table class="gtable atable"><thead><tr><th>Player</th><th class="ahide">Username</th><th class="ahide">Joined</th><th>Last seen</th><th>Motto</th><th></th></tr></thead><tbody>
+		${D.members.map(m => `<tr class="${m.uid === me ? 'me' : ''}"><td>${GROUP.favHTML(m.uid)}<b>${e(m.name)}</b>${m.admin ? ' <span class="note">(admin)</span>' : ''}</td><td class="ahide">${e(m.username)}</td><td class="ahide">${day(m.created)}</td><td>${day(m.look.lastSeen)}</td>
+			<td>${m.look.motto ? `<span class="${GROUP.mottoOk(m.look.motto) ? '' : 'abad'}" title="${GROUP.mottoOk(m.look.motto) ? '' : 'Fails the word filter: hidden from others'}">"${e(m.look.motto)}"</span> <button class="asmall" data-aclear="${e(m.uid)}">Clear</button>` : '<span class="note">–</span>'}</td>
+			<td>${m.uid === me ? '' : `<button class="asmall danger" data-aremove="${e(m.uid)}">Remove</button>`}</td></tr>`).join('')}</tbody></table>
+		<div class="note">Forgotten passwords: if the player linked Google, they sign in with Google. Otherwise reset it in the Firebase console (Authentication → Users), where the username shows as <i>username@players.andthenwefight.app</i>.</div>`;
+	} else if (A.tab === 'invite') {
+		body = `<div class="sub">New players need this code to create an account. Changing it doesn't affect anyone who already joined.</div>
+		<div class="pfrow"><span>Invite code</span><input id="aInvite" value="${e(D.invite)}" maxlength="64" autocomplete="off" spellcheck="false"><button id="aInviteSave">Save</button></div>
+		<div class="seat-row"><button id="aInviteNew">Make a new random code</button> <button id="aInviteCopy">Copy code</button></div>
+		<div class="autherr" id="aErr"></div>`;
+	} else if (A.tab === 'results') {
+		body = `<div class="note">The last ${D.results.length} recorded matches. Delete a result to take it out of everyone's records (for example, a match played by mistake).</div>
+		<div class="gplist">${D.results.map(r => { const st = GROUP.state(r, now);
+			return `<div class="gres aresult"><span><b>${e(r.names[0])}</b> ${r.score[0]}–${r.score[1]} <b>${e(r.names[1])}</b> <span class="note">${e(GROUP.modeName(r.mode))} · ${day(r.updated)} · ${st === 'done' ? `🏆 ${e(r.names[r.winner])}` : st === 'live' ? 'playing now' : 'not finished'}</span></span>
+				<button class="asmall danger" data-aresult="${e(r.id)}">Delete</button></div>`; }).join('') || '<div class="note">No matches recorded yet.</div>'}</div>`;
+	} else {
+		const live = D.rooms.filter(r => now - (r.updated || 0) < GROUP.STALE_ROOM);
+		body = `<div class="note">Rooms listed in Open rooms right now. Closing one only takes it off the list; the host's game keeps going.</div>
+		<div class="gplist">${D.rooms.map(r => `<div class="gres aresult"><span><b>${e(r.name)}</b>${r.friend ? ` vs <b>${e(r.friendName)}</b>` : ''} <span class="note">room ${e(r.code)} · ${live.includes(r) ? 'open' : 'gone quiet'} · ${new Date(r.updated).toLocaleTimeString()}</span></span>
+			<button class="asmall danger" data-aroom="${e(r.uid)}">Close</button></div>`).join('') || '<div class="note">No open rooms.</div>'}</div>
+		<div class="note" style="margin-top:8px">Relay (for players whose networks block direct connections): usage and limits are on the <a href="https://dashboard.metered.ca" target="_blank" rel="noopener">Metered dashboard</a>.</div>`;
+	}
+	box.querySelector('.admincard').innerHTML = `<h2 style="margin:0 0 6px">Group admin</h2>
+		<div class="gtabs">${[['members', 'Members'], ['invite', 'Invite code'], ['results', 'Match results'], ['rooms', 'Open rooms']].map(([t, n]) => `<button class="chip ${A.tab === t ? 'on' : ''}" data-atab="${t}">${n}</button>`).join('')}</div>
+		<div class="gbody">${body}</div>
+		<div class="center" style="padding-top:8px"><button id="aClose">Close</button></div>`;
+	const q = s => box.querySelector(s), redraw = () => GROUP.drawAdmin(box), db = ACCOUNT.db;
+	const act = async (fn, okMsg) => { try { await fn(); if (okMsg) toast(okMsg); await GROUP.adminLoad(); GROUP.loaded = false; redraw(); } catch (err) { console.error(err); toast(err && err.code === 'permission-denied' ? 'Not allowed.' : "Couldn't do that. Check your connection."); } };
+	q('#aClose').onclick = () => box.remove();
+	box.querySelectorAll('[data-atab]').forEach(b => b.onclick = () => { A.tab = b.dataset.atab; redraw(); });
+	box.querySelectorAll('[data-aclear]').forEach(b => b.onclick = () => act(() => db.doc(`players/${b.dataset.aclear}`).update({ motto: '' }), 'Motto cleared.'));
+	box.querySelectorAll('[data-aremove]').forEach(b => b.onclick = () => {
+		const m = D.members.find(x => x.uid === b.dataset.aremove);
+		if (!confirm(`Remove ${m.name} from the group?\n\nThey'll be signed out and can't get back in. Their match results stay in the records. Their username stays taken.`)) return;
+		act(async () => { await db.doc(`players/${m.uid}`).delete().catch(() => {}); await db.doc(`rooms/${m.uid}`).delete().catch(() => {}); await db.doc(`members/${m.uid}`).delete(); }, `${m.name} was removed.`);
+	});
+	box.querySelectorAll('[data-aresult]').forEach(b => b.onclick = () => { if (confirm('Delete this match result from everyone\'s records?')) act(() => db.doc(`results/${b.dataset.aresult}`).delete(), 'Result deleted.'); });
+	box.querySelectorAll('[data-aroom]').forEach(b => b.onclick = () => act(() => db.doc(`rooms/${b.dataset.aroom}`).delete(), 'Room closed.'));
+	if (q('#aInviteSave')) {
+		const save = () => { const c = q('#aInvite').value.trim();
+			if (c.length < 6) { q('#aErr').textContent = 'Use at least 6 characters.'; return; }
+			act(() => db.doc('config/invite').update({ code: c }), 'Invite code changed.'); };
+		q('#aInviteSave').onclick = save;
+		q('#aInvite').onkeydown = ev => { if (ev.key === 'Enter') save(); };
+		q('#aInviteNew').onclick = () => { const ch = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789', r = crypto.getRandomValues(new Uint32Array(12)); q('#aInvite').value = [...r].map(x => ch[x % ch.length]).join(''); q('#aErr').textContent = 'Not saved yet: press Save.'; };
+		q('#aInviteCopy').onclick = () => { const c = q('#aInvite').value; (navigator.clipboard ? navigator.clipboard.writeText(c) : Promise.reject()).then(() => toast('Invite code copied.'), () => prompt('Copy this code:', c)); };
+	}
 };
 
 GROUP.start = () => { if (!GROUP.on()) return; GROUP.showButton(); GROUP.touch(); GROUP.watchRooms(); };

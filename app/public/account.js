@@ -164,7 +164,7 @@ async function afterSignIn(user) {
 	if (!snap || !snap.exists) {
 		// a username account always has its profile (made at sign-up); a Google account may still need one
 		if ((user.providerData || []).some(p => p.providerId === 'google.com')) return finishScreen(user);
-		await ACCOUNT.auth.signOut(); return loginScreen('login', 'This account was not finished. Create it again with the invite code.');
+		await ACCOUNT.auth.signOut(); return loginScreen('login', "This account isn't in the group (it was removed, or sign-up didn't finish). Ask the admin for help.");
 	}
 	if (ACCOUNT.profile && ACCOUNT.profile.uid === user.uid) return; // already in
 	ACCOUNT.profile = { uid: user.uid, ...snap.data() };

@@ -5,13 +5,21 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
     function member() { return signedIn() && exists(/databases/$(database)/documents/members/$(request.auth.uid)); }
+    // the admin: 'admin: true' on their account, set in the Firebase console
+    function admin() { return signedIn() && get(/databases/$(database)/documents/members/$(request.auth.uid)).data.get('admin', false) == true; }
     function inviteOk(code) {
       return code == get(/databases/$(database)/documents/config/invite).data.code;
     }
 
-    // The invite code: nobody can read or change it from the site, only these rules use it.
+    // Settings: nobody can read or change them from the site, except as below.
     match /config/{doc} {
       allow read, write: if false;
+    }
+    // The invite code: the rules check it at sign-up; only the admin can see or change it.
+    match /config/invite {
+      allow get: if admin();
+      allow update: if admin() && request.resource.data.keys().hasOnly(['code'])
+        && request.resource.data.code is string && request.resource.data.code.size() >= 6 && request.resource.data.code.size() <= 64;
     }
     // The relay (TURN) login: any signed-in member can read it, nobody can change it from the site.
     match /config/turn {
@@ -22,6 +30,10 @@ service cloud.firestore {
     // Each player's profile: name, when they were last around, trainer, favorite Pokémon, motto.
     match /players/{uid} {
       allow read: if member();
+      allow delete: if admin();
+      // the admin can clear a motto
+      allow update: if admin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['motto'])
+        && request.resource.data.motto == '';
       allow write: if member() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['name', 'lastSeen', 'trainer', 'fav', 'motto'])
         && request.resource.data.name == get(/databases/$(database)/documents/members/$(uid)).data.name
@@ -35,7 +47,7 @@ service cloud.firestore {
       allow create, update: if member() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['code', 'name', 'mode', 'rounds', 'friend', 'friendName', 'phase', 'updated'])
         && request.resource.data.code is string && request.resource.data.code.size() == 5;
-      allow delete: if member() && request.auth.uid == uid;
+      allow delete: if (member() && request.auth.uid == uid) || admin();
     }
     // Match results (results only: no teams, builds or replays), written by the host's browser.
     // A finished result can't be changed.
@@ -44,6 +56,7 @@ service cloud.firestore {
       allow create: if member() && id.matches('^' + request.auth.uid + '_.+$') && validResult();
       allow update: if member() && resource.data.players[0] == request.auth.uid && resource.data.status == 'live'
         && request.resource.data.players == resource.data.players && validResult();
+      allow delete: if admin();
     }
     function validResult() {
       let d = request.resource.data;
@@ -68,6 +81,10 @@ service cloud.firestore {
     // 'admin: true' can only be set in the Firebase console.
     match /members/{uid} {
       allow get: if signedIn() && request.auth.uid == uid;
+      // the admin sees the member list and can remove someone (not themselves)
+      allow list: if admin();
+      allow get: if admin();
+      allow delete: if admin() && request.auth.uid != uid;
       allow create: if signedIn() && request.auth.uid == uid
         && inviteOk(request.resource.data.invite)
         && !('admin' in request.resource.data)

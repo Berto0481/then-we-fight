@@ -279,6 +279,16 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			return loadHistory().map(m => m.id).join(',');
 		});
 		ok(th === 'ABCDE-x', `test-mode games aren't saved to match history (${th})`);
+		// admin page draws: everyone listed, Remove only for others, bad mottos flagged
+		const adm = await page.evaluate(() => {
+			const prof = ACCOUNT.profile; ACCOUNT.profile = { uid: 'A', name: 'Ash', admin: true };
+			GROUP.admin = { tab: 'members', data: { members: [{ uid: 'A', name: 'Ash', username: 'ash', admin: true, created: 1, look: {} }, { uid: 'B', name: 'Brock', username: 'brock', created: 2, look: { motto: 'sh1t' } }], invite: 'abcdefgh', results: [], rooms: [] } };
+			const box = document.createElement('div'); box.innerHTML = '<div class="admincard"></div>'; document.body.appendChild(box); GROUP.drawAdmin(box);
+			const out = { removes: [...box.querySelectorAll('[data-aremove]')].map(b => b.dataset.aremove).join(), bad: box.querySelectorAll('.abad').length };
+			box.querySelector('[data-atab="invite"]').click(); out.invite = box.querySelector('#aInvite').value;
+			box.remove(); ACCOUNT.profile = prof; return out;
+		});
+		ok(adm.removes === 'B' && adm.bad === 1 && adm.invite === 'abcdefgh', `admin page: members, flagged motto, invite code (${JSON.stringify(adm)})`);
 		ok(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
 	} catch (e) {
 		ok(false, String(e && e.stack || e));
