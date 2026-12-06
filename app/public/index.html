@@ -180,11 +180,12 @@ textarea { width: 100%; min-height: 160px; background: var(--field); color: var(
 #bview { width: 100%; height: 372px; border: 0; display: block; }
 /* type hints in battle */
 .effs { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px; }
-.eff { font-style: normal; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 6px; background: #e8ebf2; color: #4a5168; }
+.eff, .swhint { font-family: Nunito, system-ui, sans-serif; text-transform: none; letter-spacing: 0; }
+.eff { font-style: normal; font-size: 12px; font-weight: 800; padding: 1px 6px; border-radius: 6px; background: #e8ebf2; color: #4a5168; }
 .eff.eff4 { background: #1f8f3a; color: #fff; } .eff.eff2 { background: #3bb75a; color: #fff; }
 .eff.effh { background: #f3b04a; color: #3a2600; } .eff.effq { background: #e07b39; color: #fff; } .eff.eff0 { background: #5d6475; color: #fff; }
 b.eff4, b.eff2 { color: #1f8f3a; } b.effh, b.effq { color: #c06a12; } b.eff0 { color: #5d6475; }
-.swhint { font-size: 11px; line-height: 1.2; color: var(--dim); text-align: center; }
+.swhint { font-size: 12px; line-height: 1.2; color: var(--dim); text-align: center; }
 .swhint.good { color: #1f8f3a; font-weight: 700; } .swhint.bad { color: #c0392b; font-weight: 700; }
 .stayhint { margin: 4px auto 10px; max-width: 560px; padding: 6px 10px; border-radius: 8px; background: #fff4e0; color: #6b4300; font-size: 13px; text-align: center; }
 .hintsw { font-size: 12px; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
