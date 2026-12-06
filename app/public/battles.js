@@ -834,8 +834,11 @@ function noteHistory() {
 function historyHTML(filterId) {
 	const list = loadHistory().filter(m => !filterId || m.id === filterId);
 	if (!list.length) return '<div class="sub center">No battles yet. Finished games show up here, with replays.</div>';
+	// "in progress" only for the match being played right now; an older match without a winner was left unfinished
+	// (a new draft or a new match started before anyone won 2 games)
+	const live = BT.status && BT.status.matchId && S && S.phase === 'done' ? `${NET.code || 'test'}-${BT.status.matchId}` : null;
 	return list.map(m => `<div class="hmatch"><div class="hhead"><b>${esc(m.names[0])} ${m.score ? m.score[0] : 0} – ${m.score ? m.score[1] : 0} ${esc(m.names[1])}</b>
-		<span class="note">${new Date(m.date).toLocaleString()}${m.winner ? ` · 🏆 ${esc(m.winner)}` : ' · in progress'}</span></div>
+		<span class="note">${new Date(m.date).toLocaleString()}${m.winner ? ` · 🏆 ${esc(m.winner)}` : m.id === live ? ' · in progress' : ' · not finished'}</span></div>
 		${m.games.map(g => `<div class="hgame">Game ${g.game}: ${g.winner ? `<b>${esc(g.winner)}</b> won` : 'tie'}${g.bans && (g.bans[0].length || g.bans[1].length) ? ` <span class="note">· bans so far: ${[0, 1].filter(s => g.bans[s].length).map(s => `${esc(m.names[s])}: ${g.bans[s].map(esc).join(', ')}`).join(' · ')}</span>` : ''}
 			${g.log ? `<button class="hreplay" data-replay="${esc(m.id)}|${g.game}">Replay</button>` : ''}</div>`).join('')}</div>`).join('');
 }
