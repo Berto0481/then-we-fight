@@ -309,7 +309,7 @@ function cardHTML(entry, set, i) {
 				<td><input data-iv="${s}" type="number" min="0" max="31" value="${set.ivs[s]}"></td>
 				<td data-stat="${s}" class="${nat[0] === s ? 'plus' : nat[1] === s ? 'minus' : ''}">${stats[k]}</td></tr>`).join('')}
 		</table>
-		<div class="evleft ${left < 0 ? 'over' : ''}" data-evleft>EVs left: ${left}</div>
+		<div class="evfoot"><span class="bstnote">BST ${entry.final.st.reduce((a, b) => a + b, 0)}</span><span class="evleft ${left < 0 ? 'over' : ''}" data-evleft>EVs left: ${left}</span></div>
 	</div>`;
 }
 function refreshCard(i) {

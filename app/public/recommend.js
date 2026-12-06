@@ -437,7 +437,10 @@ function smogonFor(P, ctx, learn) {
 	// Mega Stones: sets built around Mega Evolving only fit Megas (and a Mega needs no stone: it already is one)
 	const stone = n => /Mega Evolve|Primal Reversion/.test((BD.itemByName.get(String(n).toLowerCase()) || {}).d || '') || /ium Z$/.test(n);
 	const isMega = /-(Mega|Primal)/.test(n);
-	list = list.filter(s => isMega ? true : !(s.i && s.i.length && s.i.every(stone))).map(s => ({ ...s, i: s.i && s.i.filter(x => !stone(x)), mega: !!(s.i && s.i.some(stone)) }));
+	// a Mega uses only sets for its own Mega form (Charizardite Y for Charizard-Mega-Y), since its stats are different
+	const form = (n.match(/-Mega-([XYZ])$/) || [])[1];
+	const rightStone = x => stone(x) && !/ium Z$/.test(x) && (form ? new RegExp(` ${form}$`).test(x) : !/ [XYZ]$/.test(x)) && (!/Primal/.test(n) || /Orb$/.test(x)) && (/Primal/.test(n) || !/Orb$/.test(x));
+	list = list.filter(s => isMega ? (s.i || []).some(rightStone) : !(s.i && s.i.length && s.i.every(stone))).map(s => ({ ...s, i: s.i && s.i.filter(x => !stone(x)), mega: isMega }));
 	if (AB_DEPENDENT.has(P.ab)) list = list.filter(s => s.a && s.a.includes(P.ab)); // our ability changes everything: only sets built for it
 	list = list.filter(s => !s.a || s.a.includes(P.ab) || !s.a.some(a => AB_DEPENDENT.has(a)));
 	const fmt = ctx.doubles ? 'D' : 'S';
