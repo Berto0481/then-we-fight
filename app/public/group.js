@@ -450,4 +450,9 @@ GROUP.drawAdmin = box => {
 	}
 };
 
-GROUP.start = () => { if (!GROUP.on()) return; GROUP.showButton(); GROUP.touch(); GROUP.watchRooms(); };
+GROUP.start = () => {
+	if (!GROUP.on()) return;
+	GROUP.showButton(); GROUP.touch(); GROUP.watchRooms();
+	// a room left behind when the host closed the tab without leaving: clear it (unless this tab is hosting again)
+	setTimeout(() => { if (typeof MODE === 'undefined' || MODE !== 'host') ACCOUNT.db.doc(`rooms/${ACCOUNT.profile.uid}`).delete().catch(() => {}); }, 5000);
+};
