@@ -4,6 +4,7 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
+    function member() { return signedIn() && exists(/databases/$(database)/documents/members/$(request.auth.uid)); }
     function inviteOk(code) {
       return code == get(/databases/$(database)/documents/config/invite).data.code;
     }
@@ -14,7 +15,40 @@ service cloud.firestore {
     }
     // The relay (TURN) login: any signed-in member can read it, nobody can change it from the site.
     match /config/turn {
-      allow get: if signedIn() && exists(/databases/$(database)/documents/members/$(request.auth.uid));
+      allow get: if member();
+    }
+
+    // The group page. Everyone in the group can read these; each player only writes their own.
+    // Who's in the group and when they were last around.
+    match /players/{uid} {
+      allow read: if member();
+      allow write: if member() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'lastSeen'])
+        && request.resource.data.name == get(/databases/$(database)/documents/members/$(uid)).data.name;
+    }
+    // A host's open room (one per player); deleted when they leave or make it private.
+    match /rooms/{uid} {
+      allow read: if member();
+      allow create, update: if member() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['code', 'name', 'mode', 'rounds', 'friend', 'friendName', 'phase', 'updated'])
+        && request.resource.data.code is string && request.resource.data.code.size() == 5;
+      allow delete: if member() && request.auth.uid == uid;
+    }
+    // Match results (results only: no teams, builds or replays), written by the host's browser.
+    // A finished result can't be changed.
+    match /results/{id} {
+      allow read: if member();
+      allow create: if member() && id.matches('^' + request.auth.uid + '_.+$') && validResult();
+      allow update: if member() && resource.data.players[0] == request.auth.uid && resource.data.status == 'live'
+        && request.resource.data.players == resource.data.players && validResult();
+    }
+    function validResult() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['players', 'names', 'score', 'winner', 'status', 'mode', 'started', 'updated'])
+        && d.players is list && d.players.size() == 2 && d.players[0] == request.auth.uid
+        && d.players[1] is string && d.players[1] != request.auth.uid
+        && d.names is list && d.names.size() == 2 && d.score is list && d.score.size() == 2
+        && d.status in ['live', 'done'];
     }
 
     // Usernames (lowercase): claimed once, at sign-up, together with the player's account.

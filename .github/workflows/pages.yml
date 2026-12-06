@@ -40,7 +40,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # stamp this version into the page so browsers never mix old and new files
-      - run: sed -i "s/__BUILD__/${GITHUB_SHA::8}/g" app/public/index.html app/public/builder.js app/public/scene.js app/public/battles.js app/public/battle-view.html app/public/summary.js app/public/recommend.js app/public/typehelp.js app/public/account.js
+      - run: sed -i "s/__BUILD__/${GITHUB_SHA::8}/g" app/public/index.html app/public/builder.js app/public/scene.js app/public/battles.js app/public/battle-view.html app/public/summary.js app/public/recommend.js app/public/typehelp.js app/public/account.js app/public/group.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -68,7 +68,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: sed -i "s/__BUILD__/${GITHUB_SHA::8}/g" app/public/index.html app/public/builder.js app/public/scene.js app/public/battles.js app/public/battle-view.html app/public/summary.js app/public/recommend.js app/public/typehelp.js app/public/account.js
+      - run: sed -i "s/__BUILD__/${GITHUB_SHA::8}/g" app/public/index.html app/public/builder.js app/public/scene.js app/public/battles.js app/public/battle-view.html app/public/summary.js app/public/recommend.js app/public/typehelp.js app/public/account.js app/public/group.js
       - id: key
         env:
           SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ANDTHENWEFIGHT }}

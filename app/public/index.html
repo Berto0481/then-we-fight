@@ -191,6 +191,34 @@ textarea { width: 100%; min-height: 160px; background: var(--field); color: var(
 .googlebtn { width: 100%; }
 .authhelp { font-size: 12px; text-align: center; }
 .acctbtn { font-size: 13px; padding: 6px 10px; }
+.modal .modal-card.groupcard { width: min(820px, calc(94vw / var(--ui, 1))); max-width: none; max-height: calc(90vh / var(--ui, 1)); display: flex; flex-direction: column; gap: 6px; }
+.groupcard .gbody { overflow: auto; min-height: 120px; }
+.gtabs, .gtools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0; }
+.gtabs .chip, .gtools .chip { font-size: 13px; padding: 5px 10px; }
+.gtabs .chip.on, .gtools .chip.on { background: var(--hi); color: #fff; }
+.gtable { width: 100%; border-collapse: collapse; font-size: 14px; }
+.gtable th { text-align: left; font-size: 12px; opacity: .75; padding: 4px 6px; cursor: help; }
+.gtable td { padding: 5px 6px; border-top: 1px solid var(--box2, rgba(127,127,127,.25)); }
+.gtable tr.me td { background: color-mix(in srgb, var(--hi) 14%, transparent); }
+.gtable td.gwait { padding-top: 12px; }
+.linkish { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline dotted; cursor: pointer; box-shadow: none; }
+.gplayer { border-top: 1px solid var(--box2, rgba(127,127,127,.25)); }
+.gprow { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; width: 100%; text-align: left; background: none; border: 0; box-shadow: none; padding: 8px 4px; font: inherit; color: inherit; cursor: pointer; }
+.gplayer.open .gprow { font-weight: 600; }
+.gplist { padding: 2px 4px 10px 14px; display: flex; flex-direction: column; gap: 4px; }
+.gres { font-size: 14px; }
+.gwin, .gloss { display: inline-block; min-width: 38px; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 4px; text-align: center; }
+.gwin { background: var(--good, #3a8f4a); color: #fff; }
+.gloss { background: rgba(127,127,127,.35); }
+.gh2h { text-align: center; padding: 8px 0 4px; }
+.gh2h .display { font-size: 24px; }
+.openrooms { text-align: left; margin: 4px auto; max-width: 560px; width: 100%; }
+.openrooms h3 { margin: 0 0 4px; font-size: 15px; }
+.oroom { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; background: var(--box2, rgba(127,127,127,.12)); margin-bottom: 4px; flex-wrap: wrap; }
+.orbtns { display: flex; gap: 6px; }
+.orbtns button { font-size: 13px; padding: 5px 12px; }
+.roomlist { display: flex; gap: 6px; align-items: center; justify-content: center; margin-top: 6px; cursor: pointer; }
+.groupcard .openrooms { max-width: none; margin: 0; }
 /* trainer picker */
 .modal .modal-card.trainerpick { width: min(900px, calc(94vw / var(--ui, 1))); max-width: none; display: flex; flex-direction: column; gap: 6px; }
 .trainers { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; flex: 1 1 auto; min-height: 120px; overflow-y: auto; padding: 4px; align-content: start; }
@@ -1050,6 +1078,7 @@ function hostSync() {
 	if (NET.conn && NET.conn.open) NET.conn.send({ type: 'state', state: LOCAL.view(1) });
 	sendWatchers({ type: 'state', state: LOCAL.view(null) });
 	saveHost();
+	if (typeof GROUP !== 'undefined') GROUP.syncRoom();
 }
 async function startHosting(name, code, savedState) {
 	if (typeof Peer === 'undefined') return toast("Couldn't load the online library. Check your internet connection.");
@@ -1112,6 +1141,7 @@ function hostHandle(conn, msg) {
 		}
 		if (NET.conn && NET.conn !== conn) try { NET.conn.close(); } catch {}
 		NET.conn = conn; NET.friend = true; NET.lastSeen = Date.now();
+		NET.friendUid = typeof msg.uid === 'string' ? msg.uid : null;
 		hostSync();
 		if (HB) { if (HB.lastSent) HB.lastSent.p2 = 0; hbBroadcast(); }
 		return;
@@ -1183,7 +1213,7 @@ async function joinRoom(name, code) {
 function connectToHost() {
 	if ((MODE !== 'guest' && MODE !== 'watch') || !NET.peer || NET.peer.destroyed) return;
 	const conn = NET.peer.connect(PEER_PREFIX + NET.code, { reliable: true });
-	conn.on('open', () => { NET.conn = conn; NET.lastSeen = Date.now(); conn.send(MODE === 'watch' ? { type: 'watch' } : { type: 'hello', name: myName }); setStatus('connected'); });
+	conn.on('open', () => { NET.conn = conn; NET.lastSeen = Date.now(); conn.send(MODE === 'watch' ? { type: 'watch' } : { type: 'hello', name: myName, uid: ACCOUNT.profile ? ACCOUNT.profile.uid : null }); setStatus('connected'); });
 	conn.on('data', msg => {
 		NET.lastSeen = Date.now();
 		if (NET.lost) { NET.lost = false; updateNetBanner(); }
@@ -1202,7 +1232,7 @@ function connectToHost() {
 function leaveOnline() {
 	try { NET.conn && NET.conn.close(); } catch {}
 	try { NET.peer && NET.peer.destroy(); } catch {}
-	if (MODE === 'host') localStorage.removeItem('dr-host');
+	if (MODE === 'host') { localStorage.removeItem('dr-host'); if (typeof GROUP !== 'undefined') GROUP.leaveRoom(); }
 	if (MODE === 'guest') localStorage.removeItem('dr-guest');
 	NET = { peer: null, conn: null, code: '', friend: false, status: '' };
 	history.replaceState(null, '', queryWith());
@@ -1272,6 +1302,7 @@ function menuHTML() {
 			<button ${joinCode ? 'class="primary"' : ''} id="joinBtn">Join</button></div>
 			<div class="sub">Your friend hosts, you type their code.</div>
 		</div>
+		${typeof GROUP !== 'undefined' && GROUP.on() ? `<div class="openrooms-slot">${GROUP.roomsHTML()}</div>` : ''}
 		<div class="center" style="padding:4px 0"><button id="testBtn" style="font-size:13px;padding:6px 12px">Test mode (one screen, you play both seats)</button> <button id="histBtn" style="font-size:13px;padding:6px 12px">Match history</button></div>`;
 }
 function roomBoxHTML() {
@@ -1283,6 +1314,7 @@ function roomBoxHTML() {
 		<div class="seat-row" style="margin-top:6px"><button id="copyLinkBtn">Copy invite link</button> <button id="copyWatchBtn" title="For anyone who wants to watch: they see what a spectator would, nothing hidden is revealed">Copy watch link</button></div>
 		${NET.watchers && NET.watchers.size ? `<div class="note">👀 ${NET.watchers.size} watching</div>` : ''}
 		<div class="note" style="margin-top:6px">${NET.friend ? 'Your friend is here.' : 'Send your friend the link (or the code). Keep this tab open while you draft.'}</div>
+		${typeof GROUP !== 'undefined' && GROUP.on() ? `<label class="note roomlist"><input type="checkbox" id="roomListed" ${GROUP.listed() ? 'checked' : ''}> Show this room in Open rooms (the group can join or watch)</label>` : ''}
 	</div>`;
 }
 function bindMenu() {
@@ -1296,6 +1328,7 @@ function bindMenu() {
 	if ($('joinBtn')) $('joinBtn').onclick = () => { const n = nameOf(); if (n) joinRoom(n, $('joinCode').value); };
 	if ($('joinCode')) $('joinCode').onkeydown = e => { if (e.key === 'Enter') $('joinBtn').click(); };
 	if ($('histBtn')) $('histBtn').onclick = () => openHistory();
+	if (typeof GROUP !== 'undefined') GROUP.drawRooms();
 	if ($('testBtn')) $('testBtn').onclick = async () => {
 		const { mons, abil, moveData } = await loadData();
 		MODE = 'test'; LOCAL = DraftEngine.create(mons, abil, null, moveData); localRefresh();
@@ -1304,6 +1337,7 @@ function bindMenu() {
 		const link = watchLink(NET.code);
 		(navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(() => toast('Watch link copied! Anyone with it can spectate.'), () => prompt('Copy this link:', link));
 	};
+	if ($('roomListed')) $('roomListed').onchange = e => { localStorage.setItem('dr-room-private', e.target.checked ? '0' : '1'); GROUP.syncRoom(true); toast(e.target.checked ? 'Your room shows in Open rooms.' : 'Your room is private: only people with the code can join.'); };
 	if ($('copyLinkBtn')) $('copyLinkBtn').onclick = () => {
 		const link = shareLink(NET.code);
 		(navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(() => toast('Link copied! Send it to your friend.'), () => prompt('Copy this link:', link));
@@ -1346,6 +1380,7 @@ boot();
 <script src="recommend.js?v=__BUILD__"></script>
 <script src="typehelp.js?v=__BUILD__"></script>
 <script src="battles.js?v=__BUILD__"></script>
+<script src="group.js?v=__BUILD__"></script>
 <script src="summary.js?v=__BUILD__"></script>
 <script src="scene.js?v=__BUILD__"></script>
 <script>

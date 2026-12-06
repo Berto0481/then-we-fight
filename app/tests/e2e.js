@@ -226,6 +226,37 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		await page.evaluate(() => act('reset'));
 		await page.waitForTimeout(300);
 		ok(await page.evaluate(() => S.phase === 'lobby' && $('battle').style.display === 'none' && $('builder').style.display === 'none' && document.querySelector('main').style.display !== 'none' && !document.getElementById('bview')), 'New draft goes back to the draft setup screen and closes the battle viewer (no music left playing)');
+		// group page: records, leaderboard (wins / win rate), seasons, unfinished, head-to-head
+		const grp = await page.evaluate(() => {
+			const now = new Date(2026, 11, 6).getTime(), day = 86400000, old = new Date(2026, 8, 10).getTime();
+			const R = (a, b, sa, sb, t, status = 'done') => ({ players: [a, b], names: [{ A: 'Ash', B: 'Brock', C: 'Cyn', D: 'Dawn' }[a], { A: 'Ash', B: 'Brock', C: 'Cyn', D: 'Dawn' }[b]], score: [sa, sb], winner: status === 'done' ? (sa > sb ? 0 : 1) : null, status, mode: 'standard', started: t, updated: t });
+			const res = [R('A', 'B', 2, 0, now - day), R('B', 'A', 2, 1, now - 2 * day), R('A', 'C', 2, 1, now - 3 * day), R('A', 'C', 2, 0, now - 4 * day),
+				R('A', 'B', 2, 1, now - 5 * day), R('C', 'B', 2, 0, now - 6 * day), R('A', 'B', 1, 0, now - 7 * day, 'live'), R('D', 'A', 1, 1, now - 60000, 'live'), R('B', 'C', 2, 0, old)];
+			const rows = GROUP.stats(res, '2026-Q4', now), A = rows.find(p => p.uid === 'A'), B = rows.find(p => p.uid === 'B');
+			const wins = GROUP.rank(rows, 'wins').ranked.map(p => p.uid).join(''), rate = GROUP.rank(rows, 'rate');
+			const all = GROUP.stats(res, 'all', now).find(p => p.uid === 'B');
+			const h = GROUP.headToHead(res, 'A', 'B', now);
+			// draw the page with this data (no account in tests, so it's drawn straight from the numbers)
+			GROUP.results = res; GROUP.players = [{ uid: 'A', name: 'Ash', lastSeen: now }, { uid: 'D', name: 'Dawn', lastSeen: now - day }];
+			GROUP.view = { tab: 'board', season: '2026-Q4', sort: 'wins' };
+			const box = document.createElement('div'); box.className = 'modal groupm'; box.innerHTML = '<div class="panel modal-card groupcard"></div>'; document.body.appendChild(box);
+			GROUP.draw(box);
+			const board = box.querySelector('.gtable').textContent;
+			box.querySelector('[data-gsort="rate"]').click(); const rateTxt = box.querySelector('.gbody').textContent;
+			box.querySelector('[data-gtab="h2h"]').click(); const h2hTxt = box.querySelector('.gbody').textContent;
+			box.querySelector('[data-gtab="players"]').click(); box.querySelector('[data-gplayer="A"]').click(); const plTxt = box.querySelector('.gbody').textContent;
+			box.remove();
+			return { A, B, wins, rateRanked: rate.ranked.map(p => p.uid).join(''), rateWaiting: rate.waiting.map(p => p.uid).join(''), allB: all, h, board, rateTxt, h2hTxt, plTxt,
+				season: GROUP.seasonName(GROUP.seasonOf(now)), seasonOld: GROUP.seasonName(GROUP.seasonOf(old)) };
+		});
+		ok(grp.A.mw === 4 && grp.A.ml === 1 && grp.A.gw === 9 && grp.A.gl === 4 && grp.A.unfinished === 1, `records: matches and games counted, old 'live' match is unfinished (${JSON.stringify(grp.A)})`);
+		ok(grp.B.mw === 1 && grp.B.ml === 3 && grp.B.unfinished === 1, 'records: the other side of each match');
+		ok(grp.wins.startsWith('A') && grp.wins.length === 3, `leaderboard by wins (${grp.wins}); a match being played now doesn't show yet`);
+		ok(grp.rateRanked === 'A' && grp.rateWaiting.length === 2, `win rate: only players with 5+ matches are ranked (${grp.rateRanked} | ${grp.rateWaiting})`);
+		ok(grp.allB.mw === 2, 'all-time includes earlier seasons');
+		ok(grp.h.mw[0] === 2 && grp.h.mw[1] === 1 && grp.h.gw[0] === 5 && grp.h.gw[1] === 3, `head-to-head (${JSON.stringify(grp.h.mw)} ${JSON.stringify(grp.h.gw)})`);
+		ok(grp.season === 'Oct–Dec 2026' && grp.seasonOld === 'Jul–Sep 2026', 'seasons are quarters');
+		ok(/Ash\s*4–1\s*9–4/.test(grp.board) && /Not ranked yet/.test(grp.rateTxt) && /Ash 2–1 Brock/.test(grp.h2hTxt) && /Won/.test(grp.plTxt), 'group page draws the leaderboard, win rate, head-to-head and a player\'s matches');
 		ok(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
 	} catch (e) {
 		ok(false, String(e && e.stack || e));

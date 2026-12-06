@@ -159,11 +159,13 @@ async function hbStart(replay) {
 					else if (draftedTeam(w).length > 6 && draftedTeam(w).length - h.bans[w].length > 6) h.banPending = { by: 1 - w, target: w };
 				}
 			}
+			if (typeof GROUP !== 'undefined') setTimeout(() => GROUP.recordMatch(), 0);
 		},
 	});
 	h.seed = h.battle.seed;
 	if (replay) for (const [who, choice] of replay) h.battle.choose(who, choice); // after a refresh: rebuild the same battle
 	h.inputLog = h.battle.inputLog;
+	if (typeof GROUP !== 'undefined') GROUP.recordMatch(); // the match is on: 'live' until someone wins 2 games
 }
 async function hbAction(seat, action, data = {}) {
 	const h = hbInit(), side = sideOf(seat);

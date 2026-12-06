@@ -175,6 +175,7 @@ async function afterSignIn(user) {
 	showAccountChip();
 	await SYNC.pull().catch(e => console.error('sync', e));
 	SYNC.start();
+	if (typeof GROUP !== 'undefined') GROUP.start();
 	if (readyResolve) { const r = readyResolve; readyResolve = null; r(true); }
 }
 
