@@ -1129,11 +1129,12 @@ async function loadData() {
 	if (!DATA) {
 		const get = f => fetch(`data/${f}.json?v=__BUILD__`).then(r => r.json());
 		const [all, abil, moves, learn] = await Promise.all([get('pokemon'), get('abilities'), get('moves'), get('learnsets')]);
-		// House rule (for now): Arceus and Silvally only in their normal type. Their type forms are switched off
-		// everywhere: draft pools, evolution choices, team builder, favorite Pokémon (the battle keeps them Normal too).
+		// House rule (for now): Arceus and Silvally type forms can't be drafted or chosen as an evolution / in the team
+		// builder. In battle they still work as usual (Multitype + Plate, RKS System + Memory change the type).
+		// The favorite Pokémon picker still has every form (allMons).
 		const off = m => DISABLED_FORMS.test(m.s);
 		const mons = all.filter(m => !off(m)).map(m => ({ ...m, e: (m.e || []).filter(x => !off(x)), v: (m.v || []).filter(x => !off(x)) }));
-		DATA = { mons, abil, moveData: { moves, learn } };
+		DATA = { mons, allMons: all, abil, moveData: { moves, learn } };
 	}
 	return DATA;
 }

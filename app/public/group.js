@@ -269,7 +269,7 @@ GROUP.saveLook = async patch => {
 // every Pokémon in the game (base forms, evolutions, regional forms, Megas), for the favorite picker
 GROUP.allMons = async () => {
 	if (GROUP._mons) return GROUP._mons;
-	const { mons } = await loadData(), seen = new Map();
+	const data = await loadData(), mons = data.allMons || data.mons, seen = new Map(); // every form, even ones the draft leaves out
 	const add = m => { if (m && m.s && !seen.has(m.s)) seen.set(m.s, { s: m.s, n: m.n }); };
 	for (const m of mons) { add(m); (m.v || []).forEach(add); (m.e || []).forEach(add); }
 	return (GROUP._mons = [...seen.values()].sort((a, b) => a.n.localeCompare(b.n)));
