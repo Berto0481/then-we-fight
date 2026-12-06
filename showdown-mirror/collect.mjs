@@ -38,8 +38,9 @@ const urls = await page.evaluate(() => {
 		}
 	}
 	for (const e of Object.values(window.BattleEffects || {})) add(e && e.url);
-	for (const k of ['BattleBackdrops', 'BattleBackdropsThree', 'BattleBackdropsFour', 'BattleBackdropsFive'])
-		for (const b of window[k] || []) add(Dex.fxPrefix + b);
+	// battle backgrounds live in sprites/gen6bgs (and gen3/4/5 ones for older-gen battles)
+	for (const [k, dir] of [['BattleBackdrops', 'gen6bgs'], ['BattleBackdropsThree', 'gen3bgs'], ['BattleBackdropsFour', 'gen4bgs'], ['BattleBackdropsFive', 'gen5bgs']])
+		for (const b of window[k] || []) add(Dex.resourcePrefix + 'sprites/' + dir + '/' + b);
 	for (const t of ['Bug', 'Dark', 'Dragon', 'Electric', 'Fairy', 'Fighting', 'Fire', 'Flying', 'Ghost', 'Grass', 'Ground', 'Ice', 'Normal',
 		'Poison', 'Psychic', 'Rock', 'Steel', 'Stellar', 'Water', '???']) add(Dex.resourcePrefix + 'sprites/types/' + encodeURIComponent(t) + '.png');
 	for (const c of ['Physical', 'Special', 'Status']) add(Dex.resourcePrefix + 'sprites/categories/' + c + '.png');
