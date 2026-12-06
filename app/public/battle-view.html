@@ -94,15 +94,18 @@ if (fancy && window.BattleTooltips) {
 
 // On phones the log goes below the move buttons on the page itself (#blog), so the battle and your options
 // sit together. The page is the same site, so the viewer can write the log straight into it.
-let lastNarrow = null;
+let lastNarrow = null, relayoutAsked = false;
 function outsideLog() {
 	try { return document.body.classList.contains('narrow') && parent !== window ? parent.document.getElementById('blog') : null; } catch (e) { return null; }
 }
 function fit() {
 	const w = document.documentElement.clientWidth;
+	if (w < 50) return; // hidden (the page switched to the team builder): its width says nothing about the screen
 	const narrow = w < 880;
 	document.body.classList.toggle('narrow', narrow);
-	if (lastNarrow !== null && lastNarrow !== narrow && battle) post({ ev: 'relayout' }); // phone turned: rebuild with the log in its new place
+	// the log's place doesn't match the width any more (phone turned, window resized): rebuild with the log in the right place
+	const wantOut = narrow && parent !== window;
+	if (battle && wantOut !== document.body.classList.contains('outlog') && !relayoutAsked) { relayoutAsked = true; post({ ev: 'relayout' }); }
 	lastNarrow = narrow;
 	const stage = document.querySelector('.stage');
 	const s = Math.min(1, w / 640);
@@ -117,6 +120,7 @@ function reset(side, lines, num) {
 	if (!fancy) return plainReset(side, lines);
 	if (battle) { try { battle.destroy(); } catch (e) {} }
 	$('.battle').empty(); $('.battle-log').empty();
+	relayoutAsked = false;
 	const out = outsideLog();
 	if (out) out.innerHTML = '';
 	document.body.classList.toggle('outlog', !!out);
