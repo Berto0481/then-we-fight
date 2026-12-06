@@ -309,12 +309,15 @@ GROUP.drawProfile = (box, uid) => {
 			<div class="autherr" id="pErr"></div>
 		</div>` : ''}
 		<div class="psection"><h3>Recent matches</h3>${recent.length ? recent.map(res).join('') : '<div class="note">No matches yet.</div>'}</div>
+		${mine && ACCOUNT.profile.admin ? `<div class="psection padmin"><h3>Admin</h3>
+			<div class="pfrow"><span>Test mode</span><span class="note">One screen, you play both seats. Test games aren't saved to history or records.</span><button id="pTest">Open</button></div></div>` : ''}
 		${mine ? `<details class="psection pacct"><summary>Account & sync</summary>${accountSectionHTML()}</details>` : ''}
 		<div class="center" style="padding-top:8px"><button id="pClose">Close</button></div>`;
 	const q = s => box.querySelector(s), close = () => box.remove(), redraw = () => GROUP.drawProfile(box, uid);
 	q('#pClose').onclick = close;
 	if (!mine) return;
 	bindAccountSection(box, close);
+	if (q('#pTest')) q('#pTest').onclick = () => { close(); document.querySelectorAll('.modal').forEach(m => m.remove()); startTestMode(); };
 	q('#pTrainer').onclick = () => openTrainerPicker(0, t => { localStorage.setItem('dr-trainer', t || ''); localStorage.removeItem('dr-trainer-0'); localStorage.removeItem('dr-trainer-1');
 		GROUP.saveLook({ trainer: t || '' }).catch(() => toast("Couldn't save. Check your connection.")).then(redraw); });
 	q('#pFav').onclick = () => GROUP.openFavPicker(look.fav, fav => GROUP.saveLook({ fav }).then(redraw, () => toast("Couldn't save. Check your connection.")));

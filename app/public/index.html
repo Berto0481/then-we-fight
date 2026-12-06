@@ -1343,7 +1343,7 @@ function menuHTML() {
 			<div class="sub">Your friend hosts, you type their code.</div>
 		</div>
 		${typeof GROUP !== 'undefined' && GROUP.on() ? `<div class="openrooms-slot">${GROUP.roomsHTML()}</div>` : ''}
-		<div class="center" style="padding:4px 0"><button id="testBtn" style="font-size:13px;padding:6px 12px">Test mode (one screen, you play both seats)</button> <button id="histBtn" style="font-size:13px;padding:6px 12px">Match history</button></div>`;
+		<div class="center" style="padding:4px 0">${ACCOUNT.profile ? '' : '<button id="testBtn" style="font-size:13px;padding:6px 12px">Test mode (one screen, you play both seats)</button> '}<button id="histBtn" style="font-size:13px;padding:6px 12px">Match history</button></div>`;
 }
 function roomBoxHTML() {
 	if (MODE !== 'host' && MODE !== 'guest') return '';
@@ -1357,6 +1357,12 @@ function roomBoxHTML() {
 		${typeof GROUP !== 'undefined' && GROUP.on() ? `<label class="note roomlist"><input type="checkbox" id="roomListed" ${GROUP.listed() ? 'checked' : ''}> Show this room in Open rooms (the group can join or watch)</label>` : ''}
 	</div>`;
 }
+// test mode: one screen, both seats. Only for the admin (from their profile) and the local test server.
+// Test games are never saved to match history or the group's records.
+async function startTestMode() {
+	const { mons, abil, moveData } = await loadData();
+	MODE = 'test'; LOCAL = DraftEngine.create(mons, abil, null, moveData); localRefresh();
+}
 function bindMenu() {
 	const nameOf = () => { if (ACCOUNT.profile) return ACCOUNT.profile.name; const n = ($('menuName') && $('menuName').value.trim()) || ''; if (!n) toast('Type your name first.'); return n; };
 	if ($('hostBtn')) $('hostBtn').onclick = () => { const n = nameOf(); if (n) startHosting(n); };
@@ -1369,10 +1375,7 @@ function bindMenu() {
 	if ($('joinCode')) $('joinCode').onkeydown = e => { if (e.key === 'Enter') $('joinBtn').click(); };
 	if ($('histBtn')) $('histBtn').onclick = () => openHistory();
 	if (typeof GROUP !== 'undefined') GROUP.drawRooms();
-	if ($('testBtn')) $('testBtn').onclick = async () => {
-		const { mons, abil, moveData } = await loadData();
-		MODE = 'test'; LOCAL = DraftEngine.create(mons, abil, null, moveData); localRefresh();
-	};
+	if ($('testBtn')) $('testBtn').onclick = startTestMode;
 	if ($('copyWatchBtn')) $('copyWatchBtn').onclick = () => {
 		const link = watchLink(NET.code);
 		(navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(() => toast('Watch link copied! Anyone with it can spectate.'), () => prompt('Copy this link:', link));

@@ -814,8 +814,10 @@ setInterval(() => {
 
 // ---------- match history (kept in this browser) ----------
 // dr-history: [{ id, code, date, names, games: [{ game, winner, bans, log }], score, winner }] newest first
-function loadHistory() { try { return JSON.parse(localStorage.getItem('dr-history') || '[]'); } catch { return []; } }
+const isTestMatch = m => !m || String(m.id || '').startsWith('test-'); // played in test mode (no room code)
+function loadHistory() { try { return JSON.parse(localStorage.getItem('dr-history') || '[]').filter(m => !isTestMatch(m)); } catch { return []; } }
 function saveHistory(list) {
+	list = list.filter(m => !isTestMatch(m));
 	for (let n = list.length; n > 0; n--) { // keep it small: drop old replays first, then old matches
 		try { localStorage.setItem('dr-history', JSON.stringify(list.slice(0, n))); return; } catch {}
 		list.forEach((m, k) => { if (k >= 3) m.games.forEach(g => { g.log = null; }); });
@@ -823,7 +825,7 @@ function saveHistory(list) {
 }
 function noteHistory() {
 	const st = BT.status;
-	if (!st || st.phase !== 'over' || !st.matchId) return;
+	if (!st || st.phase !== 'over' || !st.matchId || MODE === 'test') return; // test games aren't real matches
 	const id = `${NET.code || 'test'}-${st.matchId}`, list = loadHistory();
 	let m = list.find(x => x.id === id);
 	if (!m) { m = { id, code: NET.code || '', date: Date.now(), names: st.names, games: [], mode: S.settings.mode }; list.unshift(m); }

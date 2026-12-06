@@ -65,15 +65,18 @@ service cloud.firestore {
     }
 
     // A player's account (needs the invite code to create) and all their data: only they can see or change it.
+    // 'admin: true' can only be set in the Firebase console.
     match /members/{uid} {
       allow get: if signedIn() && request.auth.uid == uid;
       allow create: if signedIn() && request.auth.uid == uid
         && inviteOk(request.resource.data.invite)
+        && !('admin' in request.resource.data)
         && request.resource.data.username is string
         && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid;
       allow update: if signedIn() && request.auth.uid == uid
         && request.resource.data.username == resource.data.username
-        && request.resource.data.invite == resource.data.invite;
+        && request.resource.data.invite == resource.data.invite
+        && request.resource.data.get('admin', false) == resource.data.get('admin', false);
       match /{rest=**} {
         allow read, write: if signedIn() && request.auth.uid == uid
           && exists(/databases/$(database)/documents/members/$(uid));

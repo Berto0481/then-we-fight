@@ -271,6 +271,14 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		ok(JSON.stringify(prof.filt) === '[true,false,false,true,true]', `motto filter blocks swearing (also spaced out / l33t) but not words that only contain one (${prof.filt})`);
 		ok(/Ash/.test(prof.o.txt) && /Gotta draft em all/.test(prof.o.txt) && !prof.o.edit, 'someone else\'s profile shows their motto, read-only');
 		ok(!/sh1t/.test(prof.badTxt), 'a motto that fails the filter is hidden from others');
+		// test mode games stay out of match history (and old ones are cleared)
+		const th = await page.evaluate(() => {
+			const st = BT.status; BT.status = { phase: 'over', matchId: 'zz', names: ['A', 'B'], bans: [[], []], score: [1, 0], game: 1, winner: 'A', matchWinner: null };
+			noteHistory(); BT.status = st;
+			localStorage.setItem('dr-history', JSON.stringify([{ id: 'test-old', games: [] }, { id: 'ABCDE-x', names: ['A', 'B'], games: [], date: 1 }]));
+			return loadHistory().map(m => m.id).join(',');
+		});
+		ok(th === 'ABCDE-x', `test-mode games aren't saved to match history (${th})`);
 		ok(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
 	} catch (e) {
 		ok(false, String(e && e.stack || e));

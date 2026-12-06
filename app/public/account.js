@@ -306,15 +306,18 @@ const SYNC = {
 	},
 	async pullHistory() {
 		const q = await SYNC.col('matches').orderBy('updated', 'desc').limit(150).get();
-		const local = SYNC.get('dr-history', []);
+		const local = SYNC.get('dr-history', []).filter(m => !String(m.id || '').startsWith('test-'));
 		const byId = new Map(local.map(m => [m.id, m]));
-		q.forEach(doc => { const remote = JSON.parse(doc.data().json); byId.set(remote.id, SYNC.mergeMatch(byId.get(remote.id), remote)); SYNC.pushed.set(remote.id, doc.data().json); });
+		q.forEach(doc => { const remote = JSON.parse(doc.data().json);
+			if (String(remote.id || '').startsWith('test-')) { doc.ref.delete().catch(() => {}); return; } // test-mode games don't belong in history
+			byId.set(remote.id, SYNC.mergeMatch(byId.get(remote.id), remote)); SYNC.pushed.set(remote.id, doc.data().json); });
 		const list = [...byId.values()].sort((x, y) => y.date - x.date);
 		SYNC.quiet = true;
 		try { if (typeof saveHistory === 'function') saveHistory(list); else localStorage.setItem('dr-history', JSON.stringify(list)); } finally { SYNC.quiet = false; }
 	},
 	async pushHistory() {
 		for (const m of SYNC.get('dr-history', [])) {
+			if (String(m.id || '').startsWith('test-')) continue;
 			const json = JSON.stringify(m);
 			if (SYNC.pushed.get(m.id) === json) continue;
 			const ref = SYNC.col('matches').doc(String(m.id).replace(/\//g, '_'));
