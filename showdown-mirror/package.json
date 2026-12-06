@@ -1,0 +1,7 @@
+{
+  "name": "atwf-showdown-mirror",
+  "private": true,
+  "type": "module",
+  "description": "Our copy of the Pokémon Showdown files the site uses (see mirror.py)",
+  "dependencies": { "playwright": "1.63.0" }
+}
