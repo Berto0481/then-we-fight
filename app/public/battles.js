@@ -112,8 +112,8 @@ function openTrainerPicker(seat, onPick) {
 		box.querySelector('#trSearch').oninput = e => { query = e.target.value; list(); };
 		box.querySelectorAll('[data-trg]').forEach(b => b.onclick = () => { group = b.dataset.trg; list(); });
 		list();
-		box.querySelector('#trDone').onclick = () => { if (cur) localStorage.setItem('dr-trainer-' + seat, cur); box.remove(); onPick && onPick(cur); };
-		box.querySelector('#trNone').onclick = () => { localStorage.removeItem('dr-trainer-' + seat); box.remove(); onPick && onPick(null); };
+		box.querySelector('#trDone').onclick = () => { if (cur) { localStorage.setItem('dr-trainer-' + seat, cur); localStorage.setItem('dr-trainer', cur); } box.remove(); onPick && onPick(cur); };
+		box.querySelector('#trNone').onclick = () => { localStorage.removeItem('dr-trainer-' + seat); localStorage.setItem('dr-trainer', ''); box.remove(); onPick && onPick(null); };
 	};
 	draw();
 	box.onclick = e => { if (e.target === box) box.remove(); };

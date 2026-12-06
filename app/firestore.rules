@@ -1,0 +1,42 @@
+rules_version = '2';
+
+// And Then We Fight: who can read and write what. (A copy of the rules published in the Firebase console.)
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function inviteOk(code) {
+      return code == get(/databases/$(database)/documents/config/invite).data.code;
+    }
+
+    // The invite code: nobody can read or change it from the site, only these rules use it.
+    match /config/{doc} {
+      allow read, write: if false;
+    }
+
+    // Usernames (lowercase): claimed once, at sign-up, together with the player's account.
+    match /usernames/{name} {
+      allow get: if signedIn();
+      allow create: if signedIn()
+        && name.matches('^[a-z0-9_]{3,16}$')
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/members/$(request.auth.uid)).data.username == name;
+    }
+
+    // A player's account (needs the invite code to create) and all their data: only they can see or change it.
+    match /members/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid
+        && inviteOk(request.resource.data.invite)
+        && request.resource.data.username is string
+        && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid;
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.username == resource.data.username
+        && request.resource.data.invite == resource.data.invite;
+      match /{rest=**} {
+        allow read, write: if signedIn() && request.auth.uid == uid
+          && exists(/databases/$(database)/documents/members/$(uid));
+      }
+    }
+  }
+}

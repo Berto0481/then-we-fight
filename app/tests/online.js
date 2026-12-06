@@ -20,6 +20,8 @@ const w8 = ms => new Promise(r => setTimeout(r, ms));
 	const browser = await chromium.launch();
 	const ctx = await browser.newContext();
 	await ctx.addInitScript({ path: path.join(__dirname, 'fakepeer.js') });
+	await ctx.addInitScript(() => { window.ATWF_NO_AUTH = true; }); // login is skipped on the local test server
+	await ctx.route(/gstatic\.com\/firebasejs/, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
 	await ctx.route(/unpkg\.com/, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' })); // the real PeerJS isn't needed
 	const host = await ctx.newPage(), guest = await ctx.newPage();
 	const errors = [];

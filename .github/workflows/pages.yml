@@ -40,7 +40,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # stamp this version into the page so browsers never mix old and new files
-      - run: sed -i "s/__BUILD__/${GITHUB_SHA::8}/g" app/public/index.html app/public/builder.js app/public/scene.js app/public/battles.js app/public/battle-view.html app/public/summary.js app/public/recommend.js app/public/typehelp.js
+      - run: sed -i "s/__BUILD__/${GITHUB_SHA::8}/g" app/public/index.html app/public/builder.js app/public/scene.js app/public/battles.js app/public/battle-view.html app/public/summary.js app/public/recommend.js app/public/typehelp.js app/public/account.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -61,3 +61,25 @@ jobs:
       - id: deploy3
         if: steps.deploy1.outcome == 'failure' && steps.deploy2.outcome == 'failure'
         uses: actions/deploy-pages@v4
+  # the new home: Firebase Hosting (andthenwefight.web.app). Runs once the deploy key is saved as a repository secret.
+  firebase:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sed -i "s/__BUILD__/${GITHUB_SHA::8}/g" app/public/index.html app/public/builder.js app/public/scene.js app/public/battles.js app/public/battle-view.html app/public/summary.js app/public/recommend.js app/public/typehelp.js app/public/account.js
+      - id: key
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ANDTHENWEFIGHT }}
+        run: echo "ready=$([ -n "$SA" ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+      - if: steps.key.outputs.ready == 'yes'
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ANDTHENWEFIGHT }}
+          channelId: live
+          projectId: andthenwefight
+          entryPoint: app
+      - if: steps.key.outputs.ready != 'yes'
+        run: echo "No Firebase deploy key yet (secret FIREBASE_SERVICE_ACCOUNT_ANDTHENWEFIGHT). Skipping the Firebase deploy."

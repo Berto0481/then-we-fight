@@ -24,6 +24,8 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 	}).listen(PORT);
 	const browser = await chromium.launch();
 	const page = await browser.newPage();
+	await page.addInitScript(() => { window.ATWF_NO_AUTH = true; }); // login is skipped on the local test server
+	await page.route(/gstatic\.com\/firebasejs/, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
 	const errors = [];
 	page.on('pageerror', e => { if (!/play\(\) request was interrupted/.test(String(e))) errors.push(String(e)); }); // Showdown's sounds being cut short is harmless
 	page.on('dialog', d => d.dismiss());

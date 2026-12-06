@@ -178,6 +178,19 @@ textarea { width: 100%; min-height: 160px; background: var(--field); color: var(
 #battle .score { display: inline-block; background: var(--yellow); color: #2b3558; border-radius: 10px; padding: 0 10px; margin: 0 6px; }
 .bviewwrap { padding: 8px; }
 #bview { width: 100%; height: 372px; border: 0; display: block; }
+/* login screen and account button */
+#authGate { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 16px; background: rgba(20,28,52,.55); overflow-y: auto; }
+.authcard { width: min(400px, 100%); zoom: var(--ui, 1); display: flex; flex-direction: column; gap: 10px; }
+.authtitle { text-align: center; font-size: 22px; margin-bottom: 4px; }
+.authtabs { display: flex; gap: 6px; } .authtabs button { flex: 1; } .authtabs button.on { background: var(--hi); color: #fff; }
+#authForm { display: flex; flex-direction: column; gap: 8px; }
+#authForm label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; font-weight: 700; color: var(--dim); }
+#authForm input { width: 100%; font-size: 16px; }
+.autherr { color: #c0392b; font-weight: 700; min-height: 1em; font-size: 13px; }
+.author { text-align: center; color: var(--dim); font-size: 12px; }
+.googlebtn { width: 100%; }
+.authhelp { font-size: 12px; text-align: center; }
+.acctbtn { font-size: 13px; padding: 6px 10px; }
 /* trainer picker */
 .modal .modal-card.trainerpick { width: min(900px, calc(94vw / var(--ui, 1))); max-width: none; display: flex; flex-direction: column; gap: 6px; }
 .trainers { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; flex: 1 1 auto; min-height: 120px; overflow-y: auto; padding: 4px; align-content: start; }
@@ -399,6 +412,10 @@ header, main, #builder, #battle, .logwrap, .credits, .modal-card, .toast { zoom:
 })();
 </script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="account.js?v=__BUILD__"></script>
 <script src="engine.js?v=__BUILD__"></script>
 <script>
 const TYPE_COLORS = { Normal:'#9fa19f', Fire:'#e62829', Water:'#2980ef', Electric:'#fac000', Grass:'#3fa129', Ice:'#3dcef3', Fighting:'#ff8000', Poison:'#9141cb', Ground:'#915121', Flying:'#81b9ef', Psychic:'#ef4179', Bug:'#91a119', Rock:'#afa981', Ghost:'#704170', Dragon:'#5060e1', Dark:'#624d4e', Steel:'#60a1b8', Fairy:'#ef70ef', Stellar:'#40b5a5' };
@@ -1242,7 +1259,7 @@ function menuHTML() {
 	const resumable = saved && saved.state && Date.now() - saved.at < 12 * 3600 * 1000 && saved.state.phase !== 'lobby';
 	return `<h2>${joinCode ? 'Join your friend\'s draft' : 'How do you want to play?'}</h2>
 		<div class="center" style="gap:10px">
-			<input id="menuName" placeholder="Your name" maxlength="20" value="${esc(myName)}" style="width:260px;text-align:center;font-size:17px">
+			${ACCOUNT.profile ? `<div class="sub">Playing as <b>${esc(ACCOUNT.profile.name)}</b></div>` : `<input id="menuName" placeholder="Your name" maxlength="20" value="${esc(myName)}" style="width:260px;text-align:center;font-size:17px">`}
 		</div>
 		${joinCode ? '' : `<div class="center" style="padding:6px 0">
 			<button class="primary" id="hostBtn" style="font-size:19px;padding:14px 28px">Host online</button>
@@ -1268,7 +1285,7 @@ function roomBoxHTML() {
 	</div>`;
 }
 function bindMenu() {
-	const nameOf = () => { const n = ($('menuName') && $('menuName').value.trim()) || ''; if (!n) toast('Type your name first.'); return n; };
+	const nameOf = () => { if (ACCOUNT.profile) return ACCOUNT.profile.name; const n = ($('menuName') && $('menuName').value.trim()) || ''; if (!n) toast('Type your name first.'); return n; };
 	if ($('hostBtn')) $('hostBtn').onclick = () => { const n = nameOf(); if (n) startHosting(n); };
 	if ($('resumeBtn')) $('resumeBtn').onclick = () => {
 		const n = nameOf(); if (!n) return;
@@ -1308,6 +1325,7 @@ async function reclaimSeat() {
 	}
 }
 async function boot() {
+	await ACCOUNT.ready(); // the site needs a login (see account.js)
 	let st = null;
 	try { st = await fetch('api/state', { cache: 'no-store' }).then(r => r.ok ? r.json() : null); } catch {}
 	if (st && st.server) { MODE = 'server'; return reclaimSeat().then(poll); }
