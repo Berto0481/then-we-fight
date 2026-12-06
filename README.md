@@ -27,6 +27,20 @@ cd app/tests        && npm install && npx playwright install chromium && npm tes
 Share a local server with a friend through a free Cloudflare tunnel:
 `cloudflared tunnel --protocol http2 --url http://localhost:8080` (or 8000 for Showdown).
 
+## Where the files come from (our own copies)
+
+The site doesn't depend on Pokémon Showdown being up. It loads from two copies we keep on Cloudflare Pages (free):
+
+- **atwf-showdown.pages.dev**: the Pokémon Showdown files we use: the battle screen (scripts, styles, data), classic
+  sprites, trainers, item and Pokémon icons, battle backgrounds and effects, music and cries. Made by
+  `showdown-mirror/` (GitHub → Actions → **Copy Showdown files**). It runs by itself on the 3rd of every month and
+  can be run by hand any time; only files that changed are downloaded again.
+- **atwf-sprites.pages.dev**: the 3D animated sprites (from pokestats.gg), shrunk to 160 px. Made by `sprites3d/`
+  (Actions → **Build 3D sprites**, by hand).
+
+Both need the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+PeerJS (online play) is served from the site itself (`app/public/vendor/`).
+
 ## Credits and legal
 A free, non-commercial fan project for private play. Not affiliated with or endorsed by Nintendo, Game Freak,
 The Pokémon Company or Smogon. Pokémon is © Nintendo / Game Freak / The Pokémon Company. Please don't monetize it.
