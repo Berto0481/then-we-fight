@@ -214,6 +214,10 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			{ active: false, details: 'Arbok, L50', condition: '135/135' },
 			{ active: false, details: 'Noivern, L50', condition: '0 fnt' }] } }, battleSeat()); BT.plan = plan; return h; });
 		ok(/revive/i.test(rb) && rb.includes('data-sw="3"') && !rb.includes('data-sw="2"'), 'Revival Blessing offers only fainted Pokémon');
+		// New draft from the battle screen: everyone goes back to the draft setup
+		await page.evaluate(() => act('reset'));
+		await page.waitForTimeout(300);
+		ok(await page.evaluate(() => S.phase === 'lobby' && $('battle').style.display === 'none' && $('builder').style.display === 'none' && document.querySelector('main').style.display !== 'none'), 'New draft goes back to the draft setup screen');
 		ok(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
 	} catch (e) {
 		ok(false, String(e && e.stack || e));
