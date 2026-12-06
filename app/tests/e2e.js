@@ -172,7 +172,13 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			await stub();
 			await page.mouse.move(0, 0);
 			await page.hover(sel);
-			const tip = (await page.$eval('.btip', el => el.textContent)).replace(/\s+/g, ' ');
+			// the tooltip can redraw a moment after the hover (viewer catching up): give it a few tries
+			let tip = '';
+			for (let t = 0; t < 8; t++) {
+				tip = (await page.$eval('.btip', el => el.textContent)).replace(/\s+/g, ' ');
+				if (/vs /.test(tip)) break;
+				await page.waitForTimeout(400); await stub(); await page.mouse.move(0, 0); await page.hover(sel);
+			}
 			if (!/vs /.test(tip)) console.log('     calc debug:', await page.evaluate(() => { const me = sideOf(battleSeat()), foe = me === 'p1' ? 'p2' : 'p1'; const vb = viewerBattle(); return JSON.stringify({ foe: vb && vb[foe].active.map(f => f && f.speciesForme), mine: BT.req[me].side.pokemon.filter(p => p.active).map(p => p.details), knows: vb && vb[foe].active.map(f => f && DraftCalc.knows(f.speciesForme)) }); }));
 			ok(/vs .*(%|no effect|no damage calc)/.test(tip), `move tooltip has a damage calc: ${(tip.match(/vs [^·]*·[^%]*%|vs .*no effect/) || [tip])[0]}`);
 			calcSeen = true;

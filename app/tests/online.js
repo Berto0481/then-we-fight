@@ -48,7 +48,7 @@ const w8 = ms => new Promise(r => setTimeout(r, ms));
 		}
 		await host.waitForFunction(() => BT.status && BT.status.phase === 'battle', null, { timeout: 20000 });
 		for (const p of [host, guest]) { await p.waitForFunction(() => BT.req && BT.req[sideOf(battleSeat())], null, { timeout: 20000 }); await p.evaluate(() => battleAct('choose', { choice: 'default' })); }
-		await w8(4000);
+		for (let t = 0; t < 30 && !(/What will/.test(await controls(host)) && /What will/.test(await controls(guest))); t++) await w8(500);
 		ok(/What will/.test(await controls(host)) && /What will/.test(await controls(guest)), 'battle running: both see their moves');
 
 		// both refresh, the host resumes, the guest reconnects on its own, both go back to the battle
