@@ -13,6 +13,7 @@ const hintsOn = () => localStorage.getItem('dr-hints') !== 'off';
 const TH_ID = x => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 let TH_MOVE_ID = null;
 const moveById = id => {
+	if (!BD) return null;
 	if (!TH_MOVE_ID) TH_MOVE_ID = new Map(BD.moves.map(m => [TH_ID(m.n), m]));
 	return TH_MOVE_ID.get(TH_ID(id)) || (BD.moveByName && BD.moveByName.get(String(id).toLowerCase())) || null;
 };

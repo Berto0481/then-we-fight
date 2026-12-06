@@ -242,6 +242,8 @@ async function hbRestore() {
 		try { await hbStart(saved.inputLog || []); } catch (e) { console.error(e); } // (a game that already ended was counted before: HB.counted stops a double count)
 	}
 	BT.status = hbStatus();
+	if (HB.lastSent) HB.lastSent = { p1: 0, p2: 0, spectator: 0 }; // the guest gets the whole battle again
+	hbBroadcast(); // shows "Back to the battle" right away, and tells the guest if it's connected
 }
 // a spectator joined (or got out of step): send them the whole battle so far
 function hbWatchSync(conn) {
@@ -363,7 +365,10 @@ function chooseParty(avail, n) {
 	draw();
 	document.body.appendChild(box);
 }
-function openBattle() {
+async function openBattle() {
+	// move and item data (move buttons, tooltips, type hints): normally loaded by the team builder, but after a
+	// refresh you can come straight back to the battle without opening it
+	if (!BD) { try { await loadBuilderData(); } catch (e) { console.error(e); } }
 	BT.open = true;
 	closePicker && closePicker();
 	$('builder').style.display = 'none';
@@ -502,10 +507,14 @@ function renderControls() {
 		html = `<div class="center sub" style="padding:14px">Waiting for ${esc(names[1 - seat])}…</div>`;
 	} else if (BT.chosen[side]) {
 		html = `<div class="center sub" style="padding:14px">Waiting for ${esc(names[1 - seat])}… <button id="btUndo">Cancel my choice</button></div>`;
-	} else if (req.teamPreview) {
-		html = teamPreviewHTML(req, seat);
 	} else {
-		html = choiceHTML(req, seat);
+		// never leave a blank panel: if drawing the options fails, still offer the moves the simulator allows
+		try { html = req.teamPreview ? teamPreviewHTML(req, seat) : choiceHTML(req, seat); }
+		catch (e) {
+			console.error(e);
+			html = `<h2 class="center">Choose</h2><div class="center">${req.teamPreview ? '<button class="primary" id="btTeamDefault">Start with the default order</button>'
+				: `${((req.active || [])[0] || { moves: [] }).moves.map((m, k) => `<button data-mv="${k + 1}" data-name="${esc(m.move)}" ${m.disabled ? 'disabled' : ''}>${esc(m.move)}</button>`).join(' ')}`}</div>`;
+		}
 	}
 	if (st && st.phase === 'battle') html += `<div class="center" style="padding-top:12px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button class="ghost" id="btTypes">📖 Type chart</button><button class="ghost" id="btForfeit">Forfeit</button></div>`;
 	if (st && st.phase === 'over') html += `<details class="hdetails"><summary>This match so far</summary>${historyHTML(`${NET.code || 'test'}-${st.matchId}`)}</details>`;
@@ -602,6 +611,7 @@ function bindControls(req, seat) {
 	if ($('btSkipAnim')) $('btSkipAnim').onclick = () => { const w = viewerWin(); if (w) w.postMessage({ cmd: 'skip' }, '*'); BT.view.idle = true; renderControls(); };
 	if ($('btUndo')) $('btUndo').onclick = () => { BT.plan = []; battleAct('undo'); };
 	if ($('btTypes')) $('btTypes').onclick = openTypeChart;
+	if ($('btTeamDefault')) $('btTeamDefault').onclick = () => send('default');
 	if ($('btForfeit')) $('btForfeit').onclick = () => { if (confirm('Forfeit this game?')) battleAct('forfeit'); };
 	q2('[data-tp]').forEach(b => b.onclick = () => {
 		const i = Number(b.dataset.tp), k = BT.order.indexOf(i);

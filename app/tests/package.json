@@ -1,9 +1,9 @@
 {
   "name": "and-then-we-fight-tests",
   "private": true,
-  "description": "Engine unit tests and an end-to-end browser test: npm install && npx playwright install chromium && npm test",
+  "description": "Engine unit tests, an end-to-end browser test, and an online host + guest test (refresh and resume mid-battle): npm install && npx playwright install chromium && npm test",
   "scripts": {
-    "test": "node --test engine.test.js && node e2e.js"
+    "test": "node --test engine.test.js && node e2e.js && node online.js"
   },
   "devDependencies": {
     "playwright": "1.63.0"
