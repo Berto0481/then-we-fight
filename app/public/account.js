@@ -304,6 +304,8 @@ const SYNC = {
 	async pull() {
 		if (!ACCOUNT.profile) return;
 		await Promise.all([SYNC.pullBuilds(), SYNC.pullPrefs(), SYNC.pullHistory()]);
+		const theme = localStorage.getItem('dr-theme');
+		if (theme && window.setTheme) window.setTheme(theme === 'night'); // show a day/night choice made on another device right away
 		SYNC.stamp();
 		SYNC.lastPull = Date.now();
 	},

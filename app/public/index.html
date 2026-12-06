@@ -1359,6 +1359,7 @@ boot();
 		if (window.Scene) Scene.setNight(night);
 	};
 	document.getElementById('themeBtn').onclick = () => { night = !night; localStorage.setItem('dr-theme', night ? 'night' : 'day'); apply(); };
+	window.setTheme = n => { if (n !== night) { night = n; apply(); } }; // used when your synced setting arrives from another device
 	apply();
 })();
 </script>
