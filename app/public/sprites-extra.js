@@ -52,7 +52,8 @@ window.SPRITE_EXTRA = (() => {
 	const path = (facing, shiny) => `${facing === 'back' ? 'back/' : ''}${shiny ? 'shiny/' : ''}`;
 	const anim = ([g, id], facing, shiny) => `${ANIM}${GAMES[g]}/${path(facing, shiny)}${id}.webp`;
 	const still = ([, id], facing, shiny) => `${STILL}${path(facing, shiny)}${id}.png`;
-	const mode = () => { try { return localStorage.getItem('dr-sprites') === 'classic' ? 'classic' : '3d'; } catch { return '3d'; } };
+	// Classic unless the player chose 3D in their profile (saved to their account)
+	const mode = () => { try { return localStorage.getItem('dr-sprites') === '3d' ? '3d' : 'classic'; } catch { return 'classic'; } };
 	// view: 'front' | 'back' | 'shiny' | 'back-shiny'
 	const ownUrl = (s, view) => `${OWN_BASE}${s}/${view}.webp`;
 	const view = (facing, shiny) => (facing === 'back' ? 'back' : '') + (facing === 'back' && shiny ? '-' : '') + (shiny ? 'shiny' : '') || 'front';
