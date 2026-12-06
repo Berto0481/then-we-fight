@@ -5,11 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Battle</title>
 <!-- Pokémon Showdown's battle viewer (the one replays use), fed live by And Then We Fight.
+     Loaded from our own copy (atwf-showdown.pages.dev, see showdown-mirror/), so it works when Showdown is down.
      Pokémon Showdown client © Guangcong Luo and contributors, https://github.com/smogon/pokemon-showdown-client -->
-<link rel="stylesheet" href="https://play.pokemonshowdown.com/style/font-awesome.css">
-<link rel="stylesheet" href="https://play.pokemonshowdown.com/style/battle.css">
-<link rel="stylesheet" href="https://play.pokemonshowdown.com/style/replay.css">
-<link rel="stylesheet" href="https://play.pokemonshowdown.com/style/utilichart.css">
+<link rel="stylesheet" href="https://atwf-showdown.pages.dev/style/font-awesome.css">
+<link rel="stylesheet" href="https://atwf-showdown.pages.dev/style/battle.css">
+<link rel="stylesheet" href="https://atwf-showdown.pages.dev/style/replay.css">
+<link rel="stylesheet" href="https://atwf-showdown.pages.dev/style/utilichart.css">
 <style>
 	html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; }
 	body { font: 13px Verdana, Helvetica, Arial, sans-serif; }
@@ -28,22 +29,23 @@
 	#plain .turn { font-weight: bold; margin-top: 6px; border-top: 1px solid #ccd; padding-top: 4px; }
 	#plain .hp { color: #557; }
 </style>
-<script src="https://play.pokemonshowdown.com/js/lib/ps-polyfill.js"></script>
-<script src="https://play.pokemonshowdown.com/config/config.js"></script>
-<script src="https://play.pokemonshowdown.com/js/lib/jquery-1.11.0.min.js"></script>
-<script src="https://play.pokemonshowdown.com/js/lib/html-sanitizer-minified.js"></script>
-<script src="https://play.pokemonshowdown.com/js/battle-sound.js"></script>
-<script src="https://play.pokemonshowdown.com/js/battledata.js"></script>
-<script src="https://play.pokemonshowdown.com/data/pokedex-mini.js"></script>
-<script src="https://play.pokemonshowdown.com/data/pokedex-mini-bw.js"></script>
-<script src="https://play.pokemonshowdown.com/data/graphics.js"></script>
-<script src="https://play.pokemonshowdown.com/data/pokedex.js"></script>
-<script src="https://play.pokemonshowdown.com/data/moves.js"></script>
-<script src="https://play.pokemonshowdown.com/data/abilities.js"></script>
-<script src="https://play.pokemonshowdown.com/data/items.js"></script>
-<script src="https://play.pokemonshowdown.com/data/teambuilder-tables.js"></script>
-<script src="https://play.pokemonshowdown.com/js/battle-tooltips.js"></script>
-<script src="https://play.pokemonshowdown.com/js/battle.js"></script>
+<script src="https://atwf-showdown.pages.dev/js/lib/ps-polyfill.js"></script>
+<script src="https://atwf-showdown.pages.dev/config/config.js"></script>
+<script>if (window.Config) Config.routes.client = 'atwf-showdown.pages.dev'; // sprites, sounds and effects from our copy too</script>
+<script src="https://atwf-showdown.pages.dev/js/lib/jquery-1.11.0.min.js"></script>
+<script src="https://atwf-showdown.pages.dev/js/lib/html-sanitizer-minified.js"></script>
+<script src="https://atwf-showdown.pages.dev/js/battle-sound.js"></script>
+<script src="https://atwf-showdown.pages.dev/js/battledata.js"></script>
+<script src="https://atwf-showdown.pages.dev/data/pokedex-mini.js"></script>
+<script src="https://atwf-showdown.pages.dev/data/pokedex-mini-bw.js"></script>
+<script src="https://atwf-showdown.pages.dev/data/graphics.js"></script>
+<script src="https://atwf-showdown.pages.dev/data/pokedex.js"></script>
+<script src="https://atwf-showdown.pages.dev/data/moves.js"></script>
+<script src="https://atwf-showdown.pages.dev/data/abilities.js"></script>
+<script src="https://atwf-showdown.pages.dev/data/items.js"></script>
+<script src="https://atwf-showdown.pages.dev/data/teambuilder-tables.js"></script>
+<script src="https://atwf-showdown.pages.dev/js/battle-tooltips.js"></script>
+<script src="https://atwf-showdown.pages.dev/js/battle.js"></script>
 <script src="sprites-extra.js?v=__BUILD__"></script>
 </head>
 <body>

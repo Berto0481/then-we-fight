@@ -24,7 +24,7 @@ const w8 = ms => new Promise(r => setTimeout(r, ms));
 			await ctx.addInitScript({ path: path.join(__dirname, 'fakepeer.js') });
 			await ctx.addInitScript(() => { window.ATWF_NO_AUTH = true; });
 			await ctx.route(/gstatic\.com\/firebasejs/, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
-			await ctx.route(/unpkg\.com/, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
+			await ctx.route(/unpkg\.com|vendor\/peerjs/, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
 			const host = await ctx.newPage(), guest = await ctx.newPage();
 			await host.goto(BASE); await host.fill('#menuName', 'Berto'); await host.click('#hostBtn');
 			await host.waitForFunction(() => NET.code);

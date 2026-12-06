@@ -437,7 +437,7 @@ button.nogo { opacity: .6; }
 .phead { position: sticky; top: 0; z-index: 1; background: var(--box2); cursor: default; font-size: 11px; font-weight: 800; color: var(--dim); }
 .psec { padding: 7px 10px 5px; font-weight: 800; font-size: 13px; background: var(--box2); border-bottom: 2px solid var(--frame-in); }
 .irow { grid-template-columns: 24px 170px 1fr; }
-.iicon { width: 24px; height: 24px; display: inline-block; background-image: url('https://play.pokemonshowdown.com/sprites/itemicons-sheet.png'); background-repeat: no-repeat; image-rendering: pixelated; }
+.iicon { width: 24px; height: 24px; display: inline-block; background-image: url('https://atwf-showdown.pages.dev/sprites/itemicons-sheet.png'); background-repeat: no-repeat; image-rendering: pixelated; }
 .irow .iicon:empty:not([style]) { background: none; }
 .cat { font: 700 10px Nunito, sans-serif; padding: 1px 6px; border-radius: 6px; color: #fff; }
 .cat-p { background: #e0603c; } .cat-s { background: #5a7fd6; } .cat-x { background: #8f94a6; }
@@ -492,7 +492,7 @@ header, main, #builder, #battle, .logwrap, .credits, .modal-card, .toast { zoom:
 	fit(); addEventListener('resize', fit);
 })();
 </script>
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="vendor/peerjs.min.js?v=1.5.4"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
@@ -503,7 +503,9 @@ header, main, #builder, #battle, .logwrap, .credits, .modal-card, .toast { zoom:
 const TYPE_COLORS = { Normal:'#9fa19f', Fire:'#e62829', Water:'#2980ef', Electric:'#fac000', Grass:'#3fa129', Ice:'#3dcef3', Fighting:'#ff8000', Poison:'#9141cb', Ground:'#915121', Flying:'#81b9ef', Psychic:'#ef4179', Bug:'#91a119', Rock:'#afa981', Ghost:'#704170', Dragon:'#5060e1', Dark:'#624d4e', Steel:'#60a1b8', Fairy:'#ef70ef', Stellar:'#40b5a5' };
 const STAT_NAMES = ['HP','Atk','Def','SpA','SpD','Spe'];
 const TAGS = { L: 'Legendary', M: 'Mythical', P: 'Paradox', U: 'Ultra Beast' };
-const SPRITE = 'https://play.pokemonshowdown.com/sprites/';
+// our copy of Showdown's files (showdown-mirror/, refreshed monthly); Showdown itself is only a last resort
+const SD_COPY = 'https://atwf-showdown.pages.dev/';
+const SPRITE = SD_COPY + 'sprites/';
 const FALLBACKS = [s => `${SPRITE}ani/${s}.gif`, s => `${SPRITE}gen5ani/${s}.gif`, s => `${SPRITE}home/${s}.png`, s => `${SPRITE}gen5/${s}.png`, s => `${SPRITE}dex/${s}.png`];
 
 let S = null; // server state
@@ -526,11 +528,12 @@ function spriteUrls(s, shiny) {
 	const X = window.SPRITE_EXTRA;
 	if (X && X.alias[s]) s = X.alias[s];
 	const sd = (shiny ? SHINY_FALLBACKS : FALLBACKS).map(f => f(s)); // ends with the non-shiny ones
-	if (!X) return sd;
+	const live = `https://play.pokemonshowdown.com/sprites/${shiny ? 'ani-shiny' : 'ani'}/${s}.gif`; // only if our copy lacks it
+	if (!X) return [...sd, live];
 	const list = [], id = X.ids[s];
 	if (X.use3d(s)) list.push(X.ownUrl(s, shiny ? 'shiny' : 'front'));
 	if (id) list.push(X.anim(id, 'front', shiny), X.still(id, 'front', shiny));
-	return [...list, ...sd];
+	return [...list, ...sd, live];
 }
 const spriteGame = url => (window.SPRITE_EXTRA ? SPRITE_EXTRA.gameOf(url) : '');
 // o: a sprite id, or a Pokémon ({ s, shiny })
