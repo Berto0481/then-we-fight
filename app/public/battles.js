@@ -63,12 +63,37 @@ function hbStatus() {
 // Bo3 match rules: bring up to 6 per game; with more than 6 drafted, the loser of a game bans one of the
 // Pokémon the winner brought (for the rest of the match); first to 2 wins takes the match.
 function draftedTeam(seat) { const p = LOCAL && LOCAL.state.players[seat]; return (p && p.team) || []; }
+// ---------- trainers (cosmetic): the trainer sprite that stands for you in battle ----------
+const TRAINERS = 'red,red-gen7,blue,blue-gen7,leaf-gen3,ethan,lyra,lyra-masters,kris,brendan,may,lucas,dawn,barry,hilbert,hilda,rosa,nate,n,cheren,bianca,calem,serena,shauna,tierno,trevor,elio,selene,hau,gladion,lillie,lillie-z,victor,victor-dojo,gloria,gloria-dojo,hop,marnie,bede,leon,florian-s,juliana-s,nemona-s,arven-s,penny,kieran,carmine,akari,rei,volo,ash,ash-alola,ash-hoenn,serena-anime,liko,roy,cynthia,cynthia-gen7,steven,steven-gen6,wallace,lance,diantha,lysandre,alder,iris,lusamine,guzma,acerola,mallow,lana,kiawe,sophocles,hapu,olivia,kukui,nessa,kabu,bea,allister,opal,piers,raihan,rose,sonia,mustard,peony,iono,geeta,rika,poppy,larry,hassel,grusha,ryme,tulip,katy,brassius,kofu,jacq,sada,turo,briar,drayton,lacey,crispin,amarys,giacomo,mela,atticus,ortega,eri,brock,misty,ltsurge,erika,sabrina,blaine,giovanni,whitney,morty,clair,jasmine,elesa,skyla,roxie,korrina,valerie,olympia,wikstrom,malva,drasna,siebold,zinnia,wally,colress,ghetsis,cyrus,mars,jupiter,teamrocket,rocketgrunt,rocketgruntf,galacticgrunt,plasmagrunt,youngster,lass,acetrainer,acetrainerf,veteran,veteranf,hiker,fisherman,swimmer,swimmerf,beauty,blackbelt,battlegirl,psychic,psychicf,scientist,pokemonranger,pokemonrangerf,dragontamer,kimonogirl,ninjaboy,clown,maid,nurse,doctor,gentleman,lady,richboy,bugcatcher,artist,baker,dancer,musician,guitarist,pilot,worker,policeman,sailor,cowgirl,rancher,skier,jogger,cyclist,tuber,tuberf,camper,picnicker,schoolkid,schoolkidf,twins,pokefan,pokefanf,idol,sage,medium,supernerd'.split(',');
+const trainerImg = t => `https://play.pokemonshowdown.com/sprites/trainers/${t}.png`;
+const trainerName = t => t.replace(/-(gen\d+|s|z|dojo|masters|anime|alola|hoenn)$/, m => ({ '-s': ' (SV)', '-z': ' (Z)', '-dojo': ' (Dojo)', '-masters': ' (Masters)', '-anime': ' (anime)', '-alola': ' (Alola)', '-hoenn': ' (Hoenn)' })[m] || ` (${m.slice(1)})`)
+	.replace(/^./, c => c.toUpperCase()).replace(/^Ltsurge/, 'Lt. Surge').replace(/(acetrainer|rocketgrunt|pokemonranger|swimmer|psychic|veteran|pokefan|schoolkid|tuber)f$/i, '$1 ♀');
+function myTrainer(seat) { const t = localStorage.getItem('dr-trainer-' + seat) || localStorage.getItem('dr-trainer'); return TRAINERS.includes(t) ? t : null; }
+function openTrainerPicker(seat, onPick) {
+	const box = document.createElement('div');
+	box.className = 'modal';
+	let cur = myTrainer(seat);
+	const draw = () => {
+		box.innerHTML = `<div class="panel modal-card party trainerpick" role="dialog" aria-label="Choose your trainer">
+			<h2 style="margin:0 0 4px">Choose your trainer</h2>
+			<div class="sub">The trainer that stands for you in battle. Both players see it. It's just for looks.</div>
+			<div class="trainers">${TRAINERS.map(t => `<button class="trainer ${t === cur ? 'on' : ''}" data-tr="${t}" title="${esc(trainerName(t))}"><img src="${trainerImg(t)}" alt="" loading="lazy"><span>${esc(trainerName(t))}</span></button>`).join('')}</div>
+			<div class="center" style="padding-top:10px;display:flex;gap:8px;justify-content:center"><button class="primary" id="trDone">Done</button><button id="trNone">Use the default</button></div></div>`;
+		box.querySelectorAll('[data-tr]').forEach(b => b.onclick = () => { cur = b.dataset.tr; box.querySelectorAll('.trainer').forEach(x => x.classList.toggle('on', x === b)); });
+		box.querySelector('#trDone').onclick = () => { if (cur) localStorage.setItem('dr-trainer-' + seat, cur); box.remove(); onPick && onPick(cur); };
+		box.querySelector('#trNone').onclick = () => { localStorage.removeItem('dr-trainer-' + seat); box.remove(); onPick && onPick(null); };
+	};
+	draw();
+	box.onclick = e => { if (e.target === box) box.remove(); };
+	document.body.appendChild(box);
+	const on = box.querySelector('.trainer.on'); if (on) on.scrollIntoView({ block: 'center' });
+}
 function monBrief(seat, i) { const e = draftedTeam(seat)[i], f = e && e.final; return f ? { i, n: f.n, s: f.s, shiny: !!f.shiny } : { i, n: '?' }; }
 function bringCount(seat) { return Math.min(6, draftedTeam(seat).length - hbInit().bans[seat].length); }
 function hbSave() {
 	if (MODE !== 'host') return;
 	const h = HB;
-	try { localStorage.setItem('dr-battle', JSON.stringify({ code: NET.code, teams: h.teams, seed: h.seed, inputLog: h.inputLog, score: h.score, game: h.game, doubles: h.doubles, winner: h.winner, counted: h.counted, picks: h.picks, bans: h.bans, banPending: h.banPending, matchWinner: h.matchWinner, matchId: h.matchId })); } catch {}
+	try { localStorage.setItem('dr-battle', JSON.stringify({ code: NET.code, teams: h.teams, seed: h.seed, inputLog: h.inputLog, score: h.score, game: h.game, doubles: h.doubles, winner: h.winner, counted: h.counted, picks: h.picks, avatars: h.avatars || [null, null], bans: h.bans, banPending: h.banPending, matchWinner: h.matchWinner, matchId: h.matchId })); } catch {}
 }
 async function hbStart(replay) {
 	const h = HB;
@@ -79,8 +104,8 @@ async function hbStart(replay) {
 	const names = hbStatus().names;
 	h.battle = new DraftBattleEngine.DraftBattle({
 		doubles: h.doubles, seed: h.seed || undefined,
-		p1: { name: names[0], team: JSON.parse(JSON.stringify(h.teams[0])) },
-		p2: { name: names[1], team: JSON.parse(JSON.stringify(h.teams[1])) },
+		p1: { name: names[0], team: JSON.parse(JSON.stringify(h.teams[0])), avatar: (h.avatars || [])[0] },
+		p2: { name: names[1], team: JSON.parse(JSON.stringify(h.teams[1])), avatar: (h.avatars || [])[1] },
 		onOutput: (who, text) => {
 			if ((who === 'p1' || who === 'p2' || who === 'spectator') && text) BT.logs[who].push(...text.split('\n'));
 			if (who.endsWith('error')) toast(text.replace(/^\[[^\]]*\] /, ''));
@@ -121,6 +146,8 @@ async function hbAction(seat, action, data = {}) {
 		if (picks.some(i => h.bans[seat].includes(i) || !draftedTeam(seat)[i])) return 'You can\'t bring a banned Pokémon.';
 		if (picks.length !== bringCount(seat)) return `Bring ${bringCount(seat)} Pokémon.`;
 		h.teams[seat] = data.team; h.picks[seat] = picks;
+		h.avatars = h.avatars || [null, null];
+		h.avatars[seat] = TRAINERS.includes(data.avatar) ? data.avatar : null;
 		if (h.teams[0] && h.teams[1]) {
 			try { await hbStart(); } catch (e) { console.error(e); h.battle = null; return "Couldn't load the battle engine. Check your connection and try again."; }
 		}
@@ -178,7 +205,7 @@ async function hbRestore() {
 	try { saved = JSON.parse(localStorage.getItem('dr-battle') || 'null'); } catch {}
 	if (!saved || saved.code !== NET.code || !S || S.phase !== 'done') return;
 	HB = { teams: saved.teams, battle: null, seed: saved.seed, inputLog: [], score: saved.score || [0, 0], game: saved.game || 1, doubles: !!saved.doubles, winner: saved.winner || null, counted: !!saved.counted,
-		picks: saved.picks || [null, null], bans: saved.bans || [[], []], banPending: saved.banPending || null, matchWinner: saved.matchWinner ?? null, matchId: saved.matchId || 'm' };
+		picks: saved.picks || [null, null], avatars: saved.avatars || [null, null], bans: saved.bans || [[], []], banPending: saved.banPending || null, matchWinner: saved.matchWinner ?? null, matchId: saved.matchId || 'm' };
 	if (saved.teams[0] && saved.teams[1] && saved.seed) {
 		try { await hbStart(saved.inputLog || []); } catch (e) { console.error(e); } // (a game that already ended was counted before: HB.counted stops a double count)
 	}
@@ -267,7 +294,7 @@ async function sendParty(picks) {
 	saveSets();
 	try { localStorage.setItem('dr-party-' + BUILD.seat, JSON.stringify(picks)); } catch {}
 	if (runsBattles()) toast('Loading the battle engine…');
-	const ok = await battleAct('ready', { team: battleSets(picks), picks });
+	const ok = await battleAct('ready', { team: battleSets(picks), picks, avatar: myTrainer(BUILD.seat) });
 	if (ok) openBattle();
 }
 function chooseParty(avail, n) {

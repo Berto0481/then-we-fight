@@ -358,6 +358,7 @@ function renderBuilder() {
 			<button id="bBack">← Back to draft</button>
 			<h2 style="flex:1;text-align:center">${esc(p.name)}'s team</h2>
 			${other}
+			<button id="bTrainer" class="trainerbtn" title="Choose the trainer that stands for you in battle">${myTrainer(BUILD.seat) ? `<img src="${trainerImg(myTrainer(BUILD.seat))}" alt="">` : '🧑'} Trainer</button>
 			<button id="bRecAll" title="Builds the whole team for you: moves, items, natures, EVs, IVs and Tera, with team synergy">✨ Recommend team</button>
 			${BUILD.undo && BUILD.undo.length ? `<button id="bUndo" title="Go back one recommend">↶ Undo recommend${BUILD.undo.length > 1 ? ` (${BUILD.undo.length})` : ''}</button>` : ''}
 			${typeof battleOK === 'function' && battleOK() ? (BT.status && BT.status.phase === 'battle' ? '<button class="primary" id="bBattle">⚔ Back to the battle</button>' : '<button class="primary" id="bBattle">⚔ Battle!</button>') : ''}
@@ -382,6 +383,7 @@ function renderBuilder() {
 function bindBuilder() {
 	$('bBack').onclick = closeBuilder;
 	$('bRecAll').onclick = () => recommend(null);
+	$('bTrainer').onclick = () => openTrainerPicker(BUILD.seat, () => renderBuilder());
 	if ($('bUndo')) $('bUndo').onclick = () => {
 		const prev = BUILD.undo.pop();
 		BUILD.sets = prev.sets; BUILD.why = prev.why;

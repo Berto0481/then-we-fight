@@ -106,6 +106,13 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		const n = await page.evaluate(c => restoreCode(c), code);
 		ok(n >= 14, `backup code restores every saved build (${n})`);
 
+		// trainer picker: choose Cynthia for seat 1
+		await page.evaluate(() => openBuilder(0));
+		await page.click('#bTrainer');
+		await page.click('[data-tr="cynthia"]');
+		await page.click('#trDone');
+		ok(await page.evaluate(() => myTrainer(0) === 'cynthia'), 'trainer picker saves your trainer');
+
 		// ---- battle: both seats bring 6 of their 7 (the party picker), then play turns
 		for (const seat of [0, 1]) {
 			await page.evaluate(s => { testSeat = s; return openBuilder(s); }, seat);
@@ -126,6 +133,7 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		}
 		await page.waitForFunction(() => BT.status && BT.status.phase === 'battle', null, { timeout: 20000 });
 		ok(true, 'battle starts');
+		ok(await page.evaluate(() => BT.logs.p1.some(l => /^\|player\|p1\|[^|]*\|cynthia/.test(l))), 'your trainer shows in the battle');
 
 		// team preview, then a move: hover it and look for the damage calc
 		let calcSeen = false;

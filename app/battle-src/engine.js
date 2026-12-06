@@ -84,8 +84,8 @@ export class DraftBattle {
 			}
 		};
 		this.battle = new Battle({ format: makeFormat(doubles), seed: this.seed, send });
-		this.battle.setPlayer('p1', { name: p1.name, team: p1.team });
-		this.battle.setPlayer('p2', { name: p2.name, team: p2.team });
+		this.battle.setPlayer('p1', { name: p1.name, team: p1.team, avatar: p1.avatar || undefined });
+		this.battle.setPlayer('p2', { name: p2.name, team: p2.team, avatar: p2.avatar || undefined });
 		this.battle.sendUpdates();
 	}
 	// choice: Showdown choice string, e.g. "move 1", "switch 3", "team 312456", "move 2 terastallize"

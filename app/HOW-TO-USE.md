@@ -118,6 +118,10 @@ Import from text → paste → Save. Challenge your friend and fight.
 Each held item can only be used once per team (items already held drop out of the item list).
 Your builds are saved in your browser, so refreshing doesn't lose them. Nothing you build is sent to your opponent.
 
+**🧑 Trainer** (top bar): pick the trainer sprite that stands for you in battles (about 200 to choose from: game
+characters, gym leaders, champions, trainer classes). Both players see it; it's only for looks and is saved on your
+device.
+
 **✨ Recommend** (new to competitive Pokémon? start here):
 - **✨ Recommend team** (top bar) builds the whole team; **✨ Recommend** on a card builds just that Pokémon.
 - It fills in moves, item, nature, EVs, IVs and Tera Type, and shows **Why this build** on each card.
