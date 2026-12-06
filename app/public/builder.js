@@ -82,9 +82,12 @@ async function recommend(which) {
 	const before = JSON.parse(JSON.stringify(BUILD.sets));
 	let r;
 	try { r = recommendTeam(which); } catch (e) { console.error(e); return toast('Something went wrong building that. Your sets are unchanged.'); }
-	BUILD.undo = before;
+	const after = before.map((s, i) => r.sets[i] || s);
+	const changed = JSON.stringify(after) !== JSON.stringify(before);
+	// every recommend that changes something can be undone, one step at a time, back to your own sets
+	if (changed) (BUILD.undo = BUILD.undo || []).push({ sets: before, why: BUILD.why || {} });
 	BUILD.why = which ? { ...(BUILD.why || {}), ...r.why } : r.why;
-	for (const [i, set] of Object.entries(r.sets)) BUILD.sets[i] = set;
+	BUILD.sets = after;
 	saveSets(); renderBuilder();
 	toast(which ? `Recommended a build for ${BUILD.team[which[0]].final.n}. Undo is at the top.` : 'Recommended builds for the whole team. Undo is at the top.');
 }
@@ -356,7 +359,7 @@ function renderBuilder() {
 			<h2 style="flex:1;text-align:center">${esc(p.name)}'s team</h2>
 			${other}
 			<button id="bRecAll" title="Builds the whole team for you: moves, items, natures, EVs, IVs and Tera, with team synergy">✨ Recommend team</button>
-			${BUILD.undo ? '<button id="bUndo">↶ Undo recommend</button>' : ''}
+			${BUILD.undo && BUILD.undo.length ? `<button id="bUndo" title="Go back one recommend">↶ Undo recommend${BUILD.undo.length > 1 ? ` (${BUILD.undo.length})` : ''}</button>` : ''}
 			${typeof battleOK === 'function' && battleOK() ? (BT.status && BT.status.phase === 'battle' ? '<button class="primary" id="bBattle">⚔ Back to the battle</button>' : '<button class="primary" id="bBattle">⚔ Battle!</button>') : ''}
 			<label class="note"><input type="checkbox" id="bLearn" ${learnableOnly ? 'checked' : ''}> Only list moves each Pokémon can learn</label>
 		</div>
@@ -380,8 +383,9 @@ function bindBuilder() {
 	$('bBack').onclick = closeBuilder;
 	$('bRecAll').onclick = () => recommend(null);
 	if ($('bUndo')) $('bUndo').onclick = () => {
-		BUILD.sets = BUILD.undo; BUILD.undo = null; BUILD.why = {};
-		saveSets(); renderBuilder(); toast('Back to your previous sets.');
+		const prev = BUILD.undo.pop();
+		BUILD.sets = prev.sets; BUILD.why = prev.why;
+		saveSets(); renderBuilder(); toast(BUILD.undo.length ? `Went back one step (${BUILD.undo.length} more to undo).` : 'Back to your sets from before Recommend.');
 	};
 	document.querySelectorAll('[data-rec]').forEach(b => b.onclick = () => recommend([Number(b.dataset.rec)]));
 	$('bImport').onclick = openImport;

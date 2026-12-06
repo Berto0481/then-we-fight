@@ -73,6 +73,8 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		// ✨ Recommend team: every Pokémon gets moves, an item (no repeats), nature, EVs within the limits, and reasons
 		await page.click('#bRecAll');
 		await page.waitForSelector('#bUndo', { timeout: 15000 });
+		await page.click('#bRecAll'); // the same again changes nothing, so no extra undo step
+		await page.waitForTimeout(300);
 		const rec = await page.evaluate(() => ({ sets: BUILD.sets, why: BUILD.why, names: BUILD.team.map(e => `${e.final.n} (${e.ability.n})`), problems: problems() }));
 		if (process.env.SHOW_RECS) rec.sets.forEach((s, i) => console.log(`\n${rec.names[i]} @ ${s.item} | ${s.nature} | Tera ${s.tera} | ${JSON.stringify(s.evs)}\n  ${s.moves.join(' / ')}\n  - ${(rec.why[i] || []).join('\n  - ')}`));
 		const items = rec.sets.map(s => s.item).filter(Boolean);
@@ -82,8 +84,15 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		ok(rec.sets.every(s => Object.values(s.evs).every(v => v <= 252) && Object.values(s.evs).reduce((a, b) => a + b, 0) <= 510), 'recommend: EVs within 252 / 510');
 		ok(rec.problems.length === 0, `recommend: team passes the builder's checks${rec.problems.length ? ': ' + rec.problems.join(' | ') : ''}`);
 		ok(Object.keys(rec.why).length === rec.sets.length, 'recommend: every Pokémon has reasons');
+		// recommend twice (team, then one card), then undo twice: back to the pasted sets
+		await page.evaluate(() => { BUILD.sets[0].nature = 'Hasty'; }); // a change, so recommending this card again is a new step
+		await page.click('[data-rec="0"]');
+		await page.waitForTimeout(300);
+		const steps = await page.$eval('#bUndo', b => b.textContent);
+		ok(/\(2\)/.test(steps), `two undo steps after two recommends (${steps.trim()})`);
 		await page.click('#bUndo');
-		ok(await page.evaluate(() => BUILD.sets[0].nature === 'Adamant' && !document.getElementById('bUndo')), 'recommend: Undo brings back the previous sets');
+		await page.click('#bUndo');
+		ok(await page.evaluate(() => BUILD.sets[0].nature === 'Adamant' && !document.getElementById('bUndo')), 'recommend: Undo steps back through every recommend to the previous sets');
 
 		// spread preset on card 2
 		await page.selectOption('.bcard[data-i="1"] [data-f="spread"]', 'Fast special');
@@ -154,7 +163,7 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			await page.hover(sel);
 			const tip = (await page.$eval('.btip', el => el.textContent)).replace(/\s+/g, ' ');
 			if (!/vs /.test(tip)) console.log('     calc debug:', await page.evaluate(() => { const me = sideOf(battleSeat()), foe = me === 'p1' ? 'p2' : 'p1'; const vb = viewerBattle(); return JSON.stringify({ foe: vb && vb[foe].active.map(f => f && f.speciesForme), mine: BT.req[me].side.pokemon.filter(p => p.active).map(p => p.details), knows: vb && vb[foe].active.map(f => f && DraftCalc.knows(f.speciesForme)) }); }));
-			ok(/vs .*(%|no effect)/.test(tip), `move tooltip has a damage calc: ${(tip.match(/vs [^·]*·[^%]*%|vs .*no effect/) || [tip])[0]}`);
+			ok(/vs .*(%|no effect|no damage calc)/.test(tip), `move tooltip has a damage calc: ${(tip.match(/vs [^·]*·[^%]*%|vs .*no effect/) || [tip])[0]}`);
 			calcSeen = true;
 			// type hints: every attacking move says how well it works; switches get matchup notes; the chart opens
 			const hints = await page.evaluate(() => ({

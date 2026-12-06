@@ -664,7 +664,7 @@ function calcHTML(m, slot) {
 		const bulk = m.c === 'Physical' ? 'def' : 'spd';
 		const lo = DraftCalc.damage(att, { species: f.speciesForme, opts: { ...base, nature: 'Serious' } }, m.n, field);
 		const hi = DraftCalc.damage(att, { species: f.speciesForme, opts: { ...base, evs: { hp: 252, [bulk]: 252 }, nature: bulk === 'def' ? 'Bold' : 'Calm' } }, m.n, field);
-		if (!lo || !hi) return '';
+		if (!lo || !hi) return `<div class="tt-row calc muted">vs ${esc(f.speciesForme)}: no damage calc for this matchup (the calculator doesn't know this Pokémon or move yet)</div>`;
 		const pct = r => r.max === 0 ? 'no effect' : `${Math.round(r.min / r.hp * 1000) / 10}–${Math.round(r.max / r.hp * 1000) / 10}%`;
 		const left = f.maxhp ? Math.round(f.hp / f.maxhp * 100) : 100;
 		const ko = r => r.max === 0 ? '' : r.min / r.hp * 100 >= left ? ' <b class="ko">KO</b>' : r.max / r.hp * 100 >= left ? ' <b class="ko">maybe KO</b>' : '';
