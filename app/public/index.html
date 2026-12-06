@@ -1124,10 +1124,15 @@ function queryWith(join, watch) {
 const shareLink = code => location.origin + queryWith(code);
 const watchLink = code => location.origin + queryWith(code, true);
 let DATA = null; // { mons, abil }
+const DISABLED_FORMS = /^(arceus|silvally)-/;
 async function loadData() {
 	if (!DATA) {
 		const get = f => fetch(`data/${f}.json?v=__BUILD__`).then(r => r.json());
-		const [mons, abil, moves, learn] = await Promise.all([get('pokemon'), get('abilities'), get('moves'), get('learnsets')]);
+		const [all, abil, moves, learn] = await Promise.all([get('pokemon'), get('abilities'), get('moves'), get('learnsets')]);
+		// House rule (for now): Arceus and Silvally only in their normal type. Their type forms are switched off
+		// everywhere: draft pools, evolution choices, team builder, favorite Pokémon (the battle keeps them Normal too).
+		const off = m => DISABLED_FORMS.test(m.s);
+		const mons = all.filter(m => !off(m)).map(m => ({ ...m, e: (m.e || []).filter(x => !off(x)), v: (m.v || []).filter(x => !off(x)) }));
 		DATA = { mons, abil, moveData: { moves, learn } };
 	}
 	return DATA;

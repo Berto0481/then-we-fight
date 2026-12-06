@@ -289,6 +289,11 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			box.remove(); ACCOUNT.profile = prof; return out;
 		});
 		ok(adm.removes === 'B' && adm.bad === 1 && adm.invite === 'abcdefgh', `admin page: members, flagged motto, invite code (${JSON.stringify(adm)})`);
+		// Arceus and Silvally: only their normal forms anywhere
+		const arc = await page.evaluate(async () => { const { mons } = await loadData(); const ids = [];
+			for (const m of mons) for (const x of [m, ...(m.e || []), ...(m.v || [])]) if (/^(arceus|silvally)/.test(x.s)) ids.push(x.s);
+			return [...new Set(ids)].sort().join(','); });
+		ok(arc === 'arceus,silvally', `Arceus / Silvally type forms are switched off (${arc})`);
 		ok(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
 	} catch (e) {
 		ok(false, String(e && e.stack || e));

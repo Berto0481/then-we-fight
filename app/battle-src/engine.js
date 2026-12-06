@@ -21,6 +21,13 @@ function makeFormat(doubles) {
 		s.types = target.set.fusionTypes.slice(0, 2);
 		return s;
 	};
+	// House rule: Arceus and Silvally are always their normal (Normal) type, whatever plate or memory they hold.
+	// (Their other type forms are switched off for now.) Runs last, so it wins over Multitype / RKS System.
+	fmt.onTypePriority = -10;
+	fmt.onType = function (types, pokemon) {
+		if (['Arceus', 'Silvally'].includes(pokemon.baseSpecies.baseSpecies) && !pokemon.transformed) return pokemon.types;
+		return types;
+	};
 	fmt.onSwitchIn = function (pokemon) {
 		const shown = pokemon.illusion || pokemon;
 		if (!shown.set.fusionTypes) return;
