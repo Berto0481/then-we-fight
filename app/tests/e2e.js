@@ -151,6 +151,21 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			if (!/vs /.test(tip)) console.log('     calc debug:', await page.evaluate(() => { const me = sideOf(battleSeat()), foe = me === 'p1' ? 'p2' : 'p1'; const vb = viewerBattle(); return JSON.stringify({ foe: vb && vb[foe].active.map(f => f && f.speciesForme), mine: BT.req[me].side.pokemon.filter(p => p.active).map(p => p.details), knows: vb && vb[foe].active.map(f => f && DraftCalc.knows(f.speciesForme)) }); }));
 			ok(/vs .*(%|no effect)/.test(tip), `move tooltip has a damage calc: ${(tip.match(/vs [^·]*·[^%]*%|vs .*no effect/) || [tip])[0]}`);
 			calcSeen = true;
+			// type hints: every attacking move says how well it works; switches get matchup notes; the chart opens
+			const hints = await page.evaluate(() => ({
+				moves: [...document.querySelectorAll('#bcontrols .bmove-btn')].map(b => [b.dataset.name, (b.querySelector('.eff') || {}).textContent || '', (BD.moveByName.get(b.dataset.name.toLowerCase()) || {}).c]),
+				sw: [...document.querySelectorAll('#bcontrols .bmon .swhint')].map(x => x.textContent),
+			}));
+			if (process.env.SHOW_HINTS) console.log('     hints:', JSON.stringify(hints));
+			if (!hints.sw.length) console.log('     foe debug:', await page.evaluate(() => JSON.stringify({ foes: foeActives(battleSeat()), opp: (S.players[1 - battleSeat()].team || []).map(e => e.final && e.final.n), view: foeView(battleSeat()) })));
+			ok(hints.moves.filter(m => m[2] !== 'Status' && !/Seismic Toss|Night Shade|Super Fang|Endeavor|Counter|Mirror Coat|Metal Burst|Final Gambit|Ruination/.test(m[0])).every(m => m[1]), 'type hints on every attacking move');
+			ok(hints.sw.length > 0, 'switch buttons show matchup notes');
+			await page.click('#btTypes');
+			ok(await page.$eval('.typechart', el => el.querySelectorAll('.tcgrid td').length === 324 && /Against/.test(el.textContent)), 'type chart opens with the 18×18 grid and the current foe');
+			await page.click('#tcClose');
+			await page.uncheck('#hintsOn');
+			ok(await page.evaluate(() => !document.querySelector('#bcontrols .eff') && !document.querySelector('#bcontrols .swhint')), 'Type hints switch turns them off');
+			await page.check('#hintsOn');
 			// and a full turn goes through
 			await page.click(sel);
 			await page.waitForTimeout(400);

@@ -375,8 +375,10 @@ function renderBattle(forceFrame) {
 		${st && st.timer ? `<div class="timers"><span>${esc(names[0])} <b data-timer="0"></b></span> <span>${esc(names[1])} <b data-timer="1"></b></span></div>` : ''}</div>
 		${MODE === 'test' ? `<button id="btSwap">Play as ${esc(names[1 - seat])}</button>` : ''}
 		<div class="vols"><label title="Battle music">🎵 <input type="range" min="0" max="100" step="5" id="volMusic" value="${BT.vol.music}"></label>
-		<label title="Sound effects">🔊 <input type="range" min="0" max="100" step="5" id="volFx" value="${BT.vol.fx}"></label></div>`;
+		<label title="Sound effects">🔊 <input type="range" min="0" max="100" step="5" id="volFx" value="${BT.vol.fx}"></label>
+		<label class="hintsw" title="Shows how well each move works on the foe, and which Pokémon match up well to switch in (only you see this)"><input type="checkbox" id="hintsOn" ${hintsOn() ? 'checked' : ''}> Type hints</label></div>`;
 	$('btBack').onclick = () => { if (watching()) BT.watchClosed = true; closeBattle(); };
+	$('hintsOn').onchange = e => { localStorage.setItem('dr-hints', e.target.checked ? 'on' : 'off'); renderControls(); };
 	const setVol = () => {
 		BT.vol = { music: Number($('volMusic').value), fx: Number($('volFx').value) };
 		localStorage.setItem('dr-vol-music', BT.vol.music); localStorage.setItem('dr-vol-fx', BT.vol.fx);
@@ -430,7 +432,7 @@ function renderControls() {
 	} else {
 		html = choiceHTML(req, seat);
 	}
-	if (st && st.phase === 'battle') html += `<div class="center" style="padding-top:12px"><button class="ghost" id="btForfeit">Forfeit</button></div>`;
+	if (st && st.phase === 'battle') html += `<div class="center" style="padding-top:12px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button class="ghost" id="btTypes">📖 Type chart</button><button class="ghost" id="btForfeit">Forfeit</button></div>`;
 	if (st && st.phase === 'over') html += `<details class="hdetails"><summary>This match so far</summary>${historyHTML(`${NET.code || 'test'}-${st.matchId}`)}</details>`;
 	hideTip();
 	box.innerHTML = html;
@@ -467,8 +469,8 @@ function choiceHTML(req, seat) {
 	// Revival Blessing: the user's slot asks for a fainted Pokémon to bring back instead of a switch
 	const reviving = !!(req.forceSwitch && (mons.filter(p => p.active)[slot] || {}).reviving);
 	const switchable = mons.map((p, i) => ({ p, i: i + 1 })).filter(x => !x.p.active && x.p.condition.endsWith(' fnt') === reviving && !BT.plan.includes(`switch ${x.i}`));
-	const switches = list => `<div class="bmons">${list.map(x => { const f = monFromDetails(seat, x.p.details) || {};
-		return `<button class="bmon" data-sw="${x.i}" data-tip-mon="${x.i}">${f.s ? sprite(f) : ''}<b>${esc(x.p.details.split(',')[0])}</b><span class="hp">${hpText(x.p.condition)}</span></button>`; }).join('')}</div>`;
+	const switches = list => { const hints = reviving ? {} : switchHints(seat, list); return `<div class="bmons">${list.map(x => { const f = monFromDetails(seat, x.p.details) || {};
+		return `<button class="bmon" data-sw="${x.i}" data-tip-mon="${x.i}">${f.s ? sprite(f) : ''}<b>${esc(x.p.details.split(',')[0])}</b><span class="hp">${hpText(x.p.condition)}</span>${hints[x.i] || ''}</button>`; }).join('')}</div>`; };
 	const activeMon = mons.filter(p => p.active)[slot];
 	const who = activeMon ? activeMon.details.split(',')[0] : '';
 	if (req.forceSwitch) {
@@ -491,10 +493,11 @@ function choiceHTML(req, seat) {
 		const type = info ? info.t : '';
 		const off = m.disabled || (m.pp === 0 && m.maxpp);
 		return `<button class="bmove-btn" data-mv="${k + 1}" data-tip-move="${esc(m.move)}" data-target-kind="${m.target || ''}" data-name="${esc(m.move)}" ${off ? 'disabled' : ''} style="--mc:${TYPE_COLORS[type] || '#9aa3b8'}">
-			<b>${esc(m.move)}</b><span>${type ? `${type}` : ''}${m.maxpp ? ` · ${m.pp}/${m.maxpp} PP` : ''}</span></button>`;
+			<b>${esc(m.move)}</b><span>${type ? `${type}` : ''}${m.maxpp ? ` · ${m.pp}/${m.maxpp} PP` : ''}</span>${moveHintHTML(seat, act, k, activeMon)}</button>`;
 	}).join('');
 	const tera = act.canTerastallize ? `<label class="note tera"><input type="checkbox" id="btTera" ${BT.tera ? 'checked' : ''}> Terastallize (${esc(act.canTerastallize)})</label>` : '';
 	return `<h2 class="center">What will ${esc(who)} do?</h2>
+		${act.trapped ? '' : stayHint(seat, activeMon, switchable)}
 		<div class="bmovegrid">${moves}</div>${tera}
 		<h3 class="center" style="margin:14px 0 4px">${act.trapped ? `${esc(who)} can't switch out` : 'Switch'}</h3>
 		${act.trapped ? '' : switches(switchable)}
@@ -522,6 +525,7 @@ function bindControls(req, seat) {
 	document.querySelectorAll('#bcontrols [data-ban]').forEach(b => b.onclick = () => { if (confirm(`Ban ${b.textContent.trim()} for the rest of the match?`)) battleAct('ban', { index: Number(b.dataset.ban) }); });
 	if ($('btSkipAnim')) $('btSkipAnim').onclick = () => { const w = viewerWin(); if (w) w.postMessage({ cmd: 'skip' }, '*'); BT.view.idle = true; renderControls(); };
 	if ($('btUndo')) $('btUndo').onclick = () => { BT.plan = []; battleAct('undo'); };
+	if ($('btTypes')) $('btTypes').onclick = openTypeChart;
 	if ($('btForfeit')) $('btForfeit').onclick = () => { if (confirm('Forfeit this game?')) battleAct('forfeit'); };
 	q2('[data-tp]').forEach(b => b.onclick = () => {
 		const i = Number(b.dataset.tp), k = BT.order.indexOf(i);
