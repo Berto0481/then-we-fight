@@ -277,17 +277,26 @@ function chooseParty(avail, n) {
 	for (const i of avail) if (chosen.length < n && !chosen.includes(i)) chosen.push(i);
 	const box = document.createElement('div');
 	box.className = 'modal';
+	let why = null;
 	const draw = () => {
 		box.innerHTML = `<div class="panel modal-card party" role="dialog" aria-label="Choose your party">
 			<h2 style="margin:0 0 4px">Choose your ${n}</h2>
 			<div class="sub">Pick ${n} of your ${avail.length} Pokémon for this game.${myBans(BUILD.seat).length ? ` Banned this match: ${myBans(BUILD.seat).map(i => esc(BUILD.team[i].final.n)).join(', ')}.` : ''}</div>
 			<div class="bmons">${avail.map(i => { const f = BUILD.team[i].final; const on = chosen.includes(i);
 				return `<button class="bmon ${on ? 'on' : ''}" data-party="${i}">${sprite(f)}<b>${esc(f.n)}</b>${on ? '<span class="ord">✓</span>' : ''}</button>`; }).join('')}</div>
-			<div class="center" style="padding-top:10px"><button class="primary" id="partyGo" ${chosen.length === n ? '' : 'disabled'}>⚔ Battle with these ${n}</button> <button id="partyCancel">Cancel</button></div></div>`;
+			${why ? `<details class="bwhy" open><summary>Why these ${n}</summary><ul>${why.map(w => `<li>${esc(w)}</li>`).join('')}</ul></details>` : ''}
+			<div class="center" style="padding-top:10px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button id="partyRec" title="Picks the best ${n} from your builds: strength, shared weaknesses, coverage against their team, and roles">✨ Recommend ${n}</button>
+				<button class="primary" id="partyGo" ${chosen.length === n ? '' : 'disabled'}>⚔ Battle with these ${n}</button> <button id="partyCancel">Cancel</button></div></div>`;
+		box.querySelector('#partyRec').onclick = async () => {
+			try { await loadRecommendData(); } catch (e) { return toast("Couldn't load the recommendation data. Check your connection and try again."); }
+			const r = recommendParty(avail, n);
+			if (!r) return;
+			chosen = r.picks.slice(); why = r.why; draw();
+		};
 		box.querySelectorAll('[data-party]').forEach(b => b.onclick = () => {
 			const i = Number(b.dataset.party), k = chosen.indexOf(i);
 			if (k >= 0) chosen.splice(k, 1); else if (chosen.length < n) chosen.push(i); else { chosen.shift(); chosen.push(i); }
-			draw();
+			why = null; draw();
 		});
 		box.querySelector('#partyCancel').onclick = () => box.remove();
 		box.querySelector('#partyGo').onclick = () => { box.remove(); sendParty(chosen.slice().sort((a, b) => a - b)); };

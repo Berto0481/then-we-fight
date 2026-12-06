@@ -107,6 +107,11 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			ok(probs.length === 0, `seat ${seat}: recommended team is battle-ready${probs.length ? ': ' + probs.join(' | ') : ''}`);
 			await page.click('#bBattle');
 			await page.waitForSelector('.modal-card.party');
+			await page.click('#partyRec'); // ✨ Recommend 6
+			await page.waitForSelector('.modal-card.party .bwhy');
+			const party = await page.evaluate(() => ({ on: document.querySelectorAll('.modal-card.party .bmon.on').length, why: [...document.querySelectorAll('.modal-card.party .bwhy li')].map(l => l.textContent) }));
+			if (process.env.SHOW_RECS) console.log('     party:', JSON.stringify(party));
+			ok(party.on === 6 && party.why.some(w => w.startsWith('Sits out')), `seat ${seat}: Recommend 6 picks 6 and says who sits out and why`);
 			await page.click('.modal-card.party button.primary');
 			await page.waitForTimeout(300);
 		}

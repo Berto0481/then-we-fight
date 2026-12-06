@@ -129,6 +129,10 @@ Your builds are saved in your browser, so refreshing doesn't lose them. Nothing 
   team is slow, weather teams use their weather, and Doubles gets Protect, Fake Out, Tailwind and spread moves.
   Your opponent's visible Pokémon count extra when it picks coverage moves.
 - Fusion Draft follows the slot rules (each move from the right fused Pokémon).
+- **✨ Recommend 6** (in the "Choose your 6" window, when you drafted more than 6): picks the best group from your
+  builds, judging stats and how finished each build is, shared weaknesses, coverage against the opponent's visible
+  Pokémon (minus any you banned), answers to each of their Pokémon, and roles (hazards, hazard removal, speed control,
+  weather setter plus users). It explains who sits out and why, and suggests a lead. You can still change the picks.
 - **↶ Undo recommend** puts your previous sets back. You can still tweak anything after.
 
 **Import paste or backup** (under the Showdown paste):

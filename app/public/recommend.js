@@ -596,3 +596,101 @@ function recommendTeam(which) {
 	if (ctx.weather) for (const i of which) if (!WEATHER_AB[profiles[i].ab] && plans[i].attacks.some(a => (ctx.weather === 'sun' && a.type === 'Fire') || (ctx.weather === 'rain' && a.type === 'Water'))) out.why[i].push(`Uses the team's ${ctx.weather}`);
 	return out;
 }
+
+// ---------- ✨ Recommend 6: which Pokémon to bring (Bo3 party picker) ----------
+// Tries every group of `n` out of the available Pokémon and scores it on: how strong each one is (stats and how
+// finished its build is), shared weaknesses, attack coverage (the opponent's visible Pokémon count extra), answers to
+// each opposing Pokémon, and team roles (hazards, hazard removal, speed control, weather setter + users).
+const ABSORB_AB = { Levitate: 'Ground', 'Earth Eater': 'Ground', 'Flash Fire': 'Fire', 'Well-Baked Body': 'Fire', 'Water Absorb': 'Water',
+	'Storm Drain': 'Water', 'Dry Skin': 'Water', 'Volt Absorb': 'Electric', 'Lightning Rod': 'Electric', 'Motor Drive': 'Electric', 'Sap Sipper': 'Grass' };
+const WEATHER_USERS = { sun: ['Chlorophyll', 'Solar Power', 'Protosynthesis', 'Flower Gift', 'Harvest', 'Leaf Guard'], rain: ['Swift Swim', 'Rain Dish', 'Dry Skin', 'Hydration'],
+	sand: ['Sand Rush', 'Sand Force', 'Sand Veil'], snow: ['Slush Rush', 'Ice Body', 'Snow Cloak', 'Ice Face'] };
+function recommendParty(avail, n) {
+	const doubles = S.settings.format === 'doubles';
+	const ctx = teamContext(BUILD.team.map(profile), doubles);
+	const oppBanned = new Set(((typeof BT !== 'undefined' && BT.status && BT.status.bans && BT.status.bans[1 - BUILD.seat]) || []).map(b => b.n));
+	const opp = ((S.players[1 - BUILD.seat] || {}).team || []).map(e => e.final).filter(f => f && f.t && !oppBanned.has(f.n)); // what you can see of theirs, minus what's banned
+	const info = {};
+	for (const i of avail) {
+		const entry = BUILD.team[i], P = profile(entry), set = BUILD.sets[i] || { moves: [] };
+		const moves = set.moves.map(m => m && BD.moveByName.get(m.toLowerCase())).filter(Boolean);
+		const attacks = moves.filter(m => m.c !== 'Status').map(m => ({ m, type: moveType(m, P), v: attackValue(m, P, ctx) }));
+		const def = {};
+		for (const t of R_TYPES) def[t] = ABSORB_AB[P.ab] === t ? 0 : effOf(t, P.types);
+		const bst = P.st.reduce((a, b) => a + b, 0);
+		const has = ch => moves.some(m => tagged(m, ch));
+		info[i] = {
+			P, name: entry.final.n, attacks, def, bst,
+			strength: bst / 100 + Math.min(4, moves.length) * 0.25 + (set.item ? 0.3 : 0) + (attacks.length ? 0 : -1.5),
+			hazard: has('K'), removal: has('C'), pivot: has('V'),
+			speed: set.item === 'Choice Scarf' || moves.some(m => (mm(m.n).p || 0) > 0 && m.c !== 'Status') || has('Q') || has('A') || moves.some(m => m.n === 'Thunder Wave' || m.n === 'Icy Wind' || m.n === 'Electroweb'),
+			fakeOut: moves.some(m => m.n === 'Fake Out'),
+			phys: attacks.some(a => a.m.c === 'Physical'), spec: attacks.some(a => a.m.c === 'Special'),
+			weather: WEATHER_AB[P.ab] || null, weatherUser: Object.keys(WEATHER_USERS).find(w => WEATHER_USERS[w].includes(P.ab)) || null,
+		};
+	}
+	const parts = group => {
+		const g = group.map(i => info[i]);
+		const out = { strength: 0, weak: 0, coverage: 0, answers: 0, roles: 0 };
+		out.strength = g.reduce((a, x) => a + x.strength, 0);
+		for (const t of R_TYPES) {
+			const weak = g.filter(x => x.def[t] >= 2).length, resist = g.filter(x => x.def[t] <= 0.5).length;
+			if (weak - resist >= 2) out.weak -= (weak - resist - 1) * 1.2;
+			if (weak >= 3) out.weak -= 0.8;
+		}
+		const targets = [...R_TYPES.map(t => [[t], 1]), ...opp.map(f => [f.t.slice(0, 2), 2.5])];
+		for (const [types, w] of targets) {
+			let best = 0;
+			for (const x of g) for (const a of x.attacks) best = Math.max(best, effOf(a.type, types));
+			out.coverage += (best >= 2 ? 0.5 : best >= 1 ? 0 : -0.7) * w * 0.4;
+		}
+		for (const f of opp) {
+			const walls = g.some(x => f.t.slice(0, 2).every(t => x.def[t] <= 0.5));
+			const hits = g.some(x => x.attacks.some(a => effOf(a.type, f.t.slice(0, 2)) >= 2));
+			out.answers += (walls ? 0.6 : -0.3) + (hits ? 0.6 : -0.6);
+		}
+		if (!doubles) { if (g.some(x => x.hazard)) out.roles += 1; if (g.some(x => x.removal)) out.roles += 0.5; }
+		if (g.some(x => x.speed)) out.roles += 0.8;
+		if (g.some(x => x.phys) && g.some(x => x.spec)) out.roles += 0.6;
+		if (doubles && g.some(x => x.fakeOut)) out.roles += 0.6;
+		const setters = new Set(g.map(x => x.weather).filter(Boolean));
+		for (const x of g) if (x.weatherUser) out.roles += setters.has(x.weatherUser) ? 1 : -0.3;
+		for (const w of setters) out.roles += g.some(x => x.weatherUser === w || (x !== g.find(y => y.weather === w) && x.attacks.some(a => (w === 'sun' && a.type === 'Fire') || (w === 'rain' && a.type === 'Water')))) ? 0.6 : 0;
+		return out;
+	};
+	const total = p => p.strength + p.weak + p.coverage + p.answers + p.roles;
+	// every group of n
+	let best = null;
+	const all = [];
+	const walk = (start, group) => {
+		if (group.length === n) { const p = parts(group), s = total(p); all.push({ group: group.slice(), p, s }); if (!best || s > best.s) best = { group: group.slice(), p, s }; return; }
+		for (let k = start; k < avail.length; k++) { group.push(avail[k]); walk(k + 1, group); group.pop(); }
+	};
+	walk(0, []);
+	if (!best) return null;
+	// reasons
+	const g = best.group.map(i => info[i]);
+	const why = [];
+	const weakTypes = R_TYPES.filter(t => g.filter(x => x.def[t] >= 2).length - g.filter(x => x.def[t] <= 0.5).length >= 2);
+	const covered = opp.filter(f => g.some(x => x.attacks.some(a => effOf(a.type, f.t.slice(0, 2)) >= 2))).map(f => f.n);
+	if (opp.length) why.push(covered.length === opp.length ? `Has a super effective hit on all ${opp.length} of their Pokémon` : `Super effective hits on ${covered.length} of their ${opp.length} Pokémon${covered.length < opp.length ? ` (nothing for ${opp.filter(f => !covered.includes(f.n)).map(f => f.n).join(', ')})` : ''}`);
+	why.push(weakTypes.length ? `Watch out for ${weakTypes.join(', ')}: several share that weakness` : 'No weakness shared by most of the team');
+	const roles = [];
+	const named = (k, label) => { const x = g.find(y => y[k]); if (x) roles.push(`${label}: ${x.name}`); };
+	if (!doubles) { named('hazard', 'hazards'); named('removal', 'hazard removal'); }
+	named('speed', 'speed control'); if (doubles) named('fakeOut', 'Fake Out');
+	const setter = g.find(x => x.weather); if (setter) roles.push(`${setter.weather} from ${setter.name}`);
+	if (roles.length) why.push(`Roles: ${roles.join(', ')}`);
+	// why each left-out Pokémon sits out: the part that drops most in the best group that includes it
+	const LABEL = { strength: 'lower stats or a less finished build', weak: 'it stacks weaknesses with the others', coverage: 'it adds less coverage', answers: 'others handle their Pokémon better', roles: 'the team loses a role without the one it would replace' };
+	for (const i of avail.filter(i => !best.group.includes(i))) {
+		const alt = all.filter(c => c.group.includes(i)).sort((a, b) => b.s - a.s)[0];
+		if (!alt) continue;
+		const drop = Object.keys(LABEL).map(k => [k, alt.p[k] - best.p[k]]).sort((a, b) => a[1] - b[1])[0];
+		why.push(`Sits out: ${info[i].name} (${LABEL[drop[0]]})`);
+	}
+	// a lead: hazard setter, Fake Out user, or the best answer to their team
+	const lead = (!doubles && g.find(x => x.hazard)) || (doubles && g.find(x => x.fakeOut)) || g.slice().sort((a, b) => b.strength - a.strength)[0];
+	if (lead) why.push(`Lead idea: ${lead.name}${lead.hazard ? ' (sets hazards early)' : lead.fakeOut ? ' (Fake Out on turn 1)' : ''}`);
+	return { picks: best.group, why };
+}
