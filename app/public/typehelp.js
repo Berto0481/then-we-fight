@@ -3,7 +3,8 @@
 //   - switch buttons say who matches up well, and one gets a ⭐ suggestion
 //   - a type chart you can open any time, starting with what works against the current foe
 // Only uses what both players can see: the foe's species, types (incl. Fusion types, Tera, type changes), and any
-// revealed ability or item. Each player can turn it off for themselves ("Type hints" in the battle header).
+// revealed ability or item. A fainted foe counts as gone, so while both sides pick replacements there are no hints at
+// all: the other player's pick is unknown until both are sent out. Each player can turn it off for themselves ("Type hints" in the battle header).
 'use strict';
 
 const hintsOn = () => localStorage.getItem('dr-hints') !== 'off';
@@ -24,7 +25,8 @@ function foeView(seat) {
 	return names.map((name, k) => {
 		if (!name) return null;
 		const f = vb && vb[foe] && vb[foe].active ? vb[foe].active[k] : null;
-		if (f && f.hp === 0) return null;
+		if (f && (f.hp === 0 || f.fainted)) return null;
+		if (f && f.speciesForme && f.speciesForme.split('-')[0] !== name.split('-')[0] && !f.volatiles?.transform) return null; // the viewer hasn't caught up with the log yet: don't guess
 		const species = (f && f.speciesForme) || name;
 		const fins = oppTeam.map(e => e.final).filter(Boolean);
 		const drafted = fins.find(x => x.n === species || x.n === name) || fins.find(x => name.startsWith(x.n.split('-')[0]));

@@ -508,6 +508,7 @@ function foeActives(seat) { // names of the foe's active Pokémon by slot, read 
 	for (const line of BT.logs[sideOf(seat)]) {
 		const a = line.split('|');
 		if (['switch', 'drag', 'replace'].includes(a[1]) && a[2].startsWith(foe)) out[a[2][2] === 'b' ? 1 : 0] = a[2].split(': ')[1];
+		if (a[1] === 'faint' && a[2].startsWith(foe)) out[a[2][2] === 'b' ? 1 : 0] = null; // fainted: that slot is empty until they send someone out
 	}
 	return (BT.status && BT.status.doubles) ? [out[0], out[1]] : [out[0]];
 }

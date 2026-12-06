@@ -166,6 +166,16 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			await page.uncheck('#hintsOn');
 			ok(await page.evaluate(() => !document.querySelector('#bcontrols .eff') && !document.querySelector('#bcontrols .swhint')), 'Type hints switch turns them off');
 			await page.check('#hintsOn');
+			// a fainted foe is gone: no hints about it (and so nothing while both sides pick their next Pokémon)
+			const afterFaint = await page.evaluate(() => {
+				const seat = battleSeat(), me = sideOf(seat), foe = me === 'p1' ? 'p2' : 'p1', key = me;
+				const name = foeActives(seat)[0], saved = BT.logs[key];
+				BT.logs[key] = saved.concat([`|faint|${foe}a: ${name}`]);
+				const n = foeView(seat).filter(Boolean).length;
+				BT.logs[key] = saved;
+				return { name, n };
+			});
+			ok(afterFaint.name && afterFaint.n === 0, `no type hints about a fainted foe (${afterFaint.name})`);
 			// and a full turn goes through
 			await page.click(sel);
 			await page.waitForTimeout(400);
