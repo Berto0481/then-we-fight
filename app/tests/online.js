@@ -61,10 +61,11 @@ const w8 = ms => new Promise(r => setTimeout(r, ms));
 		const hc = await controls(host), gc = await controls(guest);
 		ok(/What will/.test(hc), `after refresh + resume, the host sees their moves (${hc.replace(/\s+/g, ' ').trim().slice(0, 40)})`);
 		ok(/What will/.test(gc), `after refresh + resume, the guest sees their moves (${gc.replace(/\s+/g, ' ').trim().slice(0, 40)})`);
-		const turn = await host.evaluate(() => BT.logs[sideOf(battleSeat())].filter(l => l.startsWith('|turn|')).length);
+		const moved = await host.evaluate(() => BT.logs[sideOf(battleSeat())].filter(l => l.startsWith('|move|')).length);
 		for (const p of [host, guest]) await p.click('#bcontrols [data-mv]:not([disabled])');
 		await w8(1000);
-		await host.waitForFunction(t => BT.logs[sideOf(battleSeat())].filter(l => l.startsWith('|turn|')).length > t || BT.status.phase !== 'battle', turn, { timeout: 20000 });
+		// the turn plays out (a KO or U-turn can then ask for a switch, so look for the moves, not the next turn)
+		await host.waitForFunction(t => BT.logs[sideOf(battleSeat())].filter(l => l.startsWith('|move|')).length > t || BT.status.phase !== 'battle', moved, { timeout: 20000 });
 		ok(true, 'the battle carries on after the resume');
 		ok(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
 	} catch (e) {
