@@ -579,9 +579,11 @@ function mySeatNow() {
 }
 function render() {
 	// a new draft (or anything before the draft is done): leave the battle and team builder for the main screen
-	if (S.phase !== 'done' && ((typeof BT !== 'undefined' && BT.open) || $('builder').style.display !== 'none')) {
+	if (S.phase !== 'done' && ((typeof BT !== 'undefined' && BT.open) || $('builder').style.display !== 'none' || $('bview'))) {
 		if (typeof BT !== 'undefined') { BT.open = false; BT.status = null; BT.logs = { p1: [], p2: [], spectator: [] }; BT.req = { p1: null, p2: null }; BT.plan = []; }
 		$('battle').style.display = 'none';
+		$('battle').innerHTML = ''; // removes the battle viewer too, so its music and sounds stop (it's rebuilt for the next battle)
+		if (typeof BT !== 'undefined') { clearTimeout(BT.view.watchdog); BT.view = { ...BT.view, ready: false, side: null, sent: 0, idle: true, req: null }; }
 		document.querySelectorAll('.modal').forEach(m => m.remove());
 		BUILD = null; closeBuilder();
 		window.scrollTo(0, 0);

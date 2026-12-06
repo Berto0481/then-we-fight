@@ -217,7 +217,7 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		// New draft from the battle screen: everyone goes back to the draft setup
 		await page.evaluate(() => act('reset'));
 		await page.waitForTimeout(300);
-		ok(await page.evaluate(() => S.phase === 'lobby' && $('battle').style.display === 'none' && $('builder').style.display === 'none' && document.querySelector('main').style.display !== 'none'), 'New draft goes back to the draft setup screen');
+		ok(await page.evaluate(() => S.phase === 'lobby' && $('battle').style.display === 'none' && $('builder').style.display === 'none' && document.querySelector('main').style.display !== 'none' && !document.getElementById('bview')), 'New draft goes back to the draft setup screen and closes the battle viewer (no music left playing)');
 		ok(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
 	} catch (e) {
 		ok(false, String(e && e.stack || e));
