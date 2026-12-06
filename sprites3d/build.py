@@ -105,6 +105,9 @@ def main():
         json.dump({'size': SIZE, 'sprites': {s: v for s, v in have.items() if v}}, fh, separators=(',', ':'))
     with open(os.path.join(DIST, '_headers'), 'w') as fh:
         fh.write('/*\n  Access-Control-Allow-Origin: *\n  Cache-Control: public, max-age=2592000\n')
+    # a real 404 for files that aren't here (without it, Cloudflare answers every unknown path with the home page)
+    with open(os.path.join(DIST, '404.html'), 'w') as fh:
+        fh.write('<!doctype html><title>Not found</title><p>Not found.</p>')
     with open(os.path.join(DIST, 'index.html'), 'w') as fh:
         fh.write('<!doctype html><title>And Then We Fight! sprites</title><p>Sprites for a private game.</p>')
     complete = sum(1 for v in have.values() if len(v) == 4)

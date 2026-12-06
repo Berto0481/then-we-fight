@@ -140,6 +140,9 @@ def main():
         fh.write('/*\n  Access-Control-Allow-Origin: *\n  Cache-Control: public, max-age=604800\n'
                  '/js/*\n  Cache-Control: public, max-age=86400\n/data/*\n  Cache-Control: public, max-age=86400\n'
                  '/config/*\n  Cache-Control: public, max-age=86400\n/style/*\n  Cache-Control: public, max-age=86400\n')
+    # a real 404 for files that aren't here (without it, Cloudflare answers every unknown path with the home page)
+    with open(os.path.join(DIST, '404.html'), 'w') as fh:
+        fh.write('<!doctype html><title>Not found</title><p>Not found.</p>')
     with open(os.path.join(DIST, 'index.html'), 'w') as fh:
         fh.write('<!doctype html><title>And Then We Fight! files</title><p>A copy of the Pokémon Showdown files a private game uses. '
                  'Pokémon Showdown © Guangcong Luo and contributors; Pokémon © Nintendo / Game Freak.</p>')
