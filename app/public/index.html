@@ -524,9 +524,9 @@ function spriteUrls(s, shiny) {
 	const id = X && X.ids[s];
 	const sd = (shiny ? SHINY_FALLBACKS : FALLBACKS).map(f => f(s));
 	if (!id) return sd;
-	const sdAnim = shiny ? sd.slice(0, 2) : sd.slice(0, 2), sdStill = shiny ? sd.slice(2, 4) : sd.slice(2);
-	const list = [...sdAnim, X.anim(id, 'front', shiny), ...sdStill, X.still(id, 'front', shiny)];
-	return shiny ? [...list, ...spriteUrls(s, false)] : list;
+	// Showdown doesn't have the full set for these: use the Z-A set everywhere so the Pokémon always looks the same
+	const list = [X.anim(id, 'front', shiny), X.still(id, 'front', shiny)];
+	return shiny ? [...list, ...spriteUrls(s, false)] : [...list, ...sd];
 }
 // o: a sprite id, or a Pokémon ({ s, shiny })
 function sprite(o, cls = '') {

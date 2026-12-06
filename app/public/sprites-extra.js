@@ -1,6 +1,7 @@
 // Sprites for Pokémon that Pokémon Showdown hasn't drawn yet (mostly the newest Megas).
-// Order for these: Showdown's animated sprite if it has one, then the animated Legends: Z-A sprite
-// hosted by pokestats.gg, then Showdown's still sprite, then PokeAPI's still pixel sprite (GitHub).
+// Showdown is missing some views of each of these (the back or the shiny, or everything), so they always use
+// the animated Legends: Z-A set hosted by pokestats.gg (front, back, shiny), then PokeAPI's still pixel sprite (GitHub).
+// When Showdown has the full animated set for one, take it off this list.
 // Keys are Showdown sprite ids; numbers are PokeAPI's ids for the same forms.
 window.SPRITE_EXTRA = (() => {
 	const ids = {
