@@ -166,16 +166,17 @@ When both players have pressed it, the battle starts:
   ability, item and stats. For your opponent's you only see what the battle has revealed: no ability guesses,
   and **held items stay secret until revealed** (even Air Balloon: it shows up only when it
   pops or when a Ground move fails because of it). Showdown's usual speed range estimate is shown.
-- **Type hints** (for players still learning matchups; on by default, turn off with **Type hints** in the battle
-  header, each player for themselves):
-  - every move button says how it works on the opposing Pokémon: **Super effective**, **×4**, **Not very
-    effective**, **No effect** (also for abilities and items it has revealed, like Levitate or Air Balloon, and status
-    moves that can't work, like Thunder Wave on a Ground type);
-  - switch buttons say how each Pokémon matches up ("Resists its attacks", "Weak to Fire") and the best one gets a ⭐;
-  - if your Pokémon is in a bad matchup, a note above the moves says so and points to the ⭐ switch;
-  - **📖 Type chart** (next to Forfeit) opens the full chart, starting with what works against the current foe.
-  They only use what both players can see (species, types, Tera, revealed ability/item, moves it has used).
-- **Damage calc**: hovering one of your attacking moves shows how much it does to the opposing Pokémon, using
+- **Move effectiveness** (always on): every move button says how it works on the opposing Pokémon: **Super
+  effective**, **×4**, **Not very effective**, **No effect** (also for abilities and items it has revealed, like
+  Levitate or Air Balloon, and status moves that can't work, like Thunder Wave on a Ground type).
+- **📖 Type chart** (next to Forfeit) opens the full chart, starting with what works against the current foe.
+- **Hints** (switch in the battle header, on by default, each player chooses for themselves) turns on:
+  - switch suggestions: each Pokémon you could switch to says how it matches up ("Resists its attacks", "Weak to
+    Fire") and the best one gets a ⭐; if your Pokémon is in a bad matchup, a note above the moves says so;
+  - the damage calc in move tooltips (below).
+  All of this only uses what both players can see (species, types, Tera, revealed ability/item, moves it has used),
+  and a fainted foe counts as gone, so nothing shows while both sides pick replacements.
+- **Damage calc** (part of Hints): hovering one of your attacking moves shows how much it does to the opposing Pokémon, using
   Smogon's damage calc: e.g. "vs Garchomp (100% left): 34–40% · max bulk 22–26%". It uses your real set and only
   what the battle has shown about theirs (types, boosts, status, screens, weather, terrain, revealed item and
   ability). Their EVs are unknown, so you see two cases: no bulk investment, and max HP + defense. "KO" / "maybe KO"

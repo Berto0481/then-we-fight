@@ -164,7 +164,10 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			ok(await page.$eval('.typechart', el => el.querySelectorAll('.tcgrid td').length === 324 && /Against/.test(el.textContent)), 'type chart opens with the 18×18 grid and the current foe');
 			await page.click('#tcClose');
 			await page.uncheck('#hintsOn');
-			ok(await page.evaluate(() => !document.querySelector('#bcontrols .eff') && !document.querySelector('#bcontrols .swhint')), 'Type hints switch turns them off');
+			ok(await page.evaluate(() => !!document.querySelector('#bcontrols .eff') && !document.querySelector('#bcontrols .swhint')), 'Hints switch hides switch suggestions but move effectiveness stays');
+			await page.hover(sel);
+			ok(!/vs .*%/.test(await page.$eval('.btip', el => el.textContent)), 'Hints switch hides the damage calc');
+			await page.mouse.move(0, 0);
 			await page.check('#hintsOn');
 			// a fainted foe is gone: no hints about it (and so nothing while both sides pick their next Pokémon)
 			const afterFaint = await page.evaluate(() => {

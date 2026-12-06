@@ -1,6 +1,8 @@
 // Type help during battles (for players still learning type matchups). Uses the type chart in recommend.js.
-//   - each move button says how well it works on the opposing Pokémon (super effective, not very effective, no effect)
-//   - switch buttons say who matches up well, and one gets a ⭐ suggestion
+//   - each move button says how well it works on the opposing Pokémon (super effective, not very effective, no effect):
+//     always on
+//   - switch buttons say who matches up well, and one gets a ⭐ suggestion; plus the damage calc in move tooltips:
+//     these follow the "Hints" switch in the battle header
 //   - a type chart you can open any time, starting with what works against the current foe
 // Only uses what both players can see: the foe's species, types (incl. Fusion types, Tera, type changes), and any
 // revealed ability or item. A fainted foe counts as gone, so while both sides pick replacements there are no hints at
@@ -96,8 +98,7 @@ function effLabel(mult) {
 	return ['eff1', 'Normal damage'];
 }
 // the little tag on a move button
-function moveHintHTML(seat, act, k, p) {
-	if (!hintsOn()) return '';
+function moveHintHTML(seat, act, k, p) { // always shown (like Showdown's own move buttons), whatever the Hints switch says
 	const foes = foeView(seat).filter(Boolean);
 	const move = moveById(act.moves[k].id || act.moves[k].move);
 	if (!foes.length || !move) return '';

@@ -376,7 +376,7 @@ function renderBattle(forceFrame) {
 		${MODE === 'test' ? `<button id="btSwap">Play as ${esc(names[1 - seat])}</button>` : ''}
 		<div class="vols"><label title="Battle music">🎵 <input type="range" min="0" max="100" step="5" id="volMusic" value="${BT.vol.music}"></label>
 		<label title="Sound effects">🔊 <input type="range" min="0" max="100" step="5" id="volFx" value="${BT.vol.fx}"></label>
-		<label class="hintsw" title="Shows how well each move works on the foe, and which Pokémon match up well to switch in (only you see this)"><input type="checkbox" id="hintsOn" ${hintsOn() ? 'checked' : ''}> Type hints</label></div>`;
+		<label class="hintsw" title="Damage calcs in the move tooltips, and which of your Pokémon match up well to switch in (only you see these)"><input type="checkbox" id="hintsOn" ${hintsOn() ? 'checked' : ''}> Hints</label></div>`;
 	$('btBack').onclick = () => { if (watching()) BT.watchClosed = true; closeBattle(); };
 	$('hintsOn').onchange = e => { localStorage.setItem('dr-hints', e.target.checked ? 'on' : 'off'); renderControls(); };
 	const setVol = () => {
@@ -610,7 +610,7 @@ const CALC_WEATHER = { sunnyday: 'Sun', raindance: 'Rain', sandstorm: 'Sand', sn
 const CALC_STATUS = { brn: 'brn', par: 'par', psn: 'psn', tox: 'tox', slp: 'slp', frz: 'frz' };
 function viewerBattle() { try { const w = viewerWin(); return w && w.peekBattle ? w.peekBattle() : null; } catch { return null; } }
 function calcHTML(m, slot) {
-	if (watching() || !BT.req) return '';
+	if (watching() || !BT.req || !hintsOn()) return ''; // part of the Hints switch
 	if (!window.DraftCalc) { loadCalc().then(() => { if (tipEl && tipEl.style.display === 'block' && tipTarget) showTip(tipTarget); }, () => {}); return '<div class="tt-row calc muted">Damage calc loading…</div>'; }
 	const seat = battleSeat(), me = sideOf(seat), foe = me === 'p1' ? 'p2' : 'p1';
 	const req = BT.req[me], vb = viewerBattle();
