@@ -490,6 +490,7 @@ header, main, #builder, #battle, .logwrap, .credits, .modal-card, .toast { zoom:
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="sprites-extra.js?v=__BUILD__"></script>
 <script src="account.js?v=__BUILD__"></script>
 <script src="engine.js?v=__BUILD__"></script>
 <script>
@@ -514,16 +515,27 @@ const $ = id => document.getElementById(id);
 const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[c]);
 
 const SHINY_FALLBACKS = [s => `${SPRITE}ani-shiny/${s}.gif`, s => `${SPRITE}gen5ani-shiny/${s}.gif`, s => `${SPRITE}home-shiny/${s}.png`, s => `${SPRITE}gen5-shiny/${s}.png`, ...FALLBACKS];
+// every picture to try for a Pokémon, best first (see sprites-extra.js for the ones Showdown doesn't have)
+function spriteUrls(s, shiny) {
+	const X = window.SPRITE_EXTRA;
+	if (X && X.alias[s]) s = X.alias[s];
+	const id = X && X.ids[s];
+	const sd = (shiny ? SHINY_FALLBACKS : FALLBACKS).map(f => f(s));
+	if (!id) return sd;
+	const sdAnim = shiny ? sd.slice(0, 2) : sd.slice(0, 2), sdStill = shiny ? sd.slice(2, 4) : sd.slice(2);
+	const list = [...sdAnim, X.anim(id, 'front', shiny), ...sdStill, X.still(id, 'front', shiny)];
+	return shiny ? [...list, ...spriteUrls(s, false)] : list;
+}
 // o: a sprite id, or a Pokémon ({ s, shiny })
 function sprite(o, cls = '') {
 	const s = typeof o === 'string' ? o : o.s, sh = typeof o === 'object' && o.shiny ? '1' : '';
-	return `<img class="${cls}" src="${(sh ? SHINY_FALLBACKS : FALLBACKS)[0](s)}" data-s="${esc(s)}" data-sh="${sh}" data-i="0" alt="" loading="lazy" onerror="nextSprite(this)">`;
+	return `<img class="${cls}" src="${spriteUrls(s, !!sh)[0]}" data-s="${esc(s)}" data-sh="${sh}" data-i="0" alt="" loading="lazy" onerror="nextSprite(this)">`;
 }
 function nextSprite(img) {
 	const i = Number(img.dataset.i) + 1;
-	const list = img.dataset.sh ? SHINY_FALLBACKS : FALLBACKS;
+	const list = spriteUrls(img.dataset.s, !!img.dataset.sh);
 	if (i >= list.length) { img.onerror = null; img.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"><text x="30" y="40" font-size="34" text-anchor="middle" fill="#9096b8">?</text></svg>'); return; }
-	img.dataset.i = i; img.src = list[i](img.dataset.s);
+	img.dataset.i = i; img.src = list[i];
 }
 const types = t => `<div class="types">${t.map(x => `<span class="type" style="background:${TYPE_COLORS[x] || '#777'}">${x}</span>`).join('')}</div>`;
 function statBars(st) {

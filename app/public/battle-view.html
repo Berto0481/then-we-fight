@@ -44,6 +44,7 @@
 <script src="https://play.pokemonshowdown.com/data/teambuilder-tables.js"></script>
 <script src="https://play.pokemonshowdown.com/js/battle-tooltips.js"></script>
 <script src="https://play.pokemonshowdown.com/js/battle.js"></script>
+<script src="sprites-extra.js?v=__BUILD__"></script>
 </head>
 <body>
 <div class="wrap" id="wrap"><div class="stage"><div class="battle"></div></div><div class="battle-log"></div></div>
@@ -60,6 +61,31 @@ const post = msg => parent.postMessage({ from: 'battle-view', ...msg }, '*');
 const fancy = typeof Battle === 'function' && typeof $ === 'function';
 let battle = null, muted = true, myRequest = null, vol = { music: 50, fx: 50 };
 window.peekBattle = () => battle; // the page reads the visible battle state for its damage calcs
+// Pokémon Showdown hasn't drawn every sprite yet (the newest Megas): use the animated Legends: Z-A ones instead
+// when Showdown's isn't animated or has no shiny version, and PokeAPI's still sprites if those fail to load.
+if (fancy && window.SPRITE_EXTRA && window.Dex && Dex.getSpriteData) {
+	const X = SPRITE_EXTRA;
+	const NO_SHINY = new Set(['barbaracle-mega', 'darkrai-mega', 'dragalge-mega', 'eelektross-mega', 'falinks-mega', 'magearna-mega', 'magearna-originalmega',
+		'malamar-mega', 'pyroar-mega', 'raichu-megax', 'raichu-megay', 'scolipede-mega', 'scrafty-mega', 'staraptor-mega', 'zeraora-mega', 'zygarde-mega']);
+	const orig = Dex.getSpriteData.bind(Dex);
+	Dex.getSpriteData = function (pokemon, isFront, options = { gen: 6 }) {
+		const sd = orig(pokemon, isFront, options);
+		try {
+			const name = typeof pokemon === 'string' ? pokemon : (pokemon.getSpeciesForme ? pokemon.getSpeciesForme() : pokemon.speciesForme);
+			const id = X.ids[Dex.species.get(name).spriteid];
+			if (!id) return sd;
+			const animated = /\/(gen5)?ani(-back)?(-shiny)?\//.test(sd.url);
+			if (animated && !(sd.shiny && NO_SHINY.has(Dex.species.get(name).spriteid))) return sd;
+			const size = isFront ? 130 : 140; // the Z-A frames have room around the Pokémon: about the size of Showdown's animated sprites
+			return { ...sd, url: X.anim(id, isFront ? 'front' : 'back', !!sd.shiny), w: size, h: size, pixelated: false };
+		} catch (e) { return sd; }
+	};
+	// if a Z-A sprite doesn't load, show PokeAPI's still pixel version instead
+	document.addEventListener('error', ev => {
+		const img = ev.target;
+		if (img && img.tagName === 'IMG' && X.isAnim(img.src)) { const still = X.stillFor(img.src); if (still) { img.style.imageRendering = 'pixelated'; img.src = still; } }
+	}, true);
+}
 // Draft abilities are random, so the usual "possible abilities" guesses for a species would be wrong: hide them.
 if (fancy && window.BattleTooltips) {
 	const orig = BattleTooltips.prototype.getPokemonAbilityData;
