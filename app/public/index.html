@@ -1013,9 +1013,10 @@ const STARTUP_QUERY = new URLSearchParams(location.search); // read once: the ad
 const peerOptions = () => {
 	const q = STARTUP_QUERY;
 	// ?peerhost=localhost:9000 lets you use your own PeerJS server instead of the free public one
-	if (!q.get('peerhost')) return { debug: 0 };
+	const relay = typeof ACCOUNT !== 'undefined' && ACCOUNT.iceServers ? { config: { iceServers: ACCOUNT.iceServers } } : {};
+	if (!q.get('peerhost')) return { debug: 0, ...relay };
 	const [host, port] = q.get('peerhost').split(':');
-	return { host, port: Number(port) || 9000, path: '/', secure: location.protocol === 'https:', debug: 0 };
+	return { host, port: Number(port) || 9000, path: '/', secure: location.protocol === 'https:', debug: 0, ...relay };
 };
 const makeCode = () => Array.from({ length: 5 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
 function queryWith(join, watch) {

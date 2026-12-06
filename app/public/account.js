@@ -170,11 +170,27 @@ async function afterSignIn(user) {
 	ACCOUNT.profile = { uid: user.uid, ...snap.data() };
 	localStorage.setItem('dr-name', ACCOUNT.profile.name);
 	if (typeof myName !== 'undefined') myName = ACCOUNT.profile.name; // eslint-disable-line no-global-assign
+	loadRelay();
 	closeGate();
 	showAccountChip();
 	await SYNC.pull().catch(e => console.error('sync', e));
 	SYNC.start();
 	if (readyResolve) { const r = readyResolve; readyResolve = null; r(true); }
+}
+
+// ---------- relay (TURN) for players whose networks block direct connections ----------
+// The relay's username/password live in Firestore config/turn, readable only by members.
+const RELAY_URLS = ['turn:global.relay.metered.ca:80', 'turn:global.relay.metered.ca:80?transport=tcp',
+	'turn:global.relay.metered.ca:443', 'turns:global.relay.metered.ca:443?transport=tcp'];
+ACCOUNT.iceServers = null;
+async function loadRelay() {
+	try {
+		const t = (await ACCOUNT.db.doc('config/turn').get()).data();
+		if (!t || !t.username || !t.password) return;
+		ACCOUNT.iceServers = [
+			{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.relay.metered.ca:80' },
+			{ urls: RELAY_URLS, username: String(t.username).trim(), credential: String(t.password).trim() }];
+	} catch (e) { console.warn('relay not available', e.code || e); }
 }
 
 // ---------- the account button in the header ----------

@@ -12,6 +12,10 @@ service cloud.firestore {
     match /config/{doc} {
       allow read, write: if false;
     }
+    // The relay (TURN) login: any signed-in member can read it, nobody can change it from the site.
+    match /config/turn {
+      allow get: if signedIn() && exists(/databases/$(database)/documents/members/$(request.auth.uid));
+    }
 
     // Usernames (lowercase): claimed once, at sign-up, together with the player's account.
     match /usernames/{name} {
