@@ -716,6 +716,8 @@ function render() {
 		: MODE === 'guest' ? `Room <b>${esc(NET.code)}</b>, ${NET.status === 'connected' ? '<span style="color:var(--good)">connected</span>' : esc(NET.status || 'connecting…')}`
 		: seat === null ? 'Spectating' : `You: <b>${esc(S.players[seat].name)}</b>`;
 	$('resetBtn').style.display = seat === null || MODE === 'menu' ? 'none' : '';
+	// on the home screen nothing is set up yet: no mode, pool or room to show
+	for (const id of ['roundPill', 'poolPill', 'mePill']) if (MODE === 'menu') $(id).style.display = 'none'; else if (id !== 'poolPill') $(id).style.display = '';
 
 	for (const i of [0, 1]) {
 		const p = S.players[i];
