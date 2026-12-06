@@ -70,16 +70,29 @@ if (fancy && window.SPRITE_EXTRA && window.Dex && Dex.getSpriteData) {
 		const sd = orig(pokemon, isFront, options);
 		try {
 			const name = typeof pokemon === 'string' ? pokemon : (pokemon.getSpeciesForme ? pokemon.getSpeciesForme() : pokemon.speciesForme);
-			const sp = Dex.species.get(name), id = X.find(sp.spriteid) || X.find(sp.name) || X.find(name);
-			if (!id) return sd;
-			const size = isFront ? 130 : 140; // the Z-A frames have room around the Pokémon: about the size of Showdown's animated sprites
-			return { ...sd, url: X.anim(id, isFront ? 'front' : 'back', !!sd.shiny), w: size, h: size, pixelated: false };
+			const sp = Dex.species.get(name);
+			let s = sp.spriteid; if (X.alias[s]) s = X.alias[s];
+			const facing = isFront ? 'front' : 'back', shiny = !!sd.shiny;
+			// the 3D frames have room around the Pokémon (more in Legends: Z-A): sized to match Showdown's animated sprites
+			const fit = game => (game === 'za' ? (isFront ? 130 : 140) : (isFront ? 105 : 112));
+			if (X.use3d(s)) return { ...sd, url: X.ownUrl(s, X.view(facing, shiny)), w: fit(X.ownGame(s)), h: fit(X.ownGame(s)), pixelated: false };
+			const id = X.find(s) || X.find(sp.name) || X.find(name);
+			if (id) return { ...sd, url: X.anim(id, facing, shiny), w: fit(id[0]), h: fit(id[0]), pixelated: false };
+			return sd;
 		} catch (e) { return sd; }
 	};
-	// if a Z-A sprite doesn't load, show PokeAPI's still pixel version instead
+	// if a 3D sprite doesn't load: our copy -> pokestats.gg (Pokémon Showdown lacks) or Showdown's animated sprite;
+	// pokestats.gg -> PokeAPI's still sprite
 	document.addEventListener('error', ev => {
 		const img = ev.target;
-		if (img && img.tagName === 'IMG' && X.isAnim(img.src)) { const still = X.stillFor(img.src); if (still) { img.style.imageRendering = 'pixelated'; img.src = still; } }
+		if (!img || img.tagName !== 'IMG') return;
+		if (X.isOwn(img.src)) {
+			const p = X.ownParts(img.src); if (!p) return;
+			const back = p.view.startsWith('back'), shiny = p.view.endsWith('shiny'), id = X.ids[p.s];
+			img.src = id ? X.anim(id, back ? 'back' : 'front', shiny) : `${Dex.resourcePrefix}sprites/ani${back ? '-back' : ''}${shiny ? '-shiny' : ''}/${p.s}.gif`;
+			return;
+		}
+		if (X.isAnim(img.src)) { const still = X.stillFor(img.src); if (still) { img.style.imageRendering = 'pixelated'; img.src = still; } }
 	}, true);
 }
 // Draft abilities are random, so the usual "possible abilities" guesses for a species would be wrong: hide them.

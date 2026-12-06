@@ -247,7 +247,7 @@ function openAccountMenu() {
 // Each kind of data merges so nothing is lost when two devices change things:
 //   builds: per Pokémon, the newest change wins; history: per match, games are combined (replays kept);
 //   settings: the newest change wins.
-const SYNC_PREFS = ['dr-trainer', 'dr-vol-music', 'dr-vol-fx', 'dr-hints', 'dr-theme'];
+const SYNC_PREFS = ['dr-trainer', 'dr-vol-music', 'dr-vol-fx', 'dr-hints', 'dr-theme', 'dr-sprites'];
 const SYNC = {
 	state: 'Not synced yet.', started: false, quiet: false, timers: {}, pushed: new Map(),
 	ref(path) { return ACCOUNT.db.doc(`members/${ACCOUNT.profile.uid}/${path}`); },

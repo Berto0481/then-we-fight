@@ -252,6 +252,7 @@ GROUP.showButton = () => {
 	chip.parentNode.insertBefore(b, chip);
 };
 // ---------- profiles ----------
+GROUP.spriteMode = () => (window.SPRITE_EXTRA ? SPRITE_EXTRA.mode() : 'classic');
 GROUP.lookOf = uid => GROUP.players.find(p => p.uid === uid) || {};
 GROUP.myTrainer = () => { const t = localStorage.getItem('dr-trainer'); return typeof TRAINERS !== 'undefined' && TRAINERS.includes(t) ? t : ''; };
 GROUP.mottoOk = m => !window.Obscenity || !Obscenity.bad(m);  // checked when saving and again when showing
@@ -305,6 +306,8 @@ GROUP.drawProfile = (box, uid) => {
 		${mine ? `<div class="psection">
 			<div class="pfrow"><span>Trainer</span><span>${trainer ? e(trainerName(trainer)) : '<span class="note">Default (changes each game)</span>'}</span><button id="pTrainer">Change</button></div>
 			<div class="pfrow"><span>Favorite Pokémon</span><span>${look.fav && look.fav.s ? `${look.fav.shiny ? '✨ ' : ''}${e(look.fav.n)}` : '<span class="note">None yet</span>'}</span><button id="pFav">Change</button></div>
+			<div class="pfrow"><span>Sprites</span><span class="note">${GROUP.spriteMode() === 'classic' ? 'Classic: Pokémon Showdown\'s small sprites. Lighter on phone data.' : '3D models: smooth animated 3D. Bigger downloads the first time.'}</span>
+				<span class="pspr"><button class="chip ${GROUP.spriteMode() === '3d' ? 'on' : ''}" data-spr="3d">3D</button><button class="chip ${GROUP.spriteMode() === 'classic' ? 'on' : ''}" data-spr="classic">Classic</button></span></div>
 			<div class="pfrow"><span>Motto</span><input id="pMotto" maxlength="${GROUP.MOTTO_MAX}" placeholder="A short line others see on your profile" value="${e(look.motto || '')}"><button id="pMottoSave">Save</button></div>
 			<div class="autherr" id="pErr"></div>
 		</div>` : ''}
@@ -330,6 +333,12 @@ GROUP.drawProfile = (box, uid) => {
 		catch { q('#pErr').textContent = "Couldn't save. Check your connection."; }
 	};
 	q('#pMottoSave').onclick = save;
+	box.querySelectorAll('[data-spr]').forEach(b => b.onclick = () => {
+		localStorage.setItem('dr-sprites', b.dataset.spr);
+		toast(b.dataset.spr === 'classic' ? 'Classic sprites on.' : '3D sprites on.');
+		redraw();
+		if (typeof render === 'function') try { render(); } catch {}
+	});
 	q('#pMotto').onkeydown = ev => { if (ev.key === 'Enter') save(); };
 };
 GROUP.openFavPicker = async (cur, onPick) => {
