@@ -115,3 +115,7 @@ test('settings reject values outside the lists', () => {
 	const s = d.view(0).settings;
 	assert.ok([0, 30, 60, 90, 120, 180, 300].includes(s.battleTimer));
 });
+
+test('abilities with no battle effect count as dead (reroll allowed)', () => {
+	for (const n of ['Honey Gather', 'Ball Fetch', 'Run Away', 'Tera Shell']) assert.ok(DraftEngine.NEVER_WORKS.includes(n), n);
+});

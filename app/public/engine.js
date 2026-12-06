@@ -55,7 +55,8 @@
 		'Embody Aspect (Hearthflame)': 'Ogerpon', 'Embody Aspect (Cornerstone)': 'Ogerpon',
 	};
 	// need a form a drafted Pokémon can't start in (Terapagos-Terastal / -Stellar): dead everywhere
-	const NEVER_WORKS = ['Tera Shell', 'Teraform Zero'];
+	// never do anything in a battle like ours: Terapagos-only form abilities, and abilities that only matter outside battle
+	const NEVER_WORKS = ['Tera Shell', 'Teraform Zero', 'Honey Gather', 'Ball Fetch', 'Run Away'];
 	const MASKS = { 'Ogerpon': 'Teal', 'Ogerpon-Wellspring': 'Wellspring', 'Ogerpon-Hearthflame': 'Hearthflame', 'Ogerpon-Cornerstone': 'Cornerstone' };
 
 	const GENS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -577,5 +578,5 @@
 		};
 	}
 
-	return { create, DEFAULT_SETTINGS, MODES };
+	return { create, DEFAULT_SETTINGS, MODES, NEVER_WORKS };
 });
