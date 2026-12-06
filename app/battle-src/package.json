@@ -2,13 +2,14 @@
   "name": "app-battle-engine",
   "private": true,
   "type": "module",
-  "description": "Bundles Showdown's battle simulator (@pkmn/sim) and Smogon's damage calc (@smogon/calc) for the browser: npm install && npm run build",
+  "description": "Bundles Showdown's battle simulator (@pkmn/sim) and Smogon's damage calc (@smogon/calc) and the obscenity word filter for the browser: npm install && npm run build",
   "scripts": {
-    "build": "esbuild engine.js --bundle --minify --format=iife --global-name=DraftBattleEngine --platform=browser --outfile=../public/battle/battle-engine.js && esbuild calc.js --bundle --minify --format=iife --global-name=DraftCalc --platform=browser --outfile=../public/battle/calc.js"
+    "build": "esbuild engine.js --bundle --minify --format=iife --global-name=DraftBattleEngine --platform=browser --outfile=../public/battle/battle-engine.js && esbuild calc.js --bundle --minify --format=iife --global-name=DraftCalc --platform=browser --outfile=../public/battle/calc.js && esbuild obscenity-entry.js --bundle --minify --format=iife --platform=browser --outfile=../public/vendor/obscenity.js"
   },
   "dependencies": {
     "@pkmn/sim": "0.11.0",
-    "@smogon/calc": "0.12.0"
+    "@smogon/calc": "0.12.0",
+    "obscenity": "0.4.6"
   },
   "devDependencies": {
     "esbuild": "0.28.2"

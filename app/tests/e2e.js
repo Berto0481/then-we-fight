@@ -227,7 +227,7 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		await page.waitForTimeout(300);
 		ok(await page.evaluate(() => S.phase === 'lobby' && $('battle').style.display === 'none' && $('builder').style.display === 'none' && document.querySelector('main').style.display !== 'none' && !document.getElementById('bview')), 'New draft goes back to the draft setup screen and closes the battle viewer (no music left playing)');
 		// group page: records, leaderboard (wins / win rate), seasons, unfinished, head-to-head
-		const grp = await page.evaluate(() => {
+		const grp = await page.evaluate(async () => {
 			const now = new Date(2026, 11, 6).getTime(), day = 86400000, old = new Date(2026, 8, 10).getTime();
 			const R = (a, b, sa, sb, t, status = 'done') => ({ players: [a, b], names: [{ A: 'Ash', B: 'Brock', C: 'Cyn', D: 'Dawn' }[a], { A: 'Ash', B: 'Brock', C: 'Cyn', D: 'Dawn' }[b]], score: [sa, sb], winner: status === 'done' ? (sa > sb ? 0 : 1) : null, status, mode: 'standard', started: t, updated: t });
 			const res = [R('A', 'B', 2, 0, now - day), R('B', 'A', 2, 1, now - 2 * day), R('A', 'C', 2, 1, now - 3 * day), R('A', 'C', 2, 0, now - 4 * day),
@@ -244,7 +244,8 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			const board = box.querySelector('.gtable').textContent;
 			box.querySelector('[data-gsort="rate"]').click(); const rateTxt = box.querySelector('.gbody').textContent;
 			box.querySelector('[data-gtab="h2h"]').click(); const h2hTxt = box.querySelector('.gbody').textContent;
-			box.querySelector('[data-gtab="players"]').click(); box.querySelector('[data-gplayer="A"]').click(); const plTxt = box.querySelector('.gbody').textContent;
+			box.querySelector('[data-gtab="players"]').click(); box.querySelector('[data-gplayer="A"]').click(); await new Promise(r => setTimeout(r, 300));
+			const pm = document.querySelector('.profilem'); const plTxt = pm ? pm.textContent : ''; if (pm) pm.remove();
 			box.remove();
 			return { A, B, wins, rateRanked: rate.ranked.map(p => p.uid).join(''), rateWaiting: rate.waiting.map(p => p.uid).join(''), allB: all, h, board, rateTxt, h2hTxt, plTxt,
 				season: GROUP.seasonName(GROUP.seasonOf(now)), seasonOld: GROUP.seasonName(GROUP.seasonOf(old)) };
@@ -257,6 +258,19 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		ok(grp.h.mw[0] === 2 && grp.h.mw[1] === 1 && grp.h.gw[0] === 5 && grp.h.gw[1] === 3, `head-to-head (${JSON.stringify(grp.h.mw)} ${JSON.stringify(grp.h.gw)})`);
 		ok(grp.season === 'Oct–Dec 2026' && grp.seasonOld === 'Jul–Sep 2026', 'seasons are quarters');
 		ok(/Ash\s*4–1\s*9–4/.test(grp.board) && /Not ranked yet/.test(grp.rateTxt) && /Ash 2–1 Brock/.test(grp.h2hTxt) && /Won/.test(grp.plTxt), 'group page draws the leaderboard, win rate, head-to-head and a player\'s matches');
+		// profile: motto filter, profile page draws (editable for yourself, read-only for others)
+		const prof = await page.evaluate(() => {
+			const filt = ['Gotta draft em all', 'sh1t happens', 'f u c k', 'assassin main', 'Scunthorpe'].map(GROUP.mottoOk);
+			GROUP.players = [{ uid: 'A', name: 'Ash', trainer: 'red', fav: { s: 'pikachu', n: 'Pikachu', shiny: true }, motto: 'Gotta draft em all' }, { uid: 'B', name: 'Brock', motto: 'sh1t' }];
+			const mk = () => { const b = document.createElement('div'); b.className = 'modal profilem'; b.innerHTML = '<div class="panel modal-card profilecard"></div>'; document.body.appendChild(b); return b; };
+			const other = mk(); GROUP.drawProfile(other, 'A');
+			const o = { txt: other.textContent, edit: !!other.querySelector('#pMotto') }; other.remove();
+			const bad = mk(); GROUP.drawProfile(bad, 'B'); const badTxt = bad.textContent; bad.remove();
+			return { filt, o, badTxt };
+		});
+		ok(JSON.stringify(prof.filt) === '[true,false,false,true,true]', `motto filter blocks swearing (also spaced out / l33t) but not words that only contain one (${prof.filt})`);
+		ok(/Ash/.test(prof.o.txt) && /Gotta draft em all/.test(prof.o.txt) && !prof.o.edit, 'someone else\'s profile shows their motto, read-only');
+		ok(!/sh1t/.test(prof.badTxt), 'a motto that fails the filter is hidden from others');
 		ok(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
 	} catch (e) {
 		ok(false, String(e && e.stack || e));

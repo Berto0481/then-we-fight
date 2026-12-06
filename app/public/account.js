@@ -206,22 +206,18 @@ function showAccountChip() {
 	chip.textContent = `👤 ${ACCOUNT.profile.name}`;
 	chip.onclick = openAccountMenu;
 }
-function openAccountMenu() {
+// the account part of your profile page: sync state, Google link, sign out
+function accountSectionHTML() {
 	const user = ACCOUNT.user, google = (user.providerData || []).some(p => p.providerId === 'google.com');
-	const box = document.createElement('div');
-	box.className = 'modal';
-	box.innerHTML = `<div class="panel modal-card"><h2 style="margin:0 0 4px">${authEsc(ACCOUNT.profile.name)}</h2>
-		<div class="sub">Your history, replays, builds, trainer and settings are saved to your account and follow you to any device.</div>
+	return `<div class="sub">Your history, replays, builds, trainer and settings are saved to your account and follow you to any device.</div>
 		<div class="sub" id="syncState">${authEsc(SYNC.state)}</div>
 		<div class="center" style="display:flex;flex-direction:column;gap:8px;padding-top:10px">
 			${google ? '<div class="sub">✓ Google is linked: you can also sign in with Google.</div>' : '<button id="linkGoogle">Link a Google account</button><div class="sub" style="margin-top:-4px">Then you can sign in with Google if you forget your password.</div>'}
 			<button id="syncNow">Sync now</button>
-			<button id="signOut" class="danger">Sign out</button>
-			<button id="acctClose">Close</button></div></div>`;
-	document.body.appendChild(box);
-	const close = () => box.remove();
-	box.onclick = e => { if (e.target === box) close(); };
-	box.querySelector('#acctClose').onclick = close;
+			<button id="signOut" class="danger">Sign out</button></div>`;
+}
+function bindAccountSection(box, close) {
+	const user = ACCOUNT.user;
 	box.querySelector('#syncNow').onclick = async () => { box.querySelector('#syncState').textContent = 'Syncing…'; await SYNC.pushAll().catch(() => {}); await SYNC.pull().catch(() => {}); box.querySelector('#syncState').textContent = SYNC.state; };
 	box.querySelector('#signOut').onclick = async () => {
 		await SYNC.pushAll().catch(() => {});
@@ -233,6 +229,18 @@ function openAccountMenu() {
 		try { await user.linkWithPopup(new firebase.auth.GoogleAuthProvider()); close(); toast('Google linked. You can now sign in with Google too.'); }
 		catch (e) { toast(authError(e)); }
 	};
+}
+function openAccountMenu() {
+	if (typeof GROUP !== 'undefined' && GROUP.on()) return GROUP.openProfile(ACCOUNT.profile.uid);
+	const box = document.createElement('div');
+	box.className = 'modal';
+	box.innerHTML = `<div class="panel modal-card"><h2 style="margin:0 0 4px">${authEsc(ACCOUNT.profile.name)}</h2>${accountSectionHTML()}
+		<div class="center" style="padding-top:8px"><button id="acctClose">Close</button></div></div>`;
+	document.body.appendChild(box);
+	const close = () => box.remove();
+	box.onclick = e => { if (e.target === box) close(); };
+	box.querySelector('#acctClose').onclick = close;
+	bindAccountSection(box, close);
 }
 
 // ---------- sync: localStorage <-> the player's account ----------

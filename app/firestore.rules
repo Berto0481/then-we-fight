@@ -19,12 +19,15 @@ service cloud.firestore {
     }
 
     // The group page. Everyone in the group can read these; each player only writes their own.
-    // Who's in the group and when they were last around.
+    // Each player's profile: name, when they were last around, trainer, favorite Pokémon, motto.
     match /players/{uid} {
       allow read: if member();
       allow write: if member() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['name', 'lastSeen'])
-        && request.resource.data.name == get(/databases/$(database)/documents/members/$(uid)).data.name;
+        && request.resource.data.keys().hasOnly(['name', 'lastSeen', 'trainer', 'fav', 'motto'])
+        && request.resource.data.name == get(/databases/$(database)/documents/members/$(uid)).data.name
+        && (!('motto' in request.resource.data) || (request.resource.data.motto is string && request.resource.data.motto.size() <= 40))
+        && (!('trainer' in request.resource.data) || (request.resource.data.trainer is string && request.resource.data.trainer.size() <= 40))
+        && (!('fav' in request.resource.data) || request.resource.data.fav == null || request.resource.data.fav is map);
     }
     // A host's open room (one per player); deleted when they leave or make it private.
     match /rooms/{uid} {

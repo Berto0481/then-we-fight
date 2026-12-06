@@ -1,6 +1,6 @@
 // And Then We Fight: the group page (records, leaderboard, head-to-head) and open rooms.
 // Shared data in Firestore (members only, see firestore.rules):
-//   players/{uid}  { name, lastSeen }                         each player writes their own
+//   players/{uid}  { name, lastSeen, trainer, fav: { s, n, shiny }, motto }   each player's profile, written by them
 //   results/{hostUid}_{room}-{match}  { players: [hostUid, guestUid], names, score, winner, status, mode, started, updated }
 //                                     written by the host's browser: 'live' when a match starts, 'done' when someone wins 2 games
 //   rooms/{hostUid} { code, name, mode, rounds, friend, friendName, phase, updated }   a host's open room (public unless made private)
@@ -74,7 +74,7 @@ GROUP.headToHead = (results, a, b, now = Date.now()) => {
 // ---------- writing: who's around, open rooms, match results ----------
 GROUP.touch = () => {
 	if (!GROUP.on()) return;
-	ACCOUNT.db.doc(`players/${ACCOUNT.profile.uid}`).set({ name: ACCOUNT.profile.name, lastSeen: Date.now() }).catch(e => console.warn('players', e.code || e));
+	ACCOUNT.db.doc(`players/${ACCOUNT.profile.uid}`).set({ name: ACCOUNT.profile.name, lastSeen: Date.now(), trainer: GROUP.myTrainer() }, { merge: true }).catch(e => console.warn('players', e.code || e));
 };
 GROUP.roomKey = '';
 GROUP.listed = () => localStorage.getItem('dr-room-private') !== '1';
@@ -151,7 +151,7 @@ GROUP.roomsHTML = () => {
 	const rooms = GROUP.openRooms(), e = GROUP.esc;
 	const phase = r => ({ lobby: 'setting up', draft: 'drafting', teams: 'building teams', battle: 'battling' })[r.phase] || r.phase;
 	return `<div class="openrooms"><h3>Open rooms</h3>${rooms.length ? rooms.map(r => `<div class="oroom">
-		<div><b>${e(r.name)}</b>${r.friend ? ` vs <b>${e(r.friendName || '?')}</b>` : ''} <span class="note">${e(GROUP.modeName(r.mode))}${r.rounds ? `, ${r.rounds} rounds` : ''} · ${r.friend ? e(phase(r)) : 'waiting for a player'}</span></div>
+		<div>${GROUP.favHTML(r.uid)}<b>${e(r.name)}</b>${r.friend ? ` vs <b>${e(r.friendName || '?')}</b>` : ''} <span class="note">${e(GROUP.modeName(r.mode))}${r.rounds ? `, ${r.rounds} rounds` : ''} · ${r.friend ? e(phase(r)) : 'waiting for a player'}</span></div>
 		<div class="orbtns">${r.friend ? '' : `<button class="primary" data-ojoin="${e(r.code)}">Join</button>`}<button data-owatch="${e(r.code)}">Watch</button></div></div>`).join('')
 		: '<div class="note">No open rooms right now. When someone hosts, their room shows up here.</div>'}</div>`;
 };
@@ -198,7 +198,7 @@ GROUP.draw = box => {
 	let body = '';
 	if (v.tab === 'board') {
 		const rows = GROUP.stats(GROUP.results, v.season, now), { ranked, waiting } = GROUP.rank(rows, v.sort);
-		const line = (p, i) => `<tr class="${p.uid === me ? 'me' : ''}"><td>${i === null ? '' : i + 1}</td><td><button class="linkish" data-gplayer="${e(p.uid)}">${e(names[p.uid] || p.name)}</button></td>
+		const line = (p, i) => `<tr class="${p.uid === me ? 'me' : ''}"><td>${i === null ? '' : i + 1}</td><td><button class="linkish gname" data-gplayer="${e(p.uid)}">${GROUP.favHTML(p.uid)}${e(names[p.uid] || p.name)}</button></td>
 			<td><b>${rec(p)}</b></td><td>${p.gw}–${p.gl}</td><td>${pct(p)}</td><td>${p.unfinished || ''}</td></tr>`;
 		body = `<div class="gtools"><label class="note">Season <select id="gSeason">${['all', ...seasons].sort((x, y) => (x === 'all') - (y === 'all') || y.localeCompare(x)).map(s => `<option value="${s}" ${s === v.season ? 'selected' : ''}>${GROUP.seasonName(s)}${s === GROUP.seasonOf(now) ? ' (now)' : ''}</option>`).join('')}</select></label>
 			<span class="note">Sort by</span> <button class="chip ${v.sort === 'wins' ? 'on' : ''}" data-gsort="wins">Wins</button><button class="chip ${v.sort === 'rate' ? 'on' : ''}" data-gsort="rate">Win rate</button></div>
@@ -211,10 +211,10 @@ GROUP.draw = box => {
 		for (const p of GROUP.players) seen[p.uid] = p.lastSeen;
 		body = `<div class="gplayers">${people.map(uid => {
 			const p = all.find(x => x.uid === uid) || { mw: 0, ml: 0, gw: 0, gl: 0, unfinished: 0, matches: 0 };
-			const open = v.player === uid, mine = GROUP.results.filter(r => r.players && r.players.includes(uid)).slice(0, 15);
-			return `<div class="gplayer ${open ? 'open' : ''}"><button class="gprow" data-gplayer="${e(uid)}"><b>${e(names[uid])}</b>${uid === me ? ' <span class="note">(you)</span>' : ''}
-				<span class="note">${rec(p)} in matches · ${p.gw}–${p.gl} in games${p.unfinished ? ` · ${p.unfinished} unfinished` : ''} · seen ${ago(seen[uid])}</span></button>
-				${open ? `<div class="gplist">${mine.length ? mine.map(r => result(r, uid)).join('') : '<div class="note">No matches yet.</div>'}</div>` : ''}</div>`;
+			const look = GROUP.lookOf(uid);
+			return `<div class="gplayer"><button class="gprow" data-gplayer="${e(uid)}">${GROUP.favHTML(uid)}<b>${e(names[uid])}</b>${uid === me ? ' <span class="note">(you)</span>' : ''}
+				${look.motto && GROUP.mottoOk(look.motto) ? `<i class="gmotto">"${e(look.motto)}"</i>` : ''}
+				<span class="note">${rec(p)} in matches · ${p.gw}–${p.gl} in games${p.unfinished ? ` · ${p.unfinished} unfinished` : ''} · seen ${ago(seen[uid])}</span></button></div>`;
 		}).join('') || '<div class="sub center">Nobody here yet.</div>'}</div>`;
 	} else {
 		v.a = v.a || me || people[0]; v.b = v.b && v.b !== v.a ? v.b : people.find(u => u !== v.a);
@@ -236,7 +236,7 @@ GROUP.draw = box => {
 	q('#gClose').onclick = () => box.remove();
 	box.querySelectorAll('[data-gtab]').forEach(b => b.onclick = () => { v.tab = b.dataset.gtab; redraw(); });
 	box.querySelectorAll('[data-gsort]').forEach(b => b.onclick = () => { v.sort = b.dataset.gsort; redraw(); });
-	box.querySelectorAll('[data-gplayer]').forEach(b => b.onclick = () => { const u = b.dataset.gplayer; v.player = v.tab === 'players' && v.player === u ? null : u; v.tab = 'players'; redraw(); });
+	box.querySelectorAll('[data-gplayer]').forEach(b => b.onclick = () => GROUP.openProfile(b.dataset.gplayer));
 	if (q('#gSeason')) q('#gSeason').onchange = ev => { v.season = ev.target.value; redraw(); };
 	if (q('#gA')) q('#gA').onchange = ev => { v.a = ev.target.value; if (v.b === v.a) v.b = null; redraw(); };
 	if (q('#gB')) q('#gB').onchange = ev => { v.b = ev.target.value; redraw(); };
@@ -251,4 +251,112 @@ GROUP.showButton = () => {
 	const chip = document.getElementById('acctBtn') || document.getElementById('themeBtn');
 	chip.parentNode.insertBefore(b, chip);
 };
+// ---------- profiles ----------
+GROUP.lookOf = uid => GROUP.players.find(p => p.uid === uid) || {};
+GROUP.myTrainer = () => { const t = localStorage.getItem('dr-trainer'); return typeof TRAINERS !== 'undefined' && TRAINERS.includes(t) ? t : ''; };
+GROUP.mottoOk = m => !window.Obscenity || !Obscenity.bad(m);  // checked when saving and again when showing
+GROUP.MOTTO_MAX = 40;
+GROUP.favHTML = (uid, cls = 'gfav') => { const f = GROUP.lookOf(uid).fav; return f && f.s && typeof sprite === 'function' ? sprite({ s: f.s, shiny: !!f.shiny }, cls) : ''; };
+GROUP.saveLook = async patch => {
+	if (!GROUP.on()) return;
+	const uid = ACCOUNT.profile.uid;
+	await ACCOUNT.db.doc(`players/${uid}`).set({ name: ACCOUNT.profile.name, lastSeen: Date.now(), ...patch }, { merge: true });
+	let p = GROUP.players.find(x => x.uid === uid);
+	if (!p) GROUP.players.push(p = { uid, name: ACCOUNT.profile.name });
+	Object.assign(p, patch);
+};
+// every Pokémon in the game (base forms, evolutions, regional forms, Megas), for the favorite picker
+GROUP.allMons = async () => {
+	if (GROUP._mons) return GROUP._mons;
+	const { mons } = await loadData(), seen = new Map();
+	const add = m => { if (m && m.s && !seen.has(m.s)) seen.set(m.s, { s: m.s, n: m.n }); };
+	for (const m of mons) { add(m); (m.v || []).forEach(add); (m.e || []).forEach(add); }
+	return (GROUP._mons = [...seen.values()].sort((a, b) => a.n.localeCompare(b.n)));
+};
+GROUP.openProfile = async uid => {
+	document.querySelectorAll('.modal.profilem').forEach(m => m.remove());
+	const box = document.createElement('div');
+	box.className = 'modal profilem';
+	box.innerHTML = '<div class="panel modal-card profilecard" role="dialog" aria-label="Profile"><div class="sub center" style="padding:30px">Loading…</div></div>';
+	box.onclick = ev => { if (ev.target === box) box.remove(); };
+	document.body.appendChild(box);
+	try { if (!GROUP.loaded || Date.now() - (GROUP.loadedAt || 0) > 30000) { await GROUP.load(); GROUP.loadedAt = Date.now(); } } catch (err) { console.error(err); }
+	GROUP.drawProfile(box, uid);
+};
+GROUP.drawProfile = (box, uid) => {
+	const e = GROUP.esc, mine = ACCOUNT.profile && uid === ACCOUNT.profile.uid, look = GROUP.lookOf(uid), now = Date.now();
+	const names = {}; for (const r of GROUP.results) r.players && r.players.forEach((u, k) => { names[u] = r.names[k]; });
+	const name = mine ? ACCOUNT.profile.name : look.name || names[uid] || 'Player';
+	const trainer = mine ? GROUP.myTrainer() : look.trainer;
+	const season = GROUP.stats(GROUP.results, GROUP.seasonOf(now), now).find(p => p.uid === uid) || { mw: 0, ml: 0 };
+	const all = GROUP.stats(GROUP.results, 'all', now).find(p => p.uid === uid) || { mw: 0, ml: 0, gw: 0, gl: 0 };
+	const board = GROUP.rank(GROUP.stats(GROUP.results, GROUP.seasonOf(now), now), 'wins').ranked, place = board.findIndex(p => p.uid === uid);
+	const recent = GROUP.results.filter(r => r.players && r.players.includes(uid) && GROUP.state(r, now) !== 'live').slice(0, 5);
+	const motto = look.motto && (mine || GROUP.mottoOk(look.motto)) ? look.motto : '';
+	const res = r => { const k = r.players.indexOf(uid), o = 1 - k, st = GROUP.state(r, now);
+		return `<div class="gres">${st === 'done' ? (r.winner === k ? '<span class="gwin">Won</span>' : '<span class="gloss">Lost</span>') : '<span class="note">not finished</span>'} vs <b>${e(r.names[o])}</b> ${r.score[k]}–${r.score[o]} <span class="note">${e(GROUP.modeName(r.mode))} · ${new Date(r.updated).toLocaleDateString()}</span></div>`; };
+	box.querySelector('.profilecard').innerHTML = `
+		<div class="pfhead">
+			<div class="ptrainer">${trainer ? `<img src="${trainerImg(trainer)}" alt="">` : '<div class="pnotrainer">?</div>'}</div>
+			<div class="pwho"><h2>${e(name)}</h2>${motto ? `<div class="pmotto">"${e(motto)}"</div>` : mine ? '<div class="note">No motto yet.</div>' : ''}
+				<div class="pstats"><span><b>${season.mw}–${season.ml}</b> this season${place >= 0 ? ` · #${place + 1}` : ''}</span><span><b>${all.mw}–${all.ml}</b> all-time</span><span class="note">${all.gw}–${all.gl} in games</span></div></div>
+			<div class="pfav">${look.fav && look.fav.s ? `${sprite({ s: look.fav.s, shiny: !!look.fav.shiny })}<div class="note">${look.fav.shiny ? '✨ ' : ''}${e(look.fav.n || '')}</div>` : ''}</div>
+		</div>
+		${mine ? `<div class="psection">
+			<div class="pfrow"><span>Trainer</span><span>${trainer ? e(trainerName(trainer)) : '<span class="note">Default (changes each game)</span>'}</span><button id="pTrainer">Change</button></div>
+			<div class="pfrow"><span>Favorite Pokémon</span><span>${look.fav && look.fav.s ? `${look.fav.shiny ? '✨ ' : ''}${e(look.fav.n)}` : '<span class="note">None yet</span>'}</span><button id="pFav">Change</button></div>
+			<div class="pfrow"><span>Motto</span><input id="pMotto" maxlength="${GROUP.MOTTO_MAX}" placeholder="A short line others see on your profile" value="${e(look.motto || '')}"><button id="pMottoSave">Save</button></div>
+			<div class="autherr" id="pErr"></div>
+		</div>` : ''}
+		<div class="psection"><h3>Recent matches</h3>${recent.length ? recent.map(res).join('') : '<div class="note">No matches yet.</div>'}</div>
+		${mine ? `<details class="psection pacct"><summary>Account & sync</summary>${accountSectionHTML()}</details>` : ''}
+		<div class="center" style="padding-top:8px"><button id="pClose">Close</button></div>`;
+	const q = s => box.querySelector(s), close = () => box.remove(), redraw = () => GROUP.drawProfile(box, uid);
+	q('#pClose').onclick = close;
+	if (!mine) return;
+	bindAccountSection(box, close);
+	q('#pTrainer').onclick = () => openTrainerPicker(0, t => { localStorage.setItem('dr-trainer', t || ''); localStorage.removeItem('dr-trainer-0'); localStorage.removeItem('dr-trainer-1');
+		GROUP.saveLook({ trainer: t || '' }).catch(() => toast("Couldn't save. Check your connection.")).then(redraw); });
+	q('#pFav').onclick = () => GROUP.openFavPicker(look.fav, fav => GROUP.saveLook({ fav }).then(redraw, () => toast("Couldn't save. Check your connection.")));
+	const save = async () => {
+		const m = q('#pMotto').value.replace(/\s+/g, ' ').trim().slice(0, GROUP.MOTTO_MAX);
+		if (m && !GROUP.mottoOk(m)) { q('#pErr').textContent = "That motto isn't allowed. Try different words."; return; }
+		try { await GROUP.saveLook({ motto: m }); toast(m ? 'Motto saved.' : 'Motto removed.'); redraw(); }
+		catch { q('#pErr').textContent = "Couldn't save. Check your connection."; }
+	};
+	q('#pMottoSave').onclick = save;
+	q('#pMotto').onkeydown = ev => { if (ev.key === 'Enter') save(); };
+};
+GROUP.openFavPicker = async (cur, onPick) => {
+	const mons = await GROUP.allMons(), e = GROUP.esc;
+	let pick = cur && cur.s ? { ...cur } : null, query = '';
+	const box = document.createElement('div');
+	box.className = 'modal';
+	box.innerHTML = `<div class="panel modal-card party favpick" role="dialog" aria-label="Choose your favorite Pokémon">
+		<h2 style="margin:0 0 4px">Favorite Pokémon</h2><div class="sub">Shown next to your name around the group.</div>
+		<div class="trtools"><input type="search" id="favSearch" placeholder="Search (Pikachu, Garchomp, Mega…)" autocomplete="off">
+			<label class="note favshiny"><input type="checkbox" id="favShiny" ${pick && pick.shiny ? 'checked' : ''}> ✨ Shiny</label></div>
+		<div class="favgrid"></div>
+		<div class="center trbtns"><button class="primary" id="favDone">Done</button><button id="favNone">No favorite</button></div></div>`;
+	const grid = box.querySelector('.favgrid'), shiny = () => box.querySelector('#favShiny').checked;
+	const list = () => {
+		const qy = query.trim().toLowerCase();
+		let shown = mons.filter(m => !qy || m.n.toLowerCase().includes(qy));
+		if (!qy && pick) shown = [mons.find(m => m.s === pick.s), ...shown.filter(m => m.s !== pick.s)].filter(Boolean);
+		const more = shown.length - 60;
+		grid.innerHTML = shown.slice(0, 60).map(m => `<button class="trainer ${pick && pick.s === m.s ? 'on' : ''}" data-fav="${e(m.s)}" title="${e(m.n)}">${sprite({ s: m.s, shiny: shiny() })}<span>${e(m.n)}</span></button>`).join('')
+			+ (more > 0 ? `<div class="note" style="grid-column:1/-1;text-align:center">${more} more: type to search.</div>` : '')
+			+ (shown.length ? '' : '<div class="sub" style="grid-column:1/-1;padding:20px;text-align:center">No Pokémon by that name.</div>');
+		grid.querySelectorAll('[data-fav]').forEach(b => b.onclick = () => { const m = mons.find(x => x.s === b.dataset.fav); pick = { s: m.s, n: m.n }; grid.querySelectorAll('.trainer').forEach(x => x.classList.toggle('on', x === b)); });
+	};
+	box.querySelector('#favSearch').oninput = ev => { query = ev.target.value; list(); };
+	box.querySelector('#favShiny').onchange = list;
+	box.querySelector('#favDone').onclick = () => { box.remove(); if (pick) onPick({ s: pick.s, n: pick.n, shiny: shiny() }); };
+	box.querySelector('#favNone').onclick = () => { box.remove(); onPick(null); };
+	box.onclick = ev => { if (ev.target === box) box.remove(); };
+	document.body.appendChild(box);
+	list();
+	box.querySelector('#favSearch').focus();
+};
+
 GROUP.start = () => { if (!GROUP.on()) return; GROUP.showButton(); GROUP.touch(); GROUP.watchRooms(); };
