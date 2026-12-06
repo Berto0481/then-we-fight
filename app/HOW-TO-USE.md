@@ -1,4 +1,4 @@
-# And Then We Fight
+# And Then We Fight!
 
 A Then We Fight-style draft for two players: roll Pokémon, pick one, roll abilities, pick one, take turns.
 Covers 1,303 Pokémon and forms (Megas, Primals, regional forms, Paradox, Gen 9...) and 317 abilities,

@@ -1,4 +1,4 @@
-# And Then We Fight
+# And Then We Fight!
 
 Draft, build and battle Then We Fight–style with a friend: roll Pokémon and abilities, build your sets, and fight
 best-of-3 matches right in the browser.

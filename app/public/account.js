@@ -39,7 +39,7 @@ function authError(e) {
 function gate(html) {
 	let el = document.getElementById('authGate');
 	if (!el) { el = document.createElement('div'); el.id = 'authGate'; document.body.appendChild(el); }
-	el.innerHTML = `<div class="panel authcard"><h1 class="display authtitle">And Then We Fight</h1>${html}</div>`;
+	el.innerHTML = `<div class="panel authcard"><h1 class="display authtitle">And Then We Fight!</h1>${html}</div>`;
 	el.style.display = '';
 	return el;
 }

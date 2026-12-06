@@ -27,7 +27,7 @@ async function draftSummary() {
 	g.textAlign = 'center';
 	g.fillStyle = '#fff'; g.strokeStyle = '#26304f'; g.lineWidth = 6; g.lineJoin = 'round';
 	g.font = '44px Silkscreen';
-	g.strokeText('And Then We Fight', W / 2, 62); g.fillText('And Then We Fight', W / 2, 62);
+	g.strokeText('And Then We Fight!', W / 2, 62); g.fillText('And Then We Fight!', W / 2, 62);
 	const modeName = { standard: 'Standard Draft', legendary: 'Legendary Draft', mega: 'Mega Draft', generations: 'Generations Draft', fusion: 'Fusion Draft' }[S.settings.mode] || 'Draft';
 	g.font = '18px Silkscreen'; g.lineWidth = 4;
 	const sub = `${modeName} · ${new Date().toLocaleDateString()}`;
