@@ -77,7 +77,8 @@ service cloud.firestore {
         && request.resource.data.username == resource.data.username
         && request.resource.data.invite == resource.data.invite
         && request.resource.data.get('admin', false) == resource.data.get('admin', false);
-      match /{rest=**} {
+      // their synced data (builds, settings, history): one level below the account, never the account itself
+      match /{sub}/{rest=**} {
         allow read, write: if signedIn() && request.auth.uid == uid
           && exists(/databases/$(database)/documents/members/$(uid));
       }
