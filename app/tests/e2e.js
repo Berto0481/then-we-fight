@@ -317,6 +317,11 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			GROUP.players = [{ uid: 'F', name: 'Fern', fav: { s: 'mew', n: 'Mew' }, pet: { ...PET.fresh('mew', Date.now() - 10 * H), food: 40 } }];
 			const pb = document.createElement('div'); pb.className = 'modal profilem'; pb.innerHTML = '<div class="panel modal-card profilecard"></div>'; document.body.appendChild(pb);
 			GROUP.drawProfile(pb, 'F'); out.friend = /Hungry/.test(pb.textContent) && !!pb.querySelector('.ppet'); pb.remove();
+			// home screen spot: your Pokémon with its mood, or an invitation to pick one
+			const on = GROUP.on, prof = ACCOUNT.profile; GROUP.on = () => true; ACCOUNT.profile = { uid: 'F', name: 'Fern' }; PET.ready = true;
+			out.home = /Mew/.test(PET.homeInner()) && /Play/.test(PET.homeInner());
+			GROUP.players = [{ uid: 'F', name: 'Fern' }]; out.homePick = /Get a pet/.test(PET.homeInner());
+			GROUP.on = on; ACCOUNT.profile = prof; PET.ready = false;
 			return out;
 		});
 		for (const [k, v] of Object.entries(pet)) ok(v, `pet: ${k}`);

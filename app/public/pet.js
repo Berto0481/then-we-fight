@@ -447,6 +447,7 @@ PET.petFriend = async (uid, btn) => {
 // ---------- the 🐾 button in the header ----------
 PET.refreshButton = () => {
 	if (typeof GROUP === 'undefined' || !GROUP.on()) return;
+	PET.refreshHome();
 	const fav = GROUP.lookOf(ACCOUNT.profile.uid).fav;
 	let b = document.getElementById('petBtn');
 	if (!fav || !fav.s) { if (b) b.remove(); return; }
@@ -461,6 +462,21 @@ PET.refreshButton = () => {
 	b.innerHTML = `${sprite({ s: fav.s, shiny: !!fav.shiny }, 'petbtnimg')}${m && m.k !== 'happy' && m.k !== 'ok' ? `<span class="petbtnmood">${m.e}</span>` : ''}`;
 	b.title = `${fav.n || 'Your Pokémon'}${m ? `: ${m.t}` : ''}. Tap to play.`;
 };
+// the home screen's spot for your Pokémon (filled in once your profile has loaded)
+PET.homeInner = () => {
+	if (!PET.ready || typeof GROUP === 'undefined' || !GROUP.on()) return '';
+	const fav = GROUP.lookOf(ACCOUNT.profile.uid).fav, e = GROUP.esc;
+	if (!fav || !fav.s) return `<button class="pethome" data-pethome="pick"><span class="pethomeq">?</span><span class="pethometxt"><b>Get a pet Pokémon</b><span class="note">Choose a favorite on your profile, then feed it and play with it.</span></span></button>`;
+	const own = PET.local(fav.s), m = PET.mood(own ? PET.step(own) : PET.fresh(fav.s));
+	return `<button class="pethome" data-pethome="play" title="Play with ${e(fav.n || 'your Pokémon')}">${sprite({ s: fav.s, shiny: !!fav.shiny }, 'pethomeimg')}<span class="pethometxt"><b>${fav.shiny ? '✨ ' : ''}${e(fav.n || 'Your Pokémon')}</b><span class="note"><span class="pbi">${m.e}</span> ${e(m.t)}</span></span><span class="pethomego">🐾 Play</span></button>`;
+};
+PET.homeHTML = () => `<div class="petslot">${PET.homeInner()}</div>`;
+PET.refreshHome = () => document.querySelectorAll('.petslot').forEach(el => { el.innerHTML = PET.homeInner(); });
+if (typeof document !== 'undefined') document.addEventListener('click', ev => {
+	const b = ev.target.closest && ev.target.closest('[data-pethome]');
+	if (!b) return;
+	if (b.dataset.pethome === 'play') PET.open(); else GROUP.openProfile(ACCOUNT.profile.uid);
+});
 PET.start = async () => {
 	if (typeof GROUP === 'undefined' || !GROUP.on() || PET.started) return;
 	PET.started = true;
@@ -474,6 +490,7 @@ PET.start = async () => {
 		} catch (e) { console.warn('pet start', e.code || e); return false; }
 	};
 	if (!(await fetchMe())) await new Promise(r => setTimeout(r, 4000)).then(fetchMe);
+	PET.ready = true;
 	PET.refreshButton();
 	setInterval(() => { if (!PET.box) PET.refreshButton(); }, 10 * 60e3);
 };
@@ -485,6 +502,15 @@ if (typeof document !== 'undefined') (function () {
 .petbtn { display: inline-flex; align-items: center; gap: 2px; padding: 0 8px; position: relative; }
 .petbtnimg { width: 30px; height: 30px; object-fit: contain; image-rendering: pixelated; margin: -4px 0; }
 .petbtnmood { font-size: 13px; position: absolute; top: -6px; right: -4px; }
+.petslot:empty { display: none; }
+.petslot { display: flex; justify-content: center; margin-top: 4px; }
+.pethome { display: flex; align-items: center; gap: 10px; padding: 6px 14px 6px 8px; font: inherit; font-size: 14px; text-align: left; border-radius: 14px; max-width: 100%; }
+.pethomeimg { width: 56px; height: 56px; object-fit: contain; image-rendering: pixelated; animation: petidle 2.6s ease-in-out infinite; }
+.pethomeq { width: 56px; height: 56px; display: grid; place-items: center; font-size: 28px; opacity: .5; border: 2px dashed currentColor; border-radius: 50%; }
+.pethometxt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pethometxt b { font-family: Silkscreen, Nunito, sans-serif; font-weight: 400; font-size: 15px; }
+.pethomego { margin-left: 6px; font-family: Silkscreen, Nunito, sans-serif; font-size: 13px; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .pethomeimg { animation: none; } }
 .pfavbtn { background: none; border: 0; padding: 0; cursor: pointer; display: block; margin: 0 auto; border-radius: 10px; }
 .pfavbtn:hover img { transform: scale(1.06); }
 .pfavbtn img { transition: transform .15s; }

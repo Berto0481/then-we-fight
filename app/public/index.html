@@ -1372,7 +1372,7 @@ function menuHTML() {
 	const resumable = saved && saved.state && Date.now() - saved.at < 12 * 3600 * 1000 && saved.state.phase !== 'lobby';
 	return `<h2>${joinCode ? 'Join your friend\'s draft' : 'How do you want to play?'}</h2>
 		<div class="center" style="gap:10px">
-			${ACCOUNT.profile ? `<div class="sub">Playing as <b>${esc(ACCOUNT.profile.name)}</b></div>` : `<input id="menuName" placeholder="Your name" maxlength="20" value="${esc(myName)}" style="width:260px;text-align:center;font-size:17px">`}
+			${ACCOUNT.profile ? `<div class="sub">Playing as <b>${esc(ACCOUNT.profile.name)}</b></div>${typeof PET !== 'undefined' ? PET.homeHTML() : ''}` : `<input id="menuName" placeholder="Your name" maxlength="20" value="${esc(myName)}" style="width:260px;text-align:center;font-size:17px">`}
 		</div>
 		${joinCode ? '' : `<div class="center" style="padding:6px 0">
 			<button class="primary" id="hostBtn" style="font-size:19px;padding:14px 28px">Host online</button>
