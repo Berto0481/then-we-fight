@@ -230,7 +230,14 @@ PET.caress = ev => {
 	for (let i = 0; i < 3; i++) setTimeout(() => PET.float('♥', ev.clientX + (Math.random() * 40 - 20), ev.clientY - 10, 'heart'), i * 120);
 	if (st.sleeping) { PET.say(`Zzz… it smiles in its sleep. ${PET.restText(st)}`); return; }
 	PET.anim('hop', 600);
-	if (Date.now() - (st.petT || 0) > 20e3) { st.joy = PET.clamp(st.joy + 5); st.petT = Date.now(); PET.addBond(st, 1); PET.cry(st.s); }
+	// every pet counts (a short pause between them so mashing doesn't fill it in a second); the cry plays now and then
+	if (Date.now() - (st.petT || 0) > 1500) {
+		const before = st.joy;
+		st.joy = PET.clamp(st.joy + 4);
+		if (Date.now() - (st.cryT || 0) > 15e3) { st.cryT = Date.now(); PET.cry(st.s); PET.addBond(st, 1); }
+		st.petT = Date.now();
+		PET.float(st.joy > before ? `+${Math.round(st.joy - before)} Joy` : 'So happy!', ev.clientX, ev.clientY - 40, 'plus');
+	}
 	PET.after();
 };
 PET.feed = (i, btn) => {
