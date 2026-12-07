@@ -76,7 +76,7 @@ PET.load = async s => {
 };
 PET.snapshot = st => {
 	const r = v => Math.round(v * 10) / 10;
-	return { s: st.s, food: r(st.food), joy: r(st.joy), energy: r(st.energy), hyg: r(st.hyg), poops: st.poops, weight: r(st.weight), sleeping: !!st.sleeping, t: st.t, poopT: st.poopT };
+	return { s: st.s, food: r(st.food), joy: r(st.joy), energy: r(st.energy), hyg: r(st.hyg), poops: st.poops, weight: r(st.weight), sleeping: !!st.sleeping, t: st.t, poopT: st.poopT, bond: st.bond || 0 };
 };
 PET.save = (now) => {
 	const st = PET.st;
@@ -311,6 +311,16 @@ PET.light = () => {
 	PET.after();
 };
 
+// your best score in each game across all your Pokémon, for the group's Pets tab
+PET.shareBest = (kind, score) => {
+	const uid = PET.me();
+	if (!uid || !score) return;
+	const look = GROUP.lookOf(uid), cur = (look.petBest && look.petBest[kind]) || null;
+	if (cur && cur.v >= score) return;
+	const petBest = { ...(look.petBest || {}), [kind]: { v: score, s: PET.st.s, n: PET.st.n || PET.st.s, shiny: !!PET.st.shiny } };
+	GROUP.saveLook({ petBest }).catch(e => console.warn('pet best', e.code || e));
+};
+
 // ---------- games ----------
 PET.play = kind => {
 	const st = PET.st;
@@ -325,6 +335,7 @@ PET.endGame = (kind, score, joy, energy, weight, label) => {
 	PET.box && PET.box.querySelector('.petcard').classList.remove('gaming');
 	const best = score > (st.hi[kind] || 0);
 	if (best) st.hi[kind] = score;
+	PET.shareBest(kind, score);
 	st.joy = PET.clamp(st.joy + joy); st.energy = PET.clamp(st.energy - energy); st.weight = Math.max(0, st.weight - weight);
 	if (score) PET.addBond(st, 2);
 	PET.draw();
@@ -499,6 +510,16 @@ if (typeof document !== 'undefined') (function () {
 .petbtn { display: inline-flex; align-items: center; gap: 2px; padding: 0 8px; position: relative; }
 .petbtnimg { width: 30px; height: 30px; object-fit: contain; image-rendering: pixelated; margin: -4px 0; }
 .petbtnmood { font-size: 13px; position: absolute; top: -6px; right: -4px; }
+.dicebtn { position: absolute; top: 10px; right: 12px; font-size: 22px; padding: 4px 10px; line-height: 1; z-index: 2; font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif; }
+.dicebtn.roll { animation: diceroll .45s ease; }
+@keyframes diceroll { 0% { transform: rotate(0) scale(1); } 50% { transform: rotate(200deg) scale(1.2); } 100% { transform: rotate(360deg) scale(1); } }
+.modal-card.favpick, .modal-card.trainerpick { position: relative; }
+.ptable .pscore { white-space: nowrap; }
+.pby { display: inline-block; margin-left: 4px; opacity: .85; }
+.pby .gfav { width: 22px; height: 22px; margin: 0; }
+.ppoke { display: inline-flex; align-items: center; gap: 2px; }
+.ptable .pethearts { font-size: 13px; letter-spacing: 0; }
+@media (max-width: 560px) { .ptable .ppoke span { display: none; } .ptable td, .ptable th { padding: 4px 3px; font-size: 13px; } }
 .pfavbtn { background: none; border: 0; padding: 0; cursor: pointer; display: block; margin: 0 auto; border-radius: 10px; }
 .pfavbtn:hover img { transform: scale(1.06); }
 .pfavbtn img { transition: transform .15s; }

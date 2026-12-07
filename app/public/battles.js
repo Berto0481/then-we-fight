@@ -103,6 +103,7 @@ function openTrainerPicker(seat, onPick) {
 	};
 	const draw = () => {
 		box.innerHTML = `<div class="panel modal-card party trainerpick" role="dialog" aria-label="Choose your trainer">
+			<button class="dicebtn" id="trDice" title="Random trainer (press again for another)" aria-label="Random trainer">🎲</button>
 			<h2 style="margin:0 0 4px">Choose your trainer</h2>
 			<div class="sub">The trainer that stands for you in battle. Both players see it. It's just for looks.</div>
 			<div class="trtools"><input type="search" id="trSearch" placeholder="Search trainers (Cynthia, Ash, Lass…)" autocomplete="off">
@@ -111,6 +112,15 @@ function openTrainerPicker(seat, onPick) {
 			<div class="center trbtns"><button class="primary" id="trDone">Done</button><button id="trNone">Use the default</button></div></div>`;
 		box.querySelector('#trSearch').oninput = e => { query = e.target.value; list(); };
 		box.querySelectorAll('[data-trg]').forEach(b => b.onclick = () => { group = b.dataset.trg; list(); });
+		// a random trainer from the group you're looking at; press again for another, Done saves it
+		box.querySelector('#trDice').onclick = ev => {
+			const pool = [...new Set(TRAINERS)].filter(t => group === 'All' || trainerGroup(t) === group);
+			if (!pool.length) return;
+			let t; do { t = pool[Math.floor(Math.random() * pool.length)]; } while (pool.length > 1 && t === cur);
+			cur = t; query = ''; box.querySelector('#trSearch').value = ''; list();
+			const d = ev.currentTarget; d.classList.remove('roll'); void d.offsetWidth; d.classList.add('roll');
+			const on = box.querySelector('.trainer.on'); if (on) on.scrollIntoView({ block: 'center', behavior: 'smooth' });
+		};
 		list();
 		const toProfile = t => { if (typeof GROUP !== 'undefined' && GROUP.on() && MODE !== 'test') GROUP.saveLook({ trainer: t || '' }).catch(() => {}); };
 		box.querySelector('#trDone').onclick = () => { if (cur) { localStorage.setItem('dr-trainer-' + seat, cur); localStorage.setItem('dr-trainer', cur); toProfile(cur); } box.remove(); onPick && onPick(cur); };

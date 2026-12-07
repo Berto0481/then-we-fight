@@ -1,7 +1,7 @@
 // And Then We Fight: the group page (records, leaderboard, head-to-head) and open rooms.
 // Shared data in Firestore (members only, see firestore.rules):
 //   players/{uid}  { name, lastSeen, trainer, fav: { s, n, shiny }, motto, pet, hearts, heartBy, heartAt }   each player's profile, written by them
-//                  (friends may only add 1 to hearts: see pet.js)
+//                  (friends may only add 1 to hearts: see pet.js; petBest: best minigame scores, see the Pets tab)
 //   results/{hostUid}_{room}-{match}  { players: [hostUid, guestUid], names, score, winner, status, mode, started, updated }
 //                                     written by the host's browser: 'live' when a match starts, 'done' when someone wins 2 games
 //   rooms/{hostUid} { code, name, mode, rounds, friend, friendName, phase, updated }   a host's open room (public unless made private)
@@ -217,6 +217,8 @@ GROUP.draw = box => {
 				${look.motto && GROUP.mottoOk(look.motto) ? `<i class="gmotto">"${e(look.motto)}"</i>` : ''}
 				<span class="note">${rec(p)} in matches · ${p.gw}–${p.gl} in games${p.unfinished ? ` · ${p.unfinished} unfinished` : ''} · seen ${ago(seen[uid])}</span></button></div>`;
 		}).join('') || '<div class="sub center">Nobody here yet.</div>'}</div>`;
+	} else if (v.tab === 'pets') {
+		body = GROUP.petsHTML(people, names, me);
 	} else {
 		v.a = v.a || me || people[0]; v.b = v.b && v.b !== v.a ? v.b : people.find(u => u !== v.a);
 		const sel = (id, cur) => `<select id="${id}">${people.map(u => `<option value="${e(u)}" ${u === cur ? 'selected' : ''}>${e(names[u])}</option>`).join('')}</select>`;
@@ -228,7 +230,7 @@ GROUP.draw = box => {
 	}
 	box.querySelector('.groupcard').innerHTML = `<h2 style="margin:0 0 6px">Group</h2>
 		<div class="openrooms-slot">${GROUP.roomsHTML()}</div>
-		<div class="gtabs">${[['board', 'Leaderboard'], ['players', 'Players'], ['h2h', 'Head-to-head']].map(([t, n]) => `<button class="chip ${v.tab === t ? 'on' : ''}" data-gtab="${t}">${n}</button>`).join('')}</div>
+		<div class="gtabs">${[['board', 'Leaderboard'], ['players', 'Players'], ['h2h', 'Head-to-head'], ['pets', 'Pets']].map(([t, n]) => `<button class="chip ${v.tab === t ? 'on' : ''}" data-gtab="${t}">${n}</button>`).join('')}</div>
 		<div class="gbody">${body}</div>
 		<div class="note">Everyone in the group sees results only (who played whom, the score and the date). Teams, builds and replays stay private.</div>
 		<div class="center" style="padding-top:8px"><button id="gClose">Close</button></div>`;
@@ -237,12 +239,41 @@ GROUP.draw = box => {
 	q('#gClose').onclick = () => box.remove();
 	box.querySelectorAll('[data-gtab]').forEach(b => b.onclick = () => { v.tab = b.dataset.gtab; redraw(); });
 	box.querySelectorAll('[data-gsort]').forEach(b => b.onclick = () => { v.sort = b.dataset.gsort; redraw(); });
+	box.querySelectorAll('[data-psort]').forEach(b => b.onclick = () => { v.psort = b.dataset.psort; redraw(); });
 	box.querySelectorAll('[data-gplayer]').forEach(b => b.onclick = () => GROUP.openProfile(b.dataset.gplayer));
 	if (q('#gSeason')) q('#gSeason').onchange = ev => { v.season = ev.target.value; redraw(); };
 	if (q('#gA')) q('#gA').onchange = ev => { v.a = ev.target.value; if (v.b === v.a) v.b = null; redraw(); };
 	if (q('#gB')) q('#gB').onchange = ev => { v.b = ev.target.value; redraw(); };
 };
 
+// ---------- pets: everyone's pet Pokémon, bond and best minigame scores ----------
+//   players/{uid}.petBest = { ball: { v, s, n, shiny }, react: {...}, bag: {...} }   best score in each game, and which Pokémon did it
+GROUP.PET_GAMES = [['ball', '⚽', 'Ball rally'], ['react', '🎯', 'Reaction'], ['bag', '🥊', 'Punching bag']];
+GROUP.petRows = (people, sort) => {
+	const rows = people.map(uid => {
+		const look = GROUP.lookOf(uid), best = look.petBest || {};
+		const st = typeof PET !== 'undefined' ? PET.friendState(look) : null;
+		return { uid, fav: look.fav, mood: st && PET.mood(st), bond: look.pet && look.fav && look.pet.s === look.fav.s ? Number(look.pet.bond) || 0 : 0,
+			ball: best.ball || null, react: best.react || null, bag: best.bag || null };
+	}).filter(r => (r.fav && r.fav.s) || r.ball || r.react || r.bag);
+	const val = r => sort === 'bond' ? r.bond : (r[sort] && r[sort].v) || 0;
+	return rows.sort((a, b) => val(b) - val(a));
+};
+GROUP.petsHTML = (people, names, me) => {
+	const v = GROUP.view, e = GROUP.esc, sort = v.psort || 'ball';
+	const rows = GROUP.petRows(people, sort);
+	const top = {}; for (const [k] of GROUP.PET_GAMES) top[k] = Math.max(0, ...rows.map(r => (r[k] && r[k].v) || 0));
+	const score = (r, k) => { const b = r[k]; if (!b || !b.v) return '<td class="note">–</td>';
+		return `<td class="pscore"><b>${b.v}</b>${b.v === top[k] ? ' 👑' : ''}${b.s && (!r.fav || b.s !== r.fav.s) ? `<span class="pby" title="Set by ${e(b.n || b.s)}">${sprite({ s: b.s, shiny: !!b.shiny }, 'gfav')}</span>` : ''}</td>`; };
+	const hearts = n => { const h = typeof PET !== 'undefined' ? PET.hearts(n) : 0; return `<span class="pethearts">${'♥'.repeat(h)}<span class="off">${'♥'.repeat(5 - h)}</span></span>`; };
+	return `<div class="gtools"><span class="note">Sort by</span> ${[...GROUP.PET_GAMES.map(([k, i, n]) => [k, `${i} ${n}`]), ['bond', '♥ Bond']].map(([k, n]) => `<button class="chip ${sort === k ? 'on' : ''}" data-psort="${k}">${n}</button>`).join('')}</div>
+		${rows.length ? `<table class="gtable ptable"><thead><tr><th>#</th><th>Player</th><th>Pokémon</th>${GROUP.PET_GAMES.map(([, i, n]) => `<th title="${n}: best score">${i}</th>`).join('')}<th title="Bond with their current Pokémon">Bond</th></tr></thead>
+		<tbody>${rows.map((r, i) => `<tr class="${r.uid === me ? 'me' : ''}"><td>${i + 1}</td><td><button class="linkish gname" data-gplayer="${e(r.uid)}">${e(names[r.uid] || 'Player')}</button></td>
+			<td>${r.fav && r.fav.s ? `<span class="ppoke">${sprite({ s: r.fav.s, shiny: !!r.fav.shiny }, 'gfav')}<span>${e(r.fav.n || '')}${r.mood ? ` <span class="note" title="${e(r.mood.t)}">${r.mood.e}</span>` : ''}</span></span>` : '<span class="note">none</span>'}</td>
+			${GROUP.PET_GAMES.map(([k]) => score(r, k)).join('')}<td>${hearts(r.bond)}</td></tr>`).join('')}</tbody></table>`
+		: '<div class="sub center" style="padding:16px">No pets yet. Pick a favorite Pokémon on your profile, then play with it from the button at the top.</div>'}
+		<div class="note">Best score in each minigame, from any of their Pokémon (a small icon shows when a different Pokémon set it). 👑 marks the group's best.</div>`;
+};
 // ---------- the header button ----------
 GROUP.showButton = () => {
 	if (!GROUP.on() || document.getElementById('groupBtn')) return;
@@ -350,7 +381,8 @@ GROUP.openFavPicker = async (cur, onPick) => {
 	const box = document.createElement('div');
 	box.className = 'modal';
 	box.innerHTML = `<div class="panel modal-card party favpick" role="dialog" aria-label="Choose your favorite Pokémon">
-		<h2 style="margin:0 0 4px">Favorite Pokémon</h2><div class="sub">Shown next to your name around the group.</div>
+		<button class="dicebtn" id="favDice" title="Random Pokémon (press again for another)" aria-label="Random Pokémon">🎲</button>
+		<h2 style="margin:0 0 4px">Favorite Pokémon</h2><div class="sub">Shown next to your name around the group, and it's your pet.</div>
 		<div class="trtools"><input type="search" id="favSearch" placeholder="Search (Pikachu, Garchomp, Mega…)" autocomplete="off">
 			<label class="note favshiny"><input type="checkbox" id="favShiny" ${pick && pick.shiny ? 'checked' : ''}> ✨ Shiny</label></div>
 		<div class="favgrid"></div>
@@ -368,6 +400,12 @@ GROUP.openFavPicker = async (cur, onPick) => {
 	};
 	box.querySelector('#favSearch').oninput = ev => { query = ev.target.value; list(); };
 	box.querySelector('#favShiny').onchange = list;
+	// a random Pokémon (shown first in the list); press again for another, Done saves it
+	box.querySelector('#favDice').onclick = ev => {
+		let m; do { m = mons[Math.floor(Math.random() * mons.length)]; } while (mons.length > 1 && pick && m.s === pick.s);
+		pick = { s: m.s, n: m.n }; query = ''; box.querySelector('#favSearch').value = ''; list(); grid.scrollTop = 0;
+		const d = ev.currentTarget; d.classList.remove('roll'); void d.offsetWidth; d.classList.add('roll');
+	};
 	box.querySelector('#favDone').onclick = () => { box.remove(); if (pick) onPick({ s: pick.s, n: pick.n, shiny: shiny() }); };
 	box.querySelector('#favNone').onclick = () => { box.remove(); onPick(null); };
 	box.onclick = ev => { if (ev.target === box) box.remove(); };

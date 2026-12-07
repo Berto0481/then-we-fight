@@ -320,6 +320,40 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			return out;
 		});
 		for (const [k, v] of Object.entries(pet)) ok(v, `pet: ${k}`);
+		// dice: random favorite / trainer, can be pressed again, saved only on Done
+		const dice = await page.evaluate(async () => {
+			const out = {}; let got = null;
+			await GROUP.openFavPicker(null, f => { got = f; });
+			const fb = document.querySelector('.favpick'), seen = new Set();
+			for (let i = 0; i < 5; i++) { fb.querySelector('#favDice').click(); seen.add(fb.querySelector('.favgrid .trainer.on').dataset.fav); }
+			const last = fb.querySelector('.favgrid .trainer.on').dataset.fav;
+			out.favNoSaveYet = got === null && seen.size >= 4 && fb.querySelector('.favgrid .trainer').dataset.fav === last;
+			fb.querySelector('#favDone').click(); out.favSaved = got && got.s === last;
+			let tr = null; const keep = localStorage.getItem('dr-trainer');
+			openTrainerPicker(0, t => { tr = t; });
+			const tb = document.querySelector('.trainerpick'), tseen = new Set();
+			for (let i = 0; i < 5; i++) { tb.querySelector('#trDice').click(); tseen.add(tb.querySelector('.trainer.on').dataset.tr); }
+			const tl = tb.querySelector('.trainer.on').dataset.tr;
+			out.trNoSaveYet = tr === null && tseen.size >= 4;
+			tb.querySelector('#trDone').click(); out.trSaved = tr === tl;
+			if (keep === null) localStorage.removeItem('dr-trainer'); else localStorage.setItem('dr-trainer', keep);
+			localStorage.removeItem('dr-trainer-0');
+			// Pets tab: sorted by the chosen game, crown on the best, another Pokémon's record shows its icon
+			GROUP.results = []; GROUP.players = [
+				{ uid: 'A', name: 'Ash', fav: { s: 'pikachu', n: 'Pikachu' }, pet: { ...PET.fresh('pikachu', Date.now()), bond: 50 }, petBest: { ball: { v: 12, s: 'pikachu', n: 'Pikachu' }, bag: { v: 40, s: 'machamp', n: 'Machamp' } } },
+				{ uid: 'B', name: 'Brock', fav: { s: 'onix', n: 'Onix' }, petBest: { ball: { v: 30, s: 'onix', n: 'Onix' }, react: { v: 9, s: 'onix', n: 'Onix' } } },
+				{ uid: 'C', name: 'Cyn' }];
+			GROUP.view = { tab: 'pets', season: 'all', sort: 'wins' };
+			const box = document.createElement('div'); box.className = 'modal groupm'; box.innerHTML = '<div class="panel modal-card groupcard"></div>'; document.body.appendChild(box);
+			GROUP.draw(box);
+			const order = () => [...box.querySelectorAll('.ptable tbody tr')].map(r => r.querySelector('.gname').textContent).join(',');
+			out.ballOrder = order() === 'Brock,Ash';
+			box.querySelector('[data-psort="bag"]').click(); out.bagOrder = order() === 'Ash,Brock' && !!box.querySelector('.pby') && /👑/.test(box.querySelector('.ptable tbody tr').textContent);
+			box.querySelector('[data-psort="bond"]').click(); out.bond = order().startsWith('Ash');
+			box.remove();
+			return out;
+		});
+		for (const [k, v] of Object.entries(dice)) ok(v, `dice & pets tab: ${k}`);
 		// test mode games stay out of match history (and old ones are cleared)
 		const th = await page.evaluate(() => {
 			const st = BT.status; BT.status = { phase: 'over', matchId: 'zz', names: ['A', 'B'], bans: [[], []], score: [1, 0], game: 1, winner: 'A', matchWinner: null };

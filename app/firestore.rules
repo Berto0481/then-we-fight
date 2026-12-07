@@ -42,8 +42,9 @@ service cloud.firestore {
         && request.resource.data.heartAt == request.time
         && (!('heartAt' in resource.data) || request.time > resource.data.heartAt + duration.value(30, 's'));
       allow write: if member() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['name', 'lastSeen', 'trainer', 'fav', 'motto', 'pet', 'hearts', 'heartBy', 'heartAt'])
+        && request.resource.data.keys().hasOnly(['name', 'lastSeen', 'trainer', 'fav', 'motto', 'pet', 'petBest', 'hearts', 'heartBy', 'heartAt'])
         && (!('pet' in request.resource.data) || request.resource.data.pet is map)
+        && (!('petBest' in request.resource.data) || request.resource.data.petBest is map)
         && request.resource.data.name == get(/databases/$(database)/documents/members/$(uid)).data.name
         && (!('motto' in request.resource.data) || (request.resource.data.motto is string && request.resource.data.motto.size() <= 40))
         && (!('trainer' in request.resource.data) || (request.resource.data.trainer is string && request.resource.data.trainer.size() <= 40))
