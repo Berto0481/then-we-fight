@@ -271,6 +271,55 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		ok(JSON.stringify(prof.filt) === '[true,false,false,true,true]', `motto filter blocks swearing (also spaced out / l33t) but not words that only contain one (${prof.filt})`);
 		ok(/Ash/.test(prof.o.txt) && /Gotta draft em all/.test(prof.o.txt) && !prof.o.edit, 'someone else\'s profile shows their motto, read-only');
 		ok(!/sh1t/.test(prof.badTxt), 'a motto that fails the filter is hidden from others');
+		// pet: needs drop gently (never below the floor), sleep restores energy, care raises needs, games and friends' view
+		const pet = await page.evaluate(async () => {
+			const H = 3600e3, out = {};
+			const a = PET.step(PET.fresh('pikachu', 0), 72 * H);
+			out.floor = [a.food, a.joy, a.energy, a.hyg].every(v => v === PET.FLOOR) && a.poops === 3;
+			const b = PET.step(PET.fresh('pikachu', 0), 2 * H);
+			out.gentle = b.food === 70 && b.energy === 74;
+			const z = { ...PET.fresh('pikachu', 0), energy: 40, sleeping: true };
+			out.sleep = PET.step(z, 2 * H).energy === 70 && PET.step(z, 2 * H).food > 77 && PET.mood(z).k === 'sleep';
+			out.hungry = PET.mood({ ...a, sleeping: false }).k === 'hungry';
+			const bd = PET.fresh('x'); PET.addBond(bd, 25); PET.addBond(bd, 25); out.bondCap = bd.bond === PET.BOND_DAY;
+			out.berry = new Set(['pikachu', 'eevee', 'mew', 'snorlax', 'gengar', 'ditto', 'lucario', 'garchomp'].map(PET.favBerry)).size > 1;
+			localStorage.removeItem('dr-pet:eevee');
+			await PET.open({ s: 'eevee', n: 'Eevee', shiny: false });
+			const card = () => document.querySelector('.petcard');
+			out.drawn = !!card() && card().querySelectorAll('.pbar').length === 4 && /Eevee/.test(card().textContent) && !!card().querySelector('.petmon');
+			PET.st.food = 50; const fav = PET.favBerry('eevee');
+			card().querySelector(`[data-berry="${fav}"]`).click(); await new Promise(r => setTimeout(r, 600));
+			out.fed = PET.st.food === 85 && PET.st.berryKnown && /Favorite berry: (Cheri|Oran|Pecha)/.test(card().textContent) && /loves/.test(card().querySelector('.petmsg').textContent);
+			PET.st.poops = 2; PET.st.hyg = 50; PET.drawBars();
+			out.poops = card().querySelectorAll('.petpoop').length === 2;
+			card().querySelector('[data-act="bath"]').click(); await new Promise(r => setTimeout(r, 2200));
+			out.bath = PET.st.poops === 0 && PET.st.hyg === 100;
+			card().querySelector('[data-act="light"]').click();
+			card().querySelector('[data-berry="0"]').click();
+			out.asleep = PET.st.sleeping && /asleep/.test(card().querySelector('.petmsg').textContent);
+			card().querySelector('[data-act="light"]').click();
+			card().querySelector('[data-game="bag"]').click();
+			const bag = card().querySelector('.pbag');
+			for (let i = 0; i < 5; i++) bag.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 10, clientY: 10 }));
+			card().querySelector('.gstop').click();
+			out.bag = PET.st.hi.bag === 5 && !PET.game;
+			card().querySelector('[data-game="ball"]').click(); await new Promise(r => setTimeout(r, 2500));
+			out.ball = !PET.game && !card().querySelector('.pball');
+			card().querySelector('[data-game="react"]').click(); await new Promise(r => setTimeout(r, 900));
+			const t = card().querySelector('.ptarget'); if (t) t.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+			card().querySelector('.gstop').click();
+			out.react = PET.st.hi.react === 1;
+			PET.st.energy = 10; card().querySelector('[data-game="ball"]').click();
+			out.tired = !PET.game && /too tired/.test(card().querySelector('.petmsg').textContent);
+			PET.close();
+			out.saved = (JSON.parse(localStorage.getItem('dr-pet:eevee')) || {}).berryKnown === true && !document.querySelector('.petm');
+			// a friend's profile shows their pet's mood (worked out from their snapshot) and a Pet button
+			GROUP.players = [{ uid: 'F', name: 'Fern', fav: { s: 'mew', n: 'Mew' }, pet: { ...PET.fresh('mew', Date.now() - 10 * H), food: 40 } }];
+			const pb = document.createElement('div'); pb.className = 'modal profilem'; pb.innerHTML = '<div class="panel modal-card profilecard"></div>'; document.body.appendChild(pb);
+			GROUP.drawProfile(pb, 'F'); out.friend = /Hungry/.test(pb.textContent) && !!pb.querySelector('.ppet'); pb.remove();
+			return out;
+		});
+		for (const [k, v] of Object.entries(pet)) ok(v, `pet: ${k}`);
 		// test mode games stay out of match history (and old ones are cleared)
 		const th = await page.evaluate(() => {
 			const st = BT.status; BT.status = { phase: 'over', matchId: 'zz', names: ['A', 'B'], bans: [[], []], score: [1, 0], game: 1, winner: 'A', matchWinner: null };

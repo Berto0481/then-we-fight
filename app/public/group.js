@@ -1,6 +1,7 @@
 // And Then We Fight: the group page (records, leaderboard, head-to-head) and open rooms.
 // Shared data in Firestore (members only, see firestore.rules):
-//   players/{uid}  { name, lastSeen, trainer, fav: { s, n, shiny }, motto }   each player's profile, written by them
+//   players/{uid}  { name, lastSeen, trainer, fav: { s, n, shiny }, motto, pet, hearts, heartBy, heartAt }   each player's profile, written by them
+//                  (friends may only add 1 to hearts: see pet.js)
 //   results/{hostUid}_{room}-{match}  { players: [hostUid, guestUid], names, score, winner, status, mode, started, updated }
 //                                     written by the host's browser: 'live' when a match starts, 'done' when someone wins 2 games
 //   rooms/{hostUid} { code, name, mode, rounds, friend, friendName, phase, updated }   a host's open room (public unless made private)
@@ -301,7 +302,7 @@ GROUP.drawProfile = (box, uid) => {
 			<div class="ptrainer">${trainer ? `<img src="${trainerImg(trainer)}" alt="">` : '<div class="pnotrainer">?</div>'}</div>
 			<div class="pwho"><h2>${e(name)}</h2>${motto ? `<div class="pmotto">"${e(motto)}"</div>` : mine ? '<div class="note">No motto yet.</div>' : ''}
 				<div class="pstats"><span><b>${season.mw}–${season.ml}</b> this season${place >= 0 ? ` · #${place + 1}` : ''}</span><span><b>${all.mw}–${all.ml}</b> all-time</span><span class="note">${all.gw}–${all.gl} in games</span></div></div>
-			<div class="pfav">${look.fav && look.fav.s ? `${sprite({ s: look.fav.s, shiny: !!look.fav.shiny })}<div class="note">${look.fav.shiny ? '✨ ' : ''}${e(look.fav.n || '')}</div>` : ''}</div>
+			<div class="pfav">${look.fav && look.fav.s ? `${mine ? `<button class="pfavbtn" id="pPet" title="Play with ${e(look.fav.n || 'your Pokémon')}">${sprite({ s: look.fav.s, shiny: !!look.fav.shiny })}</button>` : sprite({ s: look.fav.s, shiny: !!look.fav.shiny })}<div class="note">${look.fav.shiny ? '✨ ' : ''}${e(look.fav.n || '')}</div>${mine ? '<div class="pfplay">🐾 Tap to play</div>' : typeof PET !== 'undefined' ? PET.friendHTML(look, name) : ''}` : ''}</div>
 		</div>
 		${mine ? `<div class="psection">
 			<div class="pfrow"><span>Trainer</span><span>${trainer ? e(trainerName(trainer)) : '<span class="note">Default (changes each game)</span>'}</span><button id="pTrainer">Change</button></div>
@@ -319,13 +320,15 @@ GROUP.drawProfile = (box, uid) => {
 		<div class="center" style="padding-top:8px"><button id="pClose">Close</button></div>`;
 	const q = s => box.querySelector(s), close = () => box.remove(), redraw = () => GROUP.drawProfile(box, uid);
 	q('#pClose').onclick = close;
+	if (q('.ppet')) q('.ppet').onclick = ev => PET.petFriend(uid, ev.currentTarget);
 	if (!mine) return;
+	if (q('#pPet')) q('#pPet').onclick = () => PET.open(look.fav);
 	bindAccountSection(box, close);
 	if (q('#pAdmin')) q('#pAdmin').onclick = () => GROUP.openAdmin();
 	if (q('#pTest')) q('#pTest').onclick = () => { close(); document.querySelectorAll('.modal').forEach(m => m.remove()); startTestMode(); };
 	q('#pTrainer').onclick = () => openTrainerPicker(0, t => { localStorage.setItem('dr-trainer', t || ''); localStorage.removeItem('dr-trainer-0'); localStorage.removeItem('dr-trainer-1');
 		GROUP.saveLook({ trainer: t || '' }).catch(() => toast("Couldn't save. Check your connection.")).then(redraw); });
-	q('#pFav').onclick = () => GROUP.openFavPicker(look.fav, fav => GROUP.saveLook({ fav }).then(redraw, () => toast("Couldn't save. Check your connection.")));
+	q('#pFav').onclick = () => GROUP.openFavPicker(look.fav, fav => GROUP.saveLook({ fav }).then(() => { redraw(); if (typeof PET !== 'undefined') PET.refreshButton(); }, () => toast("Couldn't save. Check your connection.")));
 	const save = async () => {
 		const m = q('#pMotto').value.replace(/\s+/g, ' ').trim().slice(0, GROUP.MOTTO_MAX);
 		if (m && !GROUP.mottoOk(m)) { q('#pErr').textContent = "That motto isn't allowed. Try different words."; return; }
@@ -462,6 +465,7 @@ GROUP.drawAdmin = box => {
 GROUP.start = () => {
 	if (!GROUP.on()) return;
 	GROUP.showButton(); GROUP.touch(); GROUP.watchRooms();
+	if (typeof PET !== 'undefined') PET.start();
 	// a room left behind when the host closed the tab without leaving: clear it (unless this tab is hosting again)
 	setTimeout(() => { if (typeof MODE === 'undefined' || MODE !== 'host') ACCOUNT.db.doc(`rooms/${ACCOUNT.profile.uid}`).delete().catch(() => {}); }, 5000);
 };

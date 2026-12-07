@@ -27,15 +27,23 @@ service cloud.firestore {
     }
 
     // The group page. Everyone in the group can read these; each player only writes their own.
-    // Each player's profile: name, when they were last around, trainer, favorite Pokémon, motto.
+    // Each player's profile: name, when they were last around, trainer, favorite Pokémon, motto, their pet's mood.
     match /players/{uid} {
       allow read: if member();
       allow delete: if admin();
       // the admin can clear a motto
       allow update: if admin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['motto'])
         && request.resource.data.motto == '';
+      // friends can give your favorite Pokémon a pet: add exactly 1, at most once every 30 seconds per player
+      allow update: if member() && request.auth.uid != uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hearts', 'heartBy', 'heartAt'])
+        && request.resource.data.hearts == resource.data.get('hearts', 0) + 1
+        && request.resource.data.heartBy == request.auth.uid
+        && request.resource.data.heartAt == request.time
+        && (!('heartAt' in resource.data) || request.time > resource.data.heartAt + duration.value(30, 's'));
       allow write: if member() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['name', 'lastSeen', 'trainer', 'fav', 'motto'])
+        && request.resource.data.keys().hasOnly(['name', 'lastSeen', 'trainer', 'fav', 'motto', 'pet', 'hearts', 'heartBy', 'heartAt'])
+        && (!('pet' in request.resource.data) || request.resource.data.pet is map)
         && request.resource.data.name == get(/databases/$(database)/documents/members/$(uid)).data.name
         && (!('motto' in request.resource.data) || (request.resource.data.motto is string && request.resource.data.motto.size() <= 40))
         && (!('trainer' in request.resource.data) || (request.resource.data.trainer is string && request.resource.data.trainer.size() <= 40))
