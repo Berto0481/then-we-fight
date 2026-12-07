@@ -127,6 +127,7 @@ PET.open = async (fav) => {
 	else if (hearts > st.seenHearts) { gift = hearts - st.seenHearts; st.seenHearts = hearts; st.joy = PET.clamp(st.joy + Math.min(15, gift * 3)); }
 	PET.draw();
 	PET.save(true);
+	for (const k of ['ball', 'react', 'bag']) PET.shareBest(k, st.hi[k]); // scores from before the Pets tab existed
 	if (gift) PET.say(`💕 Friends petted ${st.n} ${gift === 1 ? 'once' : gift + ' times'} while you were away.`, 4000);
 	PET.cry(st.s);
 	clearInterval(PET.tickTimer);
@@ -318,6 +319,7 @@ PET.shareBest = (kind, score) => {
 	const look = GROUP.lookOf(uid), cur = (look.petBest && look.petBest[kind]) || null;
 	if (cur && cur.v >= score) return;
 	const petBest = { ...(look.petBest || {}), [kind]: { v: score, s: PET.st.s, n: PET.st.n || PET.st.s, shiny: !!PET.st.shiny } };
+	look.petBest = petBest; // so a second best in the same moment builds on this one
 	GROUP.saveLook({ petBest }).catch(e => console.warn('pet best', e.code || e));
 };
 
