@@ -29,6 +29,7 @@ function step(d, seat) {
 			return true;
 		case 'pick': case 'pickMon': d.act('pickMon', { index: 0 }, seat); return true;
 		case 'chooseEvo': d.act('chooseEvo', { index: p.options.length - 1 }, seat); return true;
+		case 'pickInnate': d.act('pickInnate', { index: p.options.length - 1 }, seat); return true;
 		case 'fuse': d.act('fuse', { body: 0, type: 1, ability: 2, abilityName: p.options[2].a[0] }, seat); return true;
 		case 'pickAbility': {
 			const slot = p.team.findIndex(e => !e.ability);
@@ -54,7 +55,7 @@ function draft(settings, seed = 1) {
 	return d;
 }
 
-for (const mode of ['standard', 'legendary', 'mega', 'generations', 'fusion']) {
+for (const mode of ['innate', 'standard', 'legendary', 'mega', 'generations', 'fusion']) {
 	test(`${mode} draft runs to the end`, () => {
 		for (const seed of [1, 2, 3]) {
 			const d = draft({ mode, rounds: mode === 'generations' ? 9 : 6, megas: true, legendary: true }, seed);
@@ -69,7 +70,7 @@ for (const mode of ['standard', 'legendary', 'mega', 'generations', 'fusion']) {
 }
 
 test('no Pokémon is drafted twice', () => {
-	for (const mode of ['standard', 'legendary', 'mega']) {
+	for (const mode of ['innate', 'standard', 'legendary', 'mega']) {
 		const v = draft({ mode, rounds: 6, megas: true }, 7).view('all');
 		const names = v.players.flatMap(p => p.team.map(e => e.final.n));
 		assert.equal(new Set(names).size, names.length, `${mode}: ${names.join(', ')}`);
@@ -161,4 +162,24 @@ test('forms: one Pokémon, regional forms separate', () => {
 		same('ogerpon', 'ogerpon-wellspring'); same('urshifu', 'urshifu-rapidstrike'); same('keldeo', 'keldeo-resolute');
 		same('tatsugiri-curlymega', 'tatsugiri-droopymega'); same('magearna-mega', 'magearna-originalmega');
 	}
+});
+
+test('Standard Draft (innate): the default; each Pokémon gets one of its own abilities; shinies get no ability buff', () => {
+	const d0 = DraftEngine.create(POKEMON, ABILITIES, rng(1), MOVEDATA);
+	assert.equal(d0.view('all').settings.mode, 'innate');
+	assert.equal(DraftEngine.MODES.innate, 'Standard Draft');
+	assert.equal(DraftEngine.MODES.standard, 'Random Abilities Draft');
+	for (const seed of [2, 5, 8, 13]) {
+		const v = draft({ mode: 'innate', rounds: 7, shinyOdds: 10, megas: true, legendary: true }, seed).view('all');
+		assert.equal(v.phase, 'done');
+		for (const p of v.players) for (const e of p.team) {
+			const full = POKEMON.find(x => x.s === e.final.s);
+			const own = full.a.includes(e.ability.n) || (/^Embody Aspect/.test(e.ability.n) && full.a.some(a => /^Embody Aspect/.test(a)));
+			assert.ok(own, `${e.final.n} got ${e.ability.n}, not one of ${full.a.join(', ')}`);
+		}
+		assert.ok(!v.log.some(l => /shiny pick|any ability/.test(l)), 'no shiny ability buff');
+	}
+	// a Pokémon with one ability gets it without a choice
+	const d = draft({ mode: 'innate', rounds: 7, megas: true }, 21).view('all');
+	assert.ok(d.players.every(p => p.team.every(e => e.ability && e.ability.n)));
 });

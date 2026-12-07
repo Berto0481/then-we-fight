@@ -320,6 +320,36 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			return out;
 		});
 		for (const [k, v] of Object.entries(pet)) ok(v, `pet: ${k}`);
+		// Standard Draft (own abilities): the ability screen shows the Pokémon's own abilities, and a click gives it one
+		const innate = await page.evaluate(async () => {
+			const out = {};
+			LOCAL.act('reset', {}, 0);
+			LOCAL.act('settings', { settings: { mode: 'innate', rounds: 3, shinyOdds: 10 } }, 0);
+			LOCAL.act('start', {}, 0);
+			localRefresh();
+			let guard = 0, seen = false;
+			while (guard++ < 60) {
+				const p = LOCAL.view(0).players[0];
+				if (p.stage === 'done') break;
+				if (p.stage === 'roll') LOCAL.act('roll', {}, 0);
+				else if (p.stage === 'pickMon') LOCAL.act('pickMon', { index: 0 }, 0);
+				else if (p.stage === 'chooseEvo') LOCAL.act('chooseEvo', { index: 0 }, 0);
+				else if (p.stage === 'pickInnate') {
+					testSeat = 0; localRefresh(); await new Promise(r => setTimeout(r, 50));
+					const cards = [...document.querySelectorAll('[data-innate]')];
+					const full = DATA.mons.find(x => x.s === p.team[p.team.length - 1].final.s);
+					out.cardsAreOwn = cards.length > 1 && cards.every(c => full.a.includes(c.querySelector('h3').textContent) || /Embody/.test(c.querySelector('h3').textContent));
+					out.noShinyButton = !document.querySelector('.shinybtn');
+					cards[0].click(); await new Promise(r => setTimeout(r, 50));
+					seen = true;
+				} else throw new Error('unexpected stage ' + p.stage);
+			}
+			out.sawChoice = seen;
+			const me = LOCAL.view(0).players[0];
+			out.done = me.stage === 'done' && me.team.every(e => e.ability);
+			return out;
+		});
+		for (const [k, v] of Object.entries(innate)) ok(v, `standard (own abilities): ${k}`);
 		// dice: random favorite / trainer, can be pressed again, saved only on Done
 		const dice = await page.evaluate(async () => {
 			const out = {}; let got = null;

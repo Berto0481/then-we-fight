@@ -34,7 +34,7 @@ If the online mode can't connect on your network:
 
 Only needs Node.js. Runs on port 8080, so it works alongside your Showdown server (port 8000).
 
-## Drafting (Standard Draft)
+## Drafting (Random Abilities Draft; Standard Draft skips the ability rolls)
 - Type your name and take a seat. Either player sets the rules, then presses **Start draft**:
   - **Rounds**: Pokémon per player (7 for a best-of-3 with a ban).
   - **Pokémon per roll**: how many you see each round (3 for standard).
@@ -63,7 +63,7 @@ Only needs Node.js. Runs on port 8080, so it works alongside your Showdown serve
 generated up front: no Pokémon and no evolution line appears twice across both players, and your abilities
 never repeat. Each round reveals your next batch.
 
-**Shinies** (every mode except Fusion Draft). Each rolled Pokémon has a chance to be shiny (setting "Shiny odds",
+**Shinies** (every mode except Fusion Draft; in Standard Draft they're just for looks, no buff). Each rolled Pokémon has a chance to be shiny (setting "Shiny odds",
 1 in 100 by default, from 1 in 10 to 1 in 4096, or off). Shinies glow on their card and keep their shiny sprite
 if you evolve them. **Shiny buff:** when it's that Pokémon's turn for an ability, no abilities are rolled: press
 "✨ Shiny! Choose any ability" and pick any ability you haven't given out yet (searchable list). Because nothing is
@@ -72,7 +72,11 @@ rolled cards on screen stay there for your next Pokémon after a shiny pick. Abi
 Singles, move boosters it has no moves for) are left out. The team builder adds `Shiny: Yes` to the paste.
 
 **Game modes.** Pick one in the setup screen before starting:
-- **Standard Draft**: any Pokémon. The pool filters add Legendaries, Mythicals, Ultra Beasts, Paradox, Megas and Gigantamax.
+- **Standard Draft** (the default): no gimmicks. Roll and pick Pokémon (any later stage allowed, same pool filters
+  and no-repeat lines as Random Abilities), and right after each pick choose one of **its own** abilities (if it
+  has only one, it gets it). Then build and battle. Shinies are just for looks.
+- **Random Abilities Draft** (was called Standard Draft): any Pokémon, abilities rolled at random after all the
+  Pokémon, as described above. The pool filters add Legendaries, Mythicals, Ultra Beasts, Paradox, Megas and Gigantamax.
 - **Legendary Draft**: only Legendary and Mythical Pokémon, final forms only. Each Pokémon/form counts on its own, so Solgaleo and Lunala (or both Urshifu) can both show up.
 - **Mega Draft**: only Mega Evolutions and Primals. Each Mega counts on its own: if Charizard-Mega-X shows up, Charizard-Mega-Y can still appear. They paste into Showdown as their Mega form, no Mega Stone needed.
 - **Generations Draft**: Standard's rules, plus a wheel of Gens 1–9. Each round you spin your own wheel first;

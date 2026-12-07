@@ -14,7 +14,7 @@ const GROUP = {
 };
 GROUP.on = () => typeof ACCOUNT !== 'undefined' && ACCOUNT.db && ACCOUNT.profile && !ACCOUNT.bypass();
 GROUP.esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-GROUP.modeName = m => ({ standard: 'Standard', legendary: 'Legendary', mega: 'Mega', fusion: 'Fusion' })[m] || (m ? m[0].toUpperCase() + m.slice(1) : 'Draft');
+GROUP.modeName = m => ({ innate: 'Standard', standard: 'Random Abilities', legendary: 'Legendary', mega: 'Mega', fusion: 'Fusion' })[m] || (m ? m[0].toUpperCase() + m.slice(1) : 'Draft');
 
 // ---------- seasons: Jan–Mar, Apr–Jun, Jul–Sep, Oct–Dec ----------
 GROUP.seasonOf = t => { const d = new Date(t); return `${d.getFullYear()}-Q${Math.floor(d.getMonth() / 3) + 1}`; };
@@ -88,7 +88,7 @@ GROUP.syncRoom = (force) => {
 		return;
 	}
 	const room = {
-		code: NET.code, name: ACCOUNT.profile.name, mode: (S.settings && S.settings.mode) || 'standard', rounds: Number(S.settings && S.settings.rounds) || 0,
+		code: NET.code, name: ACCOUNT.profile.name, mode: (S.settings && S.settings.mode) || 'innate', rounds: Number(S.settings && S.settings.rounds) || 0,
 		friend: !!NET.friend, friendName: NET.friend && S.players && S.players[1] ? String(S.players[1].name) : '',
 		phase: S.phase === 'done' ? (HB && HB.battle && !HB.battle.ended ? 'battle' : 'teams') : S.phase === 'lobby' ? 'lobby' : 'draft',
 	};
@@ -115,7 +115,7 @@ GROUP.recordMatch = () => {
 	const done = st.matchWinner === 0 || st.matchWinner === 1;
 	const data = {
 		players: [ACCOUNT.profile.uid, NET.friendUid], names: st.names.map(String), score: st.score.map(Number),
-		winner: done ? st.matchWinner : null, status: done ? 'done' : 'live', mode: String((S.settings && S.settings.mode) || 'standard'),
+		winner: done ? st.matchWinner : null, status: done ? 'done' : 'live', mode: String((S.settings && S.settings.mode) || 'innate'),
 		started, updated: Date.now(),
 	};
 	const key = JSON.stringify([id, data.score, data.status]);

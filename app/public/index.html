@@ -560,7 +560,7 @@ function toast(msg) {
 	setTimeout(() => t.remove(), 3200);
 }
 
-const MON_STAGES = ['roll', 'pickMon', 'chooseEvo', 'fuse'];
+const MON_STAGES = ['roll', 'pickMon', 'chooseEvo', 'pickInnate', 'fuse'];
 let fuseSel = { sig: '', roles: {}, ab: null }; // fusion round: which rolled Pokémon gives body / type / ability
 let lastOptionsSig = '', lastOptionNames = [];
 let selectedAbility = null; // free-assign mode: ability card you clicked, waiting for you to pick a Pokémon
@@ -711,7 +711,7 @@ function render() {
 	if (!P || P.stage !== 'pickAbility') selectedAbility = null;
 	const R = S.settings.rounds;
 
-	$('roundPill').innerHTML = S.phase === 'lobby' ? (DraftEngine.MODES[S.settings.mode] || DraftEngine.MODES.standard) : S.phase === 'done' ? '<b>Draft complete</b>'
+	$('roundPill').innerHTML = S.phase === 'lobby' ? (DraftEngine.MODES[S.settings.mode] || DraftEngine.MODES.innate) : S.phase === 'done' ? '<b>Draft complete</b>'
 		: P ? (P.stage === 'done' ? '<b>You\'re done</b>' : stageLabel(P).replace(/(\d+)\//, '<b>$1</b> / ')) : 'Drafting';
 	$('poolPill').style.display = S.phase === 'lobby' ? '' : 'none';
 	$('poolPill').innerHTML = `<b>${S.poolSize}</b> Pokémon in the pool`;
@@ -782,9 +782,11 @@ function lobbyHTML(seat) {
 			}).join('')}</div><div class="sub">Both players take a seat, then either one starts the draft.</div></div>`;
 	}
 	const short = S.linesAvailable < S.monsNeeded;
-	const mode = st.mode || 'standard';
+	const mode = st.mode || 'innate';
+	const lines = ['standard', 'innate', 'fusion'].includes(mode), rolledAbilities = !['innate', 'fusion'].includes(mode);
 	const MODE_INFO = {
-		standard: ['Standard Draft', 'Any Pokémon. Pool filters below add Legendaries, Megas and more.'],
+		innate: ['Standard Draft', 'Roll Pokémon and give each one of its own abilities. No gimmicks.'],
+		standard: ['Random Abilities Draft', 'Any Pokémon, with abilities rolled at random. Pool filters below add Legendaries, Megas and more.'],
 		legendary: ['Legendary Draft', 'Only Legendary and Mythical Pokémon, final forms.'],
 		mega: ['Mega Draft', 'Only Mega Evolutions and Primals.'],
 		generations: ['Generations Draft', 'Spin a wheel of Gens 1–9 each round. You roll from that Gen, then it leaves your wheel.'],
@@ -798,31 +800,31 @@ function lobbyHTML(seat) {
 			<label>Add per round (incremental)</label><input type="number" id="s_increment" min="-10" max="10" value="${st.increment}">
 			<div class="hint">0 = always the same. 1 = round 1 rolls ${st.monOptions}, round 2 rolls ${st.monOptions + 1}, and so on.</div>
 			<label>Most Pokémon per roll</label><input type="number" id="s_maxOptions" min="1" max="30" value="${st.maxOptions}">
-			<label>Abilities per roll</label><input type="number" id="s_abilityOptions" min="1" max="30" value="${st.abilityOptions}">`}
+			${rolledAbilities ? `<label>Abilities per roll</label><input type="number" id="s_abilityOptions" min="1" max="30" value="${st.abilityOptions}">` : ''}`}
 			${mode === 'fusion' ? '' : `<label>Shiny odds</label><select id="s_shinyOdds">${[[0, 'Off'], [10, '1 in 10'], [25, '1 in 25'], [50, '1 in 50'], [100, '1 in 100'], [256, '1 in 256'], [512, '1 in 512'], [1024, '1 in 1024'], [4096, '1 in 4096 (the real games)']].map(([v, l]) => `<option value="${v}" ${Number(st.shinyOdds ?? 100) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
-			<div class="hint">Each rolled Pokémon has this chance to be shiny. A shiny you draft can take <b>any</b> ability instead of one of the rolled ones.</div>`}
+			<div class="hint">Each rolled Pokémon has this chance to be shiny. ${rolledAbilities ? 'A shiny you draft can take <b>any</b> ability instead of one of the rolled ones.' : 'In this mode shinies are just for looks.'}</div>`}
 			<label>Battle timer</label><select id="s_battleTimer">${[[0, 'Off'], [30, '30 s per turn'], [60, '1 min per turn'], [90, '90 s per turn'], [120, '2 min per turn'], [180, '3 min per turn'], [300, '5 min per turn']].map(([v, l]) => `<option value="${v}" ${Number(st.battleTimer || 0) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
 			<div class="hint">In battles: if someone takes longer than this to choose, their first available move (or switch) is picked for them.</div>
 			<label>Battle format</label><select id="s_format"><option value="singles" ${st.format !== 'doubles' ? 'selected' : ''}>Singles</option><option value="doubles" ${st.format === 'doubles' ? 'selected' : ''}>Doubles</option></select>
-			<div class="hint">Abilities that would do nothing (doubles-only ones in Singles, or another Pokémon's signature ability like Zen Mode) can be rerolled until they work.</div>
+			${rolledAbilities ? `<div class="hint">Abilities that would do nothing (doubles-only ones in Singles, or another Pokémon's signature ability like Zen Mode) can be rerolled until they work.</div>` : ''}
 		</div>
 		<div class="checks">
-			${mode === 'fusion' ? '' : `<label><input type="checkbox" id="s_freeAbilities" ${st.freeAbilities ? 'checked' : ''}> Choose which Pokémon gets each ability <span class="note">(off: ability 1 goes to Pokémon 1, and so on)</span></label>`}
+			${!rolledAbilities ? '' : `<label><input type="checkbox" id="s_freeAbilities" ${st.freeAbilities ? 'checked' : ''}> Choose which Pokémon gets each ability <span class="note">(off: ability 1 goes to Pokémon 1, and so on)</span></label>`}
 			<div class="note" style="margin-top:6px">Your opponent can see:</div>
 			<label><input type="checkbox" id="s_showOptions" ${st.showOptions ? 'checked' : ''}> The Pokémon you roll</label>
 			<label><input type="checkbox" id="s_showPicks" ${st.showPicks ? 'checked' : ''}> The ${mode === 'fusion' ? 'fusions you make' : 'Pokémon you draft'}</label>
-			${mode === 'fusion' ? '' : `<label><input type="checkbox" id="s_showAbilityOptions" ${st.showAbilityOptions ? 'checked' : ''}> The abilities you roll</label>`}
+			${mode === 'fusion' ? '' : `<label><input type="checkbox" id="s_showAbilityOptions" ${st.showAbilityOptions ? 'checked' : ''}> ${rolledAbilities ? 'The abilities you roll' : 'The abilities you choose between'}</label>`}
 			<label><input type="checkbox" id="s_showAbilityPicks" ${st.showAbilityPicks ? 'checked' : ''}> The abilities you give out</label>
 			${MODE === 'test' ? '<div class="note">Hiding only matters when you play on two screens. Test mode always shows everything.</div>' : '<div class="note">Anything hidden stays hidden after the draft too. You\'ll see it in battle.</div>'}
-			${mode === 'standard' || mode === 'fusion' ? `<div class="note" style="margin-top:6px">Include in the pool:</div>
+			${lines ? `<div class="note" style="margin-top:6px">Include in the pool:</div>
 			<label><input type="checkbox" id="s_legendary" ${st.legendary ? 'checked' : ''}> Legendary</label>
 			<label><input type="checkbox" id="s_mythical" ${st.mythical ? 'checked' : ''}> Mythical</label>
 			<label><input type="checkbox" id="s_ultraBeasts" ${st.ultraBeasts ? 'checked' : ''}> Ultra Beast</label>
 			<label><input type="checkbox" id="s_paradox" ${st.paradox ? 'checked' : ''}> Paradox</label>
 			<label><input type="checkbox" id="s_megas" ${st.megas ? 'checked' : ''}> Mega &amp; Primal <span class="note">(all of them, even legendary ones)</span></label>
 			<label><input type="checkbox" id="s_gmax" ${st.gmax ? 'checked' : ''}> Gigantamax &amp; Eternamax</label>` : ''}
-			<div class="note" ${short ? 'style="color:var(--hi);font-weight:800"' : ''}>This draft shows ${S.monsNeeded} Pokémon across both players, ${['standard', 'fusion'].includes(mode) ? 'each from a different evolution line' : 'no repeats'}. The pool has ${S.linesAvailable} ${['standard', 'fusion'].includes(mode) ? 'lines' : 'Pokémon'}${short ? (['standard', 'fusion'].includes(mode) ? ': lower the rounds or include more groups.' : ': lower the rolls.') : '.'}</div>
-			<div class="note">You both draft at the same time, at your own pace. ${mode === 'generations' ? 'Before each roll you spin your wheel of Gens 1–9: the Pokémon come from that Gen, and it leaves your wheel (it refills if there are more than 9 rounds). ' : ''}${mode === 'fusion' ? 'Every roll is 3 fully evolved Pokémon. You fuse all three: one gives the body (stats), one the types, one the ability (from its own abilities).' : (!['standard', 'generations'].includes(mode) ? '' : 'After each pick you choose its stage: as rolled or any later evolution. ') + 'Abilities come after all the Pokémon.'}</div>
+			<div class="note" ${short ? 'style="color:var(--hi);font-weight:800"' : ''}>This draft shows ${S.monsNeeded} Pokémon across both players, ${lines ? 'each from a different evolution line' : 'no repeats'}. The pool has ${S.linesAvailable} ${lines ? 'lines' : 'Pokémon'}${short ? (lines ? ': lower the rounds or include more groups.' : ': lower the rolls.') : '.'}</div>
+			<div class="note">You both draft at the same time, at your own pace. ${mode === 'generations' ? 'Before each roll you spin your wheel of Gens 1–9: the Pokémon come from that Gen, and it leaves your wheel (it refills if there are more than 9 rounds). ' : ''}${mode === 'fusion' ? 'Every roll is 3 fully evolved Pokémon. You fuse all three: one gives the body (stats), one the types, one the ability (from its own abilities).' : (!['standard', 'innate', 'generations'].includes(mode) ? '' : 'After each pick you choose its stage: as rolled or any later evolution. ') + (mode === 'innate' ? 'Then you choose one of its own abilities.' : 'Abilities come after all the Pokémon.')}</div>
 		</div>
 		<div class="center"><button class="primary" id="startBtn" ${S.players[0] && S.players[1] && !short ? '' : 'disabled'}>Start draft</button>
 		<div class="sub">${S.players[0] && S.players[1] ? 'Both players are here.' : 'Waiting for the other player to take a seat…'}</div>
@@ -884,6 +886,13 @@ function stageHTML(seat) {
 		return `${switcher}<h2>Which stage of ${esc(cur.mon.n)} do you want?</h2><div class="sub">Keep it as rolled or take a later evolution (Eviolite users welcome).</div>
 			<div class="cards">${P.options.map((f, i) => `<div class="card clickable" data-evo="${i}" style="--tc:${TYPE_COLORS[f.t[0]]};animation-delay:${i * 70}ms">
 				<div class="big">${sprite(f)}</div><h3>${esc(f.n)}</h3>${types(f.t)}${statBars(f.st)}</div>`).join('')}</div>`;
+	}
+
+	if (P.stage === 'pickInnate') {
+		const cur = P.team[P.team.length - 1];
+		return `${switcher}<h2>Choose ${esc(finalOf(cur).n)}'s ability</h2><div class="sub">One of its own abilities.</div>${miniCard(cur)}
+			<div class="cards">${P.options.map((a, i) => `<div class="abwrap"><div class="card ability-card clickable ${a.dead ? 'dead' : ''}" data-innate="${i}" style="animation-delay:${i * 90}ms">
+				<h3>${esc(a.n)}</h3><p>${esc(a.d)}</p>${a.dead ? '<div class="deadnote">Does nothing in these battles</div>' : ''}</div></div>`).join('')}</div>`;
 	}
 
 	if (P.stage === 'pickAbility') {
@@ -1078,6 +1087,7 @@ function bindStage(seat) {
 	if (seat !== null) {
 		q('[data-mon]').forEach(c => { if (c.classList.contains('clickable')) c.onclick = () => act('pickMon', { index: Number(c.dataset.mon) }); });
 		q('[data-evo]').forEach(c => c.onclick = () => act('chooseEvo', { index: Number(c.dataset.evo) }));
+		q('[data-innate]').forEach(c => c.onclick = () => act('pickInnate', { index: Number(c.dataset.innate) }));
 		q('[data-role]').forEach(b => b.onclick = () => { const [r, i] = b.dataset.role.split(':'); setRole(S.players[seat], r, Number(i)); });
 		q('input[name="fab"]').forEach(r => r.onchange = () => { fuseSel.ab = r.value; render(); });
 		if ($('fuseBtn')) $('fuseBtn').onclick = () => act('fuse', { body: fuseSel.roles.body, type: fuseSel.roles.type, ability: fuseSel.roles.ability, abilityName: fuseSel.ab });
