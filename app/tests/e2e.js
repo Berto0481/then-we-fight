@@ -335,12 +335,16 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 				else if (p.stage === 'pickMon') LOCAL.act('pickMon', { index: 0 }, 0);
 				else if (p.stage === 'chooseEvo') LOCAL.act('chooseEvo', { index: 0 }, 0);
 				else if (p.stage === 'pickInnate') {
+					out.allDraftedFirst = p.team.length === 3;
 					testSeat = 0; localRefresh(); await new Promise(r => setTimeout(r, 50));
-					const cards = [...document.querySelectorAll('[data-innate]')];
-					const full = DATA.mons.find(x => x.s === p.team[p.team.length - 1].final.s);
-					out.cardsAreOwn = cards.length > 1 && cards.every(c => full.a.includes(c.querySelector('h3').textContent) || /Embody/.test(c.querySelector('h3').textContent));
+					const rows = [...document.querySelectorAll('.innrow')];
+					out.rowsPerMon = rows.length === 3;
+					out.cardsAreOwn = rows.every((r, k) => { const full = DATA.mons.find(x => x.s === p.team[k].final.s);
+						return [...r.querySelectorAll('.innab b')].every(b => full.a.includes(b.textContent) || /Embody/.test(b.textContent)); });
 					out.noShinyButton = !document.querySelector('.shinybtn');
-					cards[0].click(); await new Promise(r => setTimeout(r, 50));
+					for (const r of rows) { const b = r.querySelectorAll('[data-iidx]'); b[b.length - 1].click(); await new Promise(x => setTimeout(x, 30)); }
+					out.lockEnabled = !document.querySelector('#lockAb').disabled;
+					document.querySelector('#lockAb').click(); await new Promise(r => setTimeout(r, 50));
 					seen = true;
 				} else throw new Error('unexpected stage ' + p.stage);
 			}

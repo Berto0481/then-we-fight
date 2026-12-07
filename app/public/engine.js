@@ -267,17 +267,18 @@
 			const names = [...new Set(full.a || [])];
 			return names.map(n => { const ab = resolveAbility(abilityByName(n) || { n, d: '' }, final); return { n: ab.n, d: ab.d, dead: !works(ab, final) }; });
 		}
+		// Standard: with the whole team drafted, each Pokémon takes one of its own abilities (any order, changeable until locked in)
+		function startInnate(me) {
+			const p = P(me);
+			p.stage = 'pickInnate';
+			p.options = p.team.map(e => innateOptions(e.final));
+			p.innatePicks = p.options.map(o => o.length === 1 ? 0 : null);
+			p.round = R();
+		}
 		function nextMon(me) {
 			const p = P(me);
 			p.options = [];
-			const last = p.team[p.team.length - 1];
-			if (state.settings.mode === 'innate' && last && last.final && !last.ability) {
-				const opts = innateOptions(last.final);
-				if (opts.length > 1) { p.options = opts; p.stage = 'pickInnate'; return; }
-				last.ability = opts[0] ? { n: opts[0].n, d: opts[0].d } : { n: 'No Ability', d: '' };
-				log(`${p.name}'s ${last.final.n} has ${last.ability.n}.`, { h: `${p.name} gave out an ability.`, hm: `${p.name} gave an ability to ${last.final.n}.`, ha: `${p.name} gave ${last.ability.n} to a Pokémon.`, seat: me, k: 'apick' });
-			}
-			if (p.team.length >= R()) return ['fusion', 'innate'].includes(state.settings.mode) ? finish(me) : startAbilities(me);
+			if (p.team.length >= R()) return state.settings.mode === 'fusion' ? finish(me) : state.settings.mode === 'innate' ? startInnate(me) : startAbilities(me);
 			p.round = p.team.length + 1;
 			p.stage = 'roll';
 		}
@@ -395,7 +396,7 @@
 				generatePools(); // throws if the pool is too small
 				for (const seat of [0, 1]) { P(seat).stage = 'roll'; P(seat).wheel = GENS.slice(); }
 				state.phase = 'drafting';
-				log(state.settings.mode === 'fusion' ? `${MODES.fusion} started: ${R()} fusions each. Draft at your own pace!` : state.settings.mode === 'innate' ? `${MODES.innate} started: ${R()} Pokémon each, each with one of its own abilities. Draft at your own pace!` : `${MODES[state.settings.mode] || MODES.standard} started: ${R()} Pokémon each, then abilities. Draft at your own pace!`);
+				log(state.settings.mode === 'fusion' ? `${MODES.fusion} started: ${R()} fusions each. Draft at your own pace!` : state.settings.mode === 'innate' ? `${MODES.innate} started: ${R()} Pokémon each, then each one takes one of its own abilities. Draft at your own pace!` : `${MODES[state.settings.mode] || MODES.standard} started: ${R()} Pokémon each, then abilities. Draft at your own pace!`);
 			},
 			spin(_, me) {
 				requireStage(me, 'roll');
@@ -483,14 +484,25 @@
 				});
 				nextMon(me);
 			},
-			pickInnate({ index }, me) {
+			pickInnate({ slot, index }, me) {
 				requireStage(me, 'pickInnate');
-				const p = P(me), ab = p.options[Number(index)];
-				if (!ab) throw 'Pick one of its abilities.';
-				const entry = p.team[p.team.length - 1];
-				entry.ability = { n: ab.n, d: ab.d };
-				log(`${p.name}'s ${entry.final.n} gets ${ab.n}.`, { h: `${p.name} gave out an ability.`, hm: `${p.name} gave an ability to ${entry.final.n}.`, ha: `${p.name} gave ${ab.n} to a Pokémon.`, seat: me, k: 'apick' });
-				nextMon(me);
+				const p = P(me), k = Number(slot), i = Number(index);
+				if (!p.options[k]) throw 'Pick one of your Pokémon.';
+				if (!p.options[k][i]) throw 'Pick one of its abilities.';
+				p.innatePicks[k] = i;
+			},
+			lockAbilities(_, me) {
+				requireStage(me, 'pickInnate');
+				const p = P(me);
+				const missing = p.innatePicks.map((x, k) => x === null || x === undefined ? p.team[k].final.n : null).filter(Boolean);
+				if (missing.length) throw `Choose an ability for ${missing.join(', ')} first.`;
+				p.team.forEach((entry, k) => {
+					const ab = p.options[k][p.innatePicks[k]];
+					entry.ability = { n: ab.n, d: ab.d };
+					log(`${p.name}'s ${entry.final.n} gets ${ab.n}.`, { h: `${p.name} gave out an ability.`, hm: `${p.name} gave an ability to ${entry.final.n}.`, ha: `${p.name} gave ${ab.n} to a Pokémon.`, seat: me, k: 'apick' });
+				});
+				delete p.innatePicks;
+				finish(me);
 			},
 			chooseEvo({ index }, me) {
 				requireStage(me, 'chooseEvo');
@@ -587,12 +599,14 @@
 			function optionsFor(p, seat) {
 				if (mine(seat)) return {
 					options: p.stage === 'pickAbility' ? p.options.map(a => cardInfo(seat, a)) : p.stage === 'fuse' ? fusionOptions(p) : p.options, optionsHidden: false,
+					...(p.stage === 'pickInnate' ? { innatePicks: p.innatePicks } : {}),
 					// shiny buff: abilities that would do nothing on each shiny still waiting for one (left out of its list)
 					...(p.stage === 'pickAbility' ? { anyDead: Object.fromEntries(p.team.map((e, k) => [k, e]).filter(([, e]) => !e.ability && e.final.shiny)
 						.map(([k, e]) => [k, ABILITIES.filter(a => !works(a, e.final) || (/^Embody Aspect/.test(a.n) && resolveAbility(a, e.final).n !== a.n)).map(a => a.n)])) } : {}),
 				};
 				const visible = p.stage === 'pickAbility' || p.stage === 'pickInnate' ? s.showAbilityOptions && (p.stage === 'pickAbility' || s.showPicks)
 					: p.stage === 'chooseEvo' ? s.showOptions && s.showPicks : s.showOptions;
+				if (p.stage === 'pickInnate') return visible ? { options: p.options, optionsHidden: false } : { options: [], optionsHidden: true };
 				return visible ? { options: p.options, optionsHidden: false } : { options: p.options.map(() => ({ hidden: true })), optionsHidden: true };
 			}
 			return {

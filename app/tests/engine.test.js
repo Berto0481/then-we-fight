@@ -29,7 +29,12 @@ function step(d, seat) {
 			return true;
 		case 'pick': case 'pickMon': d.act('pickMon', { index: 0 }, seat); return true;
 		case 'chooseEvo': d.act('chooseEvo', { index: p.options.length - 1 }, seat); return true;
-		case 'pickInnate': d.act('pickInnate', { index: p.options.length - 1 }, seat); return true;
+		case 'pickInnate': {
+			const k = p.innatePicks.findIndex(x => x === null);
+			if (k >= 0) d.act('pickInnate', { slot: k, index: p.options[k].length - 1 }, seat);
+			else d.act('lockAbilities', {}, seat);
+			return true;
+		}
 		case 'fuse': d.act('fuse', { body: 0, type: 1, ability: 2, abilityName: p.options[2].a[0] }, seat); return true;
 		case 'pickAbility': {
 			const slot = p.team.findIndex(e => !e.ability);
@@ -182,4 +187,31 @@ test('Standard Draft (innate): the default; each Pokémon gets one of its own ab
 	// a Pokémon with one ability gets it without a choice
 	const d = draft({ mode: 'innate', rounds: 7, megas: true }, 21).view('all');
 	assert.ok(d.players.every(p => p.team.every(e => e.ability && e.ability.n)));
+});
+
+test('Standard Draft: abilities come after the whole team, can be changed, and need all picks before locking in', () => {
+	const d = DraftEngine.create(POKEMON, ABILITIES, rng(4), MOVEDATA);
+	d.act('join', { name: 'Ash', seat: 0 }, 0); d.act('join', { name: 'Gary', seat: 1 }, 1);
+	d.act('settings', { settings: { mode: 'innate', rounds: 5, shinyOdds: 0 } }, 0); d.act('start', {}, 0);
+	for (let g = 0; g < 100; g++) {
+		const p = d.view(0).players[0];
+		if (p.stage === 'pickInnate') break;
+		assert.ok(p.team.every(e => !e.ability), 'no abilities while still drafting Pokémon');
+		if (p.stage === 'roll') d.act('roll', {}, 0); else if (p.stage === 'pickMon') d.act('pickMon', { index: 0 }, 0); else d.act('chooseEvo', { index: 0 }, 0);
+	}
+	let p = d.view(0).players[0];
+	assert.equal(p.stage, 'pickInnate'); assert.equal(p.team.length, 5); assert.equal(p.options.length, 5);
+	const multi = p.options.findIndex(o => o.length > 1);
+	assert.ok(multi >= 0);
+	if (p.innatePicks.some(x => x === null)) assert.throws(() => d.act('lockAbilities', {}, 0), /Choose an ability/);
+	d.act('pickInnate', { slot: multi, index: 0 }, 0);
+	d.act('pickInnate', { slot: multi, index: 1 }, 0); // changed my mind
+	const wanted = p.options[multi][1].n;
+	p.innatePicks.forEach((x, k) => { if (k !== multi && x === null) d.act('pickInnate', { slot: k, index: 0 }, 0); });
+	d.act('lockAbilities', {}, 0);
+	p = d.view(0).players[0];
+	assert.equal(p.stage, 'done');
+	assert.equal(p.team[multi].ability.n, wanted, 'the last choice is the one locked in');
+	// the opponent doesn't see the choices (hidden by default)
+	assert.ok(d.view(1).players[0].optionsHidden !== false || d.view(1).players[0].stage === 'done');
 });

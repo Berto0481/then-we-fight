@@ -73,8 +73,10 @@ Singles, move boosters it has no moves for) are left out. The team builder adds 
 
 **Game modes.** Pick one in the setup screen before starting:
 - **Standard Draft** (the default): no gimmicks. Roll and pick Pokémon (any later stage allowed, same pool filters
-  and no-repeat lines as Random Abilities), and right after each pick choose one of **its own** abilities (if it
-  has only one, it gets it). Then build and battle. Shinies are just for looks.
+  and no-repeat lines as Random Abilities). Once your whole team is drafted, one screen shows every Pokémon with
+  **its own** abilities: pick one each, in any order, change your mind as often as you like (look for combos like
+  a weather setter with Pokémon that love that weather), then press **Lock in abilities**. Pokémon with only one
+  ability get it automatically. Then build and battle. Shinies are just for looks.
 - **Random Abilities Draft** (was called Standard Draft): any Pokémon, abilities rolled at random after all the
   Pokémon, as described above. The pool filters add Legendaries, Mythicals, Ultra Beasts, Paradox, Megas and Gigantamax.
 - **Legendary Draft**: only Legendary and Mythical Pokémon, final forms only. Each Pokémon/form counts on its own, so Solgaleo and Lunala (or both Urshifu) can both show up.
