@@ -530,7 +530,7 @@ if (typeof document !== 'undefined') (function () {
 .petstage.asleep .petzz { display: block; }
 @keyframes zz { 0% { opacity: 0; transform: translate(0,0); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(10px,-18px); } }
 .petpoops { position: absolute; inset: auto 0 6% 0; height: 30%; z-index: 2; }
-.petpoop { position: absolute; bottom: 0; font-size: 28px; background: none; border: 0; padding: 4px; cursor: pointer; animation: poopin .4s ease both; }
+.petpoop { position: absolute; bottom: 0; font-size: 34px; background: none; border: 0; padding: 4px; cursor: pointer; animation: poopin .4s ease both; }
 @keyframes poopin { from { transform: scale(0); } to { transform: scale(1); } }
 .petlayer { position: absolute; inset: 0; z-index: 3; }
 .petlayer:empty { pointer-events: none; }
@@ -554,6 +554,8 @@ if (typeof document !== 'undefined') (function () {
 .petacts { display: flex; flex-wrap: wrap; gap: 8px 14px; justify-content: space-between; }
 .petgroup { display: flex; align-items: center; gap: 4px; }
 .petlbl { font-size: 12px; opacity: .7; margin-right: 2px; }
+.petact, .petpoop, .petfloat, .petfly, .petzz, .petbtnmood, .pbi { font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', Nunito, sans-serif; }
+.petfloat.pow { font-family: Silkscreen, Nunito, sans-serif; }
 .petact { width: 42px; height: 42px; padding: 0; display: grid; place-items: center; font-size: 20px; position: relative; border-radius: 12px; }
 .petact .iicon { transform: scale(1.3); }
 .favmark { position: absolute; top: -3px; right: 0; color: #ec5d83; font-size: 12px; }
