@@ -462,7 +462,8 @@ PET.refreshButton = () => {
 	b.title = `${fav.n || 'Your Pokémon'}${m ? `: ${m.t}` : ''}. Tap to play.`;
 };
 PET.start = async () => {
-	if (typeof GROUP === 'undefined' || !GROUP.on()) return;
+	if (typeof GROUP === 'undefined' || !GROUP.on() || PET.started) return;
+	PET.started = true;
 	try {
 		const d = (await ACCOUNT.db.doc(`players/${ACCOUNT.profile.uid}`).get()).data();
 		if (d) { let p = GROUP.players.find(x => x.uid === ACCOUNT.profile.uid); if (!p) GROUP.players.push(p = { uid: ACCOUNT.profile.uid }); Object.assign(p, d); }
@@ -497,6 +498,8 @@ if (typeof document !== 'undefined') (function () {
 .petstage.night::after { background: rgba(20,24,70,.18); }
 .petstage.asleep::after { background: rgba(8,10,40,.55); }
 .petwrap { position: absolute; left: 50%; bottom: 9%; transform: translateX(-50%); height: 52%; display: flex; align-items: flex-end; justify-content: center; z-index: 1; }
+.petcard .petmonbtn, .petcard .petpoop, .petcard .pbag, .petcard .ptarget, .profilecard .pfavbtn { box-shadow: none !important; border: 0 !important; min-width: 0; }
+.petcard .petmonbtn, .petcard .petpoop, .petcard .pbag, .profilecard .pfavbtn { background: none !important; }
 .petmonbtn { background: none; border: 0; padding: 0; cursor: pointer; height: 100%; display: flex; align-items: flex-end; -webkit-tap-highlight-color: transparent; }
 .petmon { height: 100%; width: auto; max-width: 60vw; object-fit: contain; image-rendering: pixelated; transform-origin: 50% 100%; transform: scaleX(var(--wide, 1)); animation: petidle 2.6s ease-in-out infinite; filter: drop-shadow(0 6px 4px rgba(0,0,0,.25)); }
 .petwrap.lookright .petmon { transform: scaleX(calc(var(--wide, 1) * -1)); }
@@ -568,4 +571,6 @@ if (typeof document !== 'undefined') (function () {
 `;
 	document.head.appendChild(css);
 })();
+// sign-in may finish before this file loads: start now in that case (GROUP.start also calls PET.start)
+if (typeof window !== 'undefined') setTimeout(() => PET.start(), 0);
 if (typeof module !== 'undefined') module.exports = PET;
