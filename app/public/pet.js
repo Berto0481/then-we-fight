@@ -447,7 +447,11 @@ PET.petFriend = async (uid, btn) => {
 // ---------- the 🐾 button in the header ----------
 PET.refreshButton = () => {
 	if (typeof GROUP === 'undefined' || !GROUP.on()) return;
-	const fav = GROUP.lookOf(ACCOUNT.profile.uid).fav;
+	const key = 'dr-pet-fav:' + ACCOUNT.profile.uid;
+	let fav = GROUP.lookOf(ACCOUNT.profile.uid).fav;
+	// remembered on this device, so the button shows together with the others instead of after the profile loads
+	if (PET.ready) { if (fav && fav.s) localStorage.setItem(key, JSON.stringify(fav)); else localStorage.removeItem(key); }
+	else if (!fav) try { fav = JSON.parse(localStorage.getItem(key)); } catch { fav = null; }
 	let b = document.getElementById('petBtn');
 	if (!fav || !fav.s) { if (b) b.remove(); return; }
 	if (!b) {
@@ -455,7 +459,7 @@ PET.refreshButton = () => {
 		b.id = 'petBtn'; b.className = 'acctbtn petbtn';
 		const chip = document.getElementById('acctBtn') || document.getElementById('themeBtn');
 		chip.parentNode.insertBefore(b, chip);
-		b.onclick = () => PET.open();
+		b.onclick = () => PET.open(PET.ready ? null : fav);
 	}
 	const own = PET.local(fav.s), m = own ? PET.mood(PET.step(own)) : null;
 	b.innerHTML = `${sprite({ s: fav.s, shiny: !!fav.shiny }, 'petbtnimg')}${m && m.k !== 'happy' && m.k !== 'ok' ? `<span class="petbtnmood">${m.e}</span>` : ''}`;
@@ -464,6 +468,7 @@ PET.refreshButton = () => {
 PET.start = async () => {
 	if (typeof GROUP === 'undefined' || !GROUP.on() || PET.started) return;
 	PET.started = true;
+	PET.refreshButton(); // right away from this device's copy; checked against the server below
 	// straight from the server: a just-written "last seen" can leave a partial copy of your profile in the local cache
 	const fetchMe = async () => {
 		const ref = ACCOUNT.db.doc(`players/${ACCOUNT.profile.uid}`);
