@@ -19,6 +19,8 @@ ROOT = os.path.dirname(HERE)
 DIST = os.path.join(HERE, 'dist')
 STATE = os.path.join(HERE, 'state')          # what we downloaded before (ETags), kept between runs
 SD = 'https://play.pokemonshowdown.com/'
+MIRROR_HOST = 'atwf-showdown.pages.dev'
+MIRROR = f'https://{MIRROR_HOST}/'
 WORKERS = 6
 PAUSE = 0.1
 UA = 'AndThenWeFight-mirror/1.0 (private group game, monthly refresh; github.com/Berto0481/then-we-fight)'
@@ -134,6 +136,18 @@ def main():
     with ThreadPoolExecutor(WORKERS) as ex:
         none = [c[0] for c, got in zip(chains, ex.map(first, chains)) if not got]
     print(f'main page: {len(chains) - len(none)} of {len(chains)} sprites found', flush=True)
+
+    # downloaded replay files: Showdown's replay player, pointed at our copy (scripts load in order, then the
+    # copy's address is set before the battle data reads it)
+    embed = get('js/replay-embed.js')
+    if embed:
+        text = embed.decode('utf8')
+        assert 'scriptEl.src=url;' in text and "config/config.js" in text, 'replay-embed.js changed shape: check the patch'
+        text = text.replace(SD, MIRROR).replace('scriptEl.src=url;', 'scriptEl.src=url;scriptEl.async=false;')
+        text = re.sub(r"(requireScript\('[^']*config/config\.js[^']*'\);)",
+                      r"\1\nrequireScript('data:text/javascript,Config.routes.client%3D%22" + MIRROR_HOST + r"%22%3B');", text, count=1)
+        with open(os.path.join(DIST, 'js', 'replay-embed-atwf.js'), 'w') as fh:
+            fh.write('/* Pokémon Showdown replay player (MIT, Guangcong Luo), loading from our copy of the files. */\n' + text)
 
     # serving: anyone may load these (the battle screen runs on another site); short cache for code and data
     with open(os.path.join(DIST, '_headers'), 'w') as fh:

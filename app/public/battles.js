@@ -660,7 +660,7 @@ function saveReplay() { downloadReplay(BT.logs[viewSide()], BT.status.names, BT.
 function downloadReplay(lines, names, game) {
 	const st = { names, game };
 	const log = lines.join('\n').replace(/<\/script/gi, '<\\/script');
-	const html = `<!DOCTYPE html>\n<meta charset="utf-8">\n<title>${esc(st.names[0])} vs. ${esc(st.names[1])}, game ${st.game}</title>\n<div class="wrapper replay-wrapper" style="max-width:1180px;margin:0 auto">\n<input type="hidden" name="replayid" value="draftroller">\n<div class="battle"></div><div class="battle-log"></div><div class="replay-controls"></div><div class="replay-controls-2"></div>\n<script type="text/plain" class="battle-log-data">${log}</script>\n</div>\n<script src="https://play.pokemonshowdown.com/js/replay-embed.js"></script>\n`;
+	const html = `<!DOCTYPE html>\n<meta charset="utf-8">\n<title>${esc(st.names[0])} vs. ${esc(st.names[1])}, game ${st.game}</title>\n<div class="wrapper replay-wrapper" style="max-width:1180px;margin:0 auto">\n<input type="hidden" name="replayid" value="draftroller">\n<div class="battle"></div><div class="battle-log"></div><div class="replay-controls"></div><div class="replay-controls-2"></div>\n<script type="text/plain" class="battle-log-data">${log}</script>\n</div>\n<script src="https://atwf-showdown.pages.dev/js/replay-embed-atwf.js"></script>\n`;
 	const a = document.createElement('a');
 	a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
 	a.download = `${st.names[0]}-vs-${st.names[1]}-game${st.game}.html`.replace(/[^\w.-]+/g, '_');
