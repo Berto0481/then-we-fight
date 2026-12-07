@@ -10,7 +10,7 @@
 const PET = {
 	FLOOR: 30,                                         // needs never drop below this on their own
 	DRAIN: { food: 5, joy: 4, energy: 3, hyg: 3 },     // points per hour while awake (a quarter of that while asleep)
-	SLEEP_GAIN: 15,                                    // energy per hour while asleep
+	SLEEP_GAIN: 120,                                   // energy per hour while asleep (2 a minute: empty to full in under an hour)
 	POOP_EVERY: 4 * 3600e3,                            // a poop every 4 awake hours (if it has eaten), at most 3
 	BOND_STEPS: [0, 10, 40, 100, 200, 400],            // bond points for 0..5 hearts
 	BOND_DAY: 30,                                      // most bond points a day
@@ -130,7 +130,7 @@ PET.open = async (fav) => {
 	if (gift) PET.say(`💕 Friends petted ${st.n} ${gift === 1 ? 'once' : gift + ' times'} while you were away.`, 4000);
 	PET.cry(st.s);
 	clearInterval(PET.tickTimer);
-	PET.tickTimer = setInterval(() => { if (!PET.box || !document.body.contains(PET.box)) return clearInterval(PET.tickTimer); if (PET.game) return; PET.st = PET.step(PET.st); PET.drawBars(); }, 30e3);
+	PET.tickTimer = setInterval(() => { if (!PET.box || !document.body.contains(PET.box)) return clearInterval(PET.tickTimer); if (PET.game) return; PET.st = PET.step(PET.st); PET.drawBars(); }, 5e3);
 	PET.keys = ev => { if (ev.key === 'Escape') PET.close(); };
 	document.addEventListener('keydown', PET.keys);
 };
@@ -228,7 +228,7 @@ PET.caress = ev => {
 	const st = PET.st;
 	if (PET.game) return;
 	for (let i = 0; i < 3; i++) setTimeout(() => PET.float('♥', ev.clientX + (Math.random() * 40 - 20), ev.clientY - 10, 'heart'), i * 120);
-	if (st.sleeping) { PET.say('Zzz… it smiles in its sleep.'); return; }
+	if (st.sleeping) { PET.say(`Zzz… it smiles in its sleep. ${PET.restText(st)}`); return; }
 	PET.anim('hop', 600);
 	if (Date.now() - (st.petT || 0) > 20e3) { st.joy = PET.clamp(st.joy + 5); st.petT = Date.now(); PET.addBond(st, 1); PET.cry(st.s); }
 	PET.after();
@@ -291,6 +291,7 @@ PET.bath = () => {
 		PET.after();
 	}, 2000);
 };
+PET.restText = st => { const m = Math.ceil((100 - st.energy) / PET.SLEEP_GAIN * 60); return m <= 0 ? 'It\'s already fully rested.' : `Fully rested in about ${m} min.`; };
 PET.light = () => {
 	const st = PET.st;
 	if (PET.game) return;
@@ -299,7 +300,7 @@ PET.light = () => {
 	PET.box.querySelector('.petstage').classList.toggle('asleep', st.sleeping);
 	const b = PET.box.querySelector('[data-act="light"]');
 	b.textContent = st.sleeping ? '☀️' : '🌙'; b.title = st.sleeping ? 'Wake it up' : 'Lights out: let it sleep';
-	PET.say(st.sleeping ? `Good night, ${st.n}. It gets its energy back while it sleeps.` : `Good morning, ${st.n}!`);
+	PET.say(st.sleeping ? `Good night, ${st.n}. ${PET.restText(st)}` : `Good morning, ${st.n}!`, 3200);
 	PET.after();
 };
 
@@ -307,7 +308,7 @@ PET.light = () => {
 PET.play = kind => {
 	const st = PET.st;
 	if (!PET.awake()) return;
-	if (st.energy < 15) { PET.anim('shake', 600); PET.say(`${st.n} is too tired to play. Let it sleep a bit.`); return; }
+	if (st.energy < 10) { PET.anim('shake', 600); PET.say(`${st.n} is too tired to play. Let it sleep a bit.`); return; }
 	PET.box.querySelector('.petcard').classList.add('gaming');
 	PET[kind + 'Game']();
 };
@@ -340,7 +341,7 @@ PET.ballGame = () => {
 	const stop = (quiet) => {
 		if (over) return; over = true; cancelAnimationFrame(raf); stage.removeEventListener('pointerdown', hit);
 		shell.layer.innerHTML = '';
-		if (!quiet) PET.endGame('ball', rally, rally ? Math.min(35, 5 + 2 * rally) : 0, 10, 3, `Rally of ${rally}!`); else PET.game = null;
+		if (!quiet) PET.endGame('ball', rally, rally ? Math.min(35, 5 + 2 * rally) : 0, 5, 3, `Rally of ${rally}!`); else PET.game = null;
 	};
 	const hit = ev => {
 		const r = stage.getBoundingClientRect(), px = ev.clientX - r.left, py = ev.clientY - r.top;
@@ -373,7 +374,7 @@ PET.reactGame = () => {
 	const stop = (quiet) => {
 		if (over) return; over = true; clearTimeout(timer); clearTimeout(spawnT); clearInterval(clock);
 		shell.layer.innerHTML = '';
-		if (!quiet) PET.endGame('react', hits, hits ? Math.min(25, 3 + hits) : 0, 8, 2, `${hits} caught!`); else PET.game = null;
+		if (!quiet) PET.endGame('react', hits, hits ? Math.min(25, 3 + hits) : 0, 4, 2, `${hits} caught!`); else PET.game = null;
 	};
 	const clock = setInterval(() => { const left = Math.ceil((end - Date.now()) / 1000); shell.hud(`${'✕'.repeat(miss)}${'○'.repeat(3 - miss)}  ${Math.max(0, left)}s`); if (left <= 0) stop(); }, 250);
 	const spawn = () => {
@@ -410,7 +411,7 @@ PET.bagGame = () => {
 	const stop = (quiet) => {
 		if (over) return; over = true; clearInterval(clock);
 		shell.layer.innerHTML = ''; PET.box && PET.box.querySelector('.petwrap').classList.remove('boxing');
-		if (!quiet) PET.endGame('bag', hits, hits ? Math.min(20, 4 + Math.floor(hits / 4)) : 0, 10, 4, `${hits} hits!`); else PET.game = null;
+		if (!quiet) PET.endGame('bag', hits, hits ? Math.min(20, 4 + Math.floor(hits / 4)) : 0, 5, 4, `${hits} hits!`); else PET.game = null;
 	};
 	bag.onpointerdown = ev => {
 		ev.preventDefault(); ev.stopPropagation();

@@ -279,7 +279,7 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			const b = PET.step(PET.fresh('pikachu', 0), 2 * H);
 			out.gentle = b.food === 70 && b.energy === 74;
 			const z = { ...PET.fresh('pikachu', 0), energy: 40, sleeping: true };
-			out.sleep = PET.step(z, 2 * H).energy === 70 && PET.step(z, 2 * H).food > 77 && PET.mood(z).k === 'sleep';
+			out.sleep = PET.step(z, H / 4).energy === 70 && PET.step(z, H / 4).food > 79 && PET.mood(z).k === 'sleep';
 			out.hungry = PET.mood({ ...a, sleeping: false }).k === 'hungry';
 			const bd = PET.fresh('x'); PET.addBond(bd, 25); PET.addBond(bd, 25); out.bondCap = bd.bond === PET.BOND_DAY;
 			out.berry = new Set(['pikachu', 'eevee', 'mew', 'snorlax', 'gengar', 'ditto', 'lucario', 'garchomp'].map(PET.favBerry)).size > 1;
@@ -309,7 +309,7 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			const t = card().querySelector('.ptarget'); if (t) t.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
 			card().querySelector('.gstop').click();
 			out.react = PET.st.hi.react === 1;
-			PET.st.energy = 10; card().querySelector('[data-game="ball"]').click();
+			PET.st.energy = 5; card().querySelector('[data-game="ball"]').click();
 			out.tired = !PET.game && /too tired/.test(card().querySelector('.petmsg').textContent);
 			PET.close();
 			out.saved = (JSON.parse(localStorage.getItem('dr-pet:eevee')) || {}).berryKnown === true && !document.querySelector('.petm');
