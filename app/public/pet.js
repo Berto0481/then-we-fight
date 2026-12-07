@@ -464,10 +464,16 @@ PET.refreshButton = () => {
 PET.start = async () => {
 	if (typeof GROUP === 'undefined' || !GROUP.on() || PET.started) return;
 	PET.started = true;
-	try {
-		const d = (await ACCOUNT.db.doc(`players/${ACCOUNT.profile.uid}`).get()).data();
-		if (d) { let p = GROUP.players.find(x => x.uid === ACCOUNT.profile.uid); if (!p) GROUP.players.push(p = { uid: ACCOUNT.profile.uid }); Object.assign(p, d); }
-	} catch (e) { console.warn('pet start', e.code || e); }
+	// straight from the server: a just-written "last seen" can leave a partial copy of your profile in the local cache
+	const fetchMe = async () => {
+		const ref = ACCOUNT.db.doc(`players/${ACCOUNT.profile.uid}`);
+		try {
+			const d = (await ref.get({ source: 'server' }).catch(() => ref.get())).data();
+			if (d) { let p = GROUP.players.find(x => x.uid === ACCOUNT.profile.uid); if (!p) GROUP.players.push(p = { uid: ACCOUNT.profile.uid }); Object.assign(p, d); }
+			return !!(d && d.fav);
+		} catch (e) { console.warn('pet start', e.code || e); return false; }
+	};
+	if (!(await fetchMe())) await new Promise(r => setTimeout(r, 4000)).then(fetchMe);
 	PET.refreshButton();
 	setInterval(() => { if (!PET.box) PET.refreshButton(); }, 10 * 60e3);
 };
