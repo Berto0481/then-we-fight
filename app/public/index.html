@@ -1491,7 +1491,7 @@ function bindMenu() {
 		CPU.start(n);
 	};
 	if ($('cpuResume')) $('cpuResume').onclick = () => CPU.resume();
-	if ($('cpuAbandon')) $('cpuAbandon').onclick = () => { CPU.clearSave(); render(); };
+	if ($('cpuAbandon')) $('cpuAbandon').onclick = () => { CPU.clearSave(true); render(); };
 	if ($('copyWatchBtn')) $('copyWatchBtn').onclick = () => {
 		const link = watchLink(NET.code);
 		(navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(() => toast('Watch link copied! Anyone with it can spectate.'), () => prompt('Copy this link:', link));

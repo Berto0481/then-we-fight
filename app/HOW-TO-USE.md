@@ -214,8 +214,10 @@ the same ✨ Recommend logic players have, bans in best of 3, and battles.
   and users), set-ups when safe, defensive Tera, attacks that also hit your likely switch-in, leads and bans chosen
   against your team, and it remembers the types each player usually drafts and leads with (on this device).
 - Refreshed or closed the page mid-match? The home screen shows **Unfinished match vs Claudio** with **Resume**
-  (back to the same draft, builder or battle turn, score and bans) or **Abandon**. It's kept in this browser and
-  cleared when the match ends.
+  (back to the same draft, builder or battle turn, score and bans) or **Abandon**. Signed in, it's also saved to
+  your account, so you can start on your PC and finish on your phone (the card says where it was last played).
+  Resuming on another device takes the match over: the first one stops with "Continued on another device".
+  It's cleared everywhere when the match ends or is abandoned.
 - He talks in a speech bubble at big moments (switch it off in the Claudio box before the draft).
 - Records: your wins and losses against him (per difficulty) show on your profile and in **Group → Claudio**. They
   never count toward the leaderboard or head-to-head. Each finished match also saves a short summary (his team and

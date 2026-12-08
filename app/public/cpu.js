@@ -30,6 +30,7 @@ CPU.start = async name => {
 	LOCAL.act('join', { name: CPU.name, seat: 1 }, undefined);
 	CPU.sets = null; CPU.built = null; CPU.seen = { abilities: {} }; CPU.picks = null; CPU.gameNotes = []; CPU.refusals = 0; CPU.said = new Set(); CPU.history = [];
 	CPU.clearSave();
+	CPU.session = Math.random().toString(36).slice(2, 10); CPU.claimedAt = Date.now(); CPU.yielded = false; CPU.synced = false;
 	localRefresh();
 	loadBattleEngine().catch(() => {}); // his draft uses Showdown's ability ratings; get it early
 	loadBuilderData().catch(() => {});
@@ -41,27 +42,134 @@ CPU.start = async name => {
 // resume) and what Claudio keeps in his head. The home screen then offers "Resume" or "Abandon". Cleared when the
 // match ends, when you leave it, or when a new one starts.
 CPU.SAVE = 'dr-cpu-match';
+// Signed in, the save also goes to your account (members/{uid}/cpu/match, only you can read it), so a match started
+// on one device can be finished on another. The newest save wins; resuming on another device takes the match over,
+// and the first device stops ("This match continued on another device"). Each page that plays has its own session id.
+CPU.session = Math.random().toString(36).slice(2, 10);
+CPU.device = () => /iPad|Tablet/i.test(navigator.userAgent) ? 'tablet' : /Mobi|Android|iPhone/i.test(navigator.userAgent) ? 'phone' : 'computer';
+CPU.cloudOn = () => typeof GROUP !== 'undefined' && GROUP.on();
+CPU.cloudRef = () => ACCOUNT.db.doc(`members/${ACCOUNT.profile.uid}/cpu/match`);
+CPU.cloud = undefined; // the account's copy: undefined = not checked yet, null = none
+CPU.snapshotNow = () => {
+	const st = LOCAL.state;
+	const mind = { sets: CPU.sets, picks: CPU.picks || null, seen: CPU.seen, gameNotes: CPU.gameNotes || [], refusals: CPU.refusals || 0,
+		notedGame: CPU.notedGame || null, noted: CPU.noted || null, notedLead: CPU.notedLead || null, said: [...CPU.said], history: CPU.history || [] };
+	const battle = HB && HB.teams && (HB.teams[0] || HB.teams[1] || HB.score[0] || HB.score[1] || HB.bans[0].length || HB.bans[1].length) ? hbSnapshot() : null;
+	return { at: Date.now(), name: st.players[0].name, level: CPU.level, state: LOCAL.exportState(), battle, mind,
+		device: CPU.device(), session: CPU.session, uid: CPU.cloudOn() ? ACCOUNT.profile.uid : null, synced: !!CPU.synced };
+};
 CPU.save = () => {
-	if (!CPU.on() || !LOCAL || CPU.restoring) return;
-	clearTimeout(CPU.saveTimer);
+	if (!CPU.on() || !LOCAL || CPU.restoring || CPU.yielded || CPU.saveTimer) return; // at most every quarter second
 	CPU.saveTimer = setTimeout(() => {
-		if (!CPU.on() || !LOCAL) return;
+		CPU.saveTimer = null;
+		if (!CPU.on() || !LOCAL || CPU.yielded) return;
 		const st = LOCAL.state;
 		if (st.phase === 'lobby' || (BT.status && (BT.status.matchWinner === 0 || BT.status.matchWinner === 1))) { CPU.clearSave(); return; }
-		const mind = { sets: CPU.sets, picks: CPU.picks || null, seen: CPU.seen, gameNotes: CPU.gameNotes || [], refusals: CPU.refusals || 0,
-			notedGame: CPU.notedGame || null, noted: CPU.noted || null, notedLead: CPU.notedLead || null, said: [...CPU.said], history: CPU.history || [] };
-		const battle = HB && HB.teams && (HB.teams[0] || HB.teams[1] || HB.score[0] || HB.score[1] || HB.bans[0].length || HB.bans[1].length) ? hbSnapshot() : null;
-		try { localStorage.setItem(CPU.SAVE, JSON.stringify({ at: Date.now(), name: st.players[0].name, level: CPU.level, state: LOCAL.exportState(), battle, mind })); }
-		catch (e) { console.warn('Claudio save', e); }
+		const snap = CPU.snapshotNow();
+		try { localStorage.setItem(CPU.SAVE, JSON.stringify(snap)); } catch (e) { console.warn('Claudio save', e); }
+		CPU.cloudQueue(snap);
 	}, 250);
 };
-CPU.clearSave = () => { clearTimeout(CPU.saveTimer); try { localStorage.removeItem(CPU.SAVE); } catch {} };
-CPU.saved = () => {
+// to the account at most every 4 seconds (and right away when you switch apps or close the tab)
+CPU.cloudQueue = snap => {
+	if (!CPU.cloudOn()) return;
+	CPU.cloudPending = snap;
+	if (CPU.cloudTimer) return;
+	CPU.cloudTimer = setTimeout(CPU.cloudFlush, 4000);
+};
+CPU.cloudFlush = async () => {
+	clearTimeout(CPU.cloudTimer); CPU.cloudTimer = null;
+	const snap = CPU.cloudPending; CPU.cloudPending = null;
+	if (!snap || !CPU.cloudOn() || CPU.yielded) return;
+	const ref = CPU.cloudRef();
 	try {
-		const s = JSON.parse(localStorage.getItem(CPU.SAVE) || 'null');
-		if (!s || !s.state || s.state.phase === 'lobby' || Date.now() - s.at > 14 * 86400e3) return null;
-		return s;
-	} catch { return null; }
+		// only if no other device has taken the match over since this page claimed it
+		await ACCOUNT.db.runTransaction(async tx => {
+			const cur = (await tx.get(ref)).data();
+			if (cur && cur.session !== CPU.session && cur.at > (CPU.claimedAt || 0)) throw new Error('taken');
+			tx.set(ref, { data: JSON.stringify(snap), at: snap.at, device: snap.device, session: snap.session });
+		});
+		CPU.cloud = { ...snap };
+		CPU.synced = true; // it's in the account now: if it disappears from there, it was ended elsewhere
+	} catch (e) {
+		if (String(e && e.message) === 'taken') CPU.yieldTo('moved');
+		else console.warn('Claudio cloud save', e.code || e);
+	}
+};
+if (typeof document !== 'undefined') {
+	document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && CPU.cloudPending) CPU.cloudFlush(); });
+	addEventListener('pagehide', () => { if (CPU.cloudPending) CPU.cloudFlush(); });
+}
+// clears this page's match. In the account, only if it's still this page's match (another device may have started a
+// new one since); Abandon on the home screen card clears whatever match the card shows (any: true).
+CPU.clearSave = (any = false) => {
+	clearTimeout(CPU.saveTimer); CPU.saveTimer = null; clearTimeout(CPU.cloudTimer); CPU.cloudTimer = null; CPU.cloudPending = null;
+	try { localStorage.removeItem(CPU.SAVE); } catch {}
+	if (CPU.cloudOn() && CPU.cloud !== null) {
+		const ref = CPU.cloudRef(), mine = CPU.session;
+		CPU.deleting = true;
+		ACCOUNT.db.runTransaction(async tx => {
+			const cur = (await tx.get(ref)).data();
+			if (cur && (any || cur.session === mine)) tx.delete(ref);
+		}).catch(e => console.warn('Claudio cloud clear', e.code || e)).finally(() => { CPU.deleting = false; });
+		if (any || (CPU.cloud && CPU.cloud.session === mine)) CPU.cloud = null;
+	}
+	CPU.synced = false;
+};
+const cpuFresh = s => s && s.state && s.state.phase !== 'lobby' && Date.now() - s.at <= 14 * 86400e3 ? s : null;
+// the save to offer: the newest of this browser's and the account's. Signed in, the account decides: a local save
+// that was synced but is no longer in the account was finished or abandoned on another device.
+CPU.saved = () => {
+	let local = null;
+	try { local = cpuFresh(JSON.parse(localStorage.getItem(CPU.SAVE) || 'null')); } catch {}
+	if (CPU.cloudOn()) {
+		if (CPU.cloud === undefined) return local && !local.uid ? local : null; // still checking the account
+		// this browser's copy is out of date if the account has a newer one, or gone if it reached the account and
+		// was later removed from there (finished or abandoned on another device)
+		if (local && local.uid && ((CPU.cloud && CPU.cloud.at > local.at) || (!CPU.cloud && local.synced))) local = null;
+		const c = cpuFresh(CPU.cloud);
+		return c && (!local || c.at >= local.at) ? c : local;
+	}
+	return local;
+};
+// signed in: look for a match left unfinished on another device, and watch for one being taken over
+CPU.cloudStart = async () => {
+	if (!CPU.cloudOn() || CPU.cloudStarted) return;
+	CPU.cloudStarted = true;
+	const read = d => { if (!d) return null; try { return { ...JSON.parse(d.data), device: d.device, session: d.session, at: d.at }; } catch { return null; } };
+	try { CPU.cloud = read((await CPU.cloudRef().get()).data()); } catch (e) { console.warn('Claudio cloud', e.code || e); CPU.cloud = null; }
+	if (typeof MODE !== 'undefined' && MODE === 'menu') render();
+	CPU.unwatch = CPU.cloudRef().onSnapshot(snap => {
+		const d = snap.data();
+		CPU.cloud = read(d);
+		// only a match still being played here reacts (a finished one, or one still in the lobby, doesn't)
+		const playing = CPU.on() && !CPU.yielded && !CPU.restoring && LOCAL && LOCAL.state.phase !== 'lobby' && !(BT.status && (BT.status.matchWinner === 0 || BT.status.matchWinner === 1));
+		if (playing) {
+			if (d && d.session !== CPU.session && d.at > (CPU.claimedAt || 0)) CPU.yieldTo('moved');
+			else if (!d && !CPU.deleting && CPU.synced) CPU.yieldTo('ended');
+		}
+		if (typeof MODE !== 'undefined' && MODE === 'menu') render();
+	}, e => console.warn('Claudio cloud watch', e.code || e));
+};
+// another device took the match over (or ended it): stop here without touching the save
+CPU.yieldTo = why => {
+	if (CPU.yielded) return;
+	CPU.yielded = true;
+	clearTimeout(CPU.saveTimer); CPU.saveTimer = null; clearTimeout(CPU.cloudTimer); CPU.cloudTimer = null; CPU.cloudPending = null;
+	CPU.stop();
+	try { localStorage.removeItem(CPU.SAVE); } catch {}
+	if (typeof BT !== 'undefined' && BT.open) closeBattle();
+	if (typeof BUILD !== 'undefined' && BUILD) closeBuilder();
+	MODE = 'menu'; LOCAL = null; HB = null; BT.status = null; BT.logs = { p1: [], p2: [], spectator: [] }; BT.req = { p1: null, p2: null };
+	showMenu();
+	const box = document.createElement('div');
+	box.className = 'modal';
+	box.innerHTML = `<div class="panel modal-card" style="text-align:center"><h2>${why === 'moved' ? 'Continued on another device' : 'Match ended on another device'}</h2>
+		<p class="sub">${why === 'moved' ? 'You resumed this match vs Claudio somewhere else, so it stopped here. Resume it from the home screen whenever you want it back on this device.' : 'This match vs Claudio was finished or abandoned on another device.'}</p>
+		<button class="primary" id="cpuYieldOk">OK</button></div>`;
+	document.body.appendChild(box);
+	box.querySelector('#cpuYieldOk').onclick = () => box.remove();
+	setTimeout(() => { CPU.yielded = false; }, 0); // (only this match; new ones play normally)
 };
 // a line for the home screen: what's waiting
 CPU.savedSummary = s => {
@@ -69,7 +177,9 @@ CPU.savedSummary = s => {
 	const lvl = s.level[0].toUpperCase() + s.level.slice(1);
 	const b = s.battle, started = b && (b.seed || (b.score || [0, 0]).some(Boolean));
 	const where = started ? `${(b.score || [0, 0]).join('–')}, game ${b.game || 1}` : s.state.phase === 'done' ? 'team building' : 'draft in progress';
-	return `${mode}, ${lvl} · ${where}`;
+	const ago = m => m < 2 ? 'just now' : m < 60 ? `${m} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`;
+	const elsewhere = s.session !== CPU.session && s.device ? ` · last played on ${s.device === 'computer' ? 'a computer' : `a ${s.device}`}, ${ago(Math.round((Date.now() - s.at) / 60000))}` : '';
+	return `${mode}, ${lvl} · ${where}${elsewhere}`;
 };
 CPU.resume = async () => {
 	const s = CPU.saved();
@@ -88,6 +198,7 @@ CPU.resume = async () => {
 		CPU.notedGame = m.notedGame; CPU.noted = m.noted; CPU.notedLead = m.notedLead;
 		CPU.said = new Set(m.said || []); CPU.history = m.history || [];
 		CPU.recorded = null;
+		CPU.session = Math.random().toString(36).slice(2, 10); CPU.claimedAt = Date.now(); CPU.yielded = false; CPU.synced = false;
 		await Promise.all([loadBattleEngine().catch(() => {}), loadBuilderData().catch(() => {}), loadRecommendData().catch(() => {}), loadCalc().catch(() => {})]);
 		S = { version: (S ? S.version : 0) + 1, ...LOCAL.view(0) };
 		if (s.battle) await hbRestore(s.battle);
@@ -97,6 +208,7 @@ CPU.resume = async () => {
 	render();
 	if (BT.status && BT.status.phase === 'battle') openBattle();
 	CPU.save();
+	if (CPU.cloudOn()) { CPU.cloudPending = CPU.snapshotNow(); CPU.cloudFlush(); } // claim it now: another device playing it stops
 	CPU.tick();
 	setTimeout(() => { CPU.lastSay = 0; CPU.say('welcome', {}, true); }, 900);
 };
@@ -768,7 +880,7 @@ CPU.preview = (req, board) => {
 	return 'team ' + order.map(k => k + 1).join('');
 };
 
-if (typeof module !== 'undefined') module.exports = CPU;
+
 
 // ---------- Claudio talks ----------
 // A speech bubble by his column in the draft, or at the top of the battle. Only at moments worth reacting to,
@@ -890,3 +1002,7 @@ CPU.lastFoeSwitchBad = a => {
 	const types = CPU.typesOf(a[3].split(',')[0]);
 	return B.p2.active[0].moveSlots.some(ms => { const mv = cpuDex().moves.get(ms.id); return mv.category !== 'Status' && CPU.eff(mv.type, types) > 1; });
 };
+
+// sign-in may finish before this file loads: start the account check now in that case (GROUP.start also calls it)
+if (typeof window !== 'undefined') setTimeout(() => { try { CPU.cloudStart(); } catch (e) {} }, 0);
+if (typeof module !== 'undefined') module.exports = CPU;
