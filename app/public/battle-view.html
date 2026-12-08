@@ -97,6 +97,11 @@ if (fancy && window.SPRITE_EXTRA && window.Dex && Dex.getSpriteData) {
 		if (X.isAnim(img.src)) { const still = X.stillFor(img.src); if (still) { img.style.imageRendering = 'pixelated'; img.src = still; } }
 	}, true);
 }
+// Claudio (the computer opponent) has his own trainer sprite, served by the site
+if (fancy && window.Dex && Dex.resolveAvatar) {
+	const origAv = Dex.resolveAvatar.bind(Dex);
+	Dex.resolveAvatar = function (avatar) { return String(avatar).replace(/^#/, '') === 'claudio' ? new URL('claudio/trainer@2x.png', location.href).href : origAv(avatar); };
+}
 // Draft abilities are random, so the usual "possible abilities" guesses for a species would be wrong: hide them.
 if (fancy && window.BattleTooltips) {
 	const orig = BattleTooltips.prototype.getPokemonAbilityData;

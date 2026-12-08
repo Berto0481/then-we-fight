@@ -8,7 +8,7 @@ and play from two houses. Nothing to install. There's also a one-screen test mod
 
 | Folder | What it is |
 |---|---|
-| [`app/`](app/HOW-TO-USE.md) | **And Then We Fight**, the website (this is the game): draft modes (Standard, Random Abilities, Legendary, Mega, Generations, Fusion), team builder and in-browser Showdown battles. |
+| [`app/`](app/HOW-TO-USE.md) | **And Then We Fight**, the website (this is the game): draft modes (Standard, Random Abilities, Legendary, Mega, Generations, Fusion), Claudio the computer opponent, team builder and in-browser Showdown battles. |
 | [`fusion-showdown/`](fusion-showdown/HOW-TO-PLAY-FUSIONS.md) | **Backup only.** Your own Pokémon Showdown server (every Pokémon and form, any ability or move, custom types/base stats with `/fusion`). Use it if you ever want to battle on Showdown itself instead of in the website. |
 
 ## The flow

@@ -42,7 +42,8 @@ service cloud.firestore {
         && request.resource.data.heartAt == request.time
         && (!('heartAt' in resource.data) || request.time > resource.data.heartAt + duration.value(30, 's'));
       allow write: if member() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['name', 'lastSeen', 'trainer', 'fav', 'motto', 'pet', 'petBest', 'hearts', 'heartBy', 'heartAt'])
+        && request.resource.data.keys().hasOnly(['name', 'lastSeen', 'trainer', 'fav', 'motto', 'pet', 'petBest', 'cpu', 'hearts', 'heartBy', 'heartAt'])
+        && (!('cpu' in request.resource.data) || request.resource.data.cpu is map)
         && (!('pet' in request.resource.data) || request.resource.data.pet is map)
         && (!('petBest' in request.resource.data) || request.resource.data.petBest is map)
         && request.resource.data.name == get(/databases/$(database)/documents/members/$(uid)).data.name
@@ -74,6 +75,13 @@ service cloud.firestore {
         && d.players[1] is string && d.players[1] != request.auth.uid
         && d.names is list && d.names.size() == 2 && d.score is list && d.score.size() == 2
         && d.status in ['live', 'done'];
+    }
+
+    // Matches against Claudio (the computer): a short summary each, for the admin to study and improve him.
+    match /cpulogs/{id} {
+      allow create: if member() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'at', 'level', 'mode', 'format', 'score', 'winner', 'claudio', 'player', 'games', 'refused']);
+      allow read, delete: if admin();
     }
 
     // Usernames (lowercase): claimed once, at sign-up, together with the player's account.

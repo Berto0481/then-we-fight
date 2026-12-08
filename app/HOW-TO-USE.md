@@ -202,3 +202,18 @@ When both players have pressed it, the battle starts:
 - If Showdown's site can't be reached, the battle still works with a plain text view.
 
 Your server is still there as a backup: copy the paste below and use it in Fusion Showdown as before.
+
+## Playing vs Claudio (the computer)
+No partner around? On the main menu press **⚔ Play vs Claudio**. Pick the draft mode and rules as usual, choose his
+difficulty (**Easy**, **Normal** or **Hard**), then **Start draft**. He drafts at his own pace, builds his team with
+the same ✨ Recommend logic players have, bans in best of 3, and battles.
+- He plays fair: in the draft he only sees his own seat's view (your hidden picks stay hidden from him), and in battle
+  only public information (species, HP %, boosts, status, field, abilities once revealed). Never your moves, items or EVs.
+- **Easy**: loose picks, mostly his hardest-hitting move. **Normal**: good picks, team balance, type matchups,
+  damage calcs, switches out of bad spots. **Hard**: everything Normal does plus synergy drafting (weather setters
+  and users), set-ups when safe, defensive Tera, attacks that also hit your likely switch-in, leads and bans chosen
+  against your team, and it remembers the types each player usually drafts and leads with (on this device).
+- He talks in a speech bubble at big moments (switch it off in the Claudio box before the draft).
+- Records: your wins and losses against him (per difficulty) show on your profile and in **Group → Claudio**. They
+  never count toward the leaderboard or head-to-head. Each finished match also saves a short summary (his team and
+  picks, KOs, turns; your Pokémon and abilities only) that only the admin can read, to improve him.

@@ -217,6 +217,8 @@ GROUP.draw = box => {
 				${look.motto && GROUP.mottoOk(look.motto) ? `<i class="gmotto">"${e(look.motto)}"</i>` : ''}
 				<span class="note">${rec(p)} in matches · ${p.gw}–${p.gl} in games${p.unfinished ? ` · ${p.unfinished} unfinished` : ''} · seen ${ago(seen[uid])}</span></button></div>`;
 		}).join('') || '<div class="sub center">Nobody here yet.</div>'}</div>`;
+	} else if (v.tab === 'cpu') {
+		body = GROUP.cpuHTML(people, names, me);
 	} else if (v.tab === 'pets') {
 		body = GROUP.petsHTML(people, names, me);
 	} else {
@@ -230,7 +232,7 @@ GROUP.draw = box => {
 	}
 	box.querySelector('.groupcard').innerHTML = `<h2 style="margin:0 0 6px">Group</h2>
 		<div class="openrooms-slot">${GROUP.roomsHTML()}</div>
-		<div class="gtabs">${[['board', 'Leaderboard'], ['players', 'Players'], ['h2h', 'Head-to-head'], ['pets', 'Pets']].map(([t, n]) => `<button class="chip ${v.tab === t ? 'on' : ''}" data-gtab="${t}">${n}</button>`).join('')}</div>
+		<div class="gtabs">${[['board', 'Leaderboard'], ['players', 'Players'], ['h2h', 'Head-to-head'], ['pets', 'Pets'], ['cpu', 'Claudio']].map(([t, n]) => `<button class="chip ${v.tab === t ? 'on' : ''}" data-gtab="${t}">${n}</button>`).join('')}</div>
 		<div class="gbody">${body}</div>
 		<div class="note">Everyone in the group sees results only (who played whom, the score and the date). Teams, builds and replays stay private.</div>
 		<div class="center" style="padding-top:8px"><button id="gClose">Close</button></div>`;
@@ -246,6 +248,28 @@ GROUP.draw = box => {
 	if (q('#gB')) q('#gB').onchange = ev => { v.b = ev.target.value; redraw(); };
 };
 
+// ---------- Claudio: everyone's record against the computer ----------
+GROUP.CPU_LEVELS = [['hard', 'Hard'], ['normal', 'Normal'], ['easy', 'Easy']];
+GROUP.cpuLine = cpu => {
+	if (!cpu) return '';
+	const parts = GROUP.CPU_LEVELS.filter(([k]) => cpu[k] && (cpu[k].w || cpu[k].l)).map(([k, n]) => `<span><b>${cpu[k].w}–${cpu[k].l}</b> ${n}</span>`);
+	return parts.join('');
+};
+GROUP.cpuHTML = (people, names, me) => {
+	const e = GROUP.esc;
+	const rows = people.map(uid => ({ uid, c: GROUP.lookOf(uid).cpu || {} }))
+		.filter(r => GROUP.CPU_LEVELS.some(([k]) => r.c[k] && (r.c[k].w || r.c[k].l)))
+		.sort((a, b) => { for (const [k] of GROUP.CPU_LEVELS) { const d = ((b.c[k] || {}).w || 0) - ((a.c[k] || {}).w || 0); if (d) return d; } return 0; });
+	const tot = { w: 0, l: 0 };
+	for (const r of rows) for (const [k] of GROUP.CPU_LEVELS) { tot.w += (r.c[k] || {}).l || 0; tot.l += (r.c[k] || {}).w || 0; }
+	const cell = c => c && (c.w || c.l) ? `<b>${c.w}</b>–${c.l}` : '<span class="note">–</span>';
+	return `<div class="gcpuhead cpuart" style="justify-content:flex-start;gap:12px"><img class="cpt" src="claudio/trainer@2x.png" alt="" style="width:48px"><img class="cpm" src="claudio/missingno.gif" alt="" style="width:16px">
+		<span>Claudio's record against the group: <b>${tot.w}–${tot.l}</b></span></div>
+		${rows.length ? `<table class="gtable"><thead><tr><th>#</th><th>Player</th>${GROUP.CPU_LEVELS.map(([, n]) => `<th title="Matches won–lost against ${n} Claudio">${n}</th>`).join('')}</tr></thead>
+		<tbody>${rows.map((r, i) => `<tr class="${r.uid === me ? 'me' : ''}"><td>${i + 1}</td><td><button class="linkish gname" data-gplayer="${e(r.uid)}">${GROUP.favHTML(r.uid)}${e(names[r.uid] || 'Player')}</button></td>${GROUP.CPU_LEVELS.map(([k]) => `<td>${cell(r.c[k])}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+		: '<div class="sub center" style="padding:16px">Nobody has played Claudio yet. Start from the main menu: "Play vs Claudio".</div>'}
+		<div class="note">Ranked by wins against Hard Claudio, then Normal, then Easy. Matches against Claudio don't count toward the leaderboard or head-to-head.</div>`;
+};
 // ---------- pets: everyone's pet Pokémon, bond and best minigame scores ----------
 //   players/{uid}.petBest = { ball: { v, s, n, shiny }, react: {...}, bag: {...} }   best score in each game, and which Pokémon did it
 GROUP.PET_GAMES = [['ball', '⚽', 'Ball rally'], ['react', '🎯', 'Reaction'], ['bag', '🥊', 'Punching bag']];
@@ -343,6 +367,7 @@ GROUP.drawProfile = (box, uid) => {
 			<div class="pfrow"><span>Motto</span><input id="pMotto" maxlength="${GROUP.MOTTO_MAX}" placeholder="A short line others see on your profile" value="${e(look.motto || '')}"><button id="pMottoSave">Save</button></div>
 			<div class="autherr" id="pErr"></div>
 		</div>` : ''}
+		${GROUP.cpuLine(look.cpu) ? `<div class="psection"><h3>vs Claudio</h3><div class="pcpu">${GROUP.cpuLine(look.cpu)}</div></div>` : ''}
 		<div class="psection"><h3>Recent matches</h3>${recent.length ? recent.map(res).join('') : '<div class="note">No matches yet.</div>'}</div>
 		${mine && ACCOUNT.profile.admin ? `<div class="psection padmin"><h3>Admin</h3>
 			<div class="pfrow"><span>Test mode</span><span class="note">One screen, you play both seats. Test games aren't saved to history or records.</span><button id="pTest">Open</button></div>

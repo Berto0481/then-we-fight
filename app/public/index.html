@@ -359,6 +359,22 @@ b.eff4, b.eff2 { color: #1f8f3a; } b.effh, b.effq { color: #c06a12; } b.eff0 { c
 .modal .modal-card.sumcard { width: min(1000px, calc(94vw / var(--ui, 1))); max-width: none; }
 a.btnlike { display: inline-block; text-decoration: none; padding: 10px 18px; border: 3px solid var(--frame); border-radius: 12px; background: var(--yellow); color: #26304f; font-weight: 800; box-shadow: 0 4px 0 var(--frame); }
 button.ghost { background: transparent; box-shadow: none; border-color: var(--dim); color: var(--dim); }
+.cpubtn { font-size: 15px; padding: 10px 20px; }
+.pcpu { display: flex; gap: 14px; flex-wrap: wrap; }
+.cpusay { position: fixed; z-index: 60; width: 320px; display: flex; align-items: flex-end; gap: 8px; pointer-events: none; opacity: 0; transform: translateY(-6px) scale(.97); transition: opacity .25s, transform .25s; }
+.cpusay.on { opacity: 1; transform: none; }
+.cpusaymon { width: 30px; height: auto; image-rendering: pixelated; flex: none; }
+.cpusay.glitch .cpusaymon { animation: cpuglitch .5s steps(2) 3; }
+@keyframes cpuglitch { 0% { transform: translate(0); filter: none; } 25% { transform: translate(-3px, 1px); filter: hue-rotate(90deg); } 50% { transform: translate(3px, -1px) skewX(8deg); } 75% { transform: translate(-1px, 2px); filter: invert(1); } 100% { transform: none; filter: none; } }
+.cpusaytxt { position: relative; background: #fff; color: #1d2440; border-radius: 14px; padding: 7px 12px; font-size: 14px; line-height: 1.35; box-shadow: 0 3px 10px rgba(0,0,0,.25); border: 2px solid #c0582f; }
+.cpusaytxt::before { content: ''; position: absolute; left: -9px; bottom: 10px; border: 7px solid transparent; border-right-color: #c0582f; }
+.cpusaytxt b { display: block; font-family: 'Silkscreen', Nunito, sans-serif; font-weight: 400; font-size: 11px; color: #c0582f; }
+.cpuart { display: flex; align-items: flex-end; justify-content: center; gap: 6px; margin-bottom: 4px; }
+.cpuart .cpt { width: 68px; image-rendering: pixelated; }
+.cpuart .cpm { width: 23px; image-rendering: pixelated; margin-bottom: 4px; }
+@media (prefers-reduced-motion: reduce) { .cpusay.glitch .cpusaymon { animation: none; } }
+.gcpuhead { margin: 4px 0 8px; }
+.cpubox .chip.on { outline: 2px solid var(--hi); }
 .innlist { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
 .innrow { display: grid; grid-template-columns: 200px 1fr; gap: 10px; align-items: center; background: var(--panel2); border-radius: 12px; padding: 8px 10px; }
 .innmon { display: flex; align-items: center; gap: 8px; }
@@ -582,13 +598,16 @@ function localSeatFor(type) {
 	if (type === 'join') return undefined;
 	if (MODE === 'host') return 0; // online host always plays seat 1
 	if (MODE === 'test' && S.phase !== 'lobby') return testSeat;
+	if (MODE === 'cpu') return 0; // you; Claudio plays seat 2 by himself
 	return S.players[0] ? 0 : S.players[1] ? 1 : undefined;
 }
 function localRefresh() {
 	if (MODE === 'host') return hostSync();
-	S = { version: (S ? S.version : 0) + 1, ...LOCAL.view('all') };
+	// vs Claudio: you see the draft from your seat (his hidden picks stay hidden), like an online game
+	S = { version: (S ? S.version : 0) + 1, ...LOCAL.view(MODE === 'cpu' ? 0 : 'all') };
 	if (HB && S.phase !== 'done') hbReset();
 	render();
+	if (MODE === 'cpu' && typeof CPU !== 'undefined') CPU.tick();
 }
 async function act(type, data = {}) {
 	if (MODE === 'guest') return guestAct(type, data);
@@ -699,7 +718,7 @@ function showInfo(entry) {
 // ---------- rendering ----------
 function mySeatNow() {
 	if (MODE === 'menu') return null;
-	if (MODE === 'host') return S.players[0] ? 0 : null;
+	if (MODE === 'host' || MODE === 'cpu') return S.players[0] ? 0 : null;
 	if (MODE === 'guest') return S.players[1] ? 1 : null;
 	if (MODE === 'test') return S.phase === 'lobby' ? (S.players[0] && S.players[1] ? 0 : null) : testSeat;
 	const valid = me.seat !== null && S.players[me.seat] && S.players[me.seat].name.toLowerCase() === myName.toLowerCase();
@@ -730,6 +749,7 @@ function render() {
 	$('poolPill').innerHTML = `<b>${S.poolSize}</b> Pokémon in the pool`;
 	$('poolPill').title = 'Counts every form that can be rolled with your pool filters. Forms of one Pokémon still count as one in the draft (no repeats).';
 	$('mePill').innerHTML = MODE === 'test' ? '<b>Test mode</b>: you play both seats'
+		: MODE === 'cpu' ? `vs <b>Claudio</b> (${esc(CPU.level[0].toUpperCase() + CPU.level.slice(1))})`
 		: MODE === 'menu' ? 'Choose how to play'
 		: MODE === 'host' ? `Room <b>${esc(NET.code)}</b>, ${NET.friend ? '<span style="color:var(--good)">friend connected</span>' : 'waiting for friend'}`
 		: MODE === 'watch' ? `👀 Watching room <b>${esc(NET.code)}</b>${NET.status === 'connected' ? '' : ', ' + esc(NET.status || 'connecting…')}`
@@ -1344,6 +1364,7 @@ function leaveOnline() {
 	try { NET.peer && NET.peer.destroy(); } catch {}
 	if (MODE === 'host') { localStorage.removeItem('dr-host'); if (typeof GROUP !== 'undefined') GROUP.leaveRoom(); }
 	if (MODE === 'guest') localStorage.removeItem('dr-guest');
+	if (MODE === 'cpu' && typeof CPU !== 'undefined') { CPU.stop(); hbReset(); }
 	NET = { peer: null, conn: null, code: '', friend: false, status: '' };
 	history.replaceState(null, '', queryWith());
 	showMenu();
@@ -1412,10 +1433,21 @@ function menuHTML() {
 			<button ${joinCode ? 'class="primary"' : ''} id="joinBtn">Join</button></div>
 			<div class="sub">Your friend hosts, you type their code.</div>
 		</div>
+		${joinCode ? '' : `<div class="center cpumenu" style="padding:6px 0">
+			<button id="cpuBtn" class="cpubtn">⚔ Play vs Claudio</button>
+			<div class="sub">No partner around? Draft and battle the computer. Easy, Normal or Hard.</div>
+		</div>`}
 		${typeof GROUP !== 'undefined' && GROUP.on() ? `<div class="openrooms-slot">${GROUP.roomsHTML()}</div>` : ''}
 		<div class="center" style="padding:4px 0">${ACCOUNT.profile ? '' : '<button id="testBtn" style="font-size:13px;padding:6px 12px">Test mode (one screen, you play both seats)</button> '}<button id="histBtn" style="font-size:13px;padding:6px 12px">Match history</button></div>`;
 }
 function roomBoxHTML() {
+	if (MODE === 'cpu') return `<div class="panel cpubox" style="background:var(--panel2);padding:12px 14px;text-align:center">
+		<div class="cpuart"><img class="cpt" src="claudio/trainer@2x.png" alt="Claudio"><img class="cpm" src="claudio/missingno.gif" alt="MissingNo."></div>
+		<div class="sub">Your opponent: <b>Claudio</b>. He drafts and battles on his own, and only sees what a real opponent would.</div>
+		<div class="seat-row" style="margin-top:8px">${['easy', 'normal', 'hard'].map(l => `<button class="chip ${CPU.level === l ? 'on' : ''}" data-cpulevel="${l}" ${S.phase !== 'lobby' ? 'disabled' : ''}>${l[0].toUpperCase() + l.slice(1)}</button>`).join('')}</div>
+		<div class="note" style="margin-top:6px">${({ easy: 'Easy: loose picks, mostly goes for his hardest-hitting move.', normal: 'Normal: good picks, reads type matchups, switches out of bad spots.', hard: 'Hard: builds for synergy, runs damage calcs, sets up, uses Tera and bans smart.' })[CPU.level]}</div>
+		<label class="note" style="display:block;margin-top:6px"><input type="checkbox" id="cpuTalk" ${CPU.talks() ? 'checked' : ''}> Claudio talks (speech bubbles)</label>
+	</div>`;
 	if (MODE !== 'host' && MODE !== 'guest') return '';
 	if (MODE === 'guest') return `<div class="panel" style="background:var(--panel2);padding:10px 14px;text-align:center">You're in room <b>${esc(NET.code)}</b>. Either of you can change the settings or start.</div>`;
 	return `<div class="panel" style="background:var(--panel2);padding:12px 14px;text-align:center">
@@ -1446,6 +1478,7 @@ function bindMenu() {
 	if ($('histBtn')) $('histBtn').onclick = () => openHistory();
 	if (typeof GROUP !== 'undefined') GROUP.drawRooms();
 	if ($('testBtn')) $('testBtn').onclick = startTestMode;
+	if ($('cpuBtn')) $('cpuBtn').onclick = () => { const n = nameOf(); if (n) CPU.start(n); };
 	if ($('copyWatchBtn')) $('copyWatchBtn').onclick = () => {
 		const link = watchLink(NET.code);
 		(navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(() => toast('Watch link copied! Anyone with it can spectate.'), () => prompt('Copy this link:', link));
@@ -1456,7 +1489,7 @@ function bindMenu() {
 		(navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(() => toast('Link copied! Send it to your friend.'), () => prompt('Copy this link:', link));
 	};
 	if ($('menuBtn')) $('menuBtn').onclick = () => {
-		if (MODE === 'test' || confirm('Leave this room? ' + (MODE === 'host' ? 'Your friend will be disconnected.' : ''))) leaveOnline();
+		if (MODE === 'test' || MODE === 'cpu' || confirm('Leave this room? ' + (MODE === 'host' ? 'Your friend will be disconnected.' : ''))) leaveOnline();
 	};
 }
 
@@ -1494,6 +1527,9 @@ boot();
 <script src="recommend.js?v=__BUILD__"></script>
 <script src="typehelp.js?v=__BUILD__"></script>
 <script src="battles.js?v=__BUILD__"></script>
+<script src="cpu.js?v=__BUILD__"></script>
+<script>document.addEventListener('change', e => { if (e.target && e.target.id === 'cpuTalk') localStorage.setItem('dr-cpu-talk', e.target.checked ? '1' : '0'); });
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-cpulevel]'); if (b && MODE === 'cpu' && S.phase === 'lobby') { CPU.setLevel(b.dataset.cpulevel); render(); } });</script>
 <script src="vendor/obscenity.js?v=__BUILD__"></script>
 <script src="group.js?v=__BUILD__"></script>
 <script src="pet.js?v=__BUILD__"></script>

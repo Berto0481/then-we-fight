@@ -20,11 +20,11 @@ let HB = null; // host only: { teams: [sets|null, sets|null], battle, seed, inpu
 let engineLoad = null;
 
 const sideOf = seat => seat === 0 ? 'p1' : 'p2';
-const battleSeat = () => MODE === 'test' ? testSeat : MODE === 'host' ? 0 : 1;
-const battleOK = () => ['host', 'guest', 'test'].includes(MODE);
+const battleSeat = () => MODE === 'test' ? testSeat : MODE === 'host' || MODE === 'cpu' ? 0 : 1;
+const battleOK = () => ['host', 'guest', 'test', 'cpu'].includes(MODE);
 const watching = () => MODE === 'watch';
 const viewSide = () => watching() ? 'spectator' : sideOf(battleSeat()); // whose view of the battle this page shows
-const runsBattles = () => MODE === 'host' || MODE === 'test';
+const runsBattles = () => MODE === 'host' || MODE === 'test' || MODE === 'cpu';
 
 function loadBattleEngine() {
 	if (window.DraftBattleEngine) return Promise.resolve();
@@ -192,7 +192,7 @@ async function hbAction(seat, action, data = {}) {
 		if (picks.length !== bringCount(seat)) return `Bring ${bringCount(seat)} Pokémon.`;
 		h.teams[seat] = data.team; h.picks[seat] = picks;
 		h.avatars = h.avatars || [null, null];
-		h.avatars[seat] = TRAINERS.includes(data.avatar) ? data.avatar : null;
+		h.avatars[seat] = TRAINERS.includes(data.avatar) || (MODE === 'cpu' && seat === 1 && data.avatar === 'claudio') ? data.avatar : null;
 		if (h.teams[0] && h.teams[1]) {
 			try { await hbStart(); } catch (e) { console.error(e); h.battle = null; return "Couldn't load the battle engine. Check your connection and try again."; }
 		}
@@ -243,6 +243,7 @@ function hbBroadcast() {
 		if (h.lastSent) h.lastSent.spectator = BT.logs.spectator.length;
 	}
 	renderBattle();
+	if (MODE === 'cpu' && typeof CPU !== 'undefined') CPU.tick();
 }
 // restore a battle after the host refreshes the page
 async function hbRestore() {
