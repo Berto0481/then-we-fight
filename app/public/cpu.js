@@ -762,12 +762,27 @@ CPU.bubble = (text, glitch) => {
 		b.id = 'cpuSay'; b.className = 'cpusay'; b.setAttribute('role', 'status'); b.setAttribute('aria-live', 'polite');
 		document.body.appendChild(b);
 	}
-	b.innerHTML = `<img class="cpusaymon" src="claudio/missingno@3x.gif" alt=""><div class="cpusaytxt"><b>Claudio</b><span>${esc(text)}</span></div>`;
-	// where: over the battle (top right), or by his column in the draft
-	const anchor = (BT.open && document.getElementById('bview')) || document.getElementById('team1') || document.querySelector('main');
-	const r = anchor ? anchor.getBoundingClientRect() : { top: 80, right: innerWidth - 20, left: 20, width: 300 };
-	b.style.top = Math.max(70, r.top + (BT.open ? 10 : -6)) + 'px';
-	b.style.left = Math.max(8, Math.min(innerWidth - 330, r.right - 330)) + 'px';
+	const view = BT.open && document.getElementById('bview');
+	const r = (view || document.getElementById('team1') || document.querySelector('main')).getBoundingClientRect();
+	const W = Math.min(320, innerWidth - 16);
+	b.style.width = W + 'px';
+	b.classList.toggle('inbattle', !!view);
+	if (view && r.width >= 600) {
+		// in battle: the empty lower-right of the field, pointing at his trainer sprite on the right
+		b.innerHTML = `<div class="cpusaytxt tailright"><b>Claudio</b><span>${esc(text)}</span></div>`;
+		b.style.top = (r.top + r.height * 0.62) + 'px';
+		b.style.left = Math.max(8, r.right - r.width * 0.19 - W) + 'px';
+	} else if (view) {
+		// phones: just below the battle
+		b.innerHTML = `<img class="cpusaymon" src="claudio/missingno@3x.gif" alt=""><div class="cpusaytxt"><b>Claudio</b><span>${esc(text)}</span></div>`;
+		b.style.top = Math.min(innerHeight - 90, r.bottom + 6) + 'px';
+		b.style.left = Math.max(8, (innerWidth - W) / 2) + 'px';
+	} else {
+		// draft: at the top of his column
+		b.innerHTML = `<img class="cpusaymon" src="claudio/missingno@3x.gif" alt=""><div class="cpusaytxt"><b>Claudio</b><span>${esc(text)}</span></div>`;
+		b.style.top = Math.max(70, r.top - 6) + 'px';
+		b.style.left = Math.max(8, Math.min(innerWidth - W - 8, r.right - W)) + 'px';
+	}
 	b.classList.remove('on', 'glitch'); void b.offsetWidth;
 	b.classList.add('on'); if (glitch) b.classList.add('glitch');
 	clearTimeout(CPU.bubbleTimer);

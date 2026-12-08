@@ -368,6 +368,8 @@ button.ghost { background: transparent; box-shadow: none; border-color: var(--di
 @keyframes cpuglitch { 0% { transform: translate(0); filter: none; } 25% { transform: translate(-3px, 1px); filter: hue-rotate(90deg); } 50% { transform: translate(3px, -1px) skewX(8deg); } 75% { transform: translate(-1px, 2px); filter: invert(1); } 100% { transform: none; filter: none; } }
 .cpusaytxt { position: relative; background: #fff; color: #1d2440; border-radius: 14px; padding: 7px 12px; font-size: 14px; line-height: 1.35; box-shadow: 0 3px 10px rgba(0,0,0,.25); border: 2px solid #c0582f; }
 .cpusaytxt::before { content: ''; position: absolute; left: -9px; bottom: 10px; border: 7px solid transparent; border-right-color: #c0582f; }
+.cpusay.inbattle { justify-content: flex-end; }
+.cpusaytxt.tailright::before { left: auto; right: -9px; border-right-color: transparent; border-left-color: #c0582f; }
 .cpusaytxt b { display: block; font-family: 'Silkscreen', Nunito, sans-serif; font-weight: 400; font-size: 11px; color: #c0582f; }
 .cpuart { display: flex; align-items: flex-end; justify-content: center; gap: 6px; margin-bottom: 4px; }
 .cpuart .cpt { width: 68px; image-rendering: pixelated; }
