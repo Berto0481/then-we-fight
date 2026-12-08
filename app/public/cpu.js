@@ -955,7 +955,7 @@ CPU.bubble = (text, glitch) => {
 		const sx = fr.left + sr.left * sc + scrollX, sy = fr.top + sr.top * sc + scrollY, sw = sr.width * sc, sh = sr.height * sc;
 		b.innerHTML = txt;
 		b.classList.add('pointed');
-		b.style.width = 'auto'; b.style.maxWidth = W + 'px'; b.style.left = '0px';
+		b.style.width = 'max-content'; b.style.maxWidth = W + 'px'; b.style.left = '0px';
 		const bw = Math.min(W, b.offsetWidth || W);
 		b.style.width = bw + 'px';
 		const left = Math.max(scrollX + 8, Math.min(scrollX + innerWidth - bw - 8, sx + sw / 2 - bw + 34));
