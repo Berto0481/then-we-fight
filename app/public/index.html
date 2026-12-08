@@ -1466,7 +1466,7 @@ function roomBoxHTML() {
 	if (MODE === 'cpu') return `<div class="panel cpubox" style="background:var(--panel2);padding:12px 14px;text-align:center">
 		<div class="cpuart"><img class="cpt" src="claudio/trainer@2x.png" alt="Claudio"><img class="cpm" src="claudio/missingno.gif" alt="MissingNo."></div>
 		<div class="sub">Your opponent: <b>Claudio</b>. He drafts and battles on his own, and only sees what a real opponent would.</div>
-		<div class="seat-row" style="margin-top:8px">${['easy', 'normal', 'hard'].map(l => `<button class="chip ${CPU.level === l ? 'on' : ''}" data-cpulevel="${l}" ${S.phase !== 'lobby' ? 'disabled' : ''}>${l[0].toUpperCase() + l.slice(1)}</button>`).join('')}</div>
+		<div class="seat-row" style="margin-top:8px">${['easy', 'normal', 'hard'].map(l => `<button class="chip ${CPU.level === l ? 'on primary' : ''}" data-cpulevel="${l}" aria-pressed="${CPU.level === l}" ${S.phase !== 'lobby' ? 'disabled' : ''}>${l[0].toUpperCase() + l.slice(1)}</button>`).join('')}</div>
 		<div class="note" style="margin-top:6px">${({ easy: 'Easy: loose picks, mostly goes for his hardest-hitting move.', normal: 'Normal: good picks, reads type matchups, switches out of bad spots.', hard: 'Hard: builds for synergy, runs damage calcs, sets up, uses Tera and bans smart.' })[CPU.level]}</div>
 		<label class="note" style="display:block;margin-top:6px"><input type="checkbox" id="cpuTalk" ${CPU.talks() ? 'checked' : ''}> Claudio talks (speech bubbles)</label>
 	</div>`;

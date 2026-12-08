@@ -136,6 +136,8 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			const btn = document.querySelector('#cpuTeams'); if (!btn) return { err: 'no "My saved teams" button' };
 			btn.click();
 			document.querySelector('[data-stlvl="hard"]').click();
+			const lit = [...document.querySelectorAll('[data-stlvl]')].map(b => b.classList.contains('primary') ? b.dataset.stlvl : '').join('');
+			if (lit !== 'hard') return { err: `the chosen difficulty isn't highlighted (${lit})` };
 			document.querySelector('[data-stplay]').click();
 			for (let i = 0; i < 100 && !(MODE === 'cpu' && LOCAL && LOCAL.state.phase !== 'lobby'); i++) await new Promise(r => setTimeout(r, 50));
 			const me = LOCAL.state.players[0];

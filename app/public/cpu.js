@@ -1088,7 +1088,7 @@ CPU.teamsDialog = () => {
 		const teams = CPU.teams();
 		box.querySelector('.stcard').innerHTML = `<h2>My saved teams</h2>
 			<div class="sub">Play Claudio again with a team you saved. Same rules as when you drafted it; he drafts a fresh team. Only the difficulty changes.</div>
-			<div class="seat-row" style="margin:10px 0 4px">${['easy', 'normal', 'hard'].map(l => `<button class="chip ${lvl === l ? 'on' : ''}" data-stlvl="${l}">${l[0].toUpperCase() + l.slice(1)}</button>`).join('')}</div>
+			<div class="seat-row" style="margin:10px 0 4px">${['easy', 'normal', 'hard'].map(l => `<button class="chip ${lvl === l ? 'on primary' : ''}" data-stlvl="${l}" aria-pressed="${lvl === l}">${l[0].toUpperCase() + l.slice(1)}</button>`).join('')}</div>
 			${teams.length ? teams.map(t => `<div class="stitem">
 				<div class="stteam">${CPU.teamSprites(t)}</div>
 				<div class="stmeta"><b>${esc(t.name)}</b><span class="note">${esc(CPU.teamSummary(t))} · saved ${new Date(t.saved).toLocaleDateString()}</span></div>
