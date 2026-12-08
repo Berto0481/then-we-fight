@@ -956,7 +956,7 @@ CPU.bubble = (text, glitch) => {
 		b.innerHTML = txt;
 		b.classList.add('pointed');
 		b.style.width = 'max-content'; b.style.maxWidth = W + 'px'; b.style.left = '0px';
-		const bw = Math.min(W, b.offsetWidth || W);
+		const bw = Math.min(W, Math.ceil(b.getBoundingClientRect().width) + 2 || W); // round up: a fraction of a pixel short wraps the line
 		b.style.width = bw + 'px';
 		const left = Math.max(scrollX + 8, Math.min(scrollX + innerWidth - bw - 8, sx + sw / 2 - bw + 34));
 		b.style.left = left + 'px';

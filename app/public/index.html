@@ -372,7 +372,6 @@ button.ghost { background: transparent; box-shadow: none; border-color: var(--di
 .cpusaytxt::before { content: ''; position: absolute; left: -9px; bottom: 10px; border: 7px solid transparent; border-right-color: #c0582f; }
 .cpusay.pointed { display: block; }
 .cpusay, .cpusay * { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; } /* phones mustn't enlarge the text after it's measured */
-.cpusay .cpusaytxt span { white-space: normal; }
 .cpusay .cpusaytxt { max-height: 999999px; } /* (also switches off Chrome's font boosting) */
 .cpusay.pointed .cpusaytxt::before { left: calc(var(--tail, 50%) - 8px); bottom: -16px; border: 8px solid transparent; border-top-color: #c0582f; }
 .cpusay.pointed.tail-up .cpusaytxt::before { bottom: auto; top: -16px; border-top-color: transparent; border-bottom-color: #c0582f; }
