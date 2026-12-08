@@ -941,26 +941,37 @@ CPU.bubble = (text, glitch) => {
 		b.id = 'cpuSay'; b.className = 'cpusay'; b.setAttribute('role', 'status'); b.setAttribute('aria-live', 'polite');
 		document.body.appendChild(b);
 	}
-	const view = BT.open && document.getElementById('bview');
-	const r = (view || document.getElementById('team1') || document.querySelector('main')).getBoundingClientRect();
-	const W = Math.min(320, innerWidth - 16);
+	const W = Math.min(300, innerWidth - 16);
 	b.style.width = W + 'px';
-	b.classList.toggle('inbattle', !!view);
-	if (view && r.width >= 600) {
-		// in battle: the empty lower-right of the field, pointing at his trainer sprite on the right
-		b.innerHTML = `<div class="cpusaytxt tailright"><b>Claudio</b><span>${esc(text)}</span></div>`;
-		b.style.top = (r.top + r.height * 0.62) + 'px';
-		b.style.left = Math.max(8, r.right - r.width * 0.19 - W) + 'px';
-	} else if (view) {
-		// phones: just below the battle
-		b.innerHTML = `<img class="cpusaymon" src="claudio/missingno@3x.gif" alt=""><div class="cpusaytxt"><b>Claudio</b><span>${esc(text)}</span></div>`;
-		b.style.top = Math.min(innerHeight - 90, r.bottom + 6) + 'px';
-		b.style.left = Math.max(8, (innerWidth - W) / 2) + 'px';
+	const txt = `<div class="cpusaytxt"><b>Claudio</b><span>${esc(text)}</span></div>`;
+	const view = BT.open && document.getElementById('bview');
+	let spr = null;
+	try { spr = view && view.contentDocument && view.contentDocument.querySelector('.trainer-far .trainersprite'); } catch (e) {}
+	const sr = spr && spr.getBoundingClientRect();
+	b.className = 'cpusay';
+	if (sr && sr.width) {
+		// in battle: a speech bubble coming from Claudio's trainer sprite, above him (below him if there's no room)
+		const fr = view.getBoundingClientRect(), sc = fr.width / (view.offsetWidth || fr.width);
+		const sx = fr.left + sr.left * sc + scrollX, sy = fr.top + sr.top * sc + scrollY, sw = sr.width * sc, sh = sr.height * sc;
+		b.innerHTML = txt;
+		b.classList.add('pointed');
+		b.style.width = 'auto'; b.style.maxWidth = W + 'px'; b.style.left = '0px';
+		const bw = Math.min(W, b.offsetWidth || W);
+		b.style.width = bw + 'px';
+		const left = Math.max(scrollX + 8, Math.min(scrollX + innerWidth - bw - 8, sx + sw / 2 - bw + 34));
+		b.style.left = left + 'px';
+		b.style.setProperty('--tail', Math.max(16, Math.min(bw - 16, sx + sw / 2 - left)) + 'px');
+		b.style.top = '0px';
+		const h = b.offsetHeight || 60;
+		const header = (document.querySelector('header') || { offsetHeight: 56 }).offsetHeight || 56;
+		if (sy - h - 4 >= scrollY + header + 4) { b.style.top = (sy - h - 4) + 'px'; b.classList.add('tail-down'); }
+		else { b.style.top = (sy + sh + 6) + 'px'; b.classList.add('tail-up'); }
 	} else {
-		// draft: at the top of his column
-		b.innerHTML = `<img class="cpusaymon" src="claudio/missingno@3x.gif" alt=""><div class="cpusaytxt"><b>Claudio</b><span>${esc(text)}</span></div>`;
-		b.style.top = Math.max(70, r.top - 6) + 'px';
-		b.style.left = Math.max(8, Math.min(innerWidth - W - 8, r.right - W)) + 'px';
+		// draft (or no battle on screen): at the top of his column, with MissingNo
+		const r = (document.getElementById('team1') || document.querySelector('main')).getBoundingClientRect();
+		b.style.maxWidth = ''; b.innerHTML = `<img class="cpusaymon" src="claudio/missingno@3x.gif" alt="">${txt}`;
+		b.style.top = Math.max(scrollY + 70, r.top + scrollY - 6) + 'px';
+		b.style.left = Math.max(scrollX + 8, Math.min(scrollX + innerWidth - W - 8, r.right + scrollX - W)) + 'px';
 	}
 	b.classList.remove('on', 'glitch'); void b.offsetWidth;
 	b.classList.add('on'); if (glitch) b.classList.add('glitch');

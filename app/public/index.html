@@ -363,15 +363,16 @@ button.ghost { background: transparent; box-shadow: none; border-color: var(--di
 .cpuresume { display: flex; gap: 12px; align-items: center; text-align: left; padding: 10px 14px; margin: 0 auto 10px; max-width: 420px; background: var(--panel2); border: 2px solid #c0582f; }
 .cpuresume .cpt { width: 52px; image-rendering: pixelated; flex: none; }
 .pcpu { display: flex; gap: 14px; flex-wrap: wrap; }
-.cpusay { position: fixed; z-index: 60; width: 320px; display: flex; align-items: flex-end; gap: 8px; pointer-events: none; opacity: 0; transform: translateY(-6px) scale(.97); transition: opacity .25s, transform .25s; }
+.cpusay { position: absolute; z-index: 60; width: 320px; display: flex; align-items: flex-end; gap: 8px; pointer-events: none; opacity: 0; transform: translateY(-6px) scale(.97); transition: opacity .25s, transform .25s; }
 .cpusay.on { opacity: 1; transform: none; }
 .cpusaymon { width: 30px; height: auto; image-rendering: pixelated; flex: none; }
 .cpusay.glitch .cpusaymon { animation: cpuglitch .5s steps(2) 3; }
 @keyframes cpuglitch { 0% { transform: translate(0); filter: none; } 25% { transform: translate(-3px, 1px); filter: hue-rotate(90deg); } 50% { transform: translate(3px, -1px) skewX(8deg); } 75% { transform: translate(-1px, 2px); filter: invert(1); } 100% { transform: none; filter: none; } }
 .cpusaytxt { position: relative; background: #fff; color: #1d2440; border-radius: 14px; padding: 7px 12px; font-size: 14px; line-height: 1.35; box-shadow: 0 3px 10px rgba(0,0,0,.25); border: 2px solid #c0582f; }
 .cpusaytxt::before { content: ''; position: absolute; left: -9px; bottom: 10px; border: 7px solid transparent; border-right-color: #c0582f; }
-.cpusay.inbattle { justify-content: flex-end; }
-.cpusaytxt.tailright::before { left: auto; right: -9px; border-right-color: transparent; border-left-color: #c0582f; }
+.cpusay.pointed .cpusaytxt { width: 100%; }
+.cpusay.pointed .cpusaytxt::before { left: calc(var(--tail, 50%) - 8px); bottom: -16px; border: 8px solid transparent; border-top-color: #c0582f; }
+.cpusay.pointed.tail-up .cpusaytxt::before { bottom: auto; top: -16px; border-top-color: transparent; border-bottom-color: #c0582f; }
 .cpusaytxt b { display: block; font-family: 'Silkscreen', Nunito, sans-serif; font-weight: 400; font-size: 11px; color: #c0582f; }
 .cpuart { display: flex; align-items: flex-end; justify-content: center; gap: 6px; margin-bottom: 4px; }
 .cpuart .cpt { width: 68px; image-rendering: pixelated; }
