@@ -108,6 +108,67 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			ok(r.hiddenFromHim, `${tag}: your picks stayed hidden from him during the draft`);
 			ok(!refused.length, `${tag}: no refused choices${refused.length ? ': ' + refused.slice(0, 3).join(' | ') : ''}`);
 		}
+		// match history: Claudio matches show up (labelled), with 💾 Save team
+		const hist = await page.evaluate(() => {
+			const list = loadHistory().filter(m => m.vs === 'claudio');
+			const box = document.createElement('div'); box.innerHTML = historyHTML(); document.body.appendChild(box);
+			const shown = box.querySelectorAll('[data-saveteam]').length, label = /vs Claudio \((Easy|Normal|Hard)\)/.test(box.textContent);
+			box.remove();
+			return { n: list.length, withTeam: list.filter(m => m.team && m.team.entries && m.team.sets).length, shown, label, ids: list.every(m => m.id.startsWith('cpu-')) };
+		});
+		ok(hist.n >= 10 && hist.ids && hist.label, `match history keeps Claudio matches (${hist.n}), labelled "vs Claudio (level)"`);
+		ok(hist.withTeam === hist.n && hist.shown === hist.n, 'each one remembers its team and builds, with a 💾 Save team button');
+		// save a team from history, then play it again on Hard
+		const st1 = await page.evaluate(async () => {
+			localStorage.removeItem('dr-saved-teams');
+			const m = loadHistory().find(x => x.vs === 'claudio' && x.team.rules.mode === 'innate' && x.team.rules.format !== 'doubles');
+			const box = document.createElement('div'); box.innerHTML = historyHTML(m.id); document.body.appendChild(box); bindHistory(box);
+			box.querySelector('[data-saveteam]').click(); box.remove();
+			document.querySelector('#stName').value = 'Mei\'s first team';
+			document.querySelector('#stSave').click();
+			const t = CPU.teams()[0];
+			return { saved: CPU.teams().length, name: t && t.name, mons: t && t.entries.map(e => e.final.n + '/' + e.ability.n), sets: t && t.sets.map(x => x.moves.join('+')), rules: t && t.rules };
+		});
+		ok(st1.saved === 1 && st1.name === "Mei's first team", `saved "${st1.name}" (${(st1.mons || []).slice(0, 3).join(', ')}…)`);
+		const replay = await page.evaluate(async () => {
+			leaveOnline(); render();
+			if (document.querySelector('#menuName')) document.querySelector('#menuName').value = 'Ash';
+			const btn = document.querySelector('#cpuTeams'); if (!btn) return { err: 'no "My saved teams" button' };
+			btn.click();
+			document.querySelector('[data-stlvl="hard"]').click();
+			document.querySelector('[data-stplay]').click();
+			for (let i = 0; i < 100 && !(MODE === 'cpu' && LOCAL && LOCAL.state.phase !== 'lobby'); i++) await new Promise(r => setTimeout(r, 50));
+			const me = LOCAL.state.players[0];
+			const out = { level: CPU.level, stage: me.stage, mons: me.team.map(e => e.final.n + '/' + e.ability.n), rules: LOCAL.state.settings.mode + '/' + LOCAL.state.settings.rounds };
+			for (let i = 0; i < 400 && LOCAL.state.phase !== 'done'; i++) await new Promise(r => setTimeout(r, 25));
+			const line = m => { const f = DATA.allMons.find(x => x.s === m.s) || DATA.allMons.find(x => x.n === m.n); return f && f.f; };
+			const mine = new Set(me.team.flatMap(e => [e.mon, e.final]).map(line));
+			out.claudioClean = LOCAL.state.players[1].team.every(e => !mine.has(line(e.final)) && !mine.has(line(e.mon)));
+			await openBuilder(0);
+			out.builds = BUILD.sets.map(x => x.moves.join('+'));
+			return out;
+		});
+		ok(!replay.err && replay.level === 'hard' && replay.stage === 'done', `"Play" starts vs Hard Claudio with her team already drafted ${replay.err || ''}`);
+		ok(JSON.stringify(replay.mons) === JSON.stringify(st1.mons) && replay.rules === `${st1.rules.mode}/${st1.rules.rounds}`, 'same Pokémon, abilities and rules');
+		ok(JSON.stringify(replay.builds) === JSON.stringify(st1.sets), 'her builds load into the builder');
+		ok(replay.claudioClean, 'Claudio drafted a fresh team without her Pokémon or their lines');
+		// up to 5: the 6th asks which to replace
+		const cap = await page.evaluate(() => {
+			const t = CPU.teams()[0];
+			CPU.setTeams([1, 2, 3, 4, 5].map(i => ({ ...t, id: 'x' + i, name: 'Team ' + i })));
+			CPU.saveTeamDialog({ rules: t.rules, entries: t.entries, sets: t.sets });
+			const choices = document.querySelectorAll('input[name="stRep"]').length;
+			document.querySelector('#stSave').click(); // nothing picked: refused
+			const still = CPU.teams().length === 5 && !!document.querySelector('#stSave');
+			document.querySelector('input[name="stRep"][value="x3"]').click();
+			document.querySelector('#stName').value = 'New one';
+			document.querySelector('#stSave').click();
+			const names = CPU.teams().map(x => x.name);
+			localStorage.removeItem('dr-saved-teams');
+			return { choices, still, names };
+		});
+		ok(cap.choices === 5 && cap.still && cap.names.length === 5 && cap.names[0] === 'New one' && !cap.names.includes('Team 3'), `5 teams max: a 6th replaces the one she picks (${cap.names.join(', ')})`);
+
 		// a refresh mid-match: the home screen offers Resume / Abandon, and Resume brings back the exact same match
 		const humanStep = `(() => {
 			const p = LOCAL.view(0).players[0];

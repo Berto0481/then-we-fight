@@ -839,12 +839,16 @@ function saveHistory(list) {
 		list.forEach((m, k) => { if (k >= 3) m.games.forEach(g => { g.log = null; }); });
 	}
 }
+// a match's id in the history ('cpu-' for Claudio matches; 'test-' ones are test mode and never shown)
+const historyId = matchId => `${MODE === 'cpu' ? 'cpu' : NET.code || 'test'}-${matchId}`;
 function noteHistory() {
 	const st = BT.status;
 	if (!st || st.phase !== 'over' || !st.matchId || MODE === 'test') return; // test games aren't real matches
-	const id = `${NET.code || 'test'}-${st.matchId}`, list = loadHistory();
+	const id = historyId(st.matchId), list = loadHistory();
 	let m = list.find(x => x.id === id);
-	if (!m) { m = { id, code: NET.code || '', date: Date.now(), names: st.names, games: [], mode: S.settings.mode }; list.unshift(m); }
+	if (!m) { m = { id, code: NET.code || '', date: Date.now(), names: st.names, games: [], mode: S.settings.mode, ...(MODE === 'cpu' ? { vs: 'claudio', level: CPU.level } : {}) }; list.unshift(m); }
+	// vs Claudio: your team (with your current builds) and its rules, so it can be saved and brought back
+	if (MODE === 'cpu' && typeof CPU !== 'undefined') m.team = CPU.teamSnapshot();
 	const bans = st.bans.map(b => b.map(x => x.n));
 	let g = m.games.find(x => x.game === st.game);
 	if (!g) { g = { game: st.game, winner: st.winner, log: BT.logs[viewSide()].slice() }; m.games.push(g); }
@@ -857,13 +861,18 @@ function historyHTML(filterId) {
 	if (!list.length) return '<div class="sub center">No battles yet. Finished games show up here, with replays.</div>';
 	// "in progress" only for the match being played right now; an older match without a winner was left unfinished
 	// (a new draft or a new match started before anyone won 2 games)
-	const live = BT.status && BT.status.matchId && S && S.phase === 'done' ? `${NET.code || 'test'}-${BT.status.matchId}` : null;
+	const live = BT.status && BT.status.matchId && S && S.phase === 'done' ? historyId(BT.status.matchId) : null;
 	return list.map(m => `<div class="hmatch"><div class="hhead"><b>${esc(m.names[0])} ${m.score ? m.score[0] : 0} – ${m.score ? m.score[1] : 0} ${esc(m.names[1])}</b>
-		<span class="note">${new Date(m.date).toLocaleString()}${m.winner ? ` · 🏆 ${esc(m.winner)}` : m.id === live ? ' · in progress' : ' · not finished'}</span></div>
+		<span class="note">${m.vs === 'claudio' ? `vs Claudio (${esc((m.level || 'normal')[0].toUpperCase() + (m.level || 'normal').slice(1))}) · ` : ''}${new Date(m.date).toLocaleString()}${m.winner ? ` · 🏆 ${esc(m.winner)}` : m.id === live ? ' · in progress' : ' · not finished'}</span>
+		${m.team && typeof CPU !== 'undefined' ? `<button class="hsave" data-saveteam="${esc(m.id)}" title="Save this team to play Claudio with it again">💾 Save team</button>` : ''}</div>
 		${m.games.map(g => `<div class="hgame">Game ${g.game}: ${g.winner ? `<b>${esc(g.winner)}</b> won` : 'tie'}${g.bans && (g.bans[0].length || g.bans[1].length) ? ` <span class="note">· bans so far: ${[0, 1].filter(s => g.bans[s].length).map(s => `${esc(m.names[s])}: ${g.bans[s].map(esc).join(', ')}`).join(' · ')}</span>` : ''}
 			${g.log ? `<button class="hreplay" data-replay="${esc(m.id)}|${g.game}">Replay</button>` : ''}</div>`).join('')}</div>`).join('');
 }
 function bindHistory(root) {
+	root.querySelectorAll('[data-saveteam]').forEach(b => b.onclick = () => {
+		const m = loadHistory().find(x => x.id === b.dataset.saveteam);
+		if (m && m.team) CPU.saveTeamDialog(m.team);
+	});
 	root.querySelectorAll('[data-replay]').forEach(b => b.onclick = () => {
 		const [id, game] = b.dataset.replay.split('|'), m = loadHistory().find(x => x.id === id), g = m && m.games.find(x => x.game === Number(game));
 		if (g && g.log) downloadReplay(g.log, m.names, g.game);

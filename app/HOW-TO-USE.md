@@ -218,6 +218,12 @@ the same ✨ Recommend logic players have, bans in best of 3, and battles.
   your account, so you can start on your PC and finish on your phone (the card says where it was last played).
   Resuming on another device takes the match over: the first one stops with "Continued on another device".
   It's cleared everywhere when the match ends or is abandoned.
+- **Saved teams**: liked a team? After the match, open **Match history** (Claudio matches say "vs Claudio (level)")
+  and press **💾 Save team** on it. It keeps the Pokémon, abilities, your builds and the draft's rules (up to 5
+  teams, synced to your account; a 6th asks which one to replace). Then on the main menu, **📁 My saved teams**:
+  pick a difficulty and press **Play**. You skip the draft (your team and builds are ready in the builder), and
+  Claudio drafts a fresh team under the same rules, never taking your Pokémon or their lines. Rename or delete
+  teams from the same list.
 - He talks in a speech bubble at big moments (switch it off in the Claudio box before the draft).
 - Records: your wins and losses against him (per difficulty) show on your profile and in **Group → Claudio**. They
   never count toward the leaderboard or head-to-head. Each finished match also saves a short summary (his team and

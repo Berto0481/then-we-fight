@@ -221,31 +221,32 @@
 			if (s.mode === 'fusion') return 3;
 			return Math.max(1, Math.min(s.maxOptions || 30, s.monOptions + s.increment * (r - 1)));
 		}
-		function monsNeeded() {
+		function monsNeeded(seats = 2) {
 			let n = 0;
 			for (let r = 1; r <= R(); r++) n += optionsForRound(r);
-			return n * 2;
+			return n * seats;
 		}
 
-		function generatePools() {
+		// seats: who drafts (both, or only one when the other brought a saved team); exclude: lines already taken
+		function generatePools(seats = [0, 1], exclude = new Set()) {
 			// pick one random Pokémon from each evolution line, in random order
 			const byLine = new Map();
-			for (const p of shuffle(filteredPool())) if (!byLine.has(blockKey(p))) byLine.set(blockKey(p), p);
+			for (const p of shuffle(filteredPool())) if (!byLine.has(blockKey(p)) && !exclude.has(blockKey(p))) byLine.set(blockKey(p), p);
 			const lines = shuffle([...byLine.values()]);
-			const need = monsNeeded();
+			const need = monsNeeded(seats.length);
 			if (lines.length < need) {
 				throw `Not enough Pokémon for these settings: the draft needs ${need} different ${['standard', 'innate', 'fusion'].includes(state.settings.mode) ? 'evolution lines' : 'Pokémon'} but the pool has ${lines.length}. Lower the rolls or include more groups.`;
 			}
-			if (state.settings.mode === 'generations') state.usedLines = []; // rolls are drawn when you spin, from that Gen
+			if (state.settings.mode === 'generations') state.usedLines = [...exclude]; // rolls are drawn when you spin, from that Gen
 			let k = 0;
 			for (let r = 1; r <= R() && state.settings.mode !== 'generations'; r++) {
-				for (const seat of [0, 1]) {
+				for (const seat of seats) {
 					state.players[seat].monRounds.push(lines.slice(k, k + optionsForRound(r)));
 					k += optionsForRound(r);
 				}
 			}
 			if (['fusion', 'innate'].includes(state.settings.mode)) return; // abilities come from the Pokémon themselves
-			for (const seat of [0, 1]) {
+			for (const seat of seats) {
 				const abil = shuffle(ABILITIES);
 				const n = state.settings.abilityOptions;
 				if (abil.length < n * R()) throw `Not enough abilities for ${R()} rolls of ${n}.`;
@@ -397,6 +398,27 @@
 				for (const seat of [0, 1]) { P(seat).stage = 'roll'; P(seat).wheel = GENS.slice(); }
 				state.phase = 'drafting';
 				log(state.settings.mode === 'fusion' ? `${MODES.fusion} started: ${R()} fusions each. Draft at your own pace!` : state.settings.mode === 'innate' ? `${MODES.innate} started: ${R()} Pokémon each, then each one takes one of its own abilities. Draft at your own pace!` : `${MODES[state.settings.mode] || MODES.standard} started: ${R()} Pokémon each, then abilities. Draft at your own pace!`);
+			},
+			// vs Claudio with a saved team: your seat starts with that team (done drafting); the other seat drafts fresh,
+			// never rolling your Pokémon or their lines (fusions: none of the three donors either)
+			startWithTeam({ team }, me) {
+				if (me === undefined) throw 'Take a seat first.';
+				if (state.phase !== 'lobby') throw 'The draft already started.';
+				if (!state.players[0] || !state.players[1]) throw 'Both seats need a player.';
+				if (!Array.isArray(team) || team.length !== R() || !team.every(e => e && e.final && e.final.n && e.ability && e.ability.n)) throw 'That saved team doesn\'t fit these rules.';
+				for (const seat of [0, 1]) state.players[seat] = freshPlayer(P(seat).name);
+				const exclude = new Set();
+				const full = m => m && (POKEMON.find(x => x.s === m.s) || POKEMON.find(x => x.n === m.n));
+				for (const e of team) for (const m of [e.mon, e.final, ...((e.fusion && e.fusion.donors) || [])]) { const f = full(m); if (f) exclude.add(blockKey(f)); }
+				const other = 1 - me;
+				generatePools([other], exclude);
+				const p = P(me);
+				p.team = JSON.parse(JSON.stringify(team));
+				p.round = R(); p.stage = 'done'; p.options = [];
+				P(other).stage = 'roll'; P(other).wheel = GENS.slice();
+				state.phase = 'drafting';
+				log(`${p.name} brought a saved team. ${P(other).name} drafts ${R()} ${state.settings.mode === 'fusion' ? 'fusions' : 'Pokémon'} under the same rules.`);
+				log(`${p.name}'s team: ${p.team.map(e => e.final.n).join(', ')}.`, { h: `${p.name}'s team is hidden until the battle.`, seat: me, k: 'pick' });
 			},
 			spin(_, me) {
 				requireStage(me, 'roll');

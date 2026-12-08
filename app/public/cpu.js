@@ -46,6 +46,8 @@ CPU.SAVE = 'dr-cpu-match';
 // on one device can be finished on another. The newest save wins; resuming on another device takes the match over,
 // and the first device stops ("This match continued on another device"). Each page that plays has its own session id.
 CPU.session = Math.random().toString(36).slice(2, 10);
+// this browser, across page loads (so "last played on…" only shows for a match from another device)
+CPU.deviceId = (() => { try { let id = localStorage.getItem('dr-device-id'); if (!id) { id = Math.random().toString(36).slice(2, 10); localStorage.setItem('dr-device-id', id); } return id; } catch { return 'x'; } })();
 CPU.device = () => /iPad|Tablet/i.test(navigator.userAgent) ? 'tablet' : /Mobi|Android|iPhone/i.test(navigator.userAgent) ? 'phone' : 'computer';
 CPU.cloudOn = () => typeof GROUP !== 'undefined' && GROUP.on();
 CPU.cloudRef = () => ACCOUNT.db.doc(`members/${ACCOUNT.profile.uid}/cpu/match`);
@@ -56,7 +58,7 @@ CPU.snapshotNow = () => {
 		notedGame: CPU.notedGame || null, noted: CPU.noted || null, notedLead: CPU.notedLead || null, said: [...CPU.said], history: CPU.history || [] };
 	const battle = HB && HB.teams && (HB.teams[0] || HB.teams[1] || HB.score[0] || HB.score[1] || HB.bans[0].length || HB.bans[1].length) ? hbSnapshot() : null;
 	return { at: Date.now(), name: st.players[0].name, level: CPU.level, state: LOCAL.exportState(), battle, mind,
-		device: CPU.device(), session: CPU.session, uid: CPU.cloudOn() ? ACCOUNT.profile.uid : null, synced: !!CPU.synced };
+		device: CPU.device(), deviceId: CPU.deviceId, session: CPU.session, uid: CPU.cloudOn() ? ACCOUNT.profile.uid : null, synced: !!CPU.synced };
 };
 CPU.save = () => {
 	if (!CPU.on() || !LOCAL || CPU.restoring || CPU.yielded || CPU.saveTimer) return; // at most every quarter second
@@ -178,7 +180,7 @@ CPU.savedSummary = s => {
 	const b = s.battle, started = b && (b.seed || (b.score || [0, 0]).some(Boolean));
 	const where = started ? `${(b.score || [0, 0]).join('–')}, game ${b.game || 1}` : s.state.phase === 'done' ? 'team building' : 'draft in progress';
 	const ago = m => m < 2 ? 'just now' : m < 60 ? `${m} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`;
-	const elsewhere = s.session !== CPU.session && s.device ? ` · last played on ${s.device === 'computer' ? 'a computer' : `a ${s.device}`}, ${ago(Math.round((Date.now() - s.at) / 60000))}` : '';
+	const elsewhere = s.deviceId && s.deviceId !== CPU.deviceId && s.device ? ` · last played on ${s.device === 'computer' ? 'a computer' : `a ${s.device}`}, ${ago(Math.round((Date.now() - s.at) / 60000))}` : '';
 	return `${mode}, ${lvl} · ${where}${elsewhere}`;
 };
 CPU.resume = async () => {
@@ -1018,3 +1020,111 @@ CPU.lastFoeSwitchBad = a => {
 // sign-in may finish before this file loads: start the account check now in that case (GROUP.start also calls it)
 if (typeof window !== 'undefined') setTimeout(() => { try { CPU.cloudStart(); } catch (e) {} }, 0);
 if (typeof module !== 'undefined') module.exports = CPU;
+
+// ---------- saved teams: bring a team back against Claudio ----------
+// dr-saved-teams (synced with the account like other settings): up to CPU.TEAM_MAX teams,
+// [{ id, name, saved, rules, entries, sets }]. rules = the draft settings it was drafted under; entries = the drafted
+// Pokémon (stages, abilities, fusions); sets = builds. Saved from a Claudio match in Match history.
+CPU.TEAM_MAX = 5;
+CPU.teams = () => { try { return JSON.parse(localStorage.getItem('dr-saved-teams') || '[]'); } catch { return []; } };
+CPU.setTeams = list => { localStorage.setItem('dr-saved-teams', JSON.stringify(list.slice(0, CPU.TEAM_MAX))); };
+// your team right now: the drafted Pokémon, your builds for them, and the rules
+CPU.teamSnapshot = () => {
+	const team = LOCAL.state.players[0].team;
+	let sets = null;
+	try { sets = BUILD && BUILD.seat === 0 && BUILD.team.length === team.length ? BUILD.sets : loadSets(0, team); } catch (e) { sets = null; }
+	const keep = ['mode', 'rounds', 'format', 'monOptions', 'increment', 'maxOptions', 'abilityOptions', 'shinyOdds', 'battleTimer', 'freeAbilities', 'showOptions', 'showPicks', 'showAbilityOptions', 'showAbilityPicks', 'legendary', 'mythical', 'ultraBeasts', 'paradox', 'megas', 'gmax'];
+	const rules = {};
+	for (const k of keep) if (LOCAL.state.settings[k] !== undefined) rules[k] = LOCAL.state.settings[k];
+	return { rules, entries: JSON.parse(JSON.stringify(team)), sets: sets ? JSON.parse(JSON.stringify(sets)) : null };
+};
+CPU.teamSummary = t => {
+	const mode = (DraftEngine.MODES[t.rules.mode] || 'Draft').replace(/ Draft$/, '');
+	return `${mode} · ${t.entries.length} Pokémon · ${t.rules.format === 'doubles' ? 'Doubles' : 'Singles'}`;
+};
+CPU.teamSprites = t => t.entries.map(e => sprite({ s: e.final.s, shiny: !!e.final.shiny }, 'stsprite')).join('');
+CPU.modal = (html, cls = '') => {
+	const box = document.createElement('div');
+	box.className = 'modal ' + cls;
+	box.innerHTML = `<div class="panel modal-card stcard">${html}</div>`;
+	box.onclick = ev => { if (ev.target === box) box.remove(); };
+	document.body.appendChild(box);
+	return box;
+};
+// "Save team": name it; with 5 saved already, pick one to replace
+CPU.saveTeamDialog = snap => {
+	const list = CPU.teams();
+	const def = snap.entries.slice(0, 3).map(e => e.final.n.split('-')[0]).join(', ') + (snap.entries.length > 3 ? '…' : '');
+	const full = list.length >= CPU.TEAM_MAX;
+	const box = CPU.modal(`<h2>Save team</h2>
+		<div class="stteam">${CPU.teamSprites(snap)}</div>
+		<div class="note">${esc(CPU.teamSummary(snap))}${snap.sets ? '' : ' · builds not found: you\'ll build it again'}</div>
+		<label class="sub" style="display:block;margin-top:10px">Name<br><input id="stName" maxlength="30" value="${esc(def)}" style="width:100%"></label>
+		${full ? `<div class="sub" style="margin-top:10px">You have ${CPU.TEAM_MAX} saved teams. Pick one to replace:</div>
+			<div class="stlist">${list.map(t => `<label class="strow"><input type="radio" name="stRep" value="${esc(t.id)}"> <b>${esc(t.name)}</b> <span class="note">${esc(CPU.teamSummary(t))}</span></label>`).join('')}</div>` : ''}
+		<div class="seat-row" style="margin-top:12px"><button class="primary" id="stSave">Save</button><button id="stCancel">Cancel</button></div>`);
+	box.querySelector('#stCancel').onclick = () => box.remove();
+	box.querySelector('#stSave').onclick = () => {
+		const name = box.querySelector('#stName').value.trim() || def;
+		let teams = CPU.teams();
+		if (teams.length >= CPU.TEAM_MAX) {
+			const rep = box.querySelector('input[name="stRep"]:checked');
+			if (!rep) { toast('Pick a team to replace.'); return; }
+			teams = teams.filter(t => t.id !== rep.value);
+		}
+		teams.unshift({ id: Date.now().toString(36), name, saved: Date.now(), ...snap });
+		CPU.setTeams(teams);
+		box.remove();
+		toast(`💾 Saved "${name}". Play it from the main menu: "My saved teams".`);
+		if (typeof MODE !== 'undefined' && MODE === 'menu') render();
+	};
+};
+// the saved teams list: play one vs Claudio (choose the difficulty), rename or delete
+CPU.teamsDialog = () => {
+	const list = CPU.teams();
+	let lvl = CPU.level;
+	const box = CPU.modal('', 'stmodal');
+	const draw = () => {
+		const teams = CPU.teams();
+		box.querySelector('.stcard').innerHTML = `<h2>My saved teams</h2>
+			<div class="sub">Play Claudio again with a team you saved. Same rules as when you drafted it; he drafts a fresh team. Only the difficulty changes.</div>
+			<div class="seat-row" style="margin:10px 0 4px">${['easy', 'normal', 'hard'].map(l => `<button class="chip ${lvl === l ? 'on' : ''}" data-stlvl="${l}">${l[0].toUpperCase() + l.slice(1)}</button>`).join('')}</div>
+			${teams.length ? teams.map(t => `<div class="stitem">
+				<div class="stteam">${CPU.teamSprites(t)}</div>
+				<div class="stmeta"><b>${esc(t.name)}</b><span class="note">${esc(CPU.teamSummary(t))} · saved ${new Date(t.saved).toLocaleDateString()}</span></div>
+				<div class="stbtns"><button class="primary" data-stplay="${esc(t.id)}">Play</button><button data-stren="${esc(t.id)}" title="Rename">✏️</button><button data-stdel="${esc(t.id)}" title="Delete">🗑️</button></div>
+			</div>`).join('') : '<div class="sub center" style="padding:16px">No saved teams yet. After a match vs Claudio, open Match history and press 💾 Save team.</div>'}
+			<div class="note">${teams.length}/${CPU.TEAM_MAX} saved.</div>
+			<div class="center" style="margin-top:8px"><button id="stClose">Close</button></div>`;
+		const q = sel => box.querySelectorAll(sel);
+		box.querySelector('#stClose').onclick = () => box.remove();
+		q('[data-stlvl]').forEach(b => b.onclick = () => { lvl = b.dataset.stlvl; draw(); });
+		q('[data-stdel]').forEach(b => b.onclick = () => { const t = CPU.teams().find(x => x.id === b.dataset.stdel); if (t && confirm(`Delete "${t.name}"?`)) { CPU.setTeams(CPU.teams().filter(x => x.id !== t.id)); draw(); if (MODE === 'menu') render(); } });
+		q('[data-stren]').forEach(b => b.onclick = () => { const teams = CPU.teams(), t = teams.find(x => x.id === b.dataset.stren); const n = t && prompt('Team name', t.name); if (n && n.trim()) { t.name = n.trim().slice(0, 30); CPU.setTeams(teams); draw(); } });
+		q('[data-stplay]').forEach(b => b.onclick = async () => {
+			const t = CPU.teams().find(x => x.id === b.dataset.stplay);
+			const name = (typeof ACCOUNT !== 'undefined' && ACCOUNT.profile && ACCOUNT.profile.name) || ((document.getElementById('menuName') || {}).value || '').trim();
+			if (!name) { toast('Type your name on the main menu first.'); return; }
+			if (!t) return;
+			if (CPU.saved() && !confirm('Start a new match vs Claudio? Your unfinished one will be abandoned.')) return;
+			box.remove();
+			CPU.setLevel(lvl);
+			try { await CPU.startWithTeam(name, t); } catch (e) { toast(String(e.message || e)); }
+		});
+	};
+	draw();
+};
+CPU.startWithTeam = async (name, t) => {
+	await CPU.start(name);
+	LOCAL.act('settings', { settings: t.rules }, 0);
+	// your builds go where the builder looks for them (this draft's slots)
+	if (t.sets) {
+		let saved = {};
+		try { saved = JSON.parse(localStorage.getItem('dr-builds') || '{}'); } catch {}
+		t.entries.forEach((e, i) => { if (t.sets[i]) saved[`${name}|${i}|${e.final.n}`] = t.sets[i]; });
+		try { localStorage.setItem('dr-builds', JSON.stringify(saved)); } catch {}
+	}
+	LOCAL.act('startWithTeam', { team: t.entries }, 0);
+	localRefresh();
+	CPU.say('draftStart', {}, true);
+};

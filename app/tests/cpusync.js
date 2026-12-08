@@ -61,7 +61,7 @@ const MOCK = () => {
 	const browser = await chromium.launch();
 	const errors = [];
 	const open = async (label, ua) => {
-		const ctx = await browser.newContext({ userAgent: ua }); // separate browsers: separate localStorage
+		const ctx = await browser.newContext({ userAgent: ua }); // separate browsers: separate localStorage (and device ids)
 		const page = await ctx.newPage();
 		await page.exposeFunction('__db', (f, args) => JSON.stringify(api[f](...JSON.parse(args))));
 		await page.addInitScript(() => { window.ATWF_NO_AUTH = true; });

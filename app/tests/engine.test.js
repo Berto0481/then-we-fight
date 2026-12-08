@@ -215,3 +215,39 @@ test('Standard Draft: abilities come after the whole team, can be changed, and n
 	// the opponent doesn't see the choices (hidden by default)
 	assert.ok(d.view(1).players[0].optionsHidden !== false || d.view(1).players[0].stage === 'done');
 });
+
+test('a saved team: your seat starts done with it, the other drafts fresh and never rolls your lines', () => {
+	for (const mode of ['innate', 'standard', 'generations', 'fusion', 'legendary']) {
+		const settings = { mode, rounds: 6, shinyOdds: 0 };
+		const first = draft(settings, 31).view('all');
+		const team = first.players[0].team;
+		const d = DraftEngine.create(POKEMON, ABILITIES, rng(77), MOVEDATA);
+		d.act('join', { name: 'Mei', seat: 0 }, 0); d.act('join', { name: 'Claudio', seat: 1 }, 1);
+		d.act('settings', { settings }, 0);
+		d.act('startWithTeam', { team }, 0);
+		let v = d.view('all');
+		assert.equal(v.players[0].stage, 'done', mode);
+		assert.deepEqual(v.players[0].team.map(e => e.final.n), team.map(e => e.final.n));
+		assert.equal(v.players[1].stage, 'roll');
+		const line = m => { const f = POKEMON.find(x => x.s === m.s) || POKEMON.find(x => x.n === m.n); return f && f.f; };
+		const mine = new Set(team.flatMap(e => [e.mon, e.final, ...((e.fusion && e.fusion.donors) || [])]).map(line));
+		const rolled = [];
+		for (let g = 0; g < 300 && d.view(1).players[1].stage !== 'done'; g++) {
+			const p = d.view(1).players[1];
+			if (['pickMon', 'fuse'].includes(p.stage)) rolled.push(...p.options);
+			step(d, 1);
+		}
+		v = d.view('all');
+		assert.equal(v.phase, 'done', `${mode}: the draft finishes`);
+		const clash = rolled.filter(m => mine.has(line(m)) && !(mode === 'generations' || mode === 'legendary'));
+		assert.equal(clash.length, 0, `${mode}: Claudio was offered ${clash.map(m => m.n).join(', ')}`);
+		// it survives save/restore like any draft
+		const r = DraftEngine.create(POKEMON, ABILITIES, rng(1), MOVEDATA); r.restore(d.exportState());
+		assert.deepEqual(r.view('all').players[0].team.map(e => e.ability.n), team.map(e => e.ability.n));
+	}
+	// a team that doesn't fit the rules is refused
+	const d = DraftEngine.create(POKEMON, ABILITIES, rng(5), MOVEDATA);
+	d.act('join', { name: 'Mei', seat: 0 }, 0); d.act('join', { name: 'Claudio', seat: 1 }, 1);
+	d.act('settings', { settings: { mode: 'innate', rounds: 7 } }, 0);
+	assert.throws(() => d.act('startWithTeam', { team: draft({ mode: 'innate', rounds: 6 }, 3).view('all').players[0].team }, 0), /doesn't fit/);
+});

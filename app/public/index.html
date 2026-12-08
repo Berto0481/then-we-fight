@@ -359,7 +359,18 @@ b.eff4, b.eff2 { color: #1f8f3a; } b.effh, b.effq { color: #c06a12; } b.eff0 { c
 .modal .modal-card.sumcard { width: min(1000px, calc(94vw / var(--ui, 1))); max-width: none; }
 a.btnlike { display: inline-block; text-decoration: none; padding: 10px 18px; border: 3px solid var(--frame); border-radius: 12px; background: var(--yellow); color: #26304f; font-weight: 800; box-shadow: 0 4px 0 var(--frame); }
 button.ghost { background: transparent; box-shadow: none; border-color: var(--dim); color: var(--dim); }
-.cpubtn { font-size: 15px; padding: 10px 20px; }
+.cpubtn { font-size: 15px; padding: 10px 20px; margin-top: 4px; }
+.stcard { max-width: 560px; text-align: left; }
+.stteam { display: flex; flex-wrap: wrap; gap: 2px; align-items: flex-end; }
+.stteam .stsprite { width: 44px; height: 44px; object-fit: contain; image-rendering: pixelated; }
+.stitem { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; padding: 10px; margin-top: 8px; background: var(--panel2); border-radius: 12px; }
+.stitem .stteam { grid-column: 1 / -1; }
+.stmeta { display: flex; flex-direction: column; }
+.stbtns { display: flex; gap: 6px; align-items: center; }
+.stbtns button { padding: 6px 10px; }
+.stlist { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.strow { display: flex; gap: 8px; align-items: center; padding: 6px 8px; background: var(--panel2); border-radius: 10px; }
+.hsave { font-size: 12px; padding: 3px 10px; margin-left: 8px; }
 .cpuresume { display: flex; gap: 12px; align-items: center; text-align: left; padding: 10px 14px; margin: 0 auto 10px; max-width: 420px; background: var(--panel2); border: 2px solid #c0582f; }
 .cpuresume .cpt { width: 52px; image-rendering: pixelated; flex: none; }
 .pcpu { display: flex; gap: 14px; flex-wrap: wrap; }
@@ -1445,6 +1456,7 @@ function menuHTML() {
 				<img src="claudio/trainer@2x.png" alt="" class="cpt"><div><b>Unfinished match vs Claudio</b><div class="note">${esc(CPU.savedSummary(CPU.saved()))}</div>
 				<div class="seat-row" style="justify-content:flex-start;margin-top:6px"><button class="primary" id="cpuResume">Resume</button><button id="cpuAbandon">Abandon</button></div></div></div>` : ''}
 			<button id="cpuBtn" class="cpubtn">⚔ Play vs Claudio</button>
+			${typeof CPU !== 'undefined' && CPU.teams().length ? `<button id="cpuTeams" class="cpubtn" style="margin-left:6px">📁 My saved teams (${CPU.teams().length})</button>` : ''}
 			<div class="sub">No partner around? Draft and battle the computer. Easy, Normal or Hard.</div>
 		</div>`}
 		${typeof GROUP !== 'undefined' && GROUP.on() ? `<div class="openrooms-slot">${GROUP.roomsHTML()}</div>` : ''}
@@ -1494,6 +1506,7 @@ function bindMenu() {
 		CPU.start(n);
 	};
 	if ($('cpuResume')) $('cpuResume').onclick = () => CPU.resume();
+	if ($('cpuTeams')) $('cpuTeams').onclick = () => CPU.teamsDialog();
 	if ($('cpuAbandon')) $('cpuAbandon').onclick = () => { CPU.clearSave(true); render(); };
 	if ($('copyWatchBtn')) $('copyWatchBtn').onclick = () => {
 		const link = watchLink(NET.code);
