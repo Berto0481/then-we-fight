@@ -28,18 +28,83 @@ CPU.start = async name => {
 	LOCAL = DraftEngine.create(mons, abil, null, moveData);
 	LOCAL.act('join', { name, seat: 0 }, undefined);
 	LOCAL.act('join', { name: CPU.name, seat: 1 }, undefined);
-	CPU.sets = null; CPU.built = null; CPU.seen = { abilities: {} };
+	CPU.sets = null; CPU.built = null; CPU.seen = { abilities: {} }; CPU.picks = null; CPU.gameNotes = []; CPU.refusals = 0; CPU.said = new Set(); CPU.history = [];
+	CPU.clearSave();
 	localRefresh();
 	loadBattleEngine().catch(() => {}); // his draft uses Showdown's ability ratings; get it early
 	loadBuilderData().catch(() => {});
 	loadRecommendData().catch(() => {});
 	loadCalc().catch(() => {});
 };
+// ---------- an unfinished match survives a refresh ----------
+// Saved in this browser (dr-cpu-match) after every change: the draft, the battle (seed + every choice, replayed on
+// resume) and what Claudio keeps in his head. The home screen then offers "Resume" or "Abandon". Cleared when the
+// match ends, when you leave it, or when a new one starts.
+CPU.SAVE = 'dr-cpu-match';
+CPU.save = () => {
+	if (!CPU.on() || !LOCAL || CPU.restoring) return;
+	clearTimeout(CPU.saveTimer);
+	CPU.saveTimer = setTimeout(() => {
+		if (!CPU.on() || !LOCAL) return;
+		const st = LOCAL.state;
+		if (st.phase === 'lobby' || (BT.status && (BT.status.matchWinner === 0 || BT.status.matchWinner === 1))) { CPU.clearSave(); return; }
+		const mind = { sets: CPU.sets, picks: CPU.picks || null, seen: CPU.seen, gameNotes: CPU.gameNotes || [], refusals: CPU.refusals || 0,
+			notedGame: CPU.notedGame || null, noted: CPU.noted || null, notedLead: CPU.notedLead || null, said: [...CPU.said], history: CPU.history || [] };
+		const battle = HB && HB.teams && (HB.teams[0] || HB.teams[1] || HB.score[0] || HB.score[1] || HB.bans[0].length || HB.bans[1].length) ? hbSnapshot() : null;
+		try { localStorage.setItem(CPU.SAVE, JSON.stringify({ at: Date.now(), name: st.players[0].name, level: CPU.level, state: LOCAL.exportState(), battle, mind })); }
+		catch (e) { console.warn('Claudio save', e); }
+	}, 250);
+};
+CPU.clearSave = () => { clearTimeout(CPU.saveTimer); try { localStorage.removeItem(CPU.SAVE); } catch {} };
+CPU.saved = () => {
+	try {
+		const s = JSON.parse(localStorage.getItem(CPU.SAVE) || 'null');
+		if (!s || !s.state || s.state.phase === 'lobby' || Date.now() - s.at > 14 * 86400e3) return null;
+		return s;
+	} catch { return null; }
+};
+// a line for the home screen: what's waiting
+CPU.savedSummary = s => {
+	const mode = (DraftEngine.MODES[s.state.settings.mode] || 'Draft').replace(/ Draft$/, '');
+	const lvl = s.level[0].toUpperCase() + s.level.slice(1);
+	const b = s.battle, started = b && (b.seed || (b.score || [0, 0]).some(Boolean));
+	const where = started ? `${(b.score || [0, 0]).join('–')}, game ${b.game || 1}` : s.state.phase === 'done' ? 'team building' : 'draft in progress';
+	return `${mode}, ${lvl} · ${where}`;
+};
+CPU.resume = async () => {
+	const s = CPU.saved();
+	if (!s) return;
+	CPU.restoring = true;
+	try {
+		const { mons, abil, moveData } = await loadData();
+		MODE = 'cpu'; testSeat = 0; hbReset();
+		CPU.sets = null; clearTimeout(CPU.timer); CPU.timer = null;
+		LOCAL = DraftEngine.create(mons, abil, null, moveData);
+		LOCAL.restore(s.state);
+		CPU.setLevel(s.level);
+		const m = s.mind || {};
+		CPU.sets = m.sets || null; CPU.picks = m.picks || null; CPU.seen = m.seen || { abilities: {} };
+		CPU.gameNotes = m.gameNotes || []; CPU.refusals = m.refusals || 0;
+		CPU.notedGame = m.notedGame; CPU.noted = m.noted; CPU.notedLead = m.notedLead;
+		CPU.said = new Set(m.said || []); CPU.history = m.history || [];
+		CPU.recorded = null;
+		await Promise.all([loadBattleEngine().catch(() => {}), loadBuilderData().catch(() => {}), loadRecommendData().catch(() => {}), loadCalc().catch(() => {})]);
+		S = { version: (S ? S.version : 0) + 1, ...LOCAL.view(0) };
+		if (s.battle) await hbRestore(s.battle);
+		// he has already reacted to everything that happened before the refresh
+		CPU.watchAt = BT.logs.p2.length; CPU.logAt = BT.logs.p2.length;
+	} finally { CPU.restoring = false; }
+	render();
+	if (BT.status && BT.status.phase === 'battle') openBattle();
+	CPU.save();
+	CPU.tick();
+	setTimeout(() => { CPU.lastSay = 0; CPU.say('welcome', {}, true); }, 900);
+};
 CPU.stop = () => { clearTimeout(CPU.timer); CPU.timer = null; CPU.sets = null; CPU.built = null; const b = document.getElementById('cpuSay'); if (b) b.remove(); };
 
 // called after every change (draft or battle): schedules his next move, if he has one
 CPU.tick = () => {
-	if (CPU.on()) { try { CPU.watch(); } catch (e) {} }
+	if (CPU.on()) { try { CPU.watch(); } catch (e) {} CPU.save(); }
 	if (!CPU.on() || CPU.timer || CPU.busy) return;
 	let wait = CPU.next();
 	if (wait === null) return;
@@ -198,6 +263,7 @@ CPU.recordMatch = () => {
 	if (CPU.recorded === key) return;
 	CPU.recorded = key;
 	const won = st.matchWinner === 0; // you won
+	CPU.clearSave();
 	setTimeout(() => CPU.say(won ? 'loseMatch' : 'winMatch', {}, true), 4500);
 	if (typeof GROUP === 'undefined' || !GROUP.on()) return;
 	const uid = ACCOUNT.profile.uid, look = GROUP.lookOf(uid);
@@ -734,6 +800,7 @@ CPU.LINES = {
 	loseGame: { all: ['GG. You got that one.', 'Fine, fine. Next game.', 'Okay, you\'ve got my attention.'], hard: ['Interesting. I\'ll adjust.'] },
 	ban: { all: ['{mon} is benched for the rest of the match. Sorry!', 'No more {mon}. It scared me.', 'Banning {mon}. You know why.'] },
 	built: { all: ['Team built. I went with the recommended sets, like a pro.', 'My builds are done. Take your time.'] },
+	welcome: { all: ['Welcome back. I kept your seat warm.', 'Oh, you\'re back! Where were we?', 'There you are. Shall we continue?', 'Back for more? Let\'s pick up where we left off.'] },
 	winMatch: { all: ['Match goes to Claudio! Rematch?', 'GG! That was a great match.', 'I win this time. Come back anytime.'],
 		easy: ['GG! You\'re getting better, I can tell.'], hard: ['Hard mode stays hard. Rematch?'] },
 	loseMatch: { all: ['You beat me! Well played. Seriously.', 'GG. I\'ll be studying this one.', 'Okay, you win this round. Rematch?'],
@@ -791,7 +858,7 @@ CPU.bubble = (text, glitch) => {
 };
 // battle events, read from the log he gets (the same lines your screen shows)
 CPU.watch = () => {
-	if (!CPU.on() || !BT.logs) return;
+	if (!CPU.on() || !BT.logs || CPU.restoring) return;
 	const lines = BT.logs.p2, from = CPU.watchAt || 0;
 	if (lines.length < from) CPU.watchAt = 0;
 	const nm = id => (id || '').split(': ')[1] || '';

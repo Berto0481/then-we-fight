@@ -213,6 +213,9 @@ the same ✨ Recommend logic players have, bans in best of 3, and battles.
   damage calcs, switches out of bad spots. **Hard**: everything Normal does plus synergy drafting (weather setters
   and users), set-ups when safe, defensive Tera, attacks that also hit your likely switch-in, leads and bans chosen
   against your team, and it remembers the types each player usually drafts and leads with (on this device).
+- Refreshed or closed the page mid-match? The home screen shows **Unfinished match vs Claudio** with **Resume**
+  (back to the same draft, builder or battle turn, score and bans) or **Abandon**. It's kept in this browser and
+  cleared when the match ends.
 - He talks in a speech bubble at big moments (switch it off in the Claudio box before the draft).
 - Records: your wins and losses against him (per difficulty) show on your profile and in **Group → Claudio**. They
   never count toward the leaderboard or head-to-head. Each finished match also saves a short summary (his team and

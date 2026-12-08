@@ -133,10 +133,15 @@ function openTrainerPicker(seat, onPick) {
 }
 function monBrief(seat, i) { const e = draftedTeam(seat)[i], f = e && e.final; return f ? { i, n: f.n, s: f.s, shiny: !!f.shiny } : { i, n: '?' }; }
 function bringCount(seat) { return Math.min(6, draftedTeam(seat).length - hbInit().bans[seat].length); }
-function hbSave() {
-	if (MODE !== 'host') return;
+// everything needed to rebuild the battle: the teams, the random seed and every choice so far (replayed on restore)
+function hbSnapshot() {
 	const h = HB;
-	try { localStorage.setItem('dr-battle', JSON.stringify({ code: NET.code, teams: h.teams, seed: h.seed, inputLog: h.inputLog, score: h.score, game: h.game, doubles: h.doubles, winner: h.winner, counted: h.counted, picks: h.picks, avatars: h.avatars || [null, null], bans: h.bans, banPending: h.banPending, matchWinner: h.matchWinner, matchId: h.matchId })); } catch {}
+	return { code: NET.code, teams: h.teams, seed: h.seed, inputLog: h.inputLog, score: h.score, game: h.game, doubles: h.doubles, winner: h.winner, counted: h.counted, picks: h.picks, avatars: h.avatars || [null, null], bans: h.bans, banPending: h.banPending, matchWinner: h.matchWinner, matchId: h.matchId };
+}
+function hbSave() {
+	if (MODE === 'cpu' && typeof CPU !== 'undefined') return CPU.save(); // a match vs Claudio saves itself (draft, battle and his memory)
+	if (MODE !== 'host') return;
+	try { localStorage.setItem('dr-battle', JSON.stringify(hbSnapshot())); } catch {}
 }
 async function hbStart(replay) {
 	const h = HB;
@@ -246,10 +251,10 @@ function hbBroadcast() {
 	if (MODE === 'cpu' && typeof CPU !== 'undefined') CPU.tick();
 }
 // restore a battle after the host refreshes the page
-async function hbRestore() {
-	let saved = null;
-	try { saved = JSON.parse(localStorage.getItem('dr-battle') || 'null'); } catch {}
-	if (!saved || saved.code !== NET.code || !S || S.phase !== 'done') return;
+async function hbRestore(fromSave) {
+	let saved = fromSave || null;
+	if (!saved) try { saved = JSON.parse(localStorage.getItem('dr-battle') || 'null'); } catch {}
+	if (!saved || (!fromSave && saved.code !== NET.code) || !S || S.phase !== 'done') return;
 	HB = { teams: saved.teams, battle: null, seed: saved.seed, inputLog: [], score: saved.score || [0, 0], game: saved.game || 1, doubles: !!saved.doubles, winner: saved.winner || null, counted: !!saved.counted,
 		picks: saved.picks || [null, null], avatars: saved.avatars || [null, null], bans: saved.bans || [[], []], banPending: saved.banPending || null, matchWinner: saved.matchWinner ?? null, matchId: saved.matchId || 'm' };
 	if (saved.teams[0] && saved.teams[1] && saved.seed) {
@@ -264,7 +269,7 @@ function hbWatchSync(conn) {
 	if (!HB) return;
 	try { conn.send({ type: 'battle', status: hbStatus(), from: 0, lines: BT.logs.spectator.slice(), req: null }); } catch {}
 }
-function hbReset() { HB = null; BT.status = null; BT.logs = { p1: [], p2: [], spectator: [] }; BT.req = { p1: null, p2: null }; try { localStorage.removeItem('dr-battle'); } catch {} }
+function hbReset() { HB = null; BT.status = null; BT.logs = { p1: [], p2: [], spectator: [] }; BT.req = { p1: null, p2: null }; if (MODE === 'host' || MODE === 'guest' || MODE === 'menu') try { localStorage.removeItem('dr-battle'); } catch {} } // (test and Claudio games never touch a saved online room)
 
 // ---------- guest side ----------
 function guestBattle(msg) {

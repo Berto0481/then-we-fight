@@ -360,6 +360,8 @@ b.eff4, b.eff2 { color: #1f8f3a; } b.effh, b.effq { color: #c06a12; } b.eff0 { c
 a.btnlike { display: inline-block; text-decoration: none; padding: 10px 18px; border: 3px solid var(--frame); border-radius: 12px; background: var(--yellow); color: #26304f; font-weight: 800; box-shadow: 0 4px 0 var(--frame); }
 button.ghost { background: transparent; box-shadow: none; border-color: var(--dim); color: var(--dim); }
 .cpubtn { font-size: 15px; padding: 10px 20px; }
+.cpuresume { display: flex; gap: 12px; align-items: center; text-align: left; padding: 10px 14px; margin: 0 auto 10px; max-width: 420px; background: var(--panel2); border: 2px solid #c0582f; }
+.cpuresume .cpt { width: 52px; image-rendering: pixelated; flex: none; }
 .pcpu { display: flex; gap: 14px; flex-wrap: wrap; }
 .cpusay { position: fixed; z-index: 60; width: 320px; display: flex; align-items: flex-end; gap: 8px; pointer-events: none; opacity: 0; transform: translateY(-6px) scale(.97); transition: opacity .25s, transform .25s; }
 .cpusay.on { opacity: 1; transform: none; }
@@ -1366,7 +1368,7 @@ function leaveOnline() {
 	try { NET.peer && NET.peer.destroy(); } catch {}
 	if (MODE === 'host') { localStorage.removeItem('dr-host'); if (typeof GROUP !== 'undefined') GROUP.leaveRoom(); }
 	if (MODE === 'guest') localStorage.removeItem('dr-guest');
-	if (MODE === 'cpu' && typeof CPU !== 'undefined') { CPU.stop(); hbReset(); }
+	if (MODE === 'cpu' && typeof CPU !== 'undefined') { CPU.stop(); CPU.clearSave(); hbReset(); }
 	NET = { peer: null, conn: null, code: '', friend: false, status: '' };
 	history.replaceState(null, '', queryWith());
 	showMenu();
@@ -1436,6 +1438,9 @@ function menuHTML() {
 			<div class="sub">Your friend hosts, you type their code.</div>
 		</div>
 		${joinCode ? '' : `<div class="center cpumenu" style="padding:6px 0">
+			${typeof CPU !== 'undefined' && CPU.saved() ? `<div class="cpuresume panel">
+				<img src="claudio/trainer@2x.png" alt="" class="cpt"><div><b>Unfinished match vs Claudio</b><div class="note">${esc(CPU.savedSummary(CPU.saved()))}</div>
+				<div class="seat-row" style="justify-content:flex-start;margin-top:6px"><button class="primary" id="cpuResume">Resume</button><button id="cpuAbandon">Abandon</button></div></div></div>` : ''}
 			<button id="cpuBtn" class="cpubtn">⚔ Play vs Claudio</button>
 			<div class="sub">No partner around? Draft and battle the computer. Easy, Normal or Hard.</div>
 		</div>`}
@@ -1480,7 +1485,13 @@ function bindMenu() {
 	if ($('histBtn')) $('histBtn').onclick = () => openHistory();
 	if (typeof GROUP !== 'undefined') GROUP.drawRooms();
 	if ($('testBtn')) $('testBtn').onclick = startTestMode;
-	if ($('cpuBtn')) $('cpuBtn').onclick = () => { const n = nameOf(); if (n) CPU.start(n); };
+	if ($('cpuBtn')) $('cpuBtn').onclick = () => {
+		const n = nameOf(); if (!n) return;
+		if (CPU.saved() && !confirm('Start a new match vs Claudio? Your unfinished one will be abandoned.')) return;
+		CPU.start(n);
+	};
+	if ($('cpuResume')) $('cpuResume').onclick = () => CPU.resume();
+	if ($('cpuAbandon')) $('cpuAbandon').onclick = () => { CPU.clearSave(); render(); };
 	if ($('copyWatchBtn')) $('copyWatchBtn').onclick = () => {
 		const link = watchLink(NET.code);
 		(navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(() => toast('Watch link copied! Anyone with it can spectate.'), () => prompt('Copy this link:', link));

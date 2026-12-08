@@ -28,7 +28,7 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 	await page.route(/pages\.dev|pokemonshowdown\.com|pokestats|githubusercontent/, r => r.fulfill({ status: 404, body: '' }));
 	const errors = [], refused = [];
 	page.on('pageerror', e => { if (!/play\(\) request was interrupted/.test(String(e))) errors.push(String(e)); });
-	page.on('console', m => { const t = m.text(); if (/^Claudio/.test(t)) refused.push(t); });
+	page.on('console', m => { const t = m.text(); if (/^Claudio/.test(t)) refused.push(t); if (m.type() === 'error' && !/Failed to load resource/.test(t)) refused.push('console.error: ' + t.slice(0, 400)); });
 	page.on('dialog', d => d.dismiss());
 	try {
 		await page.goto(BASE);
@@ -108,15 +108,114 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			ok(r.hiddenFromHim, `${tag}: your picks stayed hidden from him during the draft`);
 			ok(!refused.length, `${tag}: no refused choices${refused.length ? ': ' + refused.slice(0, 3).join(' | ') : ''}`);
 		}
+		// a refresh mid-match: the home screen offers Resume / Abandon, and Resume brings back the exact same match
+		const humanStep = `(() => {
+			const p = LOCAL.view(0).players[0];
+			if (p.stage === 'done') return false;
+			const a = (t, d = {}) => { LOCAL.act(t, d, 0); localRefresh(); };
+			if (p.stage === 'roll') a('roll'); else if (p.stage === 'pickMon') a('pickMon', { index: 0 }); else if (p.stage === 'chooseEvo') a('chooseEvo', { index: p.options.length - 1 });
+			else if (p.stage === 'pickInnate') { const k = p.innatePicks.findIndex(x => x === null); if (k >= 0) a('pickInnate', { slot: k, index: 0 }); else a('lockAbilities'); }
+			return true;
+		})()`;
+		const snapshot = () => page.evaluate(() => ({
+			phase: LOCAL.state.phase, stages: LOCAL.state.players.map(p => p.stage),
+			teams: LOCAL.state.players.map(p => p.team.map(e => e.final ? e.final.n + '/' + (e.ability ? e.ability.n : '') : '?').join(',')),
+			score: BT.status ? BT.status.score.join('-') : null, game: BT.status ? BT.status.game : null, turn: HB && HB.battle && HB.battle.battle ? HB.battle.battle.turn : null,
+			bans: BT.status ? JSON.stringify(BT.status.bans) : null, banPending: BT.status ? JSON.stringify(BT.status.banPending) : null,
+			sets: CPU.sets ? CPU.sets.map(x => x.moves.join('+')).join('|') : null, mode: MODE,
+		}));
+		const refreshAndResume = async () => {
+			await page.evaluate(() => new Promise(r => setTimeout(r, 600))); // the save runs a moment after each change
+			await page.reload();
+			await page.waitForFunction(() => typeof CPU !== 'undefined' && document.querySelector('#cpuBtn'));
+			const card = await page.evaluate(() => { const c = document.querySelector('.cpuresume'); return c ? c.textContent : null; });
+			await page.evaluate(() => { CPU.fast = true; });
+			await page.click('#cpuResume');
+			await page.waitForFunction(() => MODE === 'cpu' && S && S.players[1]);
+			await page.evaluate(() => new Promise(r => setTimeout(r, 400)));
+			return card;
+		};
+		// 1. mid-draft
+		await page.evaluate(async step => { CPU.fast = true; CPU.setLevel('hard'); await CPU.start('Ash');
+			LOCAL.act('settings', { settings: { mode: 'innate', rounds: 7, format: 'singles', shinyOdds: 0 } }, 0); localRefresh(); LOCAL.act('start', {}, 0); localRefresh();
+			for (let i = 0; i < 5; i++) { eval(step); await new Promise(r => setTimeout(r, 30)); } }, humanStep);
+		let before = await snapshot();
+		refused.length = 0;
+		let card = await refreshAndResume();
+		let after = await snapshot();
+		ok(!!card && /Standard, Hard/.test(card) && /draft in progress/.test(card), `refresh mid-draft: home screen offers to resume ("${(card || '').replace(/\s+/g, ' ').trim().slice(0, 80)}")`);
+		ok(after.mode === 'cpu' && after.teams[0] === before.teams[0] && after.stages[0] === before.stages[0], 'resume mid-draft: your picks and stage are back');
+		// 2. finish the draft, build (Claudio built too), refresh before the battle
+		await page.evaluate(async step => { for (let i = 0; i < 200; i++) { if (!eval(step) && LOCAL.state.phase === 'done') break; await new Promise(r => setTimeout(r, 10)); }
+			for (let i = 0; i < 200 && !CPU.sets; i++) await new Promise(r => setTimeout(r, 25)); }, humanStep);
+		before = await snapshot();
+		card = await refreshAndResume();
+		after = await snapshot();
+		ok(/team building/.test(card || '') && after.teams.join() === before.teams.join() && after.sets === before.sets && !!after.sets, 'refresh while building: both teams and Claudio\'s builds are back');
+		// 3. into the battle: a few turns, refresh, same turn and score
+		const battleTurns = n => page.evaluate(async n => {
+			if (!BT.status || BT.status.phase !== 'battle') {
+				await openBuilder(0); const rec = recommendTeam(); BUILD.sets = BUILD.team.map((e, i) => rec.sets[i] || BUILD.sets[i]);
+				const picks = BUILD.team.map((e, i) => i).filter(i => !myBans(0).includes(i)).slice(0, 6);
+				await hbAction(0, 'ready', { team: battleSets(picks), picks, avatar: null });
+			}
+			let done = 0;
+			for (let i = 0; i < 3000 && done < n; i++) {
+				const st = BT.status;
+				if (st && (st.matchWinner === 0 || st.matchWinner === 1)) break;
+				if (st && st.banPending) break;
+				const r = BT.req.p1;
+				if (st && st.phase === 'battle' && r && !r.wait && !BT.chosen.p1) { await hbAction(0, 'choose', { choice: 'default' }); done++; }
+				await new Promise(r => setTimeout(r, 3));
+			}
+			return done;
+		}, n);
+		await battleTurns(4);
+		before = await snapshot();
+		card = await refreshAndResume();
+		after = await snapshot();
+		ok(/game 1/.test(card || '') && after.turn === before.turn && after.score === before.score && after.teams.join() === before.teams.join(), `refresh mid-battle: back on turn ${after.turn}, score ${after.score}`);
+		// 4. play until a ban is pending (or the match ends), refresh there too, then finish the match
+		await battleTurns(500);
+		before = await snapshot();
+		card = await refreshAndResume();
+		after = await snapshot();
+		ok(after.score === before.score && after.bans === before.bans && after.banPending === before.banPending, `refresh after game ${before.game - (before.banPending !== 'null' ? 0 : 0)} (${before.score}${before.banPending !== 'null' ? ', ban pending' : ''}): score and bans are back`);
+		const end = await page.evaluate(async () => {
+			for (let i = 0; i < 8000; i++) {
+				const st = BT.status;
+				if (st && (st.matchWinner === 0 || st.matchWinner === 1)) break;
+				if (st && st.banPending && st.banPending.by === 0) { await hbAction(0, 'ban', { index: st.banPending.options[0].i }); continue; }
+				if (st && st.phase === 'over' && !st.banPending) { if (!BUILD || BUILD.seat !== 0 || !BUILD.sets.every(x => x.moves.some(Boolean))) { await openBuilder(0); const rec = recommendTeam(); BUILD.sets = BUILD.team.map((e, i) => rec.sets[i] || BUILD.sets[i]); } const picks = BUILD.team.map((e, i) => i).filter(i => !myBans(0).includes(i)).slice(0, 6); await hbAction(0, 'ready', { team: battleSets(picks), picks, avatar: null }); continue; }
+				if (st && st.phase === 'waiting' && !st.ready[0] && !st.banPending) { if (!BUILD || BUILD.seat !== 0 || !BUILD.sets.every(x => x.moves.some(Boolean))) { await openBuilder(0); const rec = recommendTeam(); BUILD.sets = BUILD.team.map((e, i) => rec.sets[i] || BUILD.sets[i]); } const picks = BUILD.team.map((e, i) => i).filter(i => !myBans(0).includes(i)).slice(0, 6); await hbAction(0, 'ready', { team: battleSets(picks), picks, avatar: null }); continue; }
+				const r = BT.req.p1;
+				if (st && st.phase === 'battle' && r && !r.wait && !BT.chosen.p1) await hbAction(0, 'choose', { choice: 'default' });
+				await new Promise(r => setTimeout(r, 3));
+			}
+			await new Promise(r => setTimeout(r, 700));
+			return { done: BT.status && BT.status.matchWinner !== null && BT.status.matchWinner !== undefined, saveGone: !CPU.saved(), st: BT.status && { phase: BT.status.phase, ready: BT.status.ready, score: BT.status.score, bp: BT.status.banPending, mw: BT.status.matchWinner }, req: !!BT.req.p2, chosen: BT.chosen, sets: !!CPU.sets, timer: !!CPU.timer, busy: CPU.busy };
+		});
+		ok(end.done && end.saveGone, 'the resumed match plays to the end, and the save is cleared when it ends' + (end.done && end.saveGone ? '' : ' ' + JSON.stringify(end) + ' ' + refused.slice(0, 3).join(' | ')));
+		// 5. Abandon clears it; starting a new match replaces it
+		await page.evaluate(async step => { await CPU.start('Ash'); LOCAL.act('start', {}, 0); localRefresh(); eval(step); }, humanStep);
+		await page.evaluate(() => new Promise(r => setTimeout(r, 600)));
+		await page.reload();
+		await page.waitForFunction(() => typeof CPU !== 'undefined' && document.querySelector('#cpuAbandon'));
+		await page.click('#cpuAbandon');
+		const gone = await page.evaluate(() => !CPU.saved() && !document.querySelector('.cpuresume'));
+		ok(gone, 'Abandon removes the unfinished match');
+
 		// he talks: a bubble shows up (and stays quiet when switched off)
 		const talk = await page.evaluate(async () => {
+			const said = (CPU.history || []).length;
+			await CPU.start('Ash');
 			localStorage.setItem('dr-cpu-talk', '1'); CPU.lastSay = 0; CPU.said.clear();
 			CPU.say('battleStart', {}, true);
 			const b = document.getElementById('cpuSay'), shown = !!b && b.classList.contains('on') && b.textContent.includes('Claudio');
 			localStorage.setItem('dr-cpu-talk', '0'); b.classList.remove('on'); CPU.say('ko', { foe: 'Pikachu' }, true);
 			const quiet = !b.classList.contains('on');
 			localStorage.removeItem('dr-cpu-talk');
-			return { shown, quiet, said: CPU.history.length };
+			return { shown, quiet, said: Math.max(said, CPU.history.length) };
 		});
 		ok(talk.shown && talk.quiet, `Claudio's speech bubble shows, and stays quiet when switched off (${talk.said} lines said during the matches)`);
 		ok(!errors.length, 'no page errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
