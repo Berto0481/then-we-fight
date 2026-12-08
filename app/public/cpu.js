@@ -956,7 +956,8 @@ CPU.bubble = (text, glitch) => {
 		b.innerHTML = txt;
 		b.classList.add('pointed');
 		b.style.width = 'max-content'; b.style.maxWidth = W + 'px'; b.style.left = '0px';
-		const bw = Math.min(W, Math.ceil(b.getBoundingClientRect().width) + 2 || W); // round up: a fraction of a pixel short wraps the line
+		// its layout width (not the on-screen one: it's drawn at 97% while it pops in), rounded up: a fraction short wraps the line
+		const bw = Math.min(W, Math.ceil(parseFloat(getComputedStyle(b).width)) + 2 || W);
 		b.style.width = bw + 'px';
 		const left = Math.max(scrollX + 8, Math.min(scrollX + innerWidth - bw - 8, sx + sw / 2 - bw + 34));
 		b.style.left = left + 'px';
