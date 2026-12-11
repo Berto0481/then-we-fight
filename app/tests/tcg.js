@@ -48,7 +48,7 @@ const MOCK = ([uid, name]) => {
 
 (async () => {
 	const PUB = path.join(__dirname, '../public');
-	const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.gif': 'image/gif' };
+	const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.gif': 'image/gif', '.webp': 'image/webp', '.jpg': 'image/jpeg' };
 	const server = http.createServer((req, res) => {
 		const rel = decodeURIComponent(req.url.split('?')[0]).replace(/^\/+/, '') || 'index.html';
 		const file = path.join(PUB, rel);
@@ -125,9 +125,12 @@ const MOCK = ([uid, name]) => {
 			// open the free pack: tear, flip through, summary
 			document.querySelector('[data-buy][data-free="1"]').click();
 			for (let i = 0; i < 50 && !document.querySelector('.tcgpack'); i++) await new Promise(r => setTimeout(r, 50));
+			const pimg = document.querySelector('.tcgpackimg'); await new Promise(r => setTimeout(r, 400));
+			out.packArt = !!pimg && pimg.complete && pimg.naturalWidth > 100;
 			document.querySelector('.tcgpack').click();
 			await new Promise(r => setTimeout(r, 800));
 			out.flipped = !!document.querySelector('.tcgflip');
+			out.back = getComputedStyle(document.querySelector('.tcgback')).backgroundImage.includes('back.jpg');
 			document.querySelector('.tcgflip').click(); await new Promise(r => setTimeout(r, 100));
 			out.second = /2 \//.test(document.querySelector('.tcgreveal').textContent);
 			document.querySelector('.tcgskip').click(); await new Promise(r => setTimeout(r, 100));
@@ -174,6 +177,7 @@ const MOCK = ([uid, name]) => {
 		});
 		ok(flow.starter && flow.starterAmt === 500, `the first visit gives the 500 BP starter gift`);
 		ok(flow.free && flow.flipped && flow.second && flow.summary >= 4 && flow.freeUsed, 'open the free pack: tear it, flip the cards one by one, see the summary (no BP spent)');
+		ok(flow.packArt && flow.back, 'packs show the set\'s real booster art, cards flip from the real card back');
 		ok(flow.paid, 'a paid pack costs 50 BP');
 		ok(flow.binder && flow.sold1 && flow.soldAll, 'binder shows owned and missing cards; selling one duplicate, or all of a set, keeps one of each');
 		ok(flow.topUp === 200 && flow.topUpOnce === 200, 'players who got the old 300 starter get the extra 200 once');

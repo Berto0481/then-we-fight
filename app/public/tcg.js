@@ -393,11 +393,12 @@ TCG.openPack = async (setId, free) => {
 	const { set, pack } = got;
 	const ov = document.createElement('div');
 	ov.className = 'tcgopen';
-	ov.innerHTML = `<div class="tcgpack" tabindex="0" role="button" aria-label="Tear open the pack">
+	// the set's real booster wrapper (one of its pack arts, at random) when we have it; a designed pack otherwise
+	const art = set.art ? `tcg/packs/${set.id}-${Math.floor(TCG.rand() * set.art)}.webp?v=${TCG.V}` : '';
+	ov.innerHTML = `<div class="tcgpackwrap"><div class="tcgpack ${art ? 'art' : ''}" tabindex="0" role="button" aria-label="Tear open the ${tcgEsc(set.name)} pack">
+			${art ? `<img class="tcgpackimg" src="${art}" alt="${tcgEsc(set.name)} booster pack">` : `${set.logo ? `<img src="${tcgEsc(set.logo)}" alt="">` : ''}<b>${tcgEsc(set.name)}</b>`}
 			<div class="tcgpackfoil"></div>
-			${set.logo ? `<img src="${tcgEsc(set.logo)}" alt="">` : ''}
-			<b>${tcgEsc(set.name)}</b><span>${pack.length} cards · tap to open</span>
-		</div>`;
+		</div><div class="tcgpackhint">${pack.length} cards · tap to open</div></div>`;
 	TCG.box.appendChild(ov);
 	const packEl = ov.querySelector('.tcgpack');
 	const tear = () => {
@@ -699,6 +700,11 @@ if (typeof document !== 'undefined') (function () {
 .tcgpack img { max-width: 90%; max-height: 40%; object-fit: contain; filter: drop-shadow(0 2px 4px rgba(0,0,0,.5)); position: relative; }
 .tcgpack b { font-size: 18px; position: relative; text-shadow: 0 1px 3px #000; } .tcgpack span { font-size: 13px; opacity: .9; position: relative; }
 .tcgpackfoil { position: absolute; inset: 0; background: linear-gradient(115deg, transparent 30%, rgba(255,255,255,.45) 45%, transparent 60%); background-size: 250% 100%; animation: tcgshine 2.6s linear infinite; }
+.tcgpackwrap { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.tcgpackhint { color: #fff; font-size: 13px; opacity: .85; }
+.tcgpack.art { width: auto; height: min(62vh, 470px); aspect-ratio: auto; padding: 0; background: none; border-radius: 6px; }
+.tcgpack.art .tcgpackimg { height: 100%; width: auto; max-width: none; max-height: none; object-fit: contain; filter: none; display: block; border-radius: 6px; }
+.tcgpack.art .tcgpackfoil { border-radius: 6px; mix-blend-mode: screen; opacity: .7; }
 .tcgpack.torn { animation: tcgtear .65s ease-in forwards; }
 @keyframes tcgfloat { 0%,100% { transform: translateY(0) rotate(-1deg); } 50% { transform: translateY(-8px) rotate(1deg); } }
 @keyframes tcgshine { from { background-position: 150% 0; } to { background-position: -100% 0; } }
@@ -708,7 +714,7 @@ if (typeof document !== 'undefined') (function () {
 .tcgflip > div { position: absolute; inset: 0; border-radius: 14px; backface-visibility: hidden; transition: transform .55s cubic-bezier(.2,.8,.2,1); overflow: hidden; }
 .tcgfront { transform: rotateY(180deg); box-shadow: 0 10px 40px rgba(0,0,0,.6); }
 .tcgfront img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.tcgback { background: radial-gradient(circle at 50% 50%, #fff 0 9%, #222 9% 12%, transparent 12%), linear-gradient(#e3350d 0 47%, #222 47% 53%, #2a4fc0 53%); border: 6px solid #f3f3f3; }
+.tcgback { background: #1d3b8f url(tcg/img/back.jpg) center / cover no-repeat; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
 .tcgflip.up .tcgfront { transform: rotateY(0); } .tcgflip.up .tcgback { transform: rotateY(-180deg); }
 .tcgflip.hit.up .tcgfront { box-shadow: 0 0 30px 6px rgba(248,208,48,.75), 0 10px 40px rgba(0,0,0,.6); }
 .tcgflip.t3.up .tcgfront { box-shadow: 0 0 40px 10px rgba(255,120,220,.8), 0 10px 40px rgba(0,0,0,.6); }
