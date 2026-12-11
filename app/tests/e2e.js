@@ -354,6 +354,32 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			return out;
 		});
 		for (const [k, v] of Object.entries(innate)) ok(v, `standard (own abilities): ${k}`);
+		// favorite picker: the whole list scrolls (drawn in batches); filter by name, type (up to two) and form
+		const fav = await page.evaluate(async () => {
+			const out = {}, all = (await GROUP.allMons()).length;
+			await GROUP.openFavPicker(null, () => {});
+			const fb = document.querySelector('.favpick'), grid = fb.querySelector('.favgrid'), n = () => grid.querySelectorAll('[data-fav]').length;
+			out.all = all; out.first = n();
+			for (let i = 0; i < 40 && n() < all; i++) { grid.scrollTop = grid.scrollHeight; grid.dispatchEvent(new Event('scroll')); await new Promise(r => setTimeout(r, 20)); }
+			out.scrolledAll = n() === all;
+			fb.querySelector('[data-ftype="Fire"]').click(); fb.querySelector('[data-ftype="Flying"]').click();
+			const names = [...grid.querySelectorAll('[data-fav] span')].map(x => x.textContent);
+			out.fireFlying = names.includes('Charizard') && !names.includes('Charmander') && names.includes('Moltres');
+			fb.querySelector('[data-fkind="mega"]').click();
+			out.megaFF = [...grid.querySelectorAll('[data-fav] span')].map(x => x.textContent);
+			fb.querySelector('[data-ftype="Fire"]').click(); fb.querySelector('[data-ftype="Flying"]').click();
+			fb.querySelector('[data-fkind="regional"]').click();
+			const reg = [...grid.querySelectorAll('[data-fav] span')].map(x => x.textContent);
+			out.regional = reg.includes('Raichu-Alola') && reg.every(x => /-(Alola|Galar|Hisui|Paldea)/.test(x));
+			fb.querySelector('[data-fkind="base"]').click();
+			out.count = fb.querySelector('.favcount').textContent;
+			const srch = fb.querySelector('#favSearch'), find = q => { srch.value = q; srch.dispatchEvent(new Event('input')); return [...grid.querySelectorAll('[data-fav] span')].map(x => x.textContent); };
+			out.baseHasHoOh = find('ho-oh').includes('Ho-Oh') && find('raichu').join() === 'Raichu';
+			fb.closest('.modal').remove();
+			return out;
+		});
+		ok(fav.first === 120 && fav.scrolledAll && fav.all > 1300, `favorite picker: all ${fav.all} Pokémon reachable by scrolling (120 at a time)`);
+		ok(fav.fireFlying && fav.megaFF.join() === 'Charizard-Mega-Y' && fav.regional && fav.baseHasHoOh, `favorite picker filters: Fire+Flying, Mega (${fav.megaFF.join(', ')}), Regional, Regular (${fav.count})`);
 		// dice: random favorite / trainer, can be pressed again, saved only on Done
 		const dice = await page.evaluate(async () => {
 			const out = {}; let got = null;

@@ -329,7 +329,9 @@ GROUP.saveLook = async patch => {
 GROUP.allMons = async () => {
 	if (GROUP._mons) return GROUP._mons;
 	const data = await loadData(), mons = data.allMons || data.mons, seen = new Map(); // every form, even ones the draft leaves out
-	const add = m => { if (m && m.s && !seen.has(m.s)) seen.set(m.s, { s: m.s, n: m.n }); };
+	const species = new Set(mons.map(m => m.b).filter(Boolean)); // every species' plain name ("Ho-Oh" is a species, "Raichu-Alola" a form)
+	const kind = n => species.has(n) ? 'base' : /-Mega/.test(n) ? 'mega' : /-Gmax/.test(n) ? 'gmax' : /-(Alola|Galar|Hisui|Paldea)/.test(n) ? 'regional' : 'form';
+	const add = m => { if (m && m.s && !seen.has(m.s)) seen.set(m.s, { s: m.s, n: m.n, t: m.t || [], k: kind(m.n) }); };
 	for (const m of mons) { add(m); (m.v || []).forEach(add); (m.e || []).forEach(add); }
 	return (GROUP._mons = [...seen.values()].sort((a, b) => a.n.localeCompare(b.n)));
 };
@@ -404,9 +406,12 @@ GROUP.drawProfile = (box, uid) => {
 	});
 	q('#pMotto').onkeydown = ev => { if (ev.key === 'Enter') save(); };
 };
+GROUP.FAV_TYPES = ['Normal', 'Fire', 'Water', 'Grass', 'Electric', 'Ice', 'Fighting', 'Poison', 'Ground', 'Flying', 'Psychic', 'Bug', 'Rock', 'Ghost', 'Dragon', 'Dark', 'Steel', 'Fairy'];
+GROUP.FAV_KINDS = [['', 'All'], ['base', 'Regular'], ['mega', 'Mega'], ['regional', 'Regional'], ['gmax', 'Gigantamax'], ['form', 'Other forms']];
+// every Pokémon and form, A to Z: filter by name, type (pick up to two) and kind of form; the full list scrolls (drawn in batches)
 GROUP.openFavPicker = async (cur, onPick) => {
 	const mons = await GROUP.allMons(), e = GROUP.esc;
-	let pick = cur && cur.s ? { ...cur } : null, query = '';
+	let pick = cur && cur.s ? { ...cur } : null, query = '', types = [], kind = '', shown = [], drawn = 0, pin = true;
 	const box = document.createElement('div');
 	box.className = 'modal';
 	box.innerHTML = `<div class="panel modal-card party favpick" role="dialog" aria-label="Choose your favorite Pokémon">
@@ -414,25 +419,53 @@ GROUP.openFavPicker = async (cur, onPick) => {
 		<h2 style="margin:0 0 4px">Favorite Pokémon</h2><div class="sub">Shown next to your name around the group, and it's your pet.</div>
 		<div class="trtools"><input type="search" id="favSearch" placeholder="Search (Pikachu, Garchomp, Mega…)" autocomplete="off">
 			<label class="note favshiny"><input type="checkbox" id="favShiny" ${pick && pick.shiny ? 'checked' : ''}> ✨ Shiny</label></div>
+		<div class="favfilters">
+			<div class="favtypes">${GROUP.FAV_TYPES.map(t => `<button class="favtype" data-ftype="${t}" style="--tc:${(typeof TYPE_COLORS !== 'undefined' && TYPE_COLORS[t]) || '#777'}">${t}</button>`).join('')}</div>
+			<div class="favkinds">${GROUP.FAV_KINDS.map(([k, n]) => `<button class="chip ${k === '' ? 'on primary' : ''}" data-fkind="${k}">${n}</button>`).join('')}<span class="note favcount"></span></div>
+		</div>
 		<div class="favgrid"></div>
 		<div class="center trbtns"><button class="primary" id="favDone">Done</button><button id="favNone">No favorite</button></div></div>`;
 	const grid = box.querySelector('.favgrid'), shiny = () => box.querySelector('#favShiny').checked;
+	const card = m => `<button class="trainer ${pick && pick.s === m.s ? 'on' : ''}" data-fav="${e(m.s)}" title="${e(m.n)} · ${e(m.t.join('/'))}">${sprite({ s: m.s, shiny: shiny() })}<span>${e(m.n)}</span></button>`;
+	const more = () => { // the next batch, as you scroll near the end
+		if (drawn >= shown.length) return;
+		const next = shown.slice(drawn, drawn + 120);
+		drawn += next.length;
+		const tail = grid.querySelector('.favend');
+		if (tail) tail.remove();
+		grid.insertAdjacentHTML('beforeend', next.map(card).join('') + (drawn < shown.length ? '<div class="favend note">Loading more…</div>' : ''));
+	};
 	const list = () => {
 		const qy = query.trim().toLowerCase();
-		let shown = mons.filter(m => !qy || m.n.toLowerCase().includes(qy));
-		if (!qy && pick) shown = [mons.find(m => m.s === pick.s), ...shown.filter(m => m.s !== pick.s)].filter(Boolean);
-		const more = shown.length - 60;
-		grid.innerHTML = shown.slice(0, 60).map(m => `<button class="trainer ${pick && pick.s === m.s ? 'on' : ''}" data-fav="${e(m.s)}" title="${e(m.n)}">${sprite({ s: m.s, shiny: shiny() })}<span>${e(m.n)}</span></button>`).join('')
-			+ (more > 0 ? `<div class="note" style="grid-column:1/-1;text-align:center">${more} more: type to search.</div>` : '')
-			+ (shown.length ? '' : '<div class="sub" style="grid-column:1/-1;padding:20px;text-align:center">No Pokémon by that name.</div>');
-		grid.querySelectorAll('[data-fav]').forEach(b => b.onclick = () => { const m = mons.find(x => x.s === b.dataset.fav); pick = { s: m.s, n: m.n }; grid.querySelectorAll('.trainer').forEach(x => x.classList.toggle('on', x === b)); });
+		shown = mons.filter(m => (!qy || m.n.toLowerCase().includes(qy)) && types.every(t => m.t.includes(t)) && (!kind || m.k === kind));
+		if (pin && pick && shown.some(m => m.s === pick.s)) shown = [shown.find(m => m.s === pick.s), ...shown.filter(m => m.s !== pick.s)]; // your current / rolled pick first
+		box.querySelector('.favcount').textContent = `${shown.length} Pokémon`;
+		box.querySelectorAll('[data-ftype]').forEach(b => b.classList.toggle('on', types.includes(b.dataset.ftype)));
+		box.querySelectorAll('[data-fkind]').forEach(b => { const on = b.dataset.fkind === kind; b.classList.toggle('on', on); b.classList.toggle('primary', on); });
+		grid.innerHTML = shown.length ? '' : '<div class="sub" style="grid-column:1/-1;padding:20px;text-align:center">No Pokémon match. Try fewer filters.</div>';
+		grid.scrollTop = 0; drawn = 0; more();
 	};
+	grid.onscroll = () => { if (grid.scrollTop + grid.clientHeight > grid.scrollHeight - 600) more(); };
+	grid.onclick = ev => {
+		const b = ev.target.closest('[data-fav]');
+		if (!b) return;
+		const m = mons.find(x => x.s === b.dataset.fav);
+		pick = { s: m.s, n: m.n }; pin = false;
+		grid.querySelectorAll('.trainer').forEach(x => x.classList.toggle('on', x === b));
+	};
+	box.querySelectorAll('[data-ftype]').forEach(b => b.onclick = () => {
+		const t = b.dataset.ftype;
+		types = types.includes(t) ? types.filter(x => x !== t) : [...types.slice(-1), t]; // up to two types
+		list();
+	});
+	box.querySelectorAll('[data-fkind]').forEach(b => b.onclick = () => { kind = b.dataset.fkind; list(); });
 	box.querySelector('#favSearch').oninput = ev => { query = ev.target.value; list(); };
 	box.querySelector('#favShiny').onchange = list;
-	// a random Pokémon (shown first in the list); press again for another, Done saves it
+	// a random Pokémon from what's shown (shown first in the list); press again for another, Done saves it
 	box.querySelector('#favDice').onclick = ev => {
-		let m; do { m = mons[Math.floor(Math.random() * mons.length)]; } while (mons.length > 1 && pick && m.s === pick.s);
-		pick = { s: m.s, n: m.n }; query = ''; box.querySelector('#favSearch').value = ''; list(); grid.scrollTop = 0;
+		const from = shown.length ? shown : mons;
+		let m; do { m = from[Math.floor(Math.random() * from.length)]; } while (from.length > 1 && pick && m.s === pick.s);
+		pick = { s: m.s, n: m.n }; pin = true; list(); // keeps your filters: roll a random Fire type, a random Mega…
 		const d = ev.currentTarget; d.classList.remove('roll'); void d.offsetWidth; d.classList.add('roll');
 	};
 	box.querySelector('#favDone').onclick = () => { box.remove(); if (pick) onPick({ s: pick.s, n: pick.n, shiny: shiny() }); };
