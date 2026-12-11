@@ -1,0 +1,755 @@
+{
+ "base1": [
+  "https://archives.bulbagarden.net/media/upload/1/16/Base_Set_Booster_Venusaur_Shadowless.jpg",
+  "https://archives.bulbagarden.net/media/upload/8/89/Base_Set_Booster_Charizard_Shadowless.jpg",
+  "https://archives.bulbagarden.net/media/upload/9/95/Base_Set_Booster_Blastoise_Shadowless.jpg"
+ ],
+ "base2": [
+  "https://archives.bulbagarden.net/media/upload/8/8d/Jungle_Booster_Wigglytuff.jpg",
+  "https://archives.bulbagarden.net/media/upload/9/9b/Jungle_Booster_Scyther.jpg",
+  "https://archives.bulbagarden.net/media/upload/c/c4/Jungle_Booster_Flareon.jpg"
+ ],
+ "base3": [
+  "https://archives.bulbagarden.net/media/upload/e/e6/Fossil_Booster_Lapras.jpg",
+  "https://archives.bulbagarden.net/media/upload/6/62/Fossil_Booster_Aerodactyl.jpg",
+  "https://archives.bulbagarden.net/media/upload/1/1b/Fossil_Booster_Zapdos.jpg"
+ ],
+ "base4": [
+  "https://archives.bulbagarden.net/media/upload/e/e7/Base_Set_2_Booster_Pidgeot.jpg",
+  "https://archives.bulbagarden.net/media/upload/f/fe/Base_Set_2_Booster_Raichu.jpg",
+  "https://archives.bulbagarden.net/media/upload/9/9d/Base_Set_2_Booster_Gyarados.jpg",
+  "https://archives.bulbagarden.net/media/upload/5/5f/Base_Set_2_Booster_Mewtwo.jpg"
+ ],
+ "base5": [
+  "https://archives.bulbagarden.net/media/upload/a/a1/Team_Rocket_Booster_Gyarados.jpg",
+  "https://archives.bulbagarden.net/media/upload/f/f7/Team_Rocket_Booster_Jessie_James.jpg",
+  "https://archives.bulbagarden.net/media/upload/1/1c/Team_Rocket_Booster_Giovanni.jpg",
+  "https://archives.bulbagarden.net/media/upload/2/23/Team_Rocket_Booster_Team_Rocket.jpg"
+ ],
+ "gym1": [
+  "https://archives.bulbagarden.net/media/upload/4/4b/Gym_Heroes_Booster_Brock.jpg",
+  "https://archives.bulbagarden.net/media/upload/a/a3/Gym_Heroes_Booster_Erika.jpg",
+  "https://archives.bulbagarden.net/media/upload/1/16/Gym_Heroes_Booster_Lt_Surge.jpg",
+  "https://archives.bulbagarden.net/media/upload/4/4a/Gym_Heroes_Booster_Misty.jpg"
+ ],
+ "gym2": [
+  "https://archives.bulbagarden.net/media/upload/9/9c/Gym_Challenge_Booster_Blaine.jpg",
+  "https://archives.bulbagarden.net/media/upload/8/8a/Gym_Challenge_Booster_Giovanni.jpg",
+  "https://archives.bulbagarden.net/media/upload/3/38/Gym_Challenge_Booster_Koga.jpg",
+  "https://archives.bulbagarden.net/media/upload/8/84/Gym_Challenge_Booster_Sabrina.jpg"
+ ],
+ "neo1": [
+  "https://archives.bulbagarden.net/media/upload/0/0e/Neo_Genesis_Booster_Meganium.jpg",
+  "https://archives.bulbagarden.net/media/upload/6/63/Neo_Genesis_Booster_Typhlosion.jpg",
+  "https://archives.bulbagarden.net/media/upload/0/08/Neo_Genesis_Booster_Feraligatr.jpg",
+  "https://archives.bulbagarden.net/media/upload/8/80/Neo_Genesis_Booster_Lugia.jpg"
+ ],
+ "neo2": [
+  "https://archives.bulbagarden.net/media/upload/e/e4/Neo_Discovery_Booster_Xatu.jpg",
+  "https://archives.bulbagarden.net/media/upload/7/7a/Neo_Discovery_Booster_Umbreon.jpg",
+  "https://archives.bulbagarden.net/media/upload/1/18/Neo_Discovery_Booster_Scizor.jpg",
+  "https://archives.bulbagarden.net/media/upload/b/bf/Neo_Discovery_Booster_Smeargle.jpg"
+ ],
+ "neo3": [
+  "https://archives.bulbagarden.net/media/upload/3/3b/Neo_Revelation_Booster_Misdreavus.jpg",
+  "https://archives.bulbagarden.net/media/upload/2/2b/Neo_Revelation_Booster_Raikou.jpg",
+  "https://archives.bulbagarden.net/media/upload/8/83/Neo_Revelation_Booster_Entei.jpg",
+  "https://archives.bulbagarden.net/media/upload/5/56/Neo_Revelation_Booster_Suicune.jpg"
+ ],
+ "neo4": [
+  "https://archives.bulbagarden.net/media/upload/a/a0/Neo_Destiny_Booster_Noctowl.jpg",
+  "https://archives.bulbagarden.net/media/upload/3/3b/Neo_Destiny_Booster_Togetic.jpg",
+  "https://archives.bulbagarden.net/media/upload/e/e0/Neo_Destiny_Booster_Tyranitar.jpg",
+  "https://archives.bulbagarden.net/media/upload/8/8b/Neo_Destiny_Booster_Celebi.jpg"
+ ],
+ "base6": [
+  "https://archives.bulbagarden.net/media/upload/e/e9/Legendary_Collection_Booster_Starters.jpg",
+  "https://archives.bulbagarden.net/media/upload/d/d9/Legendary_Collection_Booster_Mewtwo.jpg",
+  "https://archives.bulbagarden.net/media/upload/2/2b/Legendary_Collection_Booster_Eeveelution.jpg",
+  "https://archives.bulbagarden.net/media/upload/a/a1/Legendary_Collection_Booster_Birds.jpg"
+ ],
+ "ecard1": [
+  "https://archives.bulbagarden.net/media/upload/6/62/E1_Booster_Venusaur.jpg",
+  "https://archives.bulbagarden.net/media/upload/2/28/E1_Booster_Charizard.jpg",
+  "https://archives.bulbagarden.net/media/upload/8/8d/E1_Booster_Blastoise.jpg",
+  "https://archives.bulbagarden.net/media/upload/4/4b/E1_Booster_Feraligatr.jpg"
+ ],
+ "ecard2": [
+  "https://archives.bulbagarden.net/media/upload/2/2a/E2_Booster_Arcanine.jpg",
+  "https://archives.bulbagarden.net/media/upload/4/45/E2_Booster_Scizor.jpg",
+  "https://archives.bulbagarden.net/media/upload/b/b4/E2_Booster_Entei.jpg",
+  "https://archives.bulbagarden.net/media/upload/0/08/E2_Booster_Tyranitar.jpg"
+ ],
+ "ecard3": [
+  "https://archives.bulbagarden.net/media/upload/a/a4/E3_Booster_Poliwrath.jpg",
+  "https://archives.bulbagarden.net/media/upload/9/9b/E3_Booster_Vaporeon.jpg",
+  "https://archives.bulbagarden.net/media/upload/b/b2/E3_Booster_Kabutops.jpg",
+  "https://archives.bulbagarden.net/media/upload/8/87/E3_Booster_Ho-Oh.jpg"
+ ],
+ "ex1": [
+  "https://archives.bulbagarden.net/media/upload/c/c1/EX1_Booster_Sceptile.jpg",
+  "https://archives.bulbagarden.net/media/upload/4/48/EX1_Booster_Mightyena.jpg",
+  "https://archives.bulbagarden.net/media/upload/2/25/EX1_Booster_Lairon.jpg",
+  "https://archives.bulbagarden.net/media/upload/4/4c/EX1_Booster_Manectric.jpg"
+ ],
+ "ex2": [
+  "https://archives.bulbagarden.net/media/upload/d/de/EX2_Booster_Shiftry.jpg",
+  "https://archives.bulbagarden.net/media/upload/e/eb/EX2_Booster_Zangoose.jpg",
+  "https://archives.bulbagarden.net/media/upload/e/e3/EX2_Booster_Seviper.jpg",
+  "https://archives.bulbagarden.net/media/upload/f/f9/EX2_Booster_Dusclops.jpg"
+ ],
+ "ex3": [
+  "https://archives.bulbagarden.net/media/upload/6/60/EX3_Booster_Absol.jpg",
+  "https://archives.bulbagarden.net/media/upload/b/ba/EX3_Booster_Latias.jpg",
+  "https://archives.bulbagarden.net/media/upload/e/e2/EX3_Booster_Latios.jpg",
+  "https://archives.bulbagarden.net/media/upload/6/62/EX3_Booster_Rayquaza.jpg"
+ ],
+ "ex4": [
+  "https://archives.bulbagarden.net/media/upload/d/d4/EX4_Booster_Houndoom.jpg",
+  "https://archives.bulbagarden.net/media/upload/4/47/EX4_Booster_Aggron.jpg",
+  "https://archives.bulbagarden.net/media/upload/c/c4/EX4_Booster_Sharpedo.jpg",
+  "https://archives.bulbagarden.net/media/upload/f/f9/EX4_Booster_Walrein.jpg"
+ ],
+ "ex5": [
+  "https://archives.bulbagarden.net/media/upload/8/89/EX5_Booster_Metagross.jpg",
+  "https://archives.bulbagarden.net/media/upload/f/f3/EX5_Booster_Regirock.jpg",
+  "https://archives.bulbagarden.net/media/upload/c/c5/EX5_Booster_Regice.jpg",
+  "https://archives.bulbagarden.net/media/upload/a/a6/EX5_Booster_Registeel.jpg"
+ ],
+ "ex6": [
+  "https://archives.bulbagarden.net/media/upload/f/fc/EX6_Booster_Venusaur.jpg",
+  "https://archives.bulbagarden.net/media/upload/3/3f/EX6_Booster_Charizard.jpg",
+  "https://archives.bulbagarden.net/media/upload/4/4a/EX6_Booster_Blastoise.jpg",
+  "https://archives.bulbagarden.net/media/upload/a/a1/EX6_Booster_Pikachu.jpg"
+ ],
+ "ex7": [
+  "https://archives.bulbagarden.net/media/upload/e/ed/EX7_Booster_Scyther.jpg",
+  "https://archives.bulbagarden.net/media/upload/8/89/EX7_Booster_Gyarados.jpg",
+  "https://archives.bulbagarden.net/media/upload/7/70/EX7_Booster_Mewtwo.jpg",
+  "https://archives.bulbagarden.net/media/upload/0/0a/EX7_Booster_Tyranitar.jpg"
+ ],
+ "ex8": [
+  "https://archives.bulbagarden.net/media/upload/2/25/EX8_Booster_Rayquaza.jpg",
+  "https://archives.bulbagarden.net/media/upload/0/0f/EX8_Booster_Deoxys_Normal.jpg",
+  "https://archives.bulbagarden.net/media/upload/1/1d/EX8_Booster_Deoxys_Attack.jpg",
+  "https://archives.bulbagarden.net/media/upload/1/15/EX8_Booster_Deoxys_Defense.jpg"
+ ],
+ "ex9": [
+  "https://archives.bulbagarden.net/media/upload/8/89/EX9_Booster_Kyogre.jpg",
+  "https://archives.bulbagarden.net/media/upload/2/2a/EX9_Booster_Groudon.jpg",
+  "https://archives.bulbagarden.net/media/upload/e/ef/EX9_Booster_Rayquaza.jpg",
+  "https://archives.bulbagarden.net/media/upload/8/84/EX9_Booster_Deoxys_Speed.jpg"
+ ],
+ "ex10": [
+  "https://archives.bulbagarden.net/media/upload/5/52/EX10_Booster_Typhlosion.jpg",
+  "https://archives.bulbagarden.net/media/upload/a/a1/EX10_Booster_Umbreon.jpg",
+  "https://archives.bulbagarden.net/media/upload/8/8f/EX10_Booster_Steelix.jpg",
+  "https://archives.bulbagarden.net/media/upload/9/90/EX10_Booster_Raikou.jpg"
+ ],
+ "ex11": [
+  "https://archives.bulbagarden.net/media/upload/1/17/EX11_Booster_Flareon.jpg",
+  "https://archives.bulbagarden.net/media/upload/c/c2/EX11_Booster_Dragonite.jpg",
+  "https://archives.bulbagarden.net/media/upload/5/55/EX11_Booster_Salamence.jpg",
+  "https://archives.bulbagarden.net/media/upload/4/48/EX11_Booster_Metagross.jpg"
+ ],
+ "ex12": [
+  "https://archives.bulbagarden.net/media/upload/8/83/EX12_Booster_Arcanine.jpg",
+  "https://archives.bulbagarden.net/media/upload/d/d0/EX12_Booster_Aerodactyl.jpg",
+  "https://archives.bulbagarden.net/media/upload/c/ce/EX12_Booster_Mew.jpg",
+  "https://archives.bulbagarden.net/media/upload/1/13/EX12_Booster_Banette.jpg"
+ ],
+ "ex13": [
+  "https://archives.bulbagarden.net/media/upload/f/f3/EX13_Booster_Gyarados.jpg",
+  "https://archives.bulbagarden.net/media/upload/e/ef/EX13_Booster_Kabutops.jpg",
+  "https://archives.bulbagarden.net/media/upload/e/e6/EX13_Booster_Mewtwo.jpg",
+  "https://archives.bulbagarden.net/media/upload/c/ce/EX13_Booster_Zangoose.jpg"
+ ],
+ "ex14": [
+  "https://archives.bulbagarden.net/media/upload/f/f4/EX14_Booster_Charizard.jpg",
+  "https://archives.bulbagarden.net/media/upload/a/a8/EX14_Booster_Blaziken.jpg",
+  "https://archives.bulbagarden.net/media/upload/2/28/EX14_Booster_Delcatty.jpg",
+  "https://archives.bulbagarden.net/media/upload/d/db/EX14_Booster_Jirachi.jpg"
+ ],
+ "ex15": [
+  "https://archives.bulbagarden.net/media/upload/8/8e/EX15_Booster_Nidoking.jpg",
+  "https://archives.bulbagarden.net/media/upload/8/82/EX15_Booster_Salamence.jpg",
+  "https://archives.bulbagarden.net/media/upload/2/26/EX15_Booster_Tyranitar.jpg",
+  "https://archives.bulbagarden.net/media/upload/8/82/EX15_Booster_Latias.jpg"
+ ],
+ "ex16": [
+  "https://archives.bulbagarden.net/media/upload/5/55/EX16_Booster_Raichu.jpg",
+  "https://archives.bulbagarden.net/media/upload/4/42/EX16_Booster_Aggron.jpg",
+  "https://archives.bulbagarden.net/media/upload/b/b4/EX16_Booster_Absol.jpg",
+  "https://archives.bulbagarden.net/media/upload/a/af/EX16_Booster_Walrein.jpg"
+ ],
+ "dp1": [
+  "https://archives.bulbagarden.net/media/upload/e/ee/DP1_Booster_Lucario.jpg",
+  "https://archives.bulbagarden.net/media/upload/d/d2/DP1_Booster_Electivire.jpg",
+  "https://archives.bulbagarden.net/media/upload/5/50/DP1_Booster_Dialga.jpg",
+  "https://archives.bulbagarden.net/media/upload/6/69/DP1_Booster_Palkia.jpg"
+ ],
+ "dp2": [
+  "https://archives.bulbagarden.net/media/upload/d/d6/DP2_Booster_Garchomp.jpg",
+  "https://archives.bulbagarden.net/media/upload/8/83/DP2_Booster_Toxicroak.jpg",
+  "https://archives.bulbagarden.net/media/upload/7/78/DP2_Booster_Magmortar.jpg",
+  "https://archives.bulbagarden.net/media/upload/4/4b/DP2_Booster_Uxie_Mesprit_Azelf.jpg"
+ ],
+ "dp3": [
+  "https://archives.bulbagarden.net/media/upload/d/da/DP3_Booster_Honchkrow.jpg",
+  "https://archives.bulbagarden.net/media/upload/c/c5/DP3_Booster_Roserade.jpg",
+  "https://archives.bulbagarden.net/media/upload/9/90/DP3_Booster_Weavile.jpg",
+  "https://archives.bulbagarden.net/media/upload/3/35/DP3_Booster_Gallade.jpg"
+ ],
+ "dp4": [
+  "https://archives.bulbagarden.net/media/upload/5/56/DP4_Booster_Dialga.jpg",
+  "https://archives.bulbagarden.net/media/upload/f/f9/DP4_Booster_Palkia.jpg",
+  "https://archives.bulbagarden.net/media/upload/f/f6/DP4_Booster_Cresselia.jpg",
+  "https://archives.bulbagarden.net/media/upload/c/c1/DP4_Booster_Darkrai.jpg"
+ ],
+ "dp5": [
+  "https://archives.bulbagarden.net/media/upload/5/55/DP5_Booster_Empoleon.jpg",
+  "https://archives.bulbagarden.net/media/upload/1/10/DP5_Booster_Garchomp.jpg",
+  "https://archives.bulbagarden.net/media/upload/b/b3/DP5_Booster_Hippowdon.jpg",
+  "https://archives.bulbagarden.net/media/upload/8/86/DP5_Booster_Darkrai.jpg"
+ ],
+ "dp6": [
+  "https://archives.bulbagarden.net/media/upload/f/f8/DP6_Booster_Luxray.jpg",
+  "https://archives.bulbagarden.net/media/upload/f/f3/DP6_Booster_Lucario.jpg",
+  "https://archives.bulbagarden.net/media/upload/6/6c/DP6_Booster_Rhyperior.jpg",
+  "https://archives.bulbagarden.net/media/upload/8/8d/DP6_Booster_Giratina.jpg"
+ ],
+ "dp7": [
+  "https://archives.bulbagarden.net/media/upload/1/1c/DP7_Booster_Torterra.jpg",
+  "https://archives.bulbagarden.net/media/upload/4/49/DP7_Booster_Infernape.jpg",
+  "https://archives.bulbagarden.net/media/upload/6/65/DP7_Booster_Dusknoir.jpg",
+  "https://archives.bulbagarden.net/media/upload/3/36/DP7_Booster_Regigigas.jpg"
+ ],
+ "pl1": [
+  "https://archives.bulbagarden.net/media/upload/d/df/PL1_Booster_Dialga.jpg",
+  "https://archives.bulbagarden.net/media/upload/5/56/PL1_Booster_Palkia.jpg",
+  "https://archives.bulbagarden.net/media/upload/6/65/PL1_Booster_Giratina.jpg",
+  "https://archives.bulbagarden.net/media/upload/c/c1/PL1_Booster_Shaymin.jpg"
+ ],
+ "pl2": [
+  "https://archives.bulbagarden.net/media/upload/6/6f/PL2_Booster_Scizor.jpg",
+  "https://archives.bulbagarden.net/media/upload/e/e5/PL2_Booster_Houndoom.jpg",
+  "https://archives.bulbagarden.net/media/upload/0/01/PL2_Booster_Leafeon.jpg",
+  "https://archives.bulbagarden.net/media/upload/5/52/PL2_Booster_Rotom.jpg"
+ ],
+ "pl3": [
+  "https://archives.bulbagarden.net/media/upload/2/25/PL3_Booster_Charizard.jpg",
+  "https://archives.bulbagarden.net/media/upload/d/d8/PL3_Booster_Absol.jpg",
+  "https://archives.bulbagarden.net/media/upload/6/68/PL3_Booster_Rayquaza.jpg",
+  "https://archives.bulbagarden.net/media/upload/3/3c/PL3_Booster_Garchomp.jpg"
+ ],
+ "pl4": [
+  "https://archives.bulbagarden.net/media/upload/8/87/PL4_Booster_Zapdos.jpg",
+  "https://archives.bulbagarden.net/media/upload/7/71/PL4_Booster_Salamence.jpg",
+  "https://archives.bulbagarden.net/media/upload/8/8c/PL4_Booster_Arceus_Grass.jpg",
+  "https://archives.bulbagarden.net/media/upload/3/32/PL4_Booster_Arceus_Water.jpg"
+ ],
+ "hgss1": [
+  "https://archives.bulbagarden.net/media/upload/9/90/HS1_Booster_Ampharos.jpg",
+  "https://archives.bulbagarden.net/media/upload/f/f1/HS1_Booster_Donphan.jpg",
+  "https://archives.bulbagarden.net/media/upload/5/5d/HS1_Booster_Lugia.jpg",
+  "https://archives.bulbagarden.net/media/upload/1/12/HS1_Booster_Ho-Oh.jpg"
+ ],
+ "hgss2": [
+  "https://archives.bulbagarden.net/media/upload/1/18/HS2_Booster_Crobat.jpg",
+  "https://archives.bulbagarden.net/media/upload/b/be/HS2_Booster_Raikou.jpg",
+  "https://archives.bulbagarden.net/media/upload/4/47/HS2_Booster_Entei.jpg",
+  "https://archives.bulbagarden.net/media/upload/9/94/HS2_Booster_Suicune.jpg"
+ ],
+ "hgss3": [
+  "https://archives.bulbagarden.net/media/upload/e/e3/HS3_Booster_Jolteon.jpg",
+  "https://archives.bulbagarden.net/media/upload/f/f1/HS3_Booster_Skarmory.jpg",
+  "https://archives.bulbagarden.net/media/upload/8/83/HS3_Booster_Houndoom.jpg",
+  "https://archives.bulbagarden.net/media/upload/c/ce/HS3_Booster_Rayquaza.jpg"
+ ],
+ "hgss4": [
+  "https://archives.bulbagarden.net/media/upload/9/9d/HS4_Booster_Electivire.jpg",
+  "https://archives.bulbagarden.net/media/upload/b/ba/HS4_Booster_Magmortar.jpg",
+  "https://archives.bulbagarden.net/media/upload/d/dd/HS4_Booster_Dialga.jpg",
+  "https://archives.bulbagarden.net/media/upload/f/f3/HS4_Booster_Palkia.jpg"
+ ],
+ "col1": [
+  "https://archives.bulbagarden.net/media/upload/5/5b/CL_Booster_Lugia.jpg",
+  "https://archives.bulbagarden.net/media/upload/5/5a/CL_Booster_Kyogre.jpg",
+  "https://archives.bulbagarden.net/media/upload/7/79/CL_Booster_Groudon.jpg",
+  "https://archives.bulbagarden.net/media/upload/0/05/CL_Booster_Deoxys.jpg"
+ ],
+ "bw1": [
+  "https://archives.bulbagarden.net/media/upload/7/7e/BW1_Booster_Zebstrika.jpg",
+  "https://archives.bulbagarden.net/media/upload/8/8f/BW1_Booster_Zoroark.jpg",
+  "https://archives.bulbagarden.net/media/upload/e/e6/BW1_Booster_Reshiram.jpg",
+  "https://archives.bulbagarden.net/media/upload/4/43/BW1_Booster_Zekrom.jpg"
+ ],
+ "bw2": [
+  "https://archives.bulbagarden.net/media/upload/e/ea/BW2_Booster_Darmanitan.jpg",
+  "https://archives.bulbagarden.net/media/upload/f/f2/BW2_Booster_Braviary.jpg",
+  "https://archives.bulbagarden.net/media/upload/f/f3/BW2_Booster_Cobalion.jpg",
+  "https://archives.bulbagarden.net/media/upload/3/35/BW2_Booster_Tornadus.jpg"
+ ],
+ "bw3": [
+  "https://archives.bulbagarden.net/media/upload/9/96/BW3_Booster_Victini.jpg",
+  "https://archives.bulbagarden.net/media/upload/e/ea/BW3_Booster_Druddigon.jpg",
+  "https://archives.bulbagarden.net/media/upload/8/83/BW3_Booster_Hydreigon.jpg",
+  "https://archives.bulbagarden.net/media/upload/c/c1/BW3_Booster_Kyurem.jpg"
+ ],
+ "bw4": [
+  "https://archives.bulbagarden.net/media/upload/f/f2/BW4_Booster_Mewtwo.jpg",
+  "https://archives.bulbagarden.net/media/upload/5/50/BW4_Booster_Regigigas.jpg",
+  "https://archives.bulbagarden.net/media/upload/5/5e/BW4_Booster_Reshiram.jpg",
+  "https://archives.bulbagarden.net/media/upload/0/07/BW4_Booster_Zekrom.jpg"
+ ],
+ "bw5": [
+  "https://archives.bulbagarden.net/media/upload/f/f4/BW5_Booster_Venusaur.jpg",
+  "https://archives.bulbagarden.net/media/upload/b/bb/BW5_Booster_Darkrai.jpg",
+  "https://archives.bulbagarden.net/media/upload/5/57/BW5_Booster_Excadrill.jpg",
+  "https://archives.bulbagarden.net/media/upload/3/36/BW5_Booster_Scrafty.jpg"
+ ],
+ "bw6": [
+  "https://archives.bulbagarden.net/media/upload/4/47/BW6_Booster_Gyarados.jpg",
+  "https://archives.bulbagarden.net/media/upload/3/35/BW6_Booster_Rayquaza.jpg",
+  "https://archives.bulbagarden.net/media/upload/4/44/BW6_Booster_Giratina.jpg",
+  "https://archives.bulbagarden.net/media/upload/f/ff/BW6_Booster_Terrakion.jpg"
+ ],
+ "dv1": [
+  "https://archives.bulbagarden.net/media/upload/8/8c/Dragon_Vault_Booster_Dragonite.jpg",
+  "https://archives.bulbagarden.net/media/upload/b/b7/Dragon_Vault_Booster_Salamence.jpg",
+  "https://archives.bulbagarden.net/media/upload/7/7b/Dragon_Vault_Booster_Rayquaza.jpg",
+  "https://archives.bulbagarden.net/media/upload/4/41/Dragon_Vault_Booster_Haxorus.jpg",
+  "https://archives.bulbagarden.net/media/upload/0/03/Dragon_Vault_Booster_Druddigon.jpg"
+ ],
+ "bw7": [
+  "https://archives.bulbagarden.net/media/upload/f/f1/BW7_Booster_Landorus.jpg",
+  "https://archives.bulbagarden.net/media/upload/8/8f/BW7_Booster_Black_Kyurem.jpg",
+  "https://archives.bulbagarden.net/media/upload/6/6b/BW7_Booster_White_Kyurem.jpg",
+  "https://archives.bulbagarden.net/media/upload/b/b5/BW7_Booster_Keldeo.jpg"
+ ],
+ "bw8": [
+  "https://archives.bulbagarden.net/media/upload/7/7f/BW8_Booster_Articuno.jpg",
+  "https://archives.bulbagarden.net/media/upload/6/68/BW8_Booster_Lugia.jpg",
+  "https://archives.bulbagarden.net/media/upload/c/ca/BW8_Booster_Infernape.jpg",
+  "https://archives.bulbagarden.net/media/upload/1/17/BW8_Booster_Liepard.jpg"
+ ],
+ "bw9": [
+  "https://archives.bulbagarden.net/media/upload/6/66/BW9_Booster_Absol.jpg",
+  "https://archives.bulbagarden.net/media/upload/2/2c/BW9_Booster_Deoxys.jpg",
+  "https://archives.bulbagarden.net/media/upload/8/80/BW9_Booster_Bisharp.jpg",
+  "https://archives.bulbagarden.net/media/upload/d/d0/BW9_Booster_Thundurus.jpg"
+ ],
+ "bw10": [
+  "https://archives.bulbagarden.net/media/upload/c/ca/BW10_Booster_Porygon-Z.jpg",
+  "https://archives.bulbagarden.net/media/upload/c/c9/BW10_Booster_Dialga.jpg",
+  "https://archives.bulbagarden.net/media/upload/c/c0/BW10_Booster_Palkia.jpg",
+  "https://archives.bulbagarden.net/media/upload/e/e7/BW10_Booster_Genesect.jpg"
+ ],
+ "bw11": [
+  "https://archives.bulbagarden.net/media/upload/9/9d/BW11_Booster_Mewtwo.jpg",
+  "https://archives.bulbagarden.net/media/upload/d/d4/BW11_Booster_Reshiram.jpg",
+  "https://archives.bulbagarden.net/media/upload/7/71/BW11_Booster_Zekrom.jpg",
+  "https://archives.bulbagarden.net/media/upload/9/93/BW11_Booster_Genesect.jpg"
+ ],
+ "xy1": [
+  "https://archives.bulbagarden.net/media/upload/e/e4/XY1_Booster_Venusaur.jpg",
+  "https://archives.bulbagarden.net/media/upload/7/7d/XY1_Booster_Blastoise.jpg",
+  "https://archives.bulbagarden.net/media/upload/2/2e/XY1_Booster_Xerneas.jpg",
+  "https://archives.bulbagarden.net/media/upload/6/64/XY1_Booster_Yveltal.jpg"
+ ],
+ "xy2": [
+  "https://archives.bulbagarden.net/media/upload/8/8d/XY2_Booster_Charizard_X.jpg",
+  "https://archives.bulbagarden.net/media/upload/1/13/XY2_Booster_Charizard_Y.jpg",
+  "https://archives.bulbagarden.net/media/upload/6/6e/XY2_Booster_Kangaskhan.jpg",
+  "https://archives.bulbagarden.net/media/upload/2/21/XY2_Booster_Pyroar.jpg"
+ ],
+ "xy3": [
+  "https://archives.bulbagarden.net/media/upload/e/e5/XY3_Booster_Heracross.jpg",
+  "https://archives.bulbagarden.net/media/upload/d/d1/XY3_Booster_Lucario.jpg",
+  "https://archives.bulbagarden.net/media/upload/f/f1/XY3_Booster_Tyrantrum.jpg",
+  "https://archives.bulbagarden.net/media/upload/1/1c/XY3_Booster_Hawlucha.jpg"
+ ],
+ "xy4": [
+  "https://archives.bulbagarden.net/media/upload/0/0d/XY4_Booster_Gengar.jpg",
+  "https://archives.bulbagarden.net/media/upload/a/a0/XY4_Booster_Manectric.jpg",
+  "https://archives.bulbagarden.net/media/upload/8/81/XY4_Booster_Aegislash.jpg",
+  "https://archives.bulbagarden.net/media/upload/7/79/XY4_Booster_Diancie.jpg"
+ ],
+ "xy5": [
+  "https://archives.bulbagarden.net/media/upload/3/34/XY5_Booster_Gardevoir.jpg",
+  "https://archives.bulbagarden.net/media/upload/c/c4/XY5_Booster_Aggron.jpg",
+  "https://archives.bulbagarden.net/media/upload/6/63/XY5_Booster_Groudon.jpg",
+  "https://archives.bulbagarden.net/media/upload/c/c4/XY5_Booster_Kyogre.jpg"
+ ],
+ "dc1": [
+  "https://archives.bulbagarden.net/media/upload/e/e2/Double_Crisis_Booster_Groudon_Courtney.jpg",
+  "https://archives.bulbagarden.net/media/upload/d/d7/Double_Crisis_Booster_Kyogre_Shelly.jpg"
+ ],
+ "xy6": [
+  "https://archives.bulbagarden.net/media/upload/c/c3/XY6_Booster_Latios.jpg",
+  "https://archives.bulbagarden.net/media/upload/8/87/XY6_Booster_Rayquaza.jpg",
+  "https://archives.bulbagarden.net/media/upload/d/d0/XY6_Booster_Deoxys.jpg",
+  "https://archives.bulbagarden.net/media/upload/1/1e/XY6_Booster_Gallade.jpg"
+ ],
+ "xy7": [
+  "https://archives.bulbagarden.net/media/upload/2/2e/XY7_Booster_Tyranitar.jpg",
+  "https://archives.bulbagarden.net/media/upload/8/86/XY7_Booster_Groudon.jpg",
+  "https://archives.bulbagarden.net/media/upload/8/80/XY7_Booster_Rayquaza.jpg",
+  "https://archives.bulbagarden.net/media/upload/d/d2/XY7_Booster_Hoopa.jpg"
+ ],
+ "xy8": [
+  "https://archives.bulbagarden.net/media/upload/8/8f/XY8_Booster_Mewtwo_X.jpg",
+  "https://archives.bulbagarden.net/media/upload/c/ce/XY8_Booster_Mewtwo_Y.jpg",
+  "https://archives.bulbagarden.net/media/upload/9/97/XY8_Booster_Houndoom.jpg",
+  "https://archives.bulbagarden.net/media/upload/1/14/XY8_Booster_Zoroark.jpg"
+ ],
+ "xy9": [
+  "https://archives.bulbagarden.net/media/upload/0/05/XY9_Booster_Gyarados.jpg",
+  "https://archives.bulbagarden.net/media/upload/9/98/XY9_Booster_Scizor.jpg",
+  "https://archives.bulbagarden.net/media/upload/3/35/XY9_Booster_Luxray.jpg",
+  "https://archives.bulbagarden.net/media/upload/a/af/XY9_Booster_Greninja.jpg"
+ ],
+ "g1": [
+  "https://archives.bulbagarden.net/media/upload/8/82/Generations_Booster_Venusaur.jpg",
+  "https://archives.bulbagarden.net/media/upload/2/2b/Generations_Booster_Charizard.jpg",
+  "https://archives.bulbagarden.net/media/upload/6/67/Generations_Booster_Blastoise.jpg",
+  "https://archives.bulbagarden.net/media/upload/9/9f/Generations_Booster_Pikachu.jpg"
+ ],
+ "xy10": [
+  "https://archives.bulbagarden.net/media/upload/a/a1/XY10_Booster_Alakazam.jpg",
+  "https://archives.bulbagarden.net/media/upload/3/3a/XY10_Booster_Lugia.jpg",
+  "https://archives.bulbagarden.net/media/upload/e/e0/XY10_Booster_Delphox.jpg",
+  "https://archives.bulbagarden.net/media/upload/d/de/XY10_Booster_Zygarde.jpg"
+ ],
+ "xy11": [
+  "https://archives.bulbagarden.net/media/upload/d/d2/XY11_Booster_Gardevoir.jpg",
+  "https://archives.bulbagarden.net/media/upload/d/dd/XY11_Booster_Xerneas.jpg",
+  "https://archives.bulbagarden.net/media/upload/e/e0/XY11_Booster_Yveltal.jpg",
+  "https://archives.bulbagarden.net/media/upload/f/f0/XY11_Booster_Volcanion.jpg"
+ ],
+ "xy12": [
+  "https://archives.bulbagarden.net/media/upload/d/d7/XY12_Booster_Venusaur.jpg",
+  "https://archives.bulbagarden.net/media/upload/5/5c/XY12_Booster_Charizard.jpg",
+  "https://archives.bulbagarden.net/media/upload/7/77/XY12_Booster_Blastoise.jpg",
+  "https://archives.bulbagarden.net/media/upload/a/a2/XY12_Booster_Raichu.jpg"
+ ],
+ "sm1": [
+  "https://archives.bulbagarden.net/media/upload/5/59/SM1_Booster_Decidueye.jpg",
+  "https://archives.bulbagarden.net/media/upload/5/57/SM1_Booster_Incineroar.jpg",
+  "https://archives.bulbagarden.net/media/upload/d/d4/SM1_Booster_Primarina.jpg",
+  "https://archives.bulbagarden.net/media/upload/7/76/SM1_Booster_Solgaleo.jpg",
+  "https://archives.bulbagarden.net/media/upload/d/d1/SM1_Booster_Lunala.jpg"
+ ],
+ "sm2": [
+  "https://archives.bulbagarden.net/media/upload/0/0c/SM2_Booster_Ninetales.jpg",
+  "https://archives.bulbagarden.net/media/upload/b/b1/SM2_Booster_Lycanroc.jpg",
+  "https://archives.bulbagarden.net/media/upload/6/68/SM2_Booster_Kommo-o.jpg",
+  "https://archives.bulbagarden.net/media/upload/3/36/SM2_Booster_Tapu_Koko.jpg"
+ ],
+ "sm3": [
+  "https://archives.bulbagarden.net/media/upload/9/96/SM3_Booster_Ho-Oh.jpg",
+  "https://archives.bulbagarden.net/media/upload/3/37/SM3_Booster_Tapu_Fini.jpg",
+  "https://archives.bulbagarden.net/media/upload/c/c3/SM3_Booster_Necrozma.jpg",
+  "https://archives.bulbagarden.net/media/upload/8/88/SM3_Booster_Marshadow.jpg"
+ ],
+ "sm35": [
+  "https://archives.bulbagarden.net/media/upload/7/70/Shining_Legends_Booster_Mewtwo.jpg",
+  "https://archives.bulbagarden.net/media/upload/d/db/Shining_Legends_Booster_Mew.jpg",
+  "https://archives.bulbagarden.net/media/upload/6/68/Shining_Legends_Booster_Rayquaza.jpg",
+  "https://archives.bulbagarden.net/media/upload/6/66/Shining_Legends_Booster_Genesect.jpg"
+ ],
+ "sm4": [
+  "https://archives.bulbagarden.net/media/upload/a/a8/SM4_Booster_Silvally.jpg",
+  "https://archives.bulbagarden.net/media/upload/8/83/SM4_Booster_Buzzwole.jpg",
+  "https://archives.bulbagarden.net/media/upload/d/d8/SM4_Booster_Kartana.jpg",
+  "https://archives.bulbagarden.net/media/upload/f/f8/SM4_Booster_Guzzlord.jpg"
+ ],
+ "sm5": [
+  "https://archives.bulbagarden.net/media/upload/3/35/SM5_Booster_Leafeon.jpg",
+  "https://archives.bulbagarden.net/media/upload/8/84/SM5_Booster_Giratina.jpg",
+  "https://archives.bulbagarden.net/media/upload/3/3a/SM5_Booster_Dusk_Mane_Necrozma.jpg",
+  "https://archives.bulbagarden.net/media/upload/c/c8/SM5_Booster_Dawn_Wings_Necrozma.jpg"
+ ],
+ "sm6": [
+  "https://archives.bulbagarden.net/media/upload/c/cc/SM6_Booster_Greninja.jpg",
+  "https://archives.bulbagarden.net/media/upload/8/8e/SM6_Booster_Zygarde.jpg",
+  "https://archives.bulbagarden.net/media/upload/a/a2/SM6_Booster_Necrozma.jpg",
+  "https://archives.bulbagarden.net/media/upload/9/98/SM6_Booster_Naganadel.jpg"
+ ],
+ "sm7": [
+  "https://archives.bulbagarden.net/media/upload/f/fc/SM7_Booster_Blaziken.jpg",
+  "https://archives.bulbagarden.net/media/upload/3/3f/SM7_Booster_Rayquaza.jpg",
+  "https://archives.bulbagarden.net/media/upload/d/d2/SM7_Booster_Jirachi.jpg",
+  "https://archives.bulbagarden.net/media/upload/4/49/SM7_Booster_Stakataka.jpg"
+ ],
+ "sm75": [
+  "https://archives.bulbagarden.net/media/upload/2/2b/Dragon_Majesty_Booster_Charizard.jpg",
+  "https://archives.bulbagarden.net/media/upload/7/7f/Dragon_Majesty_Booster_Dragonite.jpg",
+  "https://archives.bulbagarden.net/media/upload/a/a3/Dragon_Majesty_Booster_Salamence.jpg",
+  "https://archives.bulbagarden.net/media/upload/9/9e/Dragon_Majesty_Booster_Reshiram.jpg"
+ ],
+ "sm8": [
+  "https://archives.bulbagarden.net/media/upload/6/6a/SM8_Booster_Lugia.jpg",
+  "https://archives.bulbagarden.net/media/upload/b/b9/SM8_Booster_Celebi.jpg",
+  "https://archives.bulbagarden.net/media/upload/d/d0/SM8_Booster_Blacephalon.jpg",
+  "https://archives.bulbagarden.net/media/upload/f/fd/SM8_Booster_Zeraora.jpg"
+ ],
+ "sm9": [
+  "https://archives.bulbagarden.net/media/upload/8/8e/SM9_Booster_Venusaur_Celebi.jpg",
+  "https://archives.bulbagarden.net/media/upload/a/ae/SM9_Booster_Pikachu_Zekrom.jpg",
+  "https://archives.bulbagarden.net/media/upload/6/66/SM9_Booster_Gengar_Mimikyu.jpg",
+  "https://archives.bulbagarden.net/media/upload/b/b5/SM9_Booster_Eevee_Snorlax.jpg"
+ ],
+ "det1": [
+  "https://archives.bulbagarden.net/media/upload/c/c7/Detective_Pikachu_Booster.jpg"
+ ],
+ "sm10": [
+  "https://archives.bulbagarden.net/media/upload/e/e9/SM10_Booster_Charizard_Reshiram.jpg",
+  "https://archives.bulbagarden.net/media/upload/5/59/SM10_Booster_Machamp_Marshadow.jpg",
+  "https://archives.bulbagarden.net/media/upload/1/10/SM10_Booster_Gardevoir_Sylveon.jpg",
+  "https://archives.bulbagarden.net/media/upload/8/86/SM10_Booster_Lucario_Melmetal.jpg"
+ ],
+ "sm11": [
+  "https://archives.bulbagarden.net/media/upload/a/aa/SM11_Booster_Mewtwo_Mew.jpg",
+  "https://archives.bulbagarden.net/media/upload/a/a0/SM11_Booster_Espeon_Deoxys.jpg",
+  "https://archives.bulbagarden.net/media/upload/1/1f/SM11_Booster_Umbreon_Darkrai.jpg",
+  "https://archives.bulbagarden.net/media/upload/a/aa/SM11_Booster_Garchomp_Giratina.jpg"
+ ],
+ "sm115": [
+  "https://archives.bulbagarden.net/media/upload/2/2b/Hidden_Fates_Booster_Charizard.jpg",
+  "https://archives.bulbagarden.net/media/upload/3/33/Hidden_Fates_Booster_Legendary_Birds.jpg",
+  "https://archives.bulbagarden.net/media/upload/6/66/Hidden_Fates_Booster_Mewtwo.jpg",
+  "https://archives.bulbagarden.net/media/upload/1/12/Hidden_Fates_Booster_Mew.jpg"
+ ],
+ "sm12": [
+  "https://archives.bulbagarden.net/media/upload/1/16/SM12_Booster_Blastoise_Piplup.jpg",
+  "https://archives.bulbagarden.net/media/upload/8/8d/SM12_Booster_Cleffa_Igglybuff_Togepi.jpg",
+  "https://archives.bulbagarden.net/media/upload/6/63/SM12_Booster_Dialga_Palkia_Arceus.jpg",
+  "https://archives.bulbagarden.net/media/upload/b/b2/SM12_Booster_Solgaleo_Lunala.jpg"
+ ],
+ "swsh1": [
+  "https://archives.bulbagarden.net/media/upload/c/c7/SWSH1_Booster_Zacian.jpg",
+  "https://archives.bulbagarden.net/media/upload/a/ad/SWSH1_Booster_Zamazenta.jpg",
+  "https://archives.bulbagarden.net/media/upload/d/db/SWSH1_Booster_Gigantamax_Lapras.jpg",
+  "https://archives.bulbagarden.net/media/upload/e/ee/SWSH1_Booster_Gigantamax_Snorlax.jpg"
+ ],
+ "swsh2": [
+  "https://archives.bulbagarden.net/media/upload/7/7f/SWSH2_Booster_Gigantamax_Toxtricity.jpg",
+  "https://archives.bulbagarden.net/media/upload/d/d7/SWSH2_Booster_Rillaboom.jpg",
+  "https://archives.bulbagarden.net/media/upload/7/78/SWSH2_Booster_Cinderace.jpg",
+  "https://archives.bulbagarden.net/media/upload/e/eb/SWSH2_Booster_Inteleon.jpg"
+ ],
+ "swsh3": [
+  "https://archives.bulbagarden.net/media/upload/4/4d/SWSH3_Booster_Gigantamax_Charizard.jpg",
+  "https://archives.bulbagarden.net/media/upload/e/e8/SWSH3_Booster_Gigantamax_Centiskorch.jpg",
+  "https://archives.bulbagarden.net/media/upload/a/aa/SWSH3_Booster_Gigantamax_Grimmsnarl.jpg",
+  "https://archives.bulbagarden.net/media/upload/1/11/SWSH3_Booster_Eternamax_Eternatus.jpg"
+ ],
+ "swsh35": [
+  "https://archives.bulbagarden.net/media/upload/a/a9/Champion_Path_Booster_Gardevoir.jpg",
+  "https://archives.bulbagarden.net/media/upload/c/c5/Champion_Path_Booster_Gigantamax_Drednaw.jpg",
+  "https://archives.bulbagarden.net/media/upload/4/4b/Champion_Path_Booster_Obstagoon.jpg",
+  "https://archives.bulbagarden.net/media/upload/f/f0/Champion_Path_Booster_Gigantamax_Alcremie.jpg"
+ ],
+ "swsh4": [
+  "https://archives.bulbagarden.net/media/upload/f/ff/SWSH4_Booster_Gigantamax_Pikachu.jpg",
+  "https://archives.bulbagarden.net/media/upload/6/68/SWSH4_Booster_Celebi.jpg",
+  "https://archives.bulbagarden.net/media/upload/1/15/SWSH4_Booster_Gigantamax_Orbeetle.jpg",
+  "https://archives.bulbagarden.net/media/upload/a/ab/SWSH4_Booster_Zarude.jpg"
+ ],
+ "swsh45": [
+  "https://archives.bulbagarden.net/media/upload/b/ba/Shining_Fates_Booster_Shiny_Charizard.jpg",
+  "https://archives.bulbagarden.net/media/upload/d/d5/Shining_Fates_Booster_Shiny_Corviknight.jpg",
+  "https://archives.bulbagarden.net/media/upload/d/d3/Shining_Fates_Booster_Shiny_Toxtricity.jpg",
+  "https://archives.bulbagarden.net/media/upload/e/ed/Shining_Fates_Booster_Shiny_Dragapult.jpg"
+ ],
+ "swsh5": [
+  "https://archives.bulbagarden.net/media/upload/1/1f/SWSH5_Booster_Tyranitar.jpg",
+  "https://archives.bulbagarden.net/media/upload/0/01/SWSH5_Booster_Empoleon.jpg",
+  "https://archives.bulbagarden.net/media/upload/6/6b/SWSH5_Booster_Single_Strike_Urshifu.jpg",
+  "https://archives.bulbagarden.net/media/upload/8/85/SWSH5_Booster_Rapid_Strike_Urshifu.jpg"
+ ],
+ "swsh6": [
+  "https://archives.bulbagarden.net/media/upload/9/99/SWSH6_Booster_Galarian_Articuno_copy.jpg",
+  "https://archives.bulbagarden.net/media/upload/1/16/SWSH6_Booster_Galarian_Zapdos_copy.jpg",
+  "https://archives.bulbagarden.net/media/upload/7/79/SWSH6_Booster_Galarian_Moltres_copy.jpg",
+  "https://archives.bulbagarden.net/media/upload/0/0e/SWSH6_Booster_Ice_Rider_Calyrex_copy.jpg",
+  "https://archives.bulbagarden.net/media/upload/0/04/SWSH6_Booster_Shadow_Rider_Calyrex_copy.jpg"
+ ],
+ "swsh7": [
+  "https://archives.bulbagarden.net/media/upload/5/5b/SWSH7_Booster_Umbreon.jpg",
+  "https://archives.bulbagarden.net/media/upload/a/a5/SWSH7_Booster_Rayquaza.jpg",
+  "https://archives.bulbagarden.net/media/upload/9/95/SWSH7_Booster_Sylveon.jpg",
+  "https://archives.bulbagarden.net/media/upload/2/28/SWSH7_Booster_Gigantamax_Duraludon.jpg"
+ ],
+ "cel25": [
+  "https://archives.bulbagarden.net/media/upload/b/b9/Celebrations_Booster.jpg"
+ ],
+ "swsh8": [
+  "https://archives.bulbagarden.net/media/upload/5/50/SWSH8_Booster_Gigantamax_Gengar.jpg",
+  "https://archives.bulbagarden.net/media/upload/d/d5/SWSH8_Booster_Mew.jpg",
+  "https://archives.bulbagarden.net/media/upload/1/1f/SWSH8_Booster_Genesect.jpg",
+  "https://archives.bulbagarden.net/media/upload/4/4e/SWSH8_Booster_Boltund.jpg"
+ ],
+ "swsh9": [
+  "https://archives.bulbagarden.net/media/upload/4/4f/SWSH9_Booster_Charizard.jpg",
+  "https://archives.bulbagarden.net/media/upload/b/b1/SWSH9_Booster_Shaymin.jpg",
+  "https://archives.bulbagarden.net/media/upload/c/ce/SWSH9_Booster_Arceus.jpg",
+  "https://archives.bulbagarden.net/media/upload/8/8a/SWSH9_Booster_Whimsicott.jpg"
+ ],
+ "swsh10": [
+  "https://archives.bulbagarden.net/media/upload/b/be/SWSH10_Booster_Hisuian_Decidueye.jpg",
+  "https://archives.bulbagarden.net/media/upload/6/66/SWSH10_Booster_Hisuian_Typhlosion.jpg",
+  "https://archives.bulbagarden.net/media/upload/a/ac/SWSH10_Booster_Hisuian_Samurott.jpg",
+  "https://archives.bulbagarden.net/media/upload/b/b5/SWSH10_Booster_Origin_Dialga.jpg",
+  "https://archives.bulbagarden.net/media/upload/7/77/SWSH10_Booster_Origin_Palkia.jpg"
+ ],
+ "pgo": [
+  "https://archives.bulbagarden.net/media/upload/b/b6/Pok%C3%A9mon_GO_Booster.jpg"
+ ],
+ "swsh11": [
+  "https://archives.bulbagarden.net/media/upload/7/78/SWSH11_Booster_Enamorus.jpg",
+  "https://archives.bulbagarden.net/media/upload/b/b6/SWSH11_Booster_Hisuian_Zoroark.jpg",
+  "https://archives.bulbagarden.net/media/upload/a/a1/SWSH11_Booster_Origin_Forme_Giratina.jpg",
+  "https://archives.bulbagarden.net/media/upload/1/19/SWSH11_Booster_Radiant_Gardevoir.jpg"
+ ],
+ "swsh12": [
+  "https://archives.bulbagarden.net/media/upload/c/cf/SWSH12_Booster_Alolan_Vulpix.jpg",
+  "https://archives.bulbagarden.net/media/upload/2/2b/SWSH12_Booster_Lugia.jpg",
+  "https://archives.bulbagarden.net/media/upload/a/ae/SWSH12_Booster_Regieleki.jpg",
+  "https://archives.bulbagarden.net/media/upload/d/dd/SWSH12_Booster_Regidrago.jpg"
+ ],
+ "swsh12pt5": [
+  "https://archives.bulbagarden.net/media/upload/d/dd/Crown_Zenith_Booster.jpg"
+ ],
+ "sv1": [
+  "https://archives.bulbagarden.net/media/upload/a/a5/SV1_Booster_Gyarados.png",
+  "https://archives.bulbagarden.net/media/upload/5/58/SV1_Booster_Partners.png",
+  "https://archives.bulbagarden.net/media/upload/2/2e/SV1_Booster_Koraidon.png",
+  "https://archives.bulbagarden.net/media/upload/6/63/SV1_Booster_Miraidon.png"
+ ],
+ "sv2": [
+  "https://archives.bulbagarden.net/media/upload/0/0b/SV2_Booster_Meowscarada.png",
+  "https://archives.bulbagarden.net/media/upload/e/ed/SV2_Booster_Skeledirge.png",
+  "https://archives.bulbagarden.net/media/upload/f/f2/SV2_Booster_Quaquaval.png",
+  "https://archives.bulbagarden.net/media/upload/c/c0/SV2_Booster_Chien-Pao.png",
+  "https://archives.bulbagarden.net/media/upload/7/72/SV2_Booster_Ting-Lu.png"
+ ],
+ "sv3": [
+  "https://archives.bulbagarden.net/media/upload/5/52/SV3_Booster_Charizard.png",
+  "https://archives.bulbagarden.net/media/upload/2/20/SV3_Booster_Dragonite.png",
+  "https://archives.bulbagarden.net/media/upload/a/a9/SV3_Booster_Tyranitar.png",
+  "https://archives.bulbagarden.net/media/upload/a/ac/SV3_Booster_Revavroom.png"
+ ],
+ "sv3pt5": [
+  "https://archives.bulbagarden.net/media/upload/2/24/151_Booster.png"
+ ],
+ "sv4": [
+  "https://archives.bulbagarden.net/media/upload/8/8e/SV4_Booster_Garchomp.png",
+  "https://archives.bulbagarden.net/media/upload/5/51/SV4_Booster_Armarouge.png",
+  "https://archives.bulbagarden.net/media/upload/9/95/SV4_Booster_Roaring_Moon.png",
+  "https://archives.bulbagarden.net/media/upload/3/3d/SV4_Booster_Iron_Valiant.png"
+ ],
+ "sv4pt5": [
+  "https://archives.bulbagarden.net/media/upload/2/2e/Paldean_Fates_Booster_Pikachu.png",
+  "https://archives.bulbagarden.net/media/upload/0/08/Paldean_Fates_Booster_Ceruledge.png",
+  "https://archives.bulbagarden.net/media/upload/c/c6/Paldean_Fates_Booster_Tinkaton.png",
+  "https://archives.bulbagarden.net/media/upload/7/7b/Paldean_Fates_Booster_Dondozo.png"
+ ],
+ "sv5": [
+  "https://archives.bulbagarden.net/media/upload/d/d7/SV5_Booster_Walking_Wake.png",
+  "https://archives.bulbagarden.net/media/upload/8/88/SV5_Booster_Iron_Leaves.png",
+  "https://archives.bulbagarden.net/media/upload/3/37/SV5_Booster_Raging_Bolt.png",
+  "https://archives.bulbagarden.net/media/upload/3/3e/SV5_Booster_Iron_Crown.png"
+ ],
+ "sv6": [
+  "https://archives.bulbagarden.net/media/upload/a/a0/SV6_Booster_Ogerpon.png",
+  "https://archives.bulbagarden.net/media/upload/c/c6/SV6_Booster_Ursaluna.png",
+  "https://archives.bulbagarden.net/media/upload/8/83/SV6_Booster_Sinistcha.png",
+  "https://archives.bulbagarden.net/media/upload/f/f4/SV6_Booster_Dragapult.png"
+ ],
+ "sv6pt5": [
+  "https://archives.bulbagarden.net/media/upload/3/31/Shrouded_Fable_Booster_Okidogi.png",
+  "https://archives.bulbagarden.net/media/upload/0/0c/Shrouded_Fable_Booster_Munkidori.png",
+  "https://archives.bulbagarden.net/media/upload/b/b6/Shrouded_Fable_Booster_Fezandipiti.png",
+  "https://archives.bulbagarden.net/media/upload/7/7b/Shrouded_Fable_Booster_Pecharunt.png"
+ ],
+ "sv7": [
+  "https://archives.bulbagarden.net/media/upload/4/46/SV7_Booster_Lapras.png",
+  "https://archives.bulbagarden.net/media/upload/d/d2/SV7_Booster_Galvantula.png",
+  "https://archives.bulbagarden.net/media/upload/a/ac/SV7_Booster_Cinderace.png",
+  "https://archives.bulbagarden.net/media/upload/8/8e/SV7_Booster_Terapagos.png"
+ ],
+ "sv8": [
+  "https://archives.bulbagarden.net/media/upload/8/8b/SV8_Booster_Pikachu.png",
+  "https://archives.bulbagarden.net/media/upload/9/96/SV8_Booster_Alolan_Exeggutor.png",
+  "https://archives.bulbagarden.net/media/upload/0/08/SV8_Booster_Latias.png",
+  "https://archives.bulbagarden.net/media/upload/4/4b/SV8_Booster_Archaludon.png"
+ ],
+ "sv8pt5": [
+  "https://archives.bulbagarden.net/media/upload/5/53/Prismatic_Evolutions_Booster_Eevee_Sylveon.png",
+  "https://archives.bulbagarden.net/media/upload/8/80/Prismatic_Evolutions_Booster_Vaporeon_Jolteon_Flareon.png",
+  "https://archives.bulbagarden.net/media/upload/8/8c/Prismatic_Evolutions_Booster_Espeon_Umbreon.png",
+  "https://archives.bulbagarden.net/media/upload/f/f1/Prismatic_Evolutions_Booster_Leafeon_Glaceon.png"
+ ],
+ "sv9": [
+  "https://archives.bulbagarden.net/media/upload/e/e0/SV9_Booster_N_Zoroark.png",
+  "https://archives.bulbagarden.net/media/upload/b/b3/SV9_Booster_Iono_Bellibolt.png",
+  "https://archives.bulbagarden.net/media/upload/1/16/SV9_Booster_Lillie_Clefairy.png",
+  "https://archives.bulbagarden.net/media/upload/4/40/SV9_Booster_Hop_Zacian.png"
+ ],
+ "sv10": [
+  "https://archives.bulbagarden.net/media/upload/f/f1/SV10_Booster_Giovanni_Mewtwo.png",
+  "https://archives.bulbagarden.net/media/upload/2/24/SV10_Booster_Team_Rocket.png",
+  "https://archives.bulbagarden.net/media/upload/e/e2/SV10_Booster_Cynthia_Garchomp.png",
+  "https://archives.bulbagarden.net/media/upload/3/3b/SV10_Booster_Ethan_Ho-Oh.png"
+ ],
+ "zsv10pt5": [
+  "https://archives.bulbagarden.net/media/upload/3/3f/SV10.5_BLK_Booster_EN.png"
+ ],
+ "rsv10pt5": [
+  "https://archives.bulbagarden.net/media/upload/3/32/SV10.5_WHT_Booster_EN.png"
+ ],
+ "me1": [
+  "https://archives.bulbagarden.net/media/upload/f/fd/ME1_Booster_Mega_Venusaur.png",
+  "https://archives.bulbagarden.net/media/upload/b/b6/ME1_Booster_Mega_Kangaskhan.png",
+  "https://archives.bulbagarden.net/media/upload/c/c4/ME1_Booster_Mega_Gardevoir.png",
+  "https://archives.bulbagarden.net/media/upload/1/12/ME1_Booster_Mega_Lucario.png"
+ ],
+ "me2": [
+  "https://archives.bulbagarden.net/media/upload/9/99/ME2_Booster_Mega_Charizard_X.png",
+  "https://archives.bulbagarden.net/media/upload/b/b9/ME2_Booster_Mega_Gengar.png",
+  "https://archives.bulbagarden.net/media/upload/8/85/ME2_Booster_Mega_Heracross.png",
+  "https://archives.bulbagarden.net/media/upload/c/c7/ME2_Booster_Mega_Lopunny.png"
+ ],
+ "me2pt5": [
+  "https://archives.bulbagarden.net/media/upload/1/1b/Ascended_Heroes_Booster.png"
+ ],
+ "me3": [
+  "https://archives.bulbagarden.net/media/upload/9/94/ME3_Booster_Mega_Clefable.png",
+  "https://archives.bulbagarden.net/media/upload/0/03/ME3_Booster_Meowth.png",
+  "https://archives.bulbagarden.net/media/upload/c/c6/ME3_Booster_Mega_Starmie.png",
+  "https://archives.bulbagarden.net/media/upload/3/34/ME3_Booster_Mega_Zygarde.png"
+ ],
+ "me4": [
+  "https://archives.bulbagarden.net/media/upload/1/19/ME4_Booster_Mega_Greninja.png",
+  "https://archives.bulbagarden.net/media/upload/2/2c/ME4_Booster_Mega_Floette.png",
+  "https://archives.bulbagarden.net/media/upload/1/10/ME4_Booster_Mega_Pyroar.png",
+  "https://archives.bulbagarden.net/media/upload/8/87/ME4_Booster_Mega_Dragalge.png"
+ ],
+ "me5": [
+  "https://archives.bulbagarden.net/media/upload/a/ae/ME5_Booster_Mega_Darkrai.png",
+  "https://archives.bulbagarden.net/media/upload/8/8c/ME5_Booster_Mega_Chandelure.png",
+  "https://archives.bulbagarden.net/media/upload/3/3b/ME5_Booster_Mega_Excadrill.png",
+  "https://archives.bulbagarden.net/media/upload/f/f8/ME5_Booster_Mega_Zeraora.png"
+ ],
+ "me55": [
+  "https://archives.bulbagarden.net/media/upload/4/47/30th_Celebration_Booster.png"
+ ],
+ "me6": [
+  "https://archives.bulbagarden.net/media/upload/9/9c/ME6_Booster_Mega_Rayquaza.png",
+  "https://archives.bulbagarden.net/media/upload/9/98/ME6_Booster_Mega_Golurk.png",
+  "https://archives.bulbagarden.net/media/upload/1/15/ME6_Booster_Mega_Malamar.png",
+  "https://archives.bulbagarden.net/media/upload/9/9d/ME6_Booster_Mega_Golisopod.png"
+ ]
+}
