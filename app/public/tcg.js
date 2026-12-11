@@ -640,7 +640,7 @@ if (typeof document !== 'undefined') (function () {
 .tcgsetname { display: flex; flex-direction: column; }
 .tcgbar { height: 6px; border-radius: 4px; background: rgba(127,127,127,.25); overflow: hidden; }
 .tcgbar i { display: block; height: 100%; background: linear-gradient(90deg, #58d858, #f8d030); }
-.tcgsetbtns { display: flex; gap: 6px; } .tcgsetbtns .primary { flex: 1; }
+.tcgsetbtns { display: flex; gap: 6px; } .tcgsetbtns button { white-space: nowrap; padding-left: 10px; padding-right: 10px; } .tcgsetbtns .primary { flex: 1; }
 .tcgbinderbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
 .tcgbinderbar select { max-width: 320px; }
 .tcggrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
@@ -699,7 +699,7 @@ if (typeof document !== 'undefined') (function () {
 .tcgtradesum > span { font-size: 22px; }
 .tcgshow { display: flex; gap: 8px; margin-top: 6px; } .tcgshow img { width: 30%; max-width: 140px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,.35); }
 .gbest { width: 26px; vertical-align: middle; border-radius: 2px; }
-@media (max-width: 600px) { .tcggrid { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); } .tcgsets { grid-template-columns: 1fr; } .tcgfree { margin-left: 0; width: 100%; } }
+@media (max-width: 600px) { .tcgfoot { display: none; } .tcggrid { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); } .tcgsets { grid-template-columns: 1fr; } .tcgfree { margin-left: 0; width: 100%; } }
 @media (prefers-reduced-motion: reduce) { .tcgpack, .tcgpackfoil, .holo::after { animation: none !important; } .tcgflip > div { transition: none; } }
 `;
 	document.head.appendChild(css);
