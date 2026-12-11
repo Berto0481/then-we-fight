@@ -278,7 +278,7 @@ TCG.refresh = () => { TCG.button(); if (TCG.box && !TCG.opening && !TCG.box.quer
 TCG.draw = async () => {
 	const box = TCG.box;
 	if (!box) return;
-	const st = TCG.st, v = TCG.view, card = box.querySelector('.tcgcard'), today = tcgToday(), free = st.packDay !== today;
+	const st = TCG.st, v = TCG.view, card = box.querySelector('.tcgcard'), today = tcgToday(), free = !TCG.test() && st.packDay !== today;
 	const keepScroll = card.querySelector('.tcgbody') ? card.querySelector('.tcgbody').scrollTop : 0;
 	let body = '';
 	if (v.tab === 'packs') body = TCG.packsHTML();
@@ -287,7 +287,7 @@ TCG.draw = async () => {
 	if (TCG.box !== box) return;
 	card.innerHTML = `<div class="tcghead">
 			<h2>Cards</h2>
-			<div class="tcgbp"><b>${st.bp}</b> BP</div>
+			<div class="tcgbp">${TCG.test() ? '<b>∞</b> test packs' : `<b>${st.bp}</b> BP`}</div>
 			<button class="chip" id="tcgClose" aria-label="Close">✕</button>
 		</div>
 		<div class="tcgtabs">${[['packs', 'Packs'], ['binder', 'Binder'], ['trades', `Trades${(TCG.incoming || []).length ? ` (${TCG.incoming.length})` : ''}`]].map(([k, n]) => `<button class="chip ${v.tab === k ? 'on primary' : ''}" data-ttab="${k}">${n}</button>`).join('')}
@@ -636,20 +636,20 @@ if (typeof document !== 'undefined') (function () {
 .tcgbp { font-size: 18px; } .tcgbp b { font-size: 24px; color: #f8d030; }
 .tcgtabs { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
 .tcgfree { margin-left: auto; font-size: 13px; color: #f8d030; }
-.tcgbody { flex: 1; overflow: auto; padding-right: 4px; }
+.tcgbody { flex: 1; overflow-y: auto; overflow-x: hidden; padding-right: 4px; }
 .tcgfoot { margin-top: 6px; }
 .tcgtest { background: rgba(248,208,48,.12); border: 1px solid rgba(248,208,48,.5); border-radius: 10px; padding: 6px 10px; margin-bottom: 8px; font-size: 13px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .tcgtest button { padding: 3px 10px; font-size: 12px; margin-left: auto; }
 .tcgsearch { width: 100%; margin-bottom: 6px; }
 .tcgseries { margin: 14px 0 6px; font-size: 15px; }
 .tcgsets { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
-.tcgset { background: var(--panel2); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.tcgset { background: var(--panel2); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 6px; min-width: 0; overflow: hidden; }
 .tcglogo { height: 56px; display: flex; align-items: center; justify-content: center; }
 .tcglogo img { max-height: 56px; max-width: 100%; object-fit: contain; }
 .tcgsetname { display: flex; flex-direction: column; }
 .tcgbar { height: 6px; border-radius: 4px; background: rgba(127,127,127,.25); overflow: hidden; }
 .tcgbar i { display: block; height: 100%; background: linear-gradient(90deg, #58d858, #f8d030); }
-.tcgsetbtns { display: flex; gap: 6px; } .tcgsetbtns button { white-space: nowrap; padding-left: 10px; padding-right: 10px; } .tcgsetbtns .primary { flex: 1; }
+.tcgsetbtns { display: flex; flex-wrap: wrap; gap: 6px; } .tcgsetbtns button { flex: 1 1 auto; min-width: 0; margin: 0; white-space: nowrap; padding-left: 10px; padding-right: 10px; font-size: 13px; } .tcgsetbtns .primary { flex-grow: 2; }
 .tcgbinderbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
 .tcgbinderbar select { max-width: 320px; }
 .tcggrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
