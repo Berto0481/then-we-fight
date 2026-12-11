@@ -171,6 +171,21 @@ for sid, cards in pool.items():
 			if sid == 'me55': entry['foilEnergy'] = True
 		if sid in ('me55', 'cel25'): entry['foil'] = True  # every card in the pack is foil
 	out_sets.append(entry)
+# cards whose images live on the site itself (tcg/img/<id>.jpg small, <id>-l.jpg large): fetched once by
+# .github/workflows/fetch-images.yml from the sources listed in tcg-data/hosted-images.json
+HOSTED = ('sme', 'swshe', 'mee')
+sources = {}
+for sid in HOSTED:
+	path = os.path.join(OUT, 'cards', f'{sid}.json')
+	rows = json.load(open(path, encoding='utf-8'))
+	for r in rows:
+		src = r['img']
+		big = re.sub(r'-312x435(\.\w+)$', r'\1', src) if 'pkmncards' in src else src.replace('/small', '/large')
+		sources[r['i']] = {'small': src, 'large': big}
+		r['img'] = f"tcg/img/{r['i']}.jpg"
+	json.dump(rows, open(path, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+json.dump(sources, open(os.path.join(os.path.dirname(__file__), 'hosted-images.json'), 'w'), indent=1)
+
 out_sets.sort(key=lambda x: x['date'])
 json.dump(out_sets, open(os.path.join(OUT, 'sets.json'), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 print(len(out_sets), 'sets,', sum(x['cards'] for x in out_sets), 'cards; unknown rarities:', unknown or 'none')

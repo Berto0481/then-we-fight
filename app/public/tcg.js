@@ -23,7 +23,21 @@ const TCG = {
 const tcgEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const tcgToday = () => new Date().toLocaleDateString('en-CA');
 TCG.fresh = () => ({ bp: 0, cards: {}, day: '', bonusDay: '', packDay: '', cpuDay: '', cpuBP: 0, starter: false, awarded: [], opened: 0, best: [], showcase: [] });
-TCG.big = img => /pokemontcg\.io/.test(img) ? img.replace(/\.png$/, '_hires.png') : /pkmncards\.com/.test(img) ? img.replace(/-312x435(\.\w+)$/, '$1') : img.replace(/\/small$/, '/large');
+TCG.big = img => /pokemontcg\.io/.test(img) ? img.replace(/\.png$/, '_hires.png') : /^tcg\/img\//.test(img) ? img.replace(/\.jpg$/, '-l.jpg') : img.replace(/\/small$/, '/large');
+// the same card on the other image server (they mirror each other), for when one is down
+TCG.altSrc = u => {
+	let m = u.match(/images\.pokemontcg\.io\/([^/]+)\/([^/]+?)(_hires)?\.png/);
+	if (m) return `https://images.scrydex.com/pokemon/${m[1]}-${m[2]}/${m[3] ? 'large' : 'small'}`;
+	m = u.match(/images\.scrydex\.com\/pokemon\/(.+)-([^-/]+)\/(small|large)/);
+	if (m) return `https://images.pokemontcg.io/${m[1]}/${m[2]}${m[3] === 'large' ? '_hires' : ''}.png`;
+	return null;
+};
+if (typeof document !== 'undefined') document.addEventListener('error', e => {
+	const img = e.target;
+	if (!img || img.tagName !== 'IMG' || img.dataset.alt) return;
+	const alt = TCG.altSrc(img.src);
+	if (alt) { img.dataset.alt = '1'; img.src = alt; }
+}, true);
 TCG.brief = c => ({ i: c.i, n: c.n, img: c.img, t: c.t, r: c.r });
 TCG.rank = t => ({ C: 0, U: 1, R: 2, H: 3, 1: 4, 2: 5, 3: 6 })[t] || 0;
 
@@ -400,7 +414,7 @@ TCG.openPack = async (setId, free) => {
 		const c = pack[i], hit = TCG.rank(c.t) >= 4, holo = set.foil || c.rev || TCG.rank(c.t) >= 3;
 		ov.innerHTML = `<div class="tcgreveal">
 			<div class="tcgflip ${hit ? 'hit' : ''} t${c.t}" tabindex="0" role="button" aria-label="Next card">
-				<div class="tcgfront ${holo ? 'holo' : ''}"><img src="${tcgEsc(TCG.big(c.img))}" alt="${tcgEsc(c.n)}" onerror="this.src='${tcgEsc(c.img)}'"></div>
+				<div class="tcgfront ${holo ? 'holo' : ''}"><img src="${tcgEsc(TCG.big(c.img))}" alt="${tcgEsc(c.n)}"></div>
 				<div class="tcgback"></div>
 			</div>
 			<div class="tcgcap"><b>${tcgEsc(c.n)}</b> <span class="note">${c.energy ? 'Basic Energy' : tcgEsc(c.r)}${c.rev && !set.foil && !c.energy ? ' · reverse holo' : ''}</span>${c.nw ? ' <b class="tcgnew">NEW</b>' : ''}</div>

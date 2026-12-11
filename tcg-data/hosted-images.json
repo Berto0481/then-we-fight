@@ -1,0 +1,206 @@
+{
+ "sme-1": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-001-grass_energy-1-312x435.jpg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-001-grass_energy-1.jpg"
+ },
+ "sme-2": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-002-fire_energy-1-312x435.jpg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-002-fire_energy-1.jpg"
+ },
+ "sme-3": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-003-water_energy-1-312x435.jpg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-003-water_energy-1.jpg"
+ },
+ "sme-4": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-004-lightning_energy-1-312x435.jpg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-004-lightning_energy-1.jpg"
+ },
+ "sme-5": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-005-psychic_energy-1-312x435.jpg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-005-psychic_energy-1.jpg"
+ },
+ "sme-6": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-006-fighting_energy-1-312x435.jpg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-006-fighting_energy-1.jpg"
+ },
+ "sme-7": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-007-darkness_energy-1-312x435.jpg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-007-darkness_energy-1.jpg"
+ },
+ "sme-8": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-008-metal_energy-1-312x435.jpg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-008-metal_energy-1.jpg"
+ },
+ "sme-9": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-009-fairy_energy-1-312x435.jpg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-009-fairy_energy-1.jpg"
+ },
+ "sme-10": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-010-grass_energy-1-312x435.jpg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-010-grass_energy-1.jpg"
+ },
+ "sme-11": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-011-fire_energy-1-312x435.jpg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-011-fire_energy-1.jpg"
+ },
+ "sme-12": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-012-water_energy-1-312x435.jpg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-012-water_energy-1.jpg"
+ },
+ "sme-13": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-013-lightning_energy-1-312x435.jpg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-013-lightning_energy-1.jpg"
+ },
+ "sme-14": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-014-psychic_energy-1-312x435.jpg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-014-psychic_energy-1.jpg"
+ },
+ "sme-15": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-015-fighting_energy-1-312x435.jpg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-015-fighting_energy-1.jpg"
+ },
+ "sme-16": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-016-darkness_energy-1-312x435.jpg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-016-darkness_energy-1.jpg"
+ },
+ "sme-17": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-017-metal_energy-1-312x435.jpg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-017-metal_energy-1.jpg"
+ },
+ "sme-18": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-018-fairy_energy-1-312x435.jpg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SM_Energy-018-fairy_energy-1.jpg"
+ },
+ "swshe-1": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SWSH_Energy-001-grass_energy-312x435.jpg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SWSH_Energy-001-grass_energy.jpg"
+ },
+ "swshe-2": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SWSH_Energy-002-fire_energy-312x435.jpg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SWSH_Energy-002-fire_energy.jpg"
+ },
+ "swshe-3": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SWSH_Energy-003-water_energy-312x435.jpg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SWSH_Energy-003-water_energy.jpg"
+ },
+ "swshe-4": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SWSH_Energy-004-lightning_energy-312x435.jpg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SWSH_Energy-004-lightning_energy.jpg"
+ },
+ "swshe-5": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SWSH_Energy-005-psychic_energy-312x435.jpg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SWSH_Energy-005-psychic_energy.jpg"
+ },
+ "swshe-6": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SWSH_Energy-006-fighting_energy-312x435.jpg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SWSH_Energy-006-fighting_energy.jpg"
+ },
+ "swshe-7": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SWSH_Energy-007-darkness_energy-312x435.jpg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SWSH_Energy-007-darkness_energy.jpg"
+ },
+ "swshe-8": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SWSH_Energy-008-metal_energy-312x435.jpg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SWSH_Energy-008-metal_energy.jpg"
+ },
+ "swshe-9": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SWSH_Energy-009-fairy_energy-312x435.jpg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SWSH_Energy-009-fairy_energy.jpg"
+ },
+ "swshe-10": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SWSH_Energy-010-grass_energy-312x435.jpeg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SWSH_Energy-010-grass_energy.jpeg"
+ },
+ "swshe-11": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SWSH_Energy-011-fire_energy-312x435.jpeg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SWSH_Energy-011-fire_energy.jpeg"
+ },
+ "swshe-12": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SWSH_Energy-012-water_energy-312x435.jpeg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SWSH_Energy-012-water_energy.jpeg"
+ },
+ "swshe-13": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SWSH_Energy-013-lightning_energy-312x435.jpeg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SWSH_Energy-013-lightning_energy.jpeg"
+ },
+ "swshe-14": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SWSH_Energy-014-psychic_energy-312x435.jpeg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SWSH_Energy-014-psychic_energy.jpeg"
+ },
+ "swshe-15": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SWSH_Energy-015-fighting_energy-312x435.jpeg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SWSH_Energy-015-fighting_energy.jpeg"
+ },
+ "swshe-16": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SWSH_Energy-016-darkness_energy-312x435.jpeg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SWSH_Energy-016-darkness_energy.jpeg"
+ },
+ "swshe-17": {
+  "small": "https://pkmncards.com/wp-content/uploads/en_US-SWSH_Energy-017-metal_energy-312x435.jpeg",
+  "large": "https://pkmncards.com/wp-content/uploads/en_US-SWSH_Energy-017-metal_energy.jpeg"
+ },
+ "mee-1": {
+  "small": "https://images.scrydex.com/pokemon/mee-1/small",
+  "large": "https://images.scrydex.com/pokemon/mee-1/large"
+ },
+ "mee-2": {
+  "small": "https://images.scrydex.com/pokemon/mee-2/small",
+  "large": "https://images.scrydex.com/pokemon/mee-2/large"
+ },
+ "mee-3": {
+  "small": "https://images.scrydex.com/pokemon/mee-3/small",
+  "large": "https://images.scrydex.com/pokemon/mee-3/large"
+ },
+ "mee-4": {
+  "small": "https://images.scrydex.com/pokemon/mee-4/small",
+  "large": "https://images.scrydex.com/pokemon/mee-4/large"
+ },
+ "mee-5": {
+  "small": "https://images.scrydex.com/pokemon/mee-5/small",
+  "large": "https://images.scrydex.com/pokemon/mee-5/large"
+ },
+ "mee-6": {
+  "small": "https://images.scrydex.com/pokemon/mee-6/small",
+  "large": "https://images.scrydex.com/pokemon/mee-6/large"
+ },
+ "mee-7": {
+  "small": "https://images.scrydex.com/pokemon/mee-7/small",
+  "large": "https://images.scrydex.com/pokemon/mee-7/large"
+ },
+ "mee-8": {
+  "small": "https://images.scrydex.com/pokemon/mee-8/small",
+  "large": "https://images.scrydex.com/pokemon/mee-8/large"
+ },
+ "mee-9": {
+  "small": "https://images.scrydex.com/pokemon/mee-9/small",
+  "large": "https://images.scrydex.com/pokemon/mee-9/large"
+ },
+ "mee-10": {
+  "small": "https://images.scrydex.com/pokemon/mee-10/small",
+  "large": "https://images.scrydex.com/pokemon/mee-10/large"
+ },
+ "mee-11": {
+  "small": "https://images.scrydex.com/pokemon/mee-11/small",
+  "large": "https://images.scrydex.com/pokemon/mee-11/large"
+ },
+ "mee-12": {
+  "small": "https://images.scrydex.com/pokemon/mee-12/small",
+  "large": "https://images.scrydex.com/pokemon/mee-12/large"
+ },
+ "mee-13": {
+  "small": "https://images.scrydex.com/pokemon/mee-13/small",
+  "large": "https://images.scrydex.com/pokemon/mee-13/large"
+ },
+ "mee-14": {
+  "small": "https://images.scrydex.com/pokemon/mee-14/small",
+  "large": "https://images.scrydex.com/pokemon/mee-14/large"
+ },
+ "mee-15": {
+  "small": "https://images.scrydex.com/pokemon/mee-15/small",
+  "large": "https://images.scrydex.com/pokemon/mee-15/large"
+ },
+ "mee-16": {
+  "small": "https://images.scrydex.com/pokemon/mee-16/small",
+  "large": "https://images.scrydex.com/pokemon/mee-16/large"
+ }
+}
