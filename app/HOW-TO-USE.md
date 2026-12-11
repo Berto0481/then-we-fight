@@ -235,7 +235,7 @@ Tap **🃏** at the top to open your collection. Your first visit gives you **50
 
 **Earning BP**
 - Online match: 100 for a win, 50 for a loss.
-- Against Claudio: Easy 30 / Normal 60 / Hard 100 for a win (15 / 25 / 40 for a loss), up to 500 BP a day.
+- Against Claudio: Easy 30 / Normal 60 / Hard 100 for a win (15 / 20 / 25 for a loss), up to 500 BP a day.
 - +100 for your first match each day.
 - Selling duplicates (you always keep one): common 1, uncommon 2, rare 10, holo 15, hits 25, ultra 40, secret 80.
 

@@ -14,7 +14,7 @@
 'use strict';
 const TCG = {
 	PACK_PRICE: 50, STARTER: 500, DAILY_BONUS: 100, CPU_DAY_CAP: 500,
-	WIN: 100, LOSS: 50, CPU: { easy: [30, 15], normal: [60, 25], hard: [100, 40] }, // [win, loss]
+	WIN: 100, LOSS: 50, CPU: { easy: [30, 15], normal: [60, 20], hard: [100, 25] }, // [win, loss]
 	SELL: { C: 1, U: 2, R: 10, H: 15, 1: 25, 2: 40, 3: 80 },
 	TIER_NAME: { C: 'Common', U: 'Uncommon', R: 'Rare', H: 'Holo rare', 1: 'Hit', 2: 'Ultra rare', 3: 'Secret rare' },
 	SHOWCASE_MAX: 3, TRADE_MAX: 6,
