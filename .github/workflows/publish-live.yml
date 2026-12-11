@@ -1,0 +1,32 @@
+# Publish to live: puts a version on andthenwefight.web.app. Run by hand (Actions > Publish to live > Run workflow)
+# after testing it on the preview link. "version" is a commit (default: the newest on main, i.e. what the preview shows).
+name: Publish to live
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Commit to publish (leave as main for the version on the preview link)
+        default: main
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: live
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.version }}
+      - run: |
+          SHA=$(git rev-parse HEAD)
+          sed -i "s/__BUILD__/${SHA::8}/g" app/public/*.html app/public/*.js
+          echo "Publishing version ${SHA::8} to the live site" >> "$GITHUB_STEP_SUMMARY"
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ANDTHENWEFIGHT }}
+          channelId: live
+          projectId: andthenwefight
+          entryPoint: app

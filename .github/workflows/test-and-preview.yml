@@ -1,0 +1,53 @@
+# Every push: run the tests. On main, if they pass, publish to the PREVIEW link (not the live site):
+#   a fixed Firebase preview channel, https://andthenwefight--preview-<id>.web.app (expires 30 days after the last push).
+# The live site (andthenwefight.web.app) only changes with "Publish to live" (publish-live.yml), run after approval.
+name: Test and preview
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: preview
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-24.04 # Playwright's browser installer supports this one
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+        working-directory: app/tests
+      - run: npx playwright install --with-deps chromium
+        working-directory: app/tests
+      - run: npm test
+        working-directory: app/tests
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failure-screenshot
+          path: app/tests/failure.png
+          if-no-files-found: ignore
+  preview:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # stamp this version into the page so browsers never mix old and new files
+      - run: sed -i "s/__BUILD__/${GITHUB_SHA::8}/g" app/public/*.html app/public/*.js
+      - id: deploy
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ANDTHENWEFIGHT }}
+          channelId: preview
+          expires: 30d
+          projectId: andthenwefight
+          entryPoint: app
+      - run: |
+          echo "Preview: ${{ steps.deploy.outputs.details_url }} (version ${GITHUB_SHA::8})"
+          echo "### Preview ready: ${{ steps.deploy.outputs.details_url }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Version ${GITHUB_SHA::8}. The live site is unchanged until **Publish to live** is run." >> "$GITHUB_STEP_SUMMARY"

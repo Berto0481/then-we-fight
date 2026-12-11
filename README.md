@@ -22,7 +22,7 @@ You need [Node.js](https://nodejs.org) (LTS).
 ```
 cd app              && node server.js     # draft site on http://localhost:8080 (old backup for the online mode)
 cd fusion-showdown  && node start.js      # backup Showdown server on port 8000 (first run installs it)
-cd app/tests        && npm install && npx playwright install chromium && npm test   # automated tests (also run on every push; the site only deploys if they pass)
+cd app/tests        && npm install && npx playwright install chromium && npm test   # automated tests (also run on every push)
 ```
 Share a local server with a friend through a free Cloudflare tunnel:
 `cloudflared tunnel --protocol http2 --url http://localhost:8080` (or 8000 for Showdown).
@@ -51,3 +51,13 @@ The Pokémon Company or Smogon. Pokémon is © Nintendo / Game Freak / The Poké
 - Pokémon and item sprites: loaded from Pokémon Showdown's servers.
 - Background sprites: [PMD SpriteCollab](https://sprites.pmdcollab.org), CC BY-NC 4.0. Artist credits in
   [`app/public/scene/CREDITS.md`](app/public/scene/CREDITS.md).
+
+## Publishing: preview first, then live
+- Every push runs the tests. On `main`, if they pass, the site goes to the **preview link**
+  (a Firebase preview channel, `https://andthenwefight--preview-….web.app`; see the run summary under
+  Actions > Test and preview). The live site doesn't change.
+- After testing the preview, **Actions > Publish to live > Run workflow** puts that version on
+  https://andthenwefight.web.app.
+- The preview uses the same database as the live site: finished matches, saved teams and profile edits there are real.
+  Use test mode (admin) for anything that shouldn't be recorded.
+- The old GitHub Pages copy is retired.
