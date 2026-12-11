@@ -119,6 +119,7 @@ const MOCK = ([uid, name]) => {
 			TCG.start(); await TCG.load();
 			await TCG.open();
 			out.starter = TCG.st.bp === TCG.STARTER && TCG.st.starter;
+			out.starterAmt = TCG.STARTER;
 			out.btn = /🃏/.test((document.getElementById('tcgBtn') || {}).textContent || '') || !!document.querySelector('.tcgcard');
 			out.free = !!document.querySelector('[data-free="1"]');
 			// open the free pack: tear, flip through, summary
@@ -161,6 +162,7 @@ const MOCK = ([uid, name]) => {
 			const easy = await TCG.reward({ id: 'c1', won: true, cpu: true, level: 'easy' }), hard = await TCG.reward({ id: 'c2', won: true, cpu: true, level: 'hard' });
 			let cap = 0; for (let k = 0; k < 10; k++) cap += await TCG.reward({ id: 'h' + k, won: true, cpu: true, level: 'hard' });
 			out.bp = { a, b, c, easy, hard, capTotal: cap + easy + hard };
+			TCG.st.bp = 0; TCG.st.starter2 = false; await TCG.open(); out.topUp = TCG.st.bp; await TCG.open(); out.topUpOnce = TCG.st.bp; TCG.close();
 			// the group's view: profile and Cards tab
 			const look = { tcg: { unique: 40, total: 52, sets: 1, best: TCG.st.best, showcase: TCG.st.showcaseCards } };
 			out.profile = /40 different cards/.test(TCG.profileHTML(look)) && /tcgshow/.test(TCG.profileHTML(look));
@@ -170,13 +172,14 @@ const MOCK = ([uid, name]) => {
 			TCG.close();
 			return out;
 		});
-		ok(flow.starter, `the first visit gives the ${300} BP starter gift`);
+		ok(flow.starter && flow.starterAmt === 500, `the first visit gives the 500 BP starter gift`);
 		ok(flow.free && flow.flipped && flow.second && flow.summary >= 4 && flow.freeUsed, 'open the free pack: tear it, flip the cards one by one, see the summary (no BP spent)');
-		ok(flow.paid, 'a paid pack costs 100 BP');
+		ok(flow.paid, 'a paid pack costs 50 BP');
 		ok(flow.binder && flow.sold1 && flow.soldAll, 'binder shows owned and missing cards; selling one duplicate, or all of a set, keeps one of each');
+		ok(flow.topUp === 200 && flow.topUpOnce === 200, 'players who got the old 300 starter get the extra 200 once');
 		ok(flow.pinned && flow.profile && flow.group, 'pin a card to your profile; the profile and the Group "Cards" tab show collections');
-		ok(flow.bp.a === 110 && flow.bp.b === 0 && flow.bp.c === 25 && flow.bp.easy === 15 && flow.bp.hard === 60 && flow.bp.capTotal === 300,
-			`Battle Points: win 60 + 50 first today, never twice, loss 25, Claudio Easy 15 / Hard 60, 300 a day from Claudio (${JSON.stringify(flow.bp)})`);
+		ok(flow.bp.a === 200 && flow.bp.b === 0 && flow.bp.c === 50 && flow.bp.easy === 30 && flow.bp.hard === 100 && flow.bp.capTotal === 500,
+			`Battle Points: win 100 + 100 first today, never twice, loss 50, Claudio Easy 30 / Hard 100, 500 a day from Claudio (${JSON.stringify(flow.bp)})`);
 
 		// ---------- the admin's test collection (preview link only) ----------
 		const test = await page.evaluate(async () => {

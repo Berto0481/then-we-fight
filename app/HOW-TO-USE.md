@@ -231,15 +231,15 @@ the same ✨ Recommend logic players have, bans in best of 3, and battles.
 
 ## Cards (Pokémon TCG collection)
 
-Tap **🃏** at the top to open your collection. Your first visit gives you **300 Battle Points (BP)**.
+Tap **🃏** at the top to open your collection. Your first visit gives you **500 Battle Points (BP)**.
 
 **Earning BP**
-- Online match: 60 for a win, 25 for a loss.
-- Against Claudio: Easy 15 / Normal 35 / Hard 60 for a win (5 / 12 / 20 for a loss), up to 300 BP a day.
-- +50 for your first match each day.
+- Online match: 100 for a win, 50 for a loss.
+- Against Claudio: Easy 30 / Normal 60 / Hard 100 for a win (15 / 25 / 40 for a loss), up to 500 BP a day.
+- +100 for your first match each day.
 - Selling duplicates (you always keep one): common 1, uncommon 2, rare 10, holo 15, hits 25, ultra 40, secret 80.
 
-**Packs.** Every main set from Base Set to today. A pack costs 100 BP, and one pack a day is free. Packs follow each era's real structure (commons, uncommons, reverse holo, rare slot), so a Base Set pack has 11 cards and a Scarlet & Violet pack has two reverse slots.
+**Packs.** Every main set from Base Set to today. A pack costs 50 BP, and one pack a day is free. Packs follow each era's real structure (commons, uncommons, reverse holo, rare slot), so a Base Set pack has 11 cards and a Scarlet & Violet pack has two reverse slots.
 
 **Binder.** Pick a set to see what you have (missing cards greyed out, ×N for duplicates). Tap a card to see it big, sell a duplicate, or pin it to your profile (up to 3).
 

@@ -13,8 +13,8 @@
 // A trade holds the offered cards (they leave your binder when you send it); see the trading section for the steps.
 'use strict';
 const TCG = {
-	PACK_PRICE: 100, STARTER: 300, DAILY_BONUS: 50, CPU_DAY_CAP: 300,
-	WIN: 60, LOSS: 25, CPU: { easy: [15, 5], normal: [35, 12], hard: [60, 20] }, // [win, loss]
+	PACK_PRICE: 50, STARTER: 500, DAILY_BONUS: 100, CPU_DAY_CAP: 500,
+	WIN: 100, LOSS: 50, CPU: { easy: [30, 15], normal: [60, 25], hard: [100, 40] }, // [win, loss]
 	SELL: { C: 1, U: 2, R: 10, H: 15, 1: 25, 2: 40, 3: 80 },
 	TIER_NAME: { C: 'Common', U: 'Uncommon', R: 'Rare', H: 'Holo rare', 1: 'Hit', 2: 'Ultra rare', 3: 'Secret rare' },
 	SHOWCASE_MAX: 3, TRADE_MAX: 6,
@@ -262,7 +262,9 @@ TCG.unpin = card => {
 TCG.view = { tab: 'packs', set: null, q: '' };
 TCG.open = async (tab) => {
 	if (!TCG.st) await TCG.load();
-	if (!TCG.st.starter && !TCG.test()) TCG.apply({ inc: { bp: TCG.STARTER }, set: { starter: true } }, `🎉 Welcome to the card collection! Here are ${TCG.STARTER} BP to get you started.`);
+	// the starter gift went up from 300 to 500: top up anyone who got the old one
+	if (TCG.st.starter && !TCG.st.starter2 && !TCG.test()) TCG.apply({ inc: { bp: TCG.STARTER - 300 }, set: { starter2: true } }, `🎁 Packs got cheaper and battles pay more! Here are ${TCG.STARTER - 300} extra BP.`);
+	if (!TCG.st.starter && !TCG.test()) TCG.apply({ inc: { bp: TCG.STARTER }, set: { starter: true, starter2: true } }, `🎉 Welcome to the card collection! Here are ${TCG.STARTER} BP to get you started.`);
 	await TCG.loadSets();
 	if (tab) TCG.view.tab = tab;
 	document.querySelectorAll('.modal.tcgm').forEach(m => m.remove());
