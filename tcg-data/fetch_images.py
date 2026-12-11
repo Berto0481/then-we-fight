@@ -32,7 +32,7 @@ norm = lambda t: re.sub(r'[^a-z0-9]+', ' ', t.lower().replace('&', ' and ').repl
 sets = [x for x in json.load(open(os.path.join(HERE, '..', 'app', 'public', 'tcg', 'sets.json'))) if x.get('shop') is not False]
 groups = get_json('https://tcgcsv.com/tcgplayer/3/groups')['results']
 EXTRA = {'base1': 'Base Set', 'base4': 'Base Set 2', 'base6': 'Legendary Collection', 'ecard1': 'Expedition', 'sv3pt5': '151',
-	'hgss1': 'HeartGold SoulSilver', 'hgss2': 'Unleashed', 'hgss3': 'Undaunted', 'hgss4': 'Triumphant', 'swsh35': 'Champion s Path'}
+	'hgss1': 'HeartGold SoulSilver', 'xy1': 'XY Base Set', 'sm1': 'SM Base Set', 'swsh1': 'Sword & Shield Base Set', 'sv1': 'Scarlet & Violet Base Set', 'hgss2': 'Unleashed', 'hgss3': 'Undaunted', 'hgss4': 'Triumphant', 'swsh35': 'Champion s Path'}
 report, counts = {}, {}
 for st in sets:
 	want = norm(EXTRA.get(st['id'], st['name'].replace('HS—', '')))
