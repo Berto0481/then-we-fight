@@ -118,6 +118,13 @@ for s in sets:
 def is_basic_energy(c):
 	return c['supertype'] == 'Energy' and 'Basic' in (c.get('subtypes') or []) and c.get('rarity') in (None, 'Common')
 
+# Mega Evolution basic Energies (not in the open data yet): 1-8 come in Mega Evolution packs, 9-16 are the 30th Celebration
+# foil Energies by YOSHIROTTEN. Images from the same server as the other Mega Evolution cards.
+TYPES = ['Grass', 'Fire', 'Water', 'Lightning', 'Psychic', 'Fighting', 'Darkness', 'Metal']
+byid['mee'] = {'id': 'mee', 'name': 'Mega Evolution Energies', 'series': 'Mega Evolution', 'releaseDate': '2025/09/26', 'images': {}}
+pool['mee'] = [({'id': f'mee-{n}', 'name': f'Basic {TYPES[(n - 1) % 8]} Energy', 'number': str(n), 'rarity': 'Common', 'supertype': 'Energy',
+	'subtypes': ['Basic'], 'images': {'small': f'https://images.scrydex.com/pokemon/mee-{n}/small'}}, None) for n in range(1, 17)]
+
 os.makedirs(os.path.join(OUT, 'cards'), exist_ok=True)
 out_sets, unknown = [], set()
 for sid, cards in pool.items():
@@ -137,12 +144,16 @@ for sid, cards in pool.items():
 	for r in rows: counts[r['t']] = counts.get(r['t'], 0) + 1; classes[r['s']] = classes.get(r['s'], 0) + 1
 	entry = {'id': sid, 'name': s['name'], 'series': s['series'], 'date': s['releaseDate'], 'cards': len(rows),
 		'logo': s['images'].get('logo'), 'symbol': s['images'].get('symbol'), 'tiers': counts, 'classes': classes}
-	if sid == 'sve': entry['shop'] = False  # only comes as the Energy in packs
+	if sid in ('sve', 'mee'): entry['shop'] = False  # only come as the Energy in packs
 	else:
 		entry['slots'] = recipe(sid, e, classes)
 		if energy_slot:
 			own = [r['i'] for r in rows if r['s'] == 'E']
-			entry['energy'] = own or ({'wotc': [f'base1-{n}' for n in range(97, 103)]}.get(e) or [f'sve-{n}' for n in range(1, 9)])
+			if own: entry['energy'] = own
+			elif e == 'wotc': entry['energy'] = [f'base1-{n}' for n in range(97, 103)]
+			elif sid == 'me55': entry['energy'] = [f'mee-{n}' for n in range(9, 17)]   # 30th Celebration YOSHIROTTEN foils
+			elif s['series'] == 'Mega Evolution': entry['energy'] = [f'mee-{n}' for n in range(1, 9)]
+			else: entry['energy'] = [f'sve-{n}' for n in range(1, 9)]
 			if sid == 'me55': entry['foilEnergy'] = True
 		if sid in ('me55', 'cel25'): entry['foil'] = True  # every card in the pack is foil
 	out_sets.append(entry)
