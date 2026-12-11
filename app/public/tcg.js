@@ -136,55 +136,53 @@ TCG.progress = set => {
 };
 
 // ---------- booster packs ----------
-// what each era's booster held. Slots: a tier (C, U), 'rev' (a reverse holo of a common to holo rare),
-// 'rev2' (Scarlet & Violet's second reverse slot, where illustration rares turn up), 'rare' (the rare slot),
-// 'any' (special sets). Odds are relative; tiers a set doesn't have are skipped.
-TCG.PACKS = {
-	wotc: { slots: [['C', 7], ['U', 3], ['rare', 1]], rare: { R: 64, H: 30, 1: 4, 2: 1.5, 3: 0.5 } },
-	ecard: { slots: [['C', 6], ['U', 3], ['rev', 1], ['rare', 1]], rare: { R: 60, H: 34, 1: 4, 2: 1.5, 3: 0.5 } },
-	ex: { slots: [['C', 5], ['U', 2], ['rev', 1], ['rare', 1]], rare: { R: 58, H: 28, 1: 10, 2: 3, 3: 1 } },
-	dp: { slots: [['C', 5], ['U', 3], ['rev', 1], ['rare', 1]], rare: { R: 58, H: 27, 1: 11, 2: 3, 3: 1 } },
-	modern: { slots: [['C', 5], ['U', 3], ['rev', 1], ['rare', 1]], rare: { R: 50, H: 25, 1: 15, 2: 7, 3: 3 } },
-	sv: { slots: [['C', 4], ['U', 3], ['rev', 1], ['rev2', 1], ['rare', 1]], rare: { R: 75, H: 0, 1: 17, 2: 6, 3: 2 } },
-	special: { slots: [['any', 4]], any: { C: 34, U: 28, R: 18, H: 12, 1: 6, 2: 1.6, 3: 0.4 } },
-};
-TCG.REV = { C: 50, U: 30, R: 15, H: 5 };
-TCG.REV2 = { C: 45, U: 27, R: 13, H: 0, 2: 11, 3: 4 };
+// Each set carries its real pack layout (built by tcg-data/build.py): slots in pack order, each [how many,
+// {slot class: weight}, reverse holo?], plus the Energy card for eras that had one. A card's slot class says where it can
+// turn up (C U R H, X for the rare slot's ex/GX/V hits, IR/SIR/HR for Scarlet & Violet's second reverse slot,
+// SH for shiny vault cards, TG/GG for galleries, CC for Classic Collection, PIKA for the 30th Celebration Pikachu...).
 TCG.rand = Math.random;
-TCG.pickTier = (weights, byTier) => {
-	const opts = Object.entries(weights).filter(([t, w]) => w > 0 && (byTier[t] || []).length);
+TCG.pick = (weights, byClass) => {
+	const opts = Object.entries(weights).filter(([k, w]) => w > 0 && (byClass[k] || []).length);
 	if (!opts.length) return null;
 	let x = TCG.rand() * opts.reduce((a, [, w]) => a + w, 0);
-	for (const [t, w] of opts) { if ((x -= w) <= 0) return t; }
+	for (const [k, w] of opts) { if ((x -= w) <= 0) return k; }
 	return opts[opts.length - 1][0];
 };
-TCG.makePack = (set, cards) => {
-	const tpl = TCG.PACKS[set.pack] || TCG.PACKS.modern;
-	const byTier = {};
-	for (const c of cards) (byTier[c.t] = byTier[c.t] || []).push(c);
+TCG.packSize = set => (set.slots || []).reduce((a, [n]) => a + n, 0) + (set.energy ? 1 : 0);
+TCG.makePack = (set, cards, energyCards) => {
+	const byClass = {};
+	for (const c of cards) (byClass[c.s] = byClass[c.s] || []).push(c);
 	const used = new Set(), out = [];
-	const draw = tier => {
-		const pool = byTier[tier] || [];
+	const draw = k => {
+		const pool = byClass[k] || [];
 		if (!pool.length) return null;
-		const fresh = pool.filter(c => !used.has(c.i));
-		const c = (fresh.length ? fresh : pool)[Math.floor(TCG.rand() * (fresh.length ? fresh : pool).length)];
+		const fresh = pool.filter(c => !used.has(c.i)), from = fresh.length ? fresh : pool;
+		const c = from[Math.floor(TCG.rand() * from.length)];
 		used.add(c.i);
 		return c;
 	};
-	const fallback = ['C', 'U', 'R', 'H', '1', '2', '3'];
-	for (const [slot, n] of tpl.slots) for (let k = 0; k < n; k++) {
-		let tier, rev = false;
-		if (slot === 'rare') tier = TCG.pickTier(tpl.rare, byTier);
-		else if (slot === 'any') tier = TCG.pickTier(tpl.any, byTier);
-		else if (slot === 'rev') { tier = TCG.pickTier(TCG.REV, byTier); rev = true; }
-		else if (slot === 'rev2') { tier = TCG.pickTier(TCG.REV2, byTier); rev = TCG.rank(tier) < 4; }
-		else tier = slot;
-		let c = tier && draw(tier);
-		if (!c) for (const t of fallback) if ((c = draw(t))) break;
-		if (c) out.push({ ...c, ...(rev ? { rev: true } : {}) });
+	// the Energy comes first: in real packs it sits behind the rare, and most people move it to the front so the rare is last
+	if (set.energy && energyCards && energyCards.length) {
+		const e = energyCards[Math.floor(TCG.rand() * energyCards.length)];
+		out.push({ ...e, energy: true, ...(set.foilEnergy ? { rev: true } : {}) });
 	}
-	// the best card goes last, like a real pack's rare slot
-	return out.sort((a, b) => (a.rev ? 0.5 : 0) + TCG.rank(a.t) - ((b.rev ? 0.5 : 0) + TCG.rank(b.t)));
+	for (const [n, weights, rev] of set.slots || []) for (let k = 0; k < n; k++) {
+		const cls = TCG.pick(weights, byClass);
+		let c = cls && draw(cls);
+		if (!c) for (const f of ['C', 'U', 'R', 'H']) if ((c = draw(f))) break;
+		if (c) out.push({ ...c, ...(rev && 'CURH'.includes(c.s) ? { rev: true } : {}) });
+	}
+	return out;
+};
+// the Energy cards a set's packs use (its own, or Base Set's / the Scarlet & Violet Energies)
+TCG.energyFor = async set => {
+	if (!set.energy) return [];
+	const out = [];
+	for (const sid of [...new Set(set.energy.map(id => id.slice(0, id.lastIndexOf('-'))))]) {
+		const cards = await TCG.loadSet(sid);
+		out.push(...cards.filter(c => set.energy.includes(c.i)));
+	}
+	return out;
 };
 // buy (or claim the free one) and open
 TCG.buy = async (setId, free) => {
@@ -193,15 +191,14 @@ TCG.buy = async (setId, free) => {
 	if (!free && st.bp < TCG.PACK_PRICE) { toast(`A pack costs ${TCG.PACK_PRICE} BP. Win matches to earn more.`); return null; }
 	const sets = await TCG.loadSets(), set = sets.find(s => s.id === setId);
 	const cards = await TCG.loadSet(setId);
-	const pack = TCG.makePack(set, cards);
+	const pack = TCG.makePack(set, cards, await TCG.energyFor(set));
 	const add = {};
-	for (const c of pack) add[c.i] = (add[c.i] || 0) + 1;
-	const isNew = new Set(pack.filter(c => !st.cards[c.i]).map(c => c.i));
+	for (const c of pack) { if (!st.cards[c.i] && !add[c.i]) c.nw = true; add[c.i] = (add[c.i] || 0) + 1; } // NEW only on the first copy
 	// best pulls ever (top 6 by rarity), for the showcase and the group
 	const best = [...st.best, ...pack.filter(c => TCG.rank(c.t) >= 3).map(TCG.brief)]
 		.filter((c, i, a) => a.findIndex(x => x.i === c.i) === i).sort((a, b) => TCG.rank(b.t) - TCG.rank(a.t)).slice(0, 6);
 	TCG.apply({ inc: { bp: free ? 0 : -TCG.PACK_PRICE, opened: 1 }, cards: add, set: { best, ...(free ? { packDay: today } : {}) } });
-	return { set, pack, isNew };
+	return { set, pack };
 };
 
 // ---------- selling duplicates ----------
@@ -314,7 +311,7 @@ TCG.bind = card => {
 };
 TCG.packsHTML = () => {
 	const st = TCG.st, v = TCG.view, free = st.packDay !== tcgToday(), q = v.q.trim().toLowerCase();
-	const sets = TCG.sets.filter(s => !q || s.name.toLowerCase().includes(q) || s.series.toLowerCase().includes(q)).slice().reverse();
+	const sets = TCG.sets.filter(s => s.shop !== false).filter(s => !q || s.name.toLowerCase().includes(q) || s.series.toLowerCase().includes(q)).slice().reverse();
 	const bySeries = [];
 	for (const s of sets) { let g = bySeries.find(x => x.series === s.series); if (!g) bySeries.push(g = { series: s.series, sets: [] }); g.sets.push(s); }
 	return `<input id="tcgSearch" class="tcgsearch" placeholder="Search sets (e.g. Base, Evolving Skies, Scarlet)" value="${tcgEsc(v.q)}">
@@ -322,7 +319,7 @@ TCG.packsHTML = () => {
 			const own = TCG.progress(s), pct = Math.floor(own / s.cards * 100);
 			return `<div class="tcgset">
 				<div class="tcglogo">${s.logo ? `<img src="${tcgEsc(s.logo)}" alt="" loading="lazy" onerror="this.replaceWith(document.createTextNode(''))">` : ''}</div>
-				<div class="tcgsetname"><b>${tcgEsc(s.name)}</b><span class="note">${s.date.slice(0, 4)} · ${own}/${s.cards} (${pct}%)</span></div>
+				<div class="tcgsetname"><b>${tcgEsc(s.name)}</b><span class="note">${s.date.slice(0, 4)} · ${TCG.packSize(s)} cards a pack · ${own}/${s.cards} (${pct}%)</span></div>
 				<div class="tcgbar"><i style="width:${pct}%"></i></div>
 				<div class="tcgsetbtns">${free ? `<button class="primary" data-buy="${s.id}" data-free="1">Open free</button>` : `<button class="primary" data-buy="${s.id}" ${st.bp < TCG.PACK_PRICE ? 'disabled' : ''}>Open · ${TCG.PACK_PRICE} BP</button>`}
 				<button data-binder="${s.id}" title="See this set in your binder">Binder</button></div>
@@ -375,7 +372,7 @@ TCG.openPack = async (setId, free) => {
 	const got = await TCG.buy(setId, free);
 	if (!got) return;
 	TCG.opening = true;
-	const { set, pack, isNew } = got;
+	const { set, pack } = got;
 	const ov = document.createElement('div');
 	ov.className = 'tcgopen';
 	ov.innerHTML = `<div class="tcgpack" tabindex="0" role="button" aria-label="Tear open the pack">
@@ -396,13 +393,13 @@ TCG.openPack = async (setId, free) => {
 	// one card at a time, the best last; tap (or Enter) for the next
 	const reveal = i => {
 		if (i >= pack.length) return summary();
-		const c = pack[i], hit = TCG.rank(c.t) >= 4, holo = c.rev || TCG.rank(c.t) >= 3;
+		const c = pack[i], hit = TCG.rank(c.t) >= 4, holo = set.foil || c.rev || TCG.rank(c.t) >= 3;
 		ov.innerHTML = `<div class="tcgreveal">
 			<div class="tcgflip ${hit ? 'hit' : ''} t${c.t}" tabindex="0" role="button" aria-label="Next card">
 				<div class="tcgfront ${holo ? 'holo' : ''}"><img src="${tcgEsc(TCG.big(c.img))}" alt="${tcgEsc(c.n)}" onerror="this.src='${tcgEsc(c.img)}'"></div>
 				<div class="tcgback"></div>
 			</div>
-			<div class="tcgcap"><b>${tcgEsc(c.n)}</b> <span class="note">${tcgEsc(c.r)}${c.rev ? ' · reverse holo' : ''}</span>${isNew.has(c.i) ? ' <b class="tcgnew">NEW</b>' : ''}</div>
+			<div class="tcgcap"><b>${tcgEsc(c.n)}</b> <span class="note">${c.energy ? 'Basic Energy' : tcgEsc(c.r)}${c.rev && !set.foil && !c.energy ? ' · reverse holo' : ''}</span>${c.nw ? ' <b class="tcgnew">NEW</b>' : ''}</div>
 			<div class="note">${i + 1} / ${pack.length} · tap for the next card</div>
 			<button class="tcgskip">Skip to the end</button>
 		</div>`;
@@ -418,8 +415,8 @@ TCG.openPack = async (setId, free) => {
 	const summary = () => {
 		const st = TCG.st, today = tcgToday();
 		ov.innerHTML = `<div class="tcgsum"><h2>${tcgEsc(set.name)}</h2>
-			<div class="tcgsumgrid">${pack.map(c => `<div class="tcgsumc t${c.t} ${c.rev || TCG.rank(c.t) >= 3 ? 'holo' : ''}"><img src="${tcgEsc(c.img)}" alt="${tcgEsc(c.n)}">${isNew.has(c.i) ? '<b class="tcgnew">NEW</b>' : ''}</div>`).join('')}</div>
-			<div class="note">${pack.filter(c => isNew.has(c.i)).length} new for your binder · ${TCG.progress(set)}/${set.cards} of this set</div>
+			<div class="tcgsumgrid">${pack.map(c => `<div class="tcgsumc t${c.t} ${set.foil || c.rev || TCG.rank(c.t) >= 3 ? 'holo' : ''}"><img src="${tcgEsc(c.img)}" alt="${tcgEsc(c.n)}">${c.nw ? '<b class="tcgnew">NEW</b>' : ''}</div>`).join('')}</div>
+			<div class="note">${pack.filter(c => c.nw).length} new for your binder · ${TCG.progress(set)}/${set.cards} of this set</div>
 			<div class="seat-row" style="margin-top:10px">
 				${st.packDay !== today ? `<button class="primary" id="tAgainFree">Open another (free)</button>` : `<button class="primary" id="tAgain" ${st.bp < TCG.PACK_PRICE ? 'disabled' : ''}>Open another · ${TCG.PACK_PRICE} BP</button>`}
 				<button id="tDone">Done</button>

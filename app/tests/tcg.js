@@ -76,32 +76,43 @@ const MOCK = ([uid, name]) => {
 		// ---------- single player (this browser) ----------
 		const page = await open('solo');
 		const packs = await page.evaluate(async () => {
-			const sets = await TCG.loadSets(), out = {};
-			for (const kind of ['wotc', 'ecard', 'ex', 'dp', 'modern', 'sv', 'special']) {
-				const set = sets.filter(s => s.pack === kind).pop();
-				const cards = await TCG.loadSet(set.id);
-				const N = 2000, sizes = new Set(), tiers = {};
-				let dupInPack = 0, revs = 0;
+			const sets = (await TCG.loadSets()).filter(s => s.shop !== false), out = { bad: [], sizes: {}, sets: sets.length };
+			for (const set of sets) {
+				const cards = await TCG.loadSet(set.id), energy = await TCG.energyFor(set);
+				const N = set.id === 'me55' || set.id === 'sv1' || set.id === 'base1' || set.id === 'swsh12pt5' ? 3000 : 150;
+				const st = { n: N, size: new Set(), dup: 0, rev: 0, energy: 0, pika: 0, hits: 0, cls: {} };
 				for (let k = 0; k < N; k++) {
-					const p = TCG.makePack(set, cards);
-					sizes.add(p.length);
-					if (new Set(p.map(c => c.i)).size < p.length) dupInPack++;
-					const last = p[p.length - 1];
-					tiers[last.t] = (tiers[last.t] || 0) + 1;
-					revs += p.filter(c => c.rev).length;
+					const p = TCG.makePack(set, cards, energy);
+					st.size.add(p.length);
+					const ids = p.filter(c => !c.energy).map(c => c.i);
+					if (new Set(ids).size < ids.length) st.dup++;
+					st.rev += p.filter(c => c.rev && !c.energy).length;
+					st.energy += p.filter(c => c.energy).length;
+					st.pika += p.filter(c => c.s === 'PIKA').length;
+					if (p.some(c => !'CURHE'.includes(c.s) && c.s !== 'PIKA')) st.hits++;
+					for (const c of p) st.cls[c.s] = (st.cls[c.s] || 0) + 1;
 				}
-				out[kind] = { set: set.name, sizes: [...sizes], dupInPack, lastTiers: tiers, revPerPack: +(revs / N).toFixed(2), commons: cards.filter(c => c.t === 'C').length };
+				const size = [...st.size];
+				if (size.length !== 1 || size[0] !== TCG.packSize(set)) out.bad.push(`${set.name}: sizes ${size}`);
+				if (st.dup > N * 0.02) out.bad.push(`${set.name}: repeats in ${st.dup}/${N} packs`);
+				if (!!set.energy !== (st.energy === N)) out.bad.push(`${set.name}: energy ${st.energy}/${N}`);
+				out.sizes[set.series] = out.sizes[set.series] || new Set(); out.sizes[set.series].add(size[0]);
+				if (['me55', 'sv1', 'base1', 'base6', 'ex1', 'dp1', 'xy1', 'sm1', 'swsh12pt5', 'sm115', 'cel25', 'g1'].includes(set.id))
+					out[set.id] = { size: size[0], revPerPack: +(st.rev / N).toFixed(2), energy: st.energy / N, pika: st.pika / N, hitPacks: +(st.hits / N).toFixed(2), cls: st.cls };
 			}
+			for (const k in out.sizes) out.sizes[k] = [...out.sizes[k]].join('/');
 			return out;
 		});
-		const want = { wotc: 11, ecard: 11, ex: 9, dp: 10, modern: 10, sv: 10, special: 4 };
-		for (const [k, r] of Object.entries(packs)) {
-			ok(r.sizes.length === 1 && r.sizes[0] === want[k], `${k} packs (${r.set}): ${r.sizes.join('/')} cards, best card last: ${JSON.stringify(r.lastTiers)}, reverse holos per pack ${r.revPerPack}`);
-		}
-		ok(packs.sv.revPerPack >= 1.8 && packs.modern.revPerPack >= 0.95 && packs.wotc.revPerPack === 0, 'reverse holo slots match each era (2 in Scarlet & Violet, 1 in modern, none in WotC)');
-		const hit = r => Object.entries(r.lastTiers).filter(([t]) => ['1', '2', '3'].includes(t)).reduce((a, [, n]) => a + n, 0) / 2000;
-		ok(hit(packs.modern) > 0.15 && hit(packs.modern) < 0.4 && hit(packs.wotc) < 0.08, `hit rates look real: modern ${(hit(packs.modern) * 100).toFixed(0)}%, WotC ${(hit(packs.wotc) * 100).toFixed(1)}%`);
-		ok(Object.values(packs).every(r => r.dupInPack < 2000 * 0.02), 'almost never the same card twice in one pack');
+		ok(!packs.bad.length, `all ${packs.sets} sets make full packs of the right size, Energy where the era had one, no repeats` + (packs.bad.length ? ': ' + packs.bad.slice(0, 5).join(' | ') : ''));
+		console.log('     pack sizes by series (incl. Energy):', JSON.stringify(packs.sizes));
+		const m = packs.me55;
+		ok(m.size === 6 && m.pika === 1 && m.energy === 1 && !m.cls.U && m.cls.CC > 0 && m.cls.IR > 0,
+			`30th Celebration: 6 cards (2 commons, a common/IR/Classic slot, a Pikachu, the rare slot, a foil Energy), 1 Pikachu and 1 Energy every pack; Classic ${(m.cls.CC / 30).toFixed(1)}% / IR ${(m.cls.IR / 30).toFixed(1)}% of packs`);
+		ok(packs.sv1.size === 11 && packs.sv1.revPerPack >= 1.6 && packs.sv1.energy === 1, `Scarlet & Violet: 4 commons, 3 uncommons, 2 reverse slots, a rare, an Energy (11); hits in ${(packs.sv1.hitPacks * 100).toFixed(0)}% of packs`);
+		ok(packs.base1.size === 11 && packs.base1.revPerPack === 0 && packs.base1.energy === 1, 'Base Set: 6 commons, 3 uncommons, a rare, an Energy (11), no reverse holos');
+		ok(packs.ex1.size === 9 && packs.dp1.size === 10 && packs.xy1.size === 10 && packs.sm1.size === 11 && packs.base6.revPerPack === 1, 'EX 9, Diamond & Pearl 10, XY 10, Sun & Moon 11 with its Energy, Legendary Collection adds the first reverse holo');
+		ok(packs.swsh12pt5.cls.GG > 0 && packs.sm115.cls.SH > 0 && packs.cel25.size === 4 && packs.cel25.cls.CC > 0 && packs.g1.cls.RCC === 150,
+			'special sets: Crown Zenith Galarian Gallery, Hidden Fates shiny vault, Celebrations 4 cards with Classic Collection, Generations Radiant Collection every pack');
 
 		const flow = await page.evaluate(async () => {
 			const out = {};
