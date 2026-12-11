@@ -704,7 +704,7 @@ if (typeof document !== 'undefined') (function () {
 .tcgpackhint { color: #fff; font-size: 13px; opacity: .85; }
 .tcgpack.art { width: auto; height: min(62vh, 470px); aspect-ratio: auto; padding: 0; background: none; border-radius: 6px; }
 .tcgpack.art .tcgpackimg { height: 100%; width: auto; max-width: none; max-height: none; object-fit: contain; filter: none; display: block; border-radius: 6px; }
-.tcgpack.art .tcgpackfoil { border-radius: 6px; mix-blend-mode: screen; opacity: .7; }
+.tcgpack.art .tcgpackfoil { border-radius: 6px; mix-blend-mode: screen; opacity: .35; }
 .tcgpack.torn { animation: tcgtear .65s ease-in forwards; }
 @keyframes tcgfloat { 0%,100% { transform: translateY(0) rotate(-1deg); } 50% { transform: translateY(-8px) rotate(1deg); } }
 @keyframes tcgshine { from { background-position: 150% 0; } to { background-position: -100% 0; } }
