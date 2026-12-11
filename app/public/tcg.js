@@ -29,16 +29,20 @@ TCG.rank = t => ({ C: 0, U: 1, R: 2, H: 3, 1: 4, 2: 5, 3: 6 })[t] || 0;
 
 // ---------- storage: a tiny layer (Firestore when signed in, this browser otherwise; tests swap it) ----------
 TCG.uid = () => (typeof GROUP !== 'undefined' && GROUP.on() ? ACCOUNT.profile.uid : null);
+// Test collection: the admin, on the preview link only, opens unlimited free packs into a separate collection
+// (members/{uid}/tcg/preview). The real collection, the group's Cards tab and trades are never touched.
+TCG.test = () => (typeof location !== 'undefined' && /--preview-/.test(location.hostname) && !!(typeof ACCOUNT !== 'undefined' && ACCOUNT.profile && ACCOUNT.profile.admin))
+	|| !!(typeof window !== 'undefined' && window.ATWF_TCG_TEST);
 TCG.myName = () => (typeof ACCOUNT !== 'undefined' && ACCOUNT.profile && ACCOUNT.profile.name) || 'You';
 TCG.db = {
-	ref: () => ACCOUNT.db.doc(`members/${TCG.uid()}/tcg/state`),
+	ref: () => ACCOUNT.db.doc(`members/${TCG.uid()}/tcg/${TCG.test() ? 'preview' : 'state'}`),
 	async load() {
-		if (!TCG.uid()) { try { return JSON.parse(localStorage.getItem('dr-tcg') || 'null'); } catch { return null; } }
+		if (!TCG.uid()) { try { return JSON.parse(localStorage.getItem(TCG.test() ? 'dr-tcg-test' : 'dr-tcg') || 'null'); } catch { return null; } }
 		return (await TCG.db.ref().get()).data() || null;
 	},
 	// changes: { set: { field: value }, inc: { field: n }, cards: { id: n } } (card counts and bp change by increments, so two devices can't undo each other)
 	async write(ch) {
-		if (!TCG.uid()) { localStorage.setItem('dr-tcg', JSON.stringify(TCG.st)); return; }
+		if (!TCG.uid()) { localStorage.setItem(TCG.test() ? 'dr-tcg-test' : 'dr-tcg', JSON.stringify(TCG.st)); return; }
 		const FV = firebase.firestore.FieldValue, args = [];
 		for (const [k, v] of Object.entries(ch.set || {})) args.push(k, v);
 		for (const [k, v] of Object.entries(ch.inc || {})) args.push(k, FV.increment(v));
@@ -49,7 +53,7 @@ TCG.db = {
 		catch (e) { if (e && e.code === 'not-found') { await ref.set(TCG.st); } else throw e; }
 	},
 	watch(cb) { if (!TCG.uid()) return () => {}; return TCG.db.ref().onSnapshot(s => { if (s.exists && !s.metadata.hasPendingWrites) cb(s.data()); }, e => console.warn('tcg watch', e.code || e)); },
-	shareSummary(sum) { if (TCG.uid()) return GROUP.saveLook({ tcg: sum }); },
+	shareSummary(sum) { if (TCG.uid() && !TCG.test()) return GROUP.saveLook({ tcg: sum }); },
 };
 TCG.load = async () => {
 	if (TCG.loading) return TCG.loading;
@@ -113,8 +117,8 @@ TCG.button = () => {
 		anchor.parentNode.insertBefore(b, anchor);
 		b.onclick = () => TCG.open();
 	}
-	const st = TCG.st, free = st && st.packDay !== tcgToday(), inbox = (TCG.incoming || []).length;
-	b.innerHTML = `🃏 <span>${st ? st.bp : '…'}</span>${free || inbox ? `<i class="tcgdot" title="${inbox ? 'Trade offers waiting' : 'Free pack ready'}"></i>` : ''}`;
+	const st = TCG.st, free = st && !TCG.test() && st.packDay !== tcgToday(), inbox = (TCG.incoming || []).length;
+	b.innerHTML = `🃏 <span>${TCG.test() ? 'TEST' : st ? st.bp : '…'}</span>${free || inbox ? `<i class="tcgdot" title="${inbox ? 'Trade offers waiting' : 'Free pack ready'}"></i>` : ''}`;
 	b.title = `Cards: ${st ? st.bp : 0} Battle Points${free ? ' · free pack ready' : ''}${inbox ? ` · ${inbox} trade offer${inbox > 1 ? 's' : ''}` : ''}`;
 };
 
@@ -188,8 +192,9 @@ TCG.energyFor = async set => {
 // buy (or claim the free one) and open
 TCG.buy = async (setId, free) => {
 	const st = TCG.st, today = tcgToday();
-	if (free && st.packDay === today) { toast('Your free pack for today is already opened.'); return null; }
-	if (!free && st.bp < TCG.PACK_PRICE) { toast(`A pack costs ${TCG.PACK_PRICE} BP. Win matches to earn more.`); return null; }
+	const test = TCG.test();
+	if (!test && free && st.packDay === today) { toast('Your free pack for today is already opened.'); return null; }
+	if (!test && !free && st.bp < TCG.PACK_PRICE) { toast(`A pack costs ${TCG.PACK_PRICE} BP. Win matches to earn more.`); return null; }
 	const sets = await TCG.loadSets(), set = sets.find(s => s.id === setId);
 	const cards = await TCG.loadSet(setId);
 	const pack = TCG.makePack(set, cards, await TCG.energyFor(set));
@@ -198,7 +203,7 @@ TCG.buy = async (setId, free) => {
 	// best pulls ever (top 6 by rarity), for the showcase and the group
 	const best = [...st.best, ...pack.filter(c => TCG.rank(c.t) >= 3).map(TCG.brief)]
 		.filter((c, i, a) => a.findIndex(x => x.i === c.i) === i).sort((a, b) => TCG.rank(b.t) - TCG.rank(a.t)).slice(0, 6);
-	TCG.apply({ inc: { bp: free ? 0 : -TCG.PACK_PRICE, opened: 1 }, cards: add, set: { best, ...(free ? { packDay: today } : {}) } });
+	TCG.apply({ inc: { bp: free || test ? 0 : -TCG.PACK_PRICE, opened: 1 }, cards: add, set: { best, ...(free && !test ? { packDay: today } : {}) } });
 	return { set, pack };
 };
 
@@ -257,7 +262,7 @@ TCG.unpin = card => {
 TCG.view = { tab: 'packs', set: null, q: '' };
 TCG.open = async (tab) => {
 	if (!TCG.st) await TCG.load();
-	if (!TCG.st.starter) TCG.apply({ inc: { bp: TCG.STARTER }, set: { starter: true } }, `🎉 Welcome to the card collection! Here are ${TCG.STARTER} BP to get you started.`);
+	if (!TCG.st.starter && !TCG.test()) TCG.apply({ inc: { bp: TCG.STARTER }, set: { starter: true } }, `🎉 Welcome to the card collection! Here are ${TCG.STARTER} BP to get you started.`);
 	await TCG.loadSets();
 	if (tab) TCG.view.tab = tab;
 	document.querySelectorAll('.modal.tcgm').forEach(m => m.remove());
@@ -287,11 +292,14 @@ TCG.draw = async () => {
 		</div>
 		<div class="tcgtabs">${[['packs', 'Packs'], ['binder', 'Binder'], ['trades', `Trades${(TCG.incoming || []).length ? ` (${TCG.incoming.length})` : ''}`]].map(([k, n]) => `<button class="chip ${v.tab === k ? 'on primary' : ''}" data-ttab="${k}">${n}</button>`).join('')}
 			${free ? '<span class="tcgfree">🎁 Free pack ready: pick any set</span>' : ''}</div>
+		${TCG.test() ? `<div class="tcgtest"><b>Test collection</b> · preview link only, unlimited free packs. Your real collection, BP and the group's Cards tab aren't touched. <button id="tcgReset">Empty test collection</button></div>` : ''}
 		<div class="tcgbody">${body}</div>
 		<div class="note tcgfoot">Win matches for Battle Points: ${TCG.WIN} a win, ${TCG.LOSS} a loss online; vs Claudio ${Object.entries(TCG.CPU).map(([k, [w]]) => `${k} ${w}`).join(', ')} a win (${TCG.CPU_DAY_CAP} a day max), +${TCG.DAILY_BONUS} for your first match each day. A pack is ${TCG.PACK_PRICE} BP, and one a day is free.</div>`;
 	card.querySelector('.tcgbody').scrollTop = keepScroll;
 	const q = s => card.querySelectorAll(s);
 	card.querySelector('#tcgClose').onclick = TCG.close;
+	const reset = card.querySelector('#tcgReset');
+	if (reset) reset.onclick = async () => { if (!confirm('Empty the test collection? (Your real collection is not affected.)')) return; TCG.st = { ...TCG.fresh(), starter: true }; try { if (TCG.uid()) await TCG.db.ref().set(TCG.st); else await TCG.db.write({}); } catch (e) { console.warn(e); } toast('Test collection emptied'); TCG.draw(); TCG.button(); };
 	q('[data-ttab]').forEach(b => b.onclick = () => { TCG.view.tab = b.dataset.ttab; TCG.draw(); });
 	TCG.bind(card);
 };
@@ -311,7 +319,7 @@ TCG.bind = card => {
 	TCG.bindTrades(card);
 };
 TCG.packsHTML = () => {
-	const st = TCG.st, v = TCG.view, free = st.packDay !== tcgToday(), q = v.q.trim().toLowerCase();
+	const st = TCG.st, v = TCG.view, test = TCG.test(), free = test || st.packDay !== tcgToday(), q = v.q.trim().toLowerCase();
 	const sets = TCG.sets.filter(s => s.shop !== false).filter(s => !q || s.name.toLowerCase().includes(q) || s.series.toLowerCase().includes(q)).slice().reverse();
 	const bySeries = [];
 	for (const s of sets) { let g = bySeries.find(x => x.series === s.series); if (!g) bySeries.push(g = { series: s.series, sets: [] }); g.sets.push(s); }
@@ -322,7 +330,7 @@ TCG.packsHTML = () => {
 				<div class="tcglogo">${s.logo ? `<img src="${tcgEsc(s.logo)}" alt="" loading="lazy" onerror="this.replaceWith(document.createTextNode(''))">` : ''}</div>
 				<div class="tcgsetname"><b>${tcgEsc(s.name)}</b><span class="note">${s.date.slice(0, 4)} · ${TCG.packSize(s)} cards a pack · ${own}/${s.cards} (${pct}%)</span></div>
 				<div class="tcgbar"><i style="width:${pct}%"></i></div>
-				<div class="tcgsetbtns">${free ? `<button class="primary" data-buy="${s.id}" data-free="1">Open free</button>` : `<button class="primary" data-buy="${s.id}" ${st.bp < TCG.PACK_PRICE ? 'disabled' : ''}>Open · ${TCG.PACK_PRICE} BP</button>`}
+				<div class="tcgsetbtns">${free ? `<button class="primary" data-buy="${s.id}" data-free="1">${test ? 'Open (test)' : 'Open free'}</button>` : `<button class="primary" data-buy="${s.id}" ${st.bp < TCG.PACK_PRICE ? 'disabled' : ''}>Open · ${TCG.PACK_PRICE} BP</button>`}
 				<button data-binder="${s.id}" title="See this set in your binder">Binder</button></div>
 			</div>`;
 		}).join('')}</div>`).join('') || '<div class="sub center">No set matches that search.</div>'}`;
@@ -419,7 +427,7 @@ TCG.openPack = async (setId, free) => {
 			<div class="tcgsumgrid">${pack.map(c => `<div class="tcgsumc t${c.t} ${set.foil || c.rev || TCG.rank(c.t) >= 3 ? 'holo' : ''}"><img src="${tcgEsc(c.img)}" alt="${tcgEsc(c.n)}">${c.nw ? '<b class="tcgnew">NEW</b>' : ''}</div>`).join('')}</div>
 			<div class="note">${pack.filter(c => c.nw).length} new for your binder · ${TCG.progress(set)}/${set.cards} of this set</div>
 			<div class="seat-row" style="margin-top:10px">
-				${st.packDay !== today ? `<button class="primary" id="tAgainFree">Open another (free)</button>` : `<button class="primary" id="tAgain" ${st.bp < TCG.PACK_PRICE ? 'disabled' : ''}>Open another · ${TCG.PACK_PRICE} BP</button>`}
+				${TCG.test() || st.packDay !== today ? `<button class="primary" id="tAgainFree">Open another (${TCG.test() ? 'test' : 'free'})</button>` : `<button class="primary" id="tAgain" ${st.bp < TCG.PACK_PRICE ? 'disabled' : ''}>Open another · ${TCG.PACK_PRICE} BP</button>`}
 				<button id="tDone">Done</button>
 			</div></div>`;
 		const done = () => { ov.remove(); TCG.opening = false; TCG.draw(); };
@@ -462,7 +470,7 @@ TCG.trades = {
 };
 TCG.incoming = []; TCG.outgoing = [];
 TCG.startTrades = () => {
-	if (!TCG.uid() || TCG.tradesOn) return;
+	if (!TCG.uid() || TCG.tradesOn || TCG.test()) return;
 	TCG.tradesOn = true;
 	TCG.trades.watch('to', list => { TCG.incoming = list.filter(t => t.status === 'open').sort((a, b) => b.created - a.created); TCG.received = list; TCG.refresh(); });
 	TCG.trades.watch('from', list => { TCG.outgoing = list.sort((a, b) => b.created - a.created); TCG.settle(); TCG.refresh(); });
@@ -511,6 +519,7 @@ TCG.cancelTrade = async t => {
 };
 TCG.cardsRow = list => `<div class="tcgrow">${list.map(c => `<img class="t${c.t}" src="${tcgEsc(c.img)}" alt="${tcgEsc(c.n)}" title="${tcgEsc(c.n)} · ${tcgEsc(c.r)}">`).join('') || '<span class="note">nothing</span>'}</div>`;
 TCG.tradesHTML = async () => {
+	if (TCG.test()) return '<div class="sub center" style="padding:20px">Trading is off in the test collection. Use the live site to trade real cards.</div>';
 	if (!TCG.uid()) return '<div class="sub center" style="padding:20px">Sign in to trade with friends.</div>';
 	TCG.startTrades();
 	const v = TCG.view;
@@ -629,6 +638,8 @@ if (typeof document !== 'undefined') (function () {
 .tcgfree { margin-left: auto; font-size: 13px; color: #f8d030; }
 .tcgbody { flex: 1; overflow: auto; padding-right: 4px; }
 .tcgfoot { margin-top: 6px; }
+.tcgtest { background: rgba(248,208,48,.12); border: 1px solid rgba(248,208,48,.5); border-radius: 10px; padding: 6px 10px; margin-bottom: 8px; font-size: 13px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.tcgtest button { padding: 3px 10px; font-size: 12px; margin-left: auto; }
 .tcgsearch { width: 100%; margin-bottom: 6px; }
 .tcgseries { margin: 14px 0 6px; font-size: 15px; }
 .tcgsets { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }

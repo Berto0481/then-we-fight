@@ -178,6 +178,25 @@ const MOCK = ([uid, name]) => {
 		ok(flow.bp.a === 110 && flow.bp.b === 0 && flow.bp.c === 25 && flow.bp.easy === 15 && flow.bp.hard === 60 && flow.bp.capTotal === 300,
 			`Battle Points: win 60 + 50 first today, never twice, loss 25, Claudio Easy 15 / Hard 60, 300 a day from Claudio (${JSON.stringify(flow.bp)})`);
 
+		// ---------- the admin's test collection (preview link only) ----------
+		const test = await page.evaluate(async () => {
+			const real = JSON.stringify(TCG.st);
+			window.ATWF_TCG_TEST = true; TCG.st = null; TCG.loading = null;
+			let shared = 0; const share = TCG.db.shareSummary; TCG.db.shareSummary = () => { shared++; };
+			await TCG.load(); await TCG.open();
+			const bp0 = TCG.st.bp;
+			for (let k = 0; k < 15; k++) await TCG.buy('sv1', true);
+			const out = { opened: TCG.st.opened, bpSame: TCG.st.bp === bp0, noStarter: bp0 === 0, banner: !!document.querySelector('.tcgtest'),
+				btn: /TEST/.test(document.getElementById('tcgBtn')?.textContent || ''), realUntouched: localStorage.getItem('dr-tcg') === real || JSON.parse(localStorage.getItem('dr-tcg')).opened === JSON.parse(real).opened };
+			TCG.view.tab = 'trades'; await TCG.draw(); out.tradesOff = /Trading is off/.test(document.querySelector('.tcgbody').textContent);
+			await TCG.shareSummary(); out.shared = shared;
+			TCG.close(); window.ATWF_TCG_TEST = false; TCG.db.shareSummary = share; TCG.st = null; TCG.loading = null; await TCG.load();
+			out.backToReal = TCG.st.opened === JSON.parse(real).opened;
+			return out;
+		});
+		ok(test.opened === 15 && test.bpSame && test.noStarter && test.banner && test.btn && test.tradesOff && test.shared === 0 && test.realUntouched && test.backToReal,
+			`admin test collection: 15 free packs in a row, separate from the real collection, no group summary, trading off (${JSON.stringify(test)})`);
+
 		// ---------- trading between two players ----------
 		const ash = await open('Ash', ['U1', 'Ash']), brock = await open('Brock', ['U2', 'Brock']);
 		const setup = async (p, cards) => p.evaluate(async cards => { TCG.start(); await TCG.load(); TCG.apply({ cards }); await TCG.shareSummary(); }, cards);
