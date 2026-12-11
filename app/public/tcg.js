@@ -1,0 +1,708 @@
+// And Then We Fight: Pokémon TCG collection. Win Battle Points (BP) in matches, open booster packs of real sets,
+// fill your binder, sell duplicates, show off your best cards and trade with friends.
+//
+// Card data: app/public/tcg (built by tcg-data/build.py from the open Pokémon TCG data); card images from the
+// pokemontcg.io / Scrydex image servers. Each card has a rarity tier: C U R H (common, uncommon, rare, holo rare)
+// and 1 2 3 (hits: ex/GX/V-type, ultra/illustration, secret/special illustration).
+//
+// Saved in your account (signed out: in this browser):
+//   members/{uid}/tcg/state   { bp, cards: { id: count }, day, bonusDay, packDay, cpuDay, cpuBP, starter, awarded: [],
+//                               opened, best: [card], showcase: [id] }   (only you)
+//   players/{uid}.tcg         { unique, total, sets, best: [card], showcase: [card], dupes: [card] }   (the group sees it)
+//   trades/{id}               { from, fromName, to, toName, give: [card], want: [card], status, created, updated }
+// A trade holds the offered cards (they leave your binder when you send it); see the trading section for the steps.
+'use strict';
+const TCG = {
+	PACK_PRICE: 100, STARTER: 300, DAILY_BONUS: 50, CPU_DAY_CAP: 300,
+	WIN: 60, LOSS: 25, CPU: { easy: [15, 5], normal: [35, 12], hard: [60, 20] }, // [win, loss]
+	SELL: { C: 1, U: 2, R: 10, H: 15, 1: 25, 2: 40, 3: 80 },
+	TIER_NAME: { C: 'Common', U: 'Uncommon', R: 'Rare', H: 'Holo rare', 1: 'Hit', 2: 'Ultra rare', 3: 'Secret rare' },
+	SHOWCASE_MAX: 3, TRADE_MAX: 6,
+	st: null, sets: null, cards: {}, box: null, ready: false,
+};
+const tcgEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const tcgToday = () => new Date().toLocaleDateString('en-CA');
+TCG.fresh = () => ({ bp: 0, cards: {}, day: '', bonusDay: '', packDay: '', cpuDay: '', cpuBP: 0, starter: false, awarded: [], opened: 0, best: [], showcase: [] });
+TCG.big = img => /pokemontcg\.io/.test(img) ? img.replace(/\.png$/, '_hires.png') : img.replace(/\/small$/, '/large');
+TCG.brief = c => ({ i: c.i, n: c.n, img: c.img, t: c.t, r: c.r });
+TCG.rank = t => ({ C: 0, U: 1, R: 2, H: 3, 1: 4, 2: 5, 3: 6 })[t] || 0;
+
+// ---------- storage: a tiny layer (Firestore when signed in, this browser otherwise; tests swap it) ----------
+TCG.uid = () => (typeof GROUP !== 'undefined' && GROUP.on() ? ACCOUNT.profile.uid : null);
+TCG.myName = () => (typeof ACCOUNT !== 'undefined' && ACCOUNT.profile && ACCOUNT.profile.name) || 'You';
+TCG.db = {
+	ref: () => ACCOUNT.db.doc(`members/${TCG.uid()}/tcg/state`),
+	async load() {
+		if (!TCG.uid()) { try { return JSON.parse(localStorage.getItem('dr-tcg') || 'null'); } catch { return null; } }
+		return (await TCG.db.ref().get()).data() || null;
+	},
+	// changes: { set: { field: value }, inc: { field: n }, cards: { id: n } } (card counts and bp change by increments, so two devices can't undo each other)
+	async write(ch) {
+		if (!TCG.uid()) { localStorage.setItem('dr-tcg', JSON.stringify(TCG.st)); return; }
+		const FV = firebase.firestore.FieldValue, args = [];
+		for (const [k, v] of Object.entries(ch.set || {})) args.push(k, v);
+		for (const [k, v] of Object.entries(ch.inc || {})) args.push(k, FV.increment(v));
+		for (const [id, n] of Object.entries(ch.cards || {})) args.push(new firebase.firestore.FieldPath('cards', id), FV.increment(n));
+		if (!args.length) return;
+		const ref = TCG.db.ref();
+		try { await ref.update(...args); }
+		catch (e) { if (e && e.code === 'not-found') { await ref.set(TCG.st); } else throw e; }
+	},
+	watch(cb) { if (!TCG.uid()) return () => {}; return TCG.db.ref().onSnapshot(s => { if (s.exists && !s.metadata.hasPendingWrites) cb(s.data()); }, e => console.warn('tcg watch', e.code || e)); },
+	shareSummary(sum) { if (TCG.uid()) return GROUP.saveLook({ tcg: sum }); },
+};
+TCG.load = async () => {
+	if (TCG.loading) return TCG.loading;
+	TCG.loading = (async () => {
+		let d = null;
+		try { d = await TCG.db.load(); } catch (e) { console.warn('tcg load', e.code || e); }
+		TCG.st = { ...TCG.fresh(), ...(d || {}) };
+		if (!d && TCG.uid()) { try { await TCG.db.ref().set(TCG.st); } catch (e) { console.warn('tcg create', e.code || e); } }
+		if (TCG.unwatch) TCG.unwatch();
+		TCG.unwatch = TCG.db.watch(data => { TCG.st = { ...TCG.fresh(), ...data }; TCG.refresh(); });
+		TCG.ready = true;
+		TCG.button();
+		return TCG.st;
+	})();
+	return TCG.loading;
+};
+// apply a change here right away, then save it
+TCG.apply = (ch, note) => {
+	const st = TCG.st;
+	for (const [k, v] of Object.entries(ch.set || {})) st[k] = v;
+	for (const [k, v] of Object.entries(ch.inc || {})) st[k] = (st[k] || 0) + v;
+	for (const [id, n] of Object.entries(ch.cards || {})) { st.cards[id] = (st.cards[id] || 0) + n; if (st.cards[id] <= 0) delete st.cards[id]; }
+	const p = TCG.db.write(ch).catch(e => { console.warn('tcg save', e.code || e); toast('Couldn\'t save your cards. Check your connection.'); });
+	TCG.summarySoon();
+	TCG.refresh();
+	if (note) toast(note);
+	return p;
+};
+
+// ---------- earning Battle Points ----------
+// called once per finished match (from noteHistory): online matches and matches vs Claudio
+TCG.reward = async ({ id, won, cpu, level }) => {
+	if (!TCG.st) await TCG.load();
+	const st = TCG.st;
+	if (st.awarded.includes(id)) return 0;
+	const today = tcgToday();
+	let bp = 0, why = [], cpuSet = null;
+	if (cpu) {
+		const [w, l] = TCG.CPU[level] || TCG.CPU.normal;
+		const used = st.cpuDay === today ? st.cpuBP : 0;
+		const base = Math.max(0, Math.min(won ? w : l, TCG.CPU_DAY_CAP - used));
+		bp += base; why.push(base ? `${won ? 'win' : 'match'} vs Claudio` : 'Claudio daily limit reached');
+		cpuSet = { cpuDay: today, cpuBP: used + base };
+	} else { bp += won ? TCG.WIN : TCG.LOSS; why.push(won ? 'win' : 'match played'); }
+	const bonus = st.bonusDay !== today;
+	if (bonus) { bp += TCG.DAILY_BONUS; why.push('first match today'); }
+	TCG.apply({ inc: { bp }, set: { awarded: [id, ...st.awarded].slice(0, 100), ...(bonus ? { bonusDay: today } : {}), ...(cpuSet || {}) } },
+		bp ? `🃏 +${bp} Battle Points (${why.join(' + ')})` : null);
+	return bp;
+};
+
+// ---------- the header button ----------
+TCG.button = () => {
+	if (typeof document === 'undefined') return;
+	let b = document.getElementById('tcgBtn');
+	if (!b) {
+		const anchor = document.getElementById('petBtn') || document.getElementById('acctBtn') || document.getElementById('themeBtn');
+		if (!anchor) return;
+		b = document.createElement('button');
+		b.id = 'tcgBtn'; b.className = 'acctbtn tcgbtn';
+		anchor.parentNode.insertBefore(b, anchor);
+		b.onclick = () => TCG.open();
+	}
+	const st = TCG.st, free = st && st.packDay !== tcgToday(), inbox = (TCG.incoming || []).length;
+	b.innerHTML = `🃏 <span>${st ? st.bp : '…'}</span>${free || inbox ? `<i class="tcgdot" title="${inbox ? 'Trade offers waiting' : 'Free pack ready'}"></i>` : ''}`;
+	b.title = `Cards: ${st ? st.bp : 0} Battle Points${free ? ' · free pack ready' : ''}${inbox ? ` · ${inbox} trade offer${inbox > 1 ? 's' : ''}` : ''}`;
+};
+
+// ---------- card data ----------
+TCG.loadSets = async () => {
+	if (!TCG.sets) TCG.sets = await (await fetch('tcg/sets.json')).json();
+	return TCG.sets;
+};
+TCG.loadSet = async id => {
+	if (!TCG.cards[id]) TCG.cards[id] = await (await fetch(`tcg/cards/${id}.json`)).json();
+	return TCG.cards[id];
+};
+TCG.setOf = cardId => { const sid = cardId.slice(0, cardId.lastIndexOf('-')); return (TCG.sets || []).find(s => s.id === sid); };
+TCG.progress = set => {
+	const prefix = set.id + '-';
+	let own = 0;
+	for (const id in TCG.st.cards) if (id.startsWith(prefix)) own++;
+	return own;
+};
+
+// ---------- booster packs ----------
+// what each era's booster held. Slots: a tier (C, U), 'rev' (a reverse holo of a common to holo rare),
+// 'rev2' (Scarlet & Violet's second reverse slot, where illustration rares turn up), 'rare' (the rare slot),
+// 'any' (special sets). Odds are relative; tiers a set doesn't have are skipped.
+TCG.PACKS = {
+	wotc: { slots: [['C', 7], ['U', 3], ['rare', 1]], rare: { R: 64, H: 30, 1: 4, 2: 1.5, 3: 0.5 } },
+	ecard: { slots: [['C', 6], ['U', 3], ['rev', 1], ['rare', 1]], rare: { R: 60, H: 34, 1: 4, 2: 1.5, 3: 0.5 } },
+	ex: { slots: [['C', 5], ['U', 2], ['rev', 1], ['rare', 1]], rare: { R: 58, H: 28, 1: 10, 2: 3, 3: 1 } },
+	dp: { slots: [['C', 5], ['U', 3], ['rev', 1], ['rare', 1]], rare: { R: 58, H: 27, 1: 11, 2: 3, 3: 1 } },
+	modern: { slots: [['C', 5], ['U', 3], ['rev', 1], ['rare', 1]], rare: { R: 50, H: 25, 1: 15, 2: 7, 3: 3 } },
+	sv: { slots: [['C', 4], ['U', 3], ['rev', 1], ['rev2', 1], ['rare', 1]], rare: { R: 75, H: 0, 1: 17, 2: 6, 3: 2 } },
+	special: { slots: [['any', 4]], any: { C: 34, U: 28, R: 18, H: 12, 1: 6, 2: 1.6, 3: 0.4 } },
+};
+TCG.REV = { C: 50, U: 30, R: 15, H: 5 };
+TCG.REV2 = { C: 45, U: 27, R: 13, H: 0, 2: 11, 3: 4 };
+TCG.rand = Math.random;
+TCG.pickTier = (weights, byTier) => {
+	const opts = Object.entries(weights).filter(([t, w]) => w > 0 && (byTier[t] || []).length);
+	if (!opts.length) return null;
+	let x = TCG.rand() * opts.reduce((a, [, w]) => a + w, 0);
+	for (const [t, w] of opts) { if ((x -= w) <= 0) return t; }
+	return opts[opts.length - 1][0];
+};
+TCG.makePack = (set, cards) => {
+	const tpl = TCG.PACKS[set.pack] || TCG.PACKS.modern;
+	const byTier = {};
+	for (const c of cards) (byTier[c.t] = byTier[c.t] || []).push(c);
+	const used = new Set(), out = [];
+	const draw = tier => {
+		const pool = byTier[tier] || [];
+		if (!pool.length) return null;
+		const fresh = pool.filter(c => !used.has(c.i));
+		const c = (fresh.length ? fresh : pool)[Math.floor(TCG.rand() * (fresh.length ? fresh : pool).length)];
+		used.add(c.i);
+		return c;
+	};
+	const fallback = ['C', 'U', 'R', 'H', '1', '2', '3'];
+	for (const [slot, n] of tpl.slots) for (let k = 0; k < n; k++) {
+		let tier, rev = false;
+		if (slot === 'rare') tier = TCG.pickTier(tpl.rare, byTier);
+		else if (slot === 'any') tier = TCG.pickTier(tpl.any, byTier);
+		else if (slot === 'rev') { tier = TCG.pickTier(TCG.REV, byTier); rev = true; }
+		else if (slot === 'rev2') { tier = TCG.pickTier(TCG.REV2, byTier); rev = TCG.rank(tier) < 4; }
+		else tier = slot;
+		let c = tier && draw(tier);
+		if (!c) for (const t of fallback) if ((c = draw(t))) break;
+		if (c) out.push({ ...c, ...(rev ? { rev: true } : {}) });
+	}
+	// the best card goes last, like a real pack's rare slot
+	return out.sort((a, b) => (a.rev ? 0.5 : 0) + TCG.rank(a.t) - ((b.rev ? 0.5 : 0) + TCG.rank(b.t)));
+};
+// buy (or claim the free one) and open
+TCG.buy = async (setId, free) => {
+	const st = TCG.st, today = tcgToday();
+	if (free && st.packDay === today) { toast('Your free pack for today is already opened.'); return null; }
+	if (!free && st.bp < TCG.PACK_PRICE) { toast(`A pack costs ${TCG.PACK_PRICE} BP. Win matches to earn more.`); return null; }
+	const sets = await TCG.loadSets(), set = sets.find(s => s.id === setId);
+	const cards = await TCG.loadSet(setId);
+	const pack = TCG.makePack(set, cards);
+	const add = {};
+	for (const c of pack) add[c.i] = (add[c.i] || 0) + 1;
+	const isNew = new Set(pack.filter(c => !st.cards[c.i]).map(c => c.i));
+	// best pulls ever (top 6 by rarity), for the showcase and the group
+	const best = [...st.best, ...pack.filter(c => TCG.rank(c.t) >= 3).map(TCG.brief)]
+		.filter((c, i, a) => a.findIndex(x => x.i === c.i) === i).sort((a, b) => TCG.rank(b.t) - TCG.rank(a.t)).slice(0, 6);
+	TCG.apply({ inc: { bp: free ? 0 : -TCG.PACK_PRICE, opened: 1 }, cards: add, set: { best, ...(free ? { packDay: today } : {}) } });
+	return { set, pack, isNew };
+};
+
+// ---------- selling duplicates ----------
+TCG.sellValue = c => TCG.SELL[c.t] || 1;
+TCG.sell = (card, n = 1) => {
+	const have = TCG.st.cards[card.i] || 0;
+	n = Math.min(n, have - 1); // always keep one
+	if (n <= 0) return 0;
+	const bp = TCG.sellValue(card) * n;
+	TCG.apply({ inc: { bp }, cards: { [card.i]: -n } }, `Sold ${n} × ${card.n} for ${bp} BP`);
+	return bp;
+};
+TCG.sellAllInSet = async setId => {
+	const cards = await TCG.loadSet(setId), add = {};
+	let bp = 0, n = 0;
+	for (const c of cards) { const extra = (TCG.st.cards[c.i] || 0) - 1; if (extra > 0) { add[c.i] = -extra; bp += extra * TCG.sellValue(c); n += extra; } }
+	if (!n) return 0;
+	TCG.apply({ inc: { bp }, cards: add }, `Sold ${n} duplicate${n > 1 ? 's' : ''} for ${bp} BP`);
+	return bp;
+};
+
+// ---------- what the group sees ----------
+TCG.summarySoon = () => { clearTimeout(TCG.sumTimer); TCG.sumTimer = setTimeout(TCG.shareSummary, 1500); };
+TCG.shareSummary = async () => {
+	if (!TCG.st || !TCG.uid()) return;
+	const sets = await TCG.loadSets().catch(() => []);
+	const ids = Object.keys(TCG.st.cards);
+	let complete = 0;
+	for (const s of sets) if (s.cards && TCG.progress(s) >= s.cards) complete++;
+	// duplicates others can ask for in a trade (up to 200, rarest first)
+	const dupes = [];
+	for (const s of sets) {
+		const has = ids.some(id => id.startsWith(s.id + '-') && TCG.st.cards[id] > 1);
+		if (!has) continue;
+		const cards = await TCG.loadSet(s.id).catch(() => []);
+		for (const c of cards) if ((TCG.st.cards[c.i] || 0) > 1) dupes.push({ ...TCG.brief(c), x: TCG.st.cards[c.i] - 1 });
+	}
+	dupes.sort((a, b) => TCG.rank(b.t) - TCG.rank(a.t));
+	const sum = { unique: ids.length, total: ids.reduce((a, id) => a + TCG.st.cards[id], 0), sets: complete,
+		best: TCG.st.best.slice(0, 3), showcase: (TCG.st.showcaseCards || []).filter(c => TCG.st.cards[c.i]).slice(0, TCG.SHOWCASE_MAX), dupes: dupes.slice(0, 200) };
+	try { await TCG.db.shareSummary(sum); } catch (e) { console.warn('tcg share', e.code || e); }
+};
+// pin a card you own to your profile (up to 3; the oldest drops off)
+TCG.pin = card => {
+	const cur = (TCG.st.showcaseCards || []).filter(c => c.i !== card.i);
+	const next = [TCG.brief(card), ...cur].slice(0, TCG.SHOWCASE_MAX);
+	TCG.apply({ set: { showcaseCards: next, showcase: next.map(c => c.i) } }, `📌 ${card.n} is on your profile`);
+};
+TCG.unpin = card => {
+	const next = (TCG.st.showcaseCards || []).filter(c => c.i !== card.i);
+	TCG.apply({ set: { showcaseCards: next, showcase: next.map(c => c.i) } }, 'Removed from your profile');
+};
+
+// ---------- the screen ----------
+TCG.view = { tab: 'packs', set: null, q: '' };
+TCG.open = async (tab) => {
+	if (!TCG.st) await TCG.load();
+	if (!TCG.st.starter) TCG.apply({ inc: { bp: TCG.STARTER }, set: { starter: true } }, `🎉 Welcome to the card collection! Here are ${TCG.STARTER} BP to get you started.`);
+	await TCG.loadSets();
+	if (tab) TCG.view.tab = tab;
+	document.querySelectorAll('.modal.tcgm').forEach(m => m.remove());
+	const box = TCG.box = document.createElement('div');
+	box.className = 'modal tcgm';
+	box.innerHTML = '<div class="panel modal-card tcgcard"></div>';
+	box.onclick = ev => { if (ev.target === box) TCG.close(); };
+	document.body.appendChild(box);
+	TCG.draw();
+};
+TCG.close = () => { if (TCG.box) TCG.box.remove(); TCG.box = null; };
+TCG.refresh = () => { TCG.button(); if (TCG.box && !TCG.opening && !TCG.box.querySelector('.tcgzoom')) TCG.draw(); };
+TCG.draw = async () => {
+	const box = TCG.box;
+	if (!box) return;
+	const st = TCG.st, v = TCG.view, card = box.querySelector('.tcgcard'), today = tcgToday(), free = st.packDay !== today;
+	const keepScroll = card.querySelector('.tcgbody') ? card.querySelector('.tcgbody').scrollTop : 0;
+	let body = '';
+	if (v.tab === 'packs') body = TCG.packsHTML();
+	else if (v.tab === 'binder') body = await TCG.binderHTML();
+	else if (v.tab === 'trades') body = await TCG.tradesHTML();
+	if (TCG.box !== box) return;
+	card.innerHTML = `<div class="tcghead">
+			<h2>Cards</h2>
+			<div class="tcgbp"><b>${st.bp}</b> BP</div>
+			<button class="chip" id="tcgClose" aria-label="Close">✕</button>
+		</div>
+		<div class="tcgtabs">${[['packs', 'Packs'], ['binder', 'Binder'], ['trades', `Trades${(TCG.incoming || []).length ? ` (${TCG.incoming.length})` : ''}`]].map(([k, n]) => `<button class="chip ${v.tab === k ? 'on primary' : ''}" data-ttab="${k}">${n}</button>`).join('')}
+			${free ? '<span class="tcgfree">🎁 Free pack ready: pick any set</span>' : ''}</div>
+		<div class="tcgbody">${body}</div>
+		<div class="note tcgfoot">Win matches for Battle Points: ${TCG.WIN} a win, ${TCG.LOSS} a loss online; vs Claudio ${Object.entries(TCG.CPU).map(([k, [w]]) => `${k} ${w}`).join(', ')} a win (${TCG.CPU_DAY_CAP} a day max), +${TCG.DAILY_BONUS} for your first match each day. A pack is ${TCG.PACK_PRICE} BP, and one a day is free.</div>`;
+	card.querySelector('.tcgbody').scrollTop = keepScroll;
+	const q = s => card.querySelectorAll(s);
+	card.querySelector('#tcgClose').onclick = TCG.close;
+	q('[data-ttab]').forEach(b => b.onclick = () => { TCG.view.tab = b.dataset.ttab; TCG.draw(); });
+	TCG.bind(card);
+};
+TCG.bind = card => {
+	const q = s => card.querySelectorAll(s), v = TCG.view;
+	const search = card.querySelector('#tcgSearch');
+	if (search) search.oninput = () => { v.q = search.value; const pos = search.selectionStart; TCG.draw().then(() => { const s = TCG.box && TCG.box.querySelector('#tcgSearch'); if (s) { s.focus(); s.setSelectionRange(pos, pos); } }); };
+	q('[data-buy]').forEach(b => b.onclick = () => TCG.openPack(b.dataset.buy, b.dataset.free === '1'));
+	q('[data-binder]').forEach(b => b.onclick = () => { v.tab = 'binder'; v.set = b.dataset.binder; TCG.draw(); });
+	const pick = card.querySelector('#tcgSetPick');
+	if (pick) pick.onchange = () => { v.set = pick.value; TCG.draw(); };
+	q('[data-card]').forEach(b => b.onclick = () => TCG.zoom(b.dataset.card));
+	const sellAll = card.querySelector('#tcgSellAll');
+	if (sellAll) sellAll.onclick = async () => { if (confirm(`Sell every duplicate in this set for ${sellAll.dataset.bp} BP? You keep one of each.`)) { await TCG.sellAllInSet(v.set); } };
+	const own = card.querySelector('#tcgOwnOnly');
+	if (own) own.onchange = () => { v.ownOnly = own.checked; TCG.draw(); };
+	TCG.bindTrades(card);
+};
+TCG.packsHTML = () => {
+	const st = TCG.st, v = TCG.view, free = st.packDay !== tcgToday(), q = v.q.trim().toLowerCase();
+	const sets = TCG.sets.filter(s => !q || s.name.toLowerCase().includes(q) || s.series.toLowerCase().includes(q)).slice().reverse();
+	const bySeries = [];
+	for (const s of sets) { let g = bySeries.find(x => x.series === s.series); if (!g) bySeries.push(g = { series: s.series, sets: [] }); g.sets.push(s); }
+	return `<input id="tcgSearch" class="tcgsearch" placeholder="Search sets (e.g. Base, Evolving Skies, Scarlet)" value="${tcgEsc(v.q)}">
+		${bySeries.map(g => `<h3 class="tcgseries">${tcgEsc(g.series)}</h3><div class="tcgsets">${g.sets.map(s => {
+			const own = TCG.progress(s), pct = Math.floor(own / s.cards * 100);
+			return `<div class="tcgset">
+				<div class="tcglogo">${s.logo ? `<img src="${tcgEsc(s.logo)}" alt="" loading="lazy" onerror="this.replaceWith(document.createTextNode(''))">` : ''}</div>
+				<div class="tcgsetname"><b>${tcgEsc(s.name)}</b><span class="note">${s.date.slice(0, 4)} · ${own}/${s.cards} (${pct}%)</span></div>
+				<div class="tcgbar"><i style="width:${pct}%"></i></div>
+				<div class="tcgsetbtns">${free ? `<button class="primary" data-buy="${s.id}" data-free="1">Open free</button>` : `<button class="primary" data-buy="${s.id}" ${st.bp < TCG.PACK_PRICE ? 'disabled' : ''}>Open · ${TCG.PACK_PRICE} BP</button>`}
+				<button data-binder="${s.id}" title="See this set in your binder">Binder</button></div>
+			</div>`;
+		}).join('')}</div>`).join('') || '<div class="sub center">No set matches that search.</div>'}`;
+};
+TCG.binderHTML = async () => {
+	const v = TCG.view, sets = TCG.sets.slice().reverse();
+	if (!v.set) { const owned = sets.find(s => TCG.progress(s) > 0); v.set = (owned || sets[0]).id; }
+	const set = TCG.sets.find(s => s.id === v.set), cards = await TCG.loadSet(set.id), st = TCG.st;
+	let dupeBP = 0;
+	for (const c of cards) { const extra = (st.cards[c.i] || 0) - 1; if (extra > 0) dupeBP += extra * TCG.sellValue(c); }
+	const own = TCG.progress(set);
+	const shown = v.ownOnly ? cards.filter(c => st.cards[c.i]) : cards;
+	return `<div class="tcgbinderbar">
+			<select id="tcgSetPick">${sets.map(s => `<option value="${s.id}" ${s.id === set.id ? 'selected' : ''}>${tcgEsc(s.name)} (${TCG.progress(s)}/${s.cards})</option>`).join('')}</select>
+			<span class="note">${own}/${cards.length} collected</span>
+			<label class="note"><input type="checkbox" id="tcgOwnOnly" ${v.ownOnly ? 'checked' : ''}> Only cards I have</label>
+			${dupeBP ? `<button id="tcgSellAll" data-bp="${dupeBP}">Sell duplicates · +${dupeBP} BP</button>` : ''}
+		</div>
+		<div class="tcggrid">${shown.map(c => { const n = st.cards[c.i] || 0; return `<button class="tcgslot ${n ? 'own' : 'miss'} t${c.t}" data-card="${c.i}" title="${tcgEsc(c.n)} · ${tcgEsc(c.r)} · #${tcgEsc(c.no)}">
+			<img src="${tcgEsc(c.img)}" alt="${tcgEsc(c.n)}" loading="lazy">${n > 1 ? `<b class="tcgcount">×${n}</b>` : ''}${(st.showcase || []).includes(c.i) ? '<b class="tcgpinmark">📌</b>' : ''}</button>`; }).join('') || '<div class="sub center">None yet: open a pack of this set.</div>'}</div>`;
+};
+// a card up close: rarity, how many you have, sell / pin / trade
+TCG.zoom = async id => {
+	const set = TCG.setOf(id), cards = await TCG.loadSet(set.id), c = cards.find(x => x.i === id);
+	const n = TCG.st.cards[id] || 0, pinned = (TCG.st.showcase || []).includes(id);
+	const z = document.createElement('div');
+	z.className = 'tcgzoom';
+	z.innerHTML = `<div class="tcgzoomin">
+		<img class="tcgbig ${n ? '' : 'miss'} ${TCG.rank(c.t) >= 3 ? 'holo' : ''}" src="${tcgEsc(TCG.big(c.img))}" alt="${tcgEsc(c.n)}">
+		<div class="tcgzoominfo"><h3>${tcgEsc(c.n)}</h3>
+			<div class="note">${tcgEsc(set.name)} · #${tcgEsc(c.no)} · ${tcgEsc(c.r)}</div>
+			<div style="margin:8px 0">${n ? `You have <b>${n}</b>` : 'Not in your binder yet'}</div>
+			<div class="tcgzoombtns">
+				${n > 1 ? `<button id="zSell">Sell 1 · +${TCG.sellValue(c)} BP</button>` : ''}
+				${n ? `<button id="zPin">${pinned ? 'Unpin from profile' : '📌 Pin to profile'}</button>` : ''}
+				<button id="zClose" class="primary">Close</button>
+			</div></div></div>`;
+	z.onclick = ev => { if (ev.target === z) close(); };
+	const close = () => { z.remove(); TCG.draw(); };
+	TCG.box.appendChild(z);
+	z.querySelector('#zClose').onclick = close;
+	if (z.querySelector('#zSell')) z.querySelector('#zSell').onclick = () => { TCG.sell(c, 1); close(); };
+	if (z.querySelector('#zPin')) z.querySelector('#zPin').onclick = () => { pinned ? TCG.unpin(c) : TCG.pin(c); close(); };
+};
+
+// ---------- opening a pack ----------
+TCG.openPack = async (setId, free) => {
+	const got = await TCG.buy(setId, free);
+	if (!got) return;
+	TCG.opening = true;
+	const { set, pack, isNew } = got;
+	const ov = document.createElement('div');
+	ov.className = 'tcgopen';
+	ov.innerHTML = `<div class="tcgpack" tabindex="0" role="button" aria-label="Tear open the pack">
+			<div class="tcgpackfoil"></div>
+			${set.logo ? `<img src="${tcgEsc(set.logo)}" alt="">` : ''}
+			<b>${tcgEsc(set.name)}</b><span>${pack.length} cards · tap to open</span>
+		</div>`;
+	TCG.box.appendChild(ov);
+	const packEl = ov.querySelector('.tcgpack');
+	const tear = () => {
+		packEl.onclick = null; packEl.onkeydown = null;
+		packEl.classList.add('torn');
+		setTimeout(() => reveal(0), 650);
+	};
+	packEl.onclick = tear;
+	packEl.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') tear(); };
+	setTimeout(() => packEl.focus(), 50);
+	// one card at a time, the best last; tap (or Enter) for the next
+	const reveal = i => {
+		if (i >= pack.length) return summary();
+		const c = pack[i], hit = TCG.rank(c.t) >= 4, holo = c.rev || TCG.rank(c.t) >= 3;
+		ov.innerHTML = `<div class="tcgreveal">
+			<div class="tcgflip ${hit ? 'hit' : ''} t${c.t}" tabindex="0" role="button" aria-label="Next card">
+				<div class="tcgfront ${holo ? 'holo' : ''}"><img src="${tcgEsc(TCG.big(c.img))}" alt="${tcgEsc(c.n)}" onerror="this.src='${tcgEsc(c.img)}'"></div>
+				<div class="tcgback"></div>
+			</div>
+			<div class="tcgcap"><b>${tcgEsc(c.n)}</b> <span class="note">${tcgEsc(c.r)}${c.rev ? ' · reverse holo' : ''}</span>${isNew.has(c.i) ? ' <b class="tcgnew">NEW</b>' : ''}</div>
+			<div class="note">${i + 1} / ${pack.length} · tap for the next card</div>
+			<button class="tcgskip">Skip to the end</button>
+		</div>`;
+		const f = ov.querySelector('.tcgflip');
+		requestAnimationFrame(() => setTimeout(() => f.classList.add('up'), 40));
+		if (TCG.rank(c.t) >= 5) TCG.sparkle(ov, c.t === '3' ? 60 : 30);
+		let done = false;
+		const next = () => { if (done) return; done = true; reveal(i + 1); };
+		f.onclick = next; f.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') next(); };
+		ov.querySelector('.tcgskip').onclick = e => { e.stopPropagation(); done = true; summary(); };
+		setTimeout(() => f.focus(), 60);
+	};
+	const summary = () => {
+		const st = TCG.st, today = tcgToday();
+		ov.innerHTML = `<div class="tcgsum"><h2>${tcgEsc(set.name)}</h2>
+			<div class="tcgsumgrid">${pack.map(c => `<div class="tcgsumc t${c.t} ${c.rev || TCG.rank(c.t) >= 3 ? 'holo' : ''}"><img src="${tcgEsc(c.img)}" alt="${tcgEsc(c.n)}">${isNew.has(c.i) ? '<b class="tcgnew">NEW</b>' : ''}</div>`).join('')}</div>
+			<div class="note">${pack.filter(c => isNew.has(c.i)).length} new for your binder · ${TCG.progress(set)}/${set.cards} of this set</div>
+			<div class="seat-row" style="margin-top:10px">
+				${st.packDay !== today ? `<button class="primary" id="tAgainFree">Open another (free)</button>` : `<button class="primary" id="tAgain" ${st.bp < TCG.PACK_PRICE ? 'disabled' : ''}>Open another · ${TCG.PACK_PRICE} BP</button>`}
+				<button id="tDone">Done</button>
+			</div></div>`;
+		const done = () => { ov.remove(); TCG.opening = false; TCG.draw(); };
+		ov.querySelector('#tDone').onclick = done;
+		const again = ov.querySelector('#tAgain') || ov.querySelector('#tAgainFree');
+		again.onclick = () => { ov.remove(); TCG.opening = false; TCG.openPack(set.id, again.id === 'tAgainFree'); };
+	};
+};
+TCG.sparkle = (root, n) => {
+	if (typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+	for (let k = 0; k < n; k++) {
+		const s = document.createElement('i');
+		s.className = 'tcgspark';
+		s.style.left = (Math.random() * 100) + '%'; s.style.top = (Math.random() * 70 + 10) + '%';
+		s.style.animationDelay = (Math.random() * 0.6) + 's';
+		s.style.background = ['#ffe066', '#ff8fd8', '#8fe9ff', '#b8ff8f', '#fff'][k % 5];
+		root.appendChild(s);
+		setTimeout(() => s.remove(), 1800);
+	}
+};
+
+// ---------- trading ----------
+// 1. You pick a friend, cards of yours to give and cards from their duplicates to get. Sending puts your cards in the
+//    trade (they leave your binder).  2. They accept (their cards go out, yours come in) or decline.
+// 3. Your browser finishes it: on accept you get their cards; on decline (or if you cancel) yours come back.
+TCG.trades = {
+	col: () => ACCOUNT.db.collection('trades'),
+	async create(t) { return (await TCG.trades.col().add(t)).id; },
+	// a status change only if it's still in the expected state (so a cancel and an accept can't both happen)
+	async move(id, from, to) {
+		const ref = TCG.trades.col().doc(id);
+		return ACCOUNT.db.runTransaction(async tx => {
+			const d = (await tx.get(ref)).data();
+			if (!d || d.status !== from) return null;
+			tx.update(ref, { status: to, updated: Date.now() });
+			return d;
+		});
+	},
+	watch(field, cb) { return TCG.trades.col().where(field, '==', TCG.uid()).onSnapshot(s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), e => console.warn('trades watch', e.code || e)); },
+};
+TCG.incoming = []; TCG.outgoing = [];
+TCG.startTrades = () => {
+	if (!TCG.uid() || TCG.tradesOn) return;
+	TCG.tradesOn = true;
+	TCG.trades.watch('to', list => { TCG.incoming = list.filter(t => t.status === 'open').sort((a, b) => b.created - a.created); TCG.received = list; TCG.refresh(); });
+	TCG.trades.watch('from', list => { TCG.outgoing = list.sort((a, b) => b.created - a.created); TCG.settle(); TCG.refresh(); });
+};
+// finish trades you sent once they're answered (or cancelled): cards in or back
+TCG.settle = async () => {
+	for (const t of TCG.outgoing) {
+		if (t.status !== 'accepted' && t.status !== 'declined') continue;
+		if (TCG.settling && TCG.settling.has(t.id)) continue;
+		(TCG.settling = TCG.settling || new Set()).add(t.id);
+		try {
+			const d = await TCG.trades.move(t.id, t.status, t.status === 'accepted' ? 'done' : 'closed');
+			if (!d) continue;
+			const back = t.status === 'accepted' ? t.want : t.give, add = {};
+			for (const c of back) add[c.i] = (add[c.i] || 0) + 1;
+			TCG.apply({ cards: add }, t.status === 'accepted' ? `🤝 ${t.toName} accepted your trade: ${t.want.map(c => c.n).join(', ')} added to your binder` : `${t.toName} declined your trade; your cards are back`);
+		} catch (e) { console.warn('settle', e.code || e); }
+	}
+};
+TCG.sendTrade = async (friend, give, want) => {
+	for (const c of give) if ((TCG.st.cards[c.i] || 0) < give.filter(x => x.i === c.i).length) throw new Error(`You don't have enough ${c.n}.`);
+	const t = { from: TCG.uid(), fromName: TCG.myName(), to: friend.uid, toName: friend.name, give: give.map(TCG.brief), want: want.map(TCG.brief), status: 'open', created: Date.now(), updated: Date.now() };
+	const id = await TCG.trades.create(t);
+	const out = {};
+	for (const c of give) out[c.i] = (out[c.i] || 0) - 1;
+	TCG.apply({ cards: out }, `Trade offer sent to ${friend.name}`);
+	return id;
+};
+TCG.answerTrade = async (t, accept) => {
+	if (accept) for (const c of t.want) if ((TCG.st.cards[c.i] || 0) < t.want.filter(x => x.i === c.i).length) { toast(`You no longer have ${c.n} to trade.`); return; }
+	const d = await TCG.trades.move(t.id, 'open', accept ? 'accepted' : 'declined');
+	if (!d) { toast('That trade was already cancelled or answered.'); return; }
+	if (accept) {
+		const ch = {};
+		for (const c of t.want) ch[c.i] = (ch[c.i] || 0) - 1;
+		for (const c of t.give) ch[c.i] = (ch[c.i] || 0) + 1;
+		TCG.apply({ cards: ch }, `🤝 Trade done with ${t.fromName}`);
+	} else toast(`Declined ${t.fromName}'s trade`);
+};
+TCG.cancelTrade = async t => {
+	const d = await TCG.trades.move(t.id, 'open', 'cancelled');
+	if (!d) { toast('Too late: it was already answered.'); return; }
+	const add = {};
+	for (const c of t.give) add[c.i] = (add[c.i] || 0) + 1;
+	TCG.apply({ cards: add }, 'Trade cancelled; your cards are back');
+};
+TCG.cardsRow = list => `<div class="tcgrow">${list.map(c => `<img class="t${c.t}" src="${tcgEsc(c.img)}" alt="${tcgEsc(c.n)}" title="${tcgEsc(c.n)} · ${tcgEsc(c.r)}">`).join('') || '<span class="note">nothing</span>'}</div>`;
+TCG.tradesHTML = async () => {
+	if (!TCG.uid()) return '<div class="sub center" style="padding:20px">Sign in to trade with friends.</div>';
+	TCG.startTrades();
+	const v = TCG.view;
+	if (v.trade) return TCG.newTradeHTML();
+	const open = TCG.outgoing.filter(t => t.status === 'open');
+	const past = [...TCG.outgoing, ...(TCG.received || [])].filter(t => t.status !== 'open').sort((a, b) => b.updated - a.updated).slice(0, 10);
+	const label = { done: 'done', closed: 'declined', accepted: 'accepted', declined: 'declined', cancelled: 'cancelled' };
+	return `<div class="seat-row" style="justify-content:flex-start"><button class="primary" id="tNew">New trade</button></div>
+		<h3 class="tcgseries">Offers for you</h3>
+		${TCG.incoming.length ? TCG.incoming.map(t => `<div class="tcgtrade"><div><b>${tcgEsc(t.fromName)}</b> offers</div>${TCG.cardsRow(t.give)}
+			<div>for your</div>${TCG.cardsRow(t.want)}
+			<div class="seat-row" style="justify-content:flex-start"><button class="primary" data-taccept="${t.id}">Accept</button><button data-tdecline="${t.id}">Decline</button></div></div>`).join('') : '<div class="note">No offers right now.</div>'}
+		<h3 class="tcgseries">Your offers</h3>
+		${open.length ? open.map(t => `<div class="tcgtrade"><div>To <b>${tcgEsc(t.toName)}</b>: you give</div>${TCG.cardsRow(t.give)}<div>for</div>${TCG.cardsRow(t.want)}
+			<div class="seat-row" style="justify-content:flex-start"><span class="note">Waiting for an answer. Your cards are held in the offer.</span><button data-tcancel="${t.id}">Cancel</button></div></div>`).join('') : '<div class="note">None waiting.</div>'}
+		${past.length ? `<h3 class="tcgseries">Recent</h3>${past.map(t => `<div class="note">${t.from === TCG.uid() ? `You → ${tcgEsc(t.toName)}` : `${tcgEsc(t.fromName)} → you`}: ${t.give.map(c => tcgEsc(c.n)).join(', ')} for ${t.want.map(c => tcgEsc(c.n)).join(', ')} · ${label[t.status] || t.status}</div>`).join('')}` : ''}`;
+};
+// a new offer: friend → your cards → their duplicates
+TCG.newTradeHTML = async () => {
+	const tr = TCG.view.trade, me = TCG.uid();
+	const friends = GROUP.players.filter(p => p.uid !== me);
+	if (!tr.friend) return `<h3 class="tcgseries">Trade with…</h3><div class="tcgfriends">${friends.map(p => { const n = ((p.tcg || {}).dupes || []).length; return `<button data-tfriend="${tcgEsc(p.uid)}" ${n ? '' : 'disabled'}>${GROUP.favHTML ? GROUP.favHTML(p.uid) : ''}${tcgEsc(p.name || 'Player')} <span class="note">${n ? `${n} cards to trade` : 'no duplicates yet'}</span></button>`; }).join('') || '<div class="note">Nobody else in the group yet.</div>'}</div>
+		<button id="tBack">Back</button>`;
+	const friend = friends.find(p => p.uid === tr.friend);
+	const theirs = (friend.tcg || {}).dupes || [];
+	// your cards (any you own), rarest first
+	const mine = [];
+	for (const s of TCG.sets) {
+		if (!Object.keys(TCG.st.cards).some(id => id.startsWith(s.id + '-'))) continue;
+		for (const c of await TCG.loadSet(s.id)) if (TCG.st.cards[c.i]) mine.push({ ...c, x: TCG.st.cards[c.i] });
+	}
+	mine.sort((a, b) => TCG.rank(b.t) - TCG.rank(a.t) || (b.x - a.x));
+	const q = (TCG.view.tq || '').toLowerCase();
+	const pickRow = (list, side) => `<div class="tcggrid small">${list.filter(c => !q || c.n.toLowerCase().includes(q)).slice(0, 120).map(c => {
+		const k = tr[side].filter(x => x.i === c.i).length;
+		return `<button class="tcgslot own t${c.t} ${k ? 'picked' : ''}" data-tpick="${side}|${c.i}" title="${tcgEsc(c.n)} · ${tcgEsc(c.r)}"><img src="${tcgEsc(c.img)}" alt="${tcgEsc(c.n)}" loading="lazy"><b class="tcgcount">${k ? `${k}/` : ''}${side === 'give' ? c.x : c.x}</b></button>`;
+	}).join('')}</div>`;
+	TCG.tradeLists = { mine, theirs };
+	return `<div class="tcgtradehead"><b>Trade with ${tcgEsc(friend.name)}</b> <button id="tBack">Back</button></div>
+		<input id="tSearch" class="tcgsearch" placeholder="Search cards" value="${tcgEsc(TCG.view.tq || '')}">
+		<h3 class="tcgseries">You give (${tr.give.length}/${TCG.TRADE_MAX})</h3>${pickRow(mine, 'give')}
+		<h3 class="tcgseries">You get from ${tcgEsc(friend.name)}'s duplicates (${tr.want.length}/${TCG.TRADE_MAX})</h3>${theirs.length ? pickRow(theirs, 'want') : '<div class="note">They have no duplicates right now.</div>'}
+		<div class="tcgtradesum">${TCG.cardsRow(tr.give)}<span>⇄</span>${TCG.cardsRow(tr.want)}</div>
+		<button class="primary" id="tSend" ${tr.give.length && tr.want.length ? '' : 'disabled'}>Send offer</button>
+		<span class="note">Your cards are held in the offer until ${tcgEsc(friend.name)} answers. Cancel anytime before that.</span>`;
+};
+TCG.bindTrades = card => {
+	const q = s => card.querySelectorAll(s), v = TCG.view;
+	const byId = id => TCG.incoming.find(t => t.id === id) || TCG.outgoing.find(t => t.id === id);
+	q('[data-taccept]').forEach(b => b.onclick = async () => { b.disabled = true; await TCG.answerTrade(byId(b.dataset.taccept), true); TCG.draw(); });
+	q('[data-tdecline]').forEach(b => b.onclick = async () => { b.disabled = true; await TCG.answerTrade(byId(b.dataset.tdecline), false); TCG.draw(); });
+	q('[data-tcancel]').forEach(b => b.onclick = async () => { b.disabled = true; await TCG.cancelTrade(byId(b.dataset.tcancel)); TCG.draw(); });
+	const nw = card.querySelector('#tNew');
+	if (nw) nw.onclick = () => { v.trade = { friend: null, give: [], want: [] }; v.tq = ''; TCG.draw(); };
+	const back = card.querySelector('#tBack');
+	if (back) back.onclick = () => { if (v.trade && v.trade.friend) v.trade = { friend: null, give: [], want: [] }; else v.trade = null; TCG.draw(); };
+	q('[data-tfriend]').forEach(b => b.onclick = () => { v.trade.friend = b.dataset.tfriend; TCG.draw(); });
+	const ts = card.querySelector('#tSearch');
+	if (ts) ts.oninput = () => { v.tq = ts.value; const pos = ts.selectionStart; TCG.draw().then(() => { const s = TCG.box && TCG.box.querySelector('#tSearch'); if (s) { s.focus(); s.setSelectionRange(pos, pos); } }); };
+	q('[data-tpick]').forEach(b => b.onclick = () => {
+		const [side, id] = b.dataset.tpick.split('|'), list = side === 'give' ? TCG.tradeLists.mine : TCG.tradeLists.theirs;
+		const c = list.find(x => x.i === id), k = v.trade[side].filter(x => x.i === id).length;
+		if (k < c.x && v.trade[side].length < TCG.TRADE_MAX) v.trade[side].push(TCG.brief(c));
+		else v.trade[side] = v.trade[side].filter(x => x.i !== id); // tap again past the max: clear it
+		TCG.draw();
+	});
+	const send = card.querySelector('#tSend');
+	if (send) send.onclick = async () => {
+		send.disabled = true;
+		const friend = GROUP.players.find(p => p.uid === v.trade.friend);
+		try { await TCG.sendTrade({ uid: friend.uid, name: friend.name }, v.trade.give, v.trade.want); v.trade = null; }
+		catch (e) { toast(String(e.message || e)); }
+		TCG.draw();
+	};
+};
+
+// ---------- profile and group (stage 2) ----------
+TCG.profileHTML = look => {
+	const t = look && look.tcg;
+	if (!t || !t.unique) return '';
+	const cards = (t.showcase && t.showcase.length ? t.showcase : t.best || []).slice(0, TCG.SHOWCASE_MAX);
+	return `<div class="psection"><h3>Cards</h3>
+		<div class="note">${t.unique} different cards · ${t.total} in total${t.sets ? ` · ${t.sets} set${t.sets > 1 ? 's' : ''} complete` : ''}</div>
+		${cards.length ? `<div class="tcgshow">${cards.map(c => `<img class="t${c.t} ${TCG.rank(c.t) >= 3 ? 'holo' : ''}" src="${tcgEsc(TCG.big(c.img))}" alt="${tcgEsc(c.n)}" title="${tcgEsc(c.n)} · ${tcgEsc(c.r)}">`).join('')}</div>
+			<div class="note">${t.showcase && t.showcase.length ? 'Pinned cards' : 'Best pulls'}</div>` : ''}</div>`;
+};
+TCG.groupHTML = (people, names, me) => {
+	const v = GROUP.view, sort = v.csort || 'unique';
+	const rows = people.map(uid => ({ uid, t: GROUP.lookOf(uid).tcg })).filter(r => r.t && r.t.unique)
+		.sort((a, b) => (b.t[sort] || 0) - (a.t[sort] || 0));
+	return `<div class="gtools"><span class="note">Sort by</span> ${[['unique', 'Different cards'], ['total', 'Total cards'], ['sets', 'Sets complete']].map(([k, n]) => `<button class="chip ${sort === k ? 'on' : ''}" data-csort="${k}">${n}</button>`).join('')}</div>
+		${rows.length ? `<table class="gtable"><thead><tr><th>#</th><th>Player</th><th>Different</th><th>Total</th><th>Sets</th><th>Best pull</th></tr></thead>
+		<tbody>${rows.map((r, i) => { const b = (r.t.best || [])[0]; return `<tr class="${r.uid === me ? 'me' : ''}"><td>${i + 1}</td><td><button class="linkish gname" data-gplayer="${tcgEsc(r.uid)}">${GROUP.favHTML(r.uid)}${tcgEsc(names[r.uid] || 'Player')}</button></td>
+			<td>${r.t.unique}</td><td>${r.t.total}</td><td>${r.t.sets || 0}</td><td>${b ? `<img class="gbest t${b.t}" src="${tcgEsc(b.img)}" alt="" title="${tcgEsc(b.n)} · ${tcgEsc(b.r)}"> <span class="note">${tcgEsc(b.n)}</span>` : '<span class="note">–</span>'}</td></tr>`; }).join('')}</tbody></table>`
+		: '<div class="sub center" style="padding:16px">Nobody has opened a pack yet. Open the 🃏 button at the top.</div>'}
+		<div class="note">Win matches for Battle Points, then open packs of any set from the 🃏 button.</div>`;
+};
+
+TCG.start = () => {
+	if (TCG.started || typeof document === 'undefined') return;
+	TCG.started = true;
+	TCG.load().then(() => { TCG.startTrades(); TCG.summarySoon(); });
+};
+
+// ---------- looks ----------
+if (typeof document !== 'undefined') (function () {
+	const css = document.createElement('style');
+	css.textContent = `
+.tcgbtn { position: relative; }
+.tcgdot { position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: #ff5a5a; box-shadow: 0 0 0 2px var(--panel, #1d2440); }
+.modal .modal-card.tcgcard { width: min(1040px, calc(96vw / var(--ui, 1))); max-width: none; height: min(88vh, 900px); display: flex; flex-direction: column; text-align: left; padding-bottom: 10px; position: relative; overflow: hidden; }
+.tcghead { display: flex; align-items: center; gap: 12px; }
+.tcghead h2 { margin: 0; flex: 1; }
+.tcgbp { font-size: 18px; } .tcgbp b { font-size: 24px; color: #f8d030; }
+.tcgtabs { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+.tcgfree { margin-left: auto; font-size: 13px; color: #f8d030; }
+.tcgbody { flex: 1; overflow: auto; padding-right: 4px; }
+.tcgfoot { margin-top: 6px; }
+.tcgsearch { width: 100%; margin-bottom: 6px; }
+.tcgseries { margin: 14px 0 6px; font-size: 15px; }
+.tcgsets { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.tcgset { background: var(--panel2); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.tcglogo { height: 56px; display: flex; align-items: center; justify-content: center; }
+.tcglogo img { max-height: 56px; max-width: 100%; object-fit: contain; }
+.tcgsetname { display: flex; flex-direction: column; }
+.tcgbar { height: 6px; border-radius: 4px; background: rgba(127,127,127,.25); overflow: hidden; }
+.tcgbar i { display: block; height: 100%; background: linear-gradient(90deg, #58d858, #f8d030); }
+.tcgsetbtns { display: flex; gap: 6px; } .tcgsetbtns .primary { flex: 1; }
+.tcgbinderbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.tcgbinderbar select { max-width: 320px; }
+.tcggrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
+.tcggrid.small { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); }
+.tcgslot { position: relative; padding: 0; border: 0; background: none !important; box-shadow: none !important; cursor: pointer; border-radius: 6px; min-width: 0; }
+.tcgslot img { width: 100%; aspect-ratio: 63 / 88; object-fit: cover; border-radius: 5px; display: block; background: rgba(127,127,127,.15); }
+.tcgslot.miss img { filter: grayscale(1) brightness(.6); opacity: .28; }
+.tcgslot.own.t1 img, .tcgslot.own.t2 img, .tcgslot.own.t3 img { box-shadow: 0 0 0 2px #f8d030, 0 0 10px rgba(248,208,48,.5); }
+.tcgslot.picked img { outline: 3px solid #58d858; }
+.tcgcount { position: absolute; right: 4px; bottom: 4px; background: rgba(0,0,0,.75); color: #fff; font-size: 12px; padding: 1px 6px; border-radius: 8px; }
+.tcgpinmark { position: absolute; left: 3px; top: 3px; font-size: 14px; }
+.tcgzoom { position: absolute; inset: 0; background: rgba(8,10,30,.85); display: grid; place-items: center; z-index: 5; padding: 12px; }
+.tcgzoomin { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; justify-content: center; max-height: 100%; overflow: auto; }
+.tcgbig { width: min(320px, 70vw); border-radius: 12px; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
+.tcgbig.miss { filter: grayscale(1); opacity: .5; }
+.tcgzoominfo { max-width: 280px; } .tcgzoominfo h3 { margin: 0 0 4px; }
+.tcgzoombtns { display: flex; flex-wrap: wrap; gap: 6px; }
+.holo { position: relative; }
+.tcgopen { position: absolute; inset: 0; z-index: 6; background: radial-gradient(circle at 50% 40%, #2a3270, #0c0f2a 70%); display: grid; place-items: center; overflow: hidden; }
+.tcgpack { width: min(260px, 60vw); aspect-ratio: 5 / 8; border-radius: 14px; position: relative; overflow: hidden; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px; text-align: center; color: #fff; background: linear-gradient(160deg, #3b4bd8, #c0582f 55%, #f8d030); box-shadow: 0 10px 40px rgba(0,0,0,.6); animation: tcgfloat 2.4s ease-in-out infinite; }
+.tcgpack img { max-width: 90%; max-height: 40%; object-fit: contain; filter: drop-shadow(0 2px 4px rgba(0,0,0,.5)); position: relative; }
+.tcgpack b { font-size: 18px; position: relative; text-shadow: 0 1px 3px #000; } .tcgpack span { font-size: 13px; opacity: .9; position: relative; }
+.tcgpackfoil { position: absolute; inset: 0; background: linear-gradient(115deg, transparent 30%, rgba(255,255,255,.45) 45%, transparent 60%); background-size: 250% 100%; animation: tcgshine 2.6s linear infinite; }
+.tcgpack.torn { animation: tcgtear .65s ease-in forwards; }
+@keyframes tcgfloat { 0%,100% { transform: translateY(0) rotate(-1deg); } 50% { transform: translateY(-8px) rotate(1deg); } }
+@keyframes tcgshine { from { background-position: 150% 0; } to { background-position: -100% 0; } }
+@keyframes tcgtear { 0% { transform: scale(1); } 40% { transform: scale(1.06) rotate(-3deg); } 100% { transform: scale(.4) translateY(-60vh) rotate(25deg); opacity: 0; } }
+.tcgreveal { display: flex; flex-direction: column; align-items: center; gap: 8px; color: #fff; text-align: center; padding: 10px; }
+.tcgflip { width: min(300px, 64vw); aspect-ratio: 63 / 88; position: relative; perspective: 1200px; cursor: pointer; }
+.tcgflip > div { position: absolute; inset: 0; border-radius: 14px; backface-visibility: hidden; transition: transform .55s cubic-bezier(.2,.8,.2,1); overflow: hidden; }
+.tcgfront { transform: rotateY(180deg); box-shadow: 0 10px 40px rgba(0,0,0,.6); }
+.tcgfront img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tcgback { background: radial-gradient(circle at 50% 50%, #fff 0 9%, #222 9% 12%, transparent 12%), linear-gradient(#e3350d 0 47%, #222 47% 53%, #2a4fc0 53%); border: 6px solid #f3f3f3; }
+.tcgflip.up .tcgfront { transform: rotateY(0); } .tcgflip.up .tcgback { transform: rotateY(-180deg); }
+.tcgflip.hit.up .tcgfront { box-shadow: 0 0 30px 6px rgba(248,208,48,.75), 0 10px 40px rgba(0,0,0,.6); }
+.tcgflip.t3.up .tcgfront { box-shadow: 0 0 40px 10px rgba(255,120,220,.8), 0 10px 40px rgba(0,0,0,.6); }
+.holo::after { content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; background: linear-gradient(115deg, transparent 25%, rgba(255,255,255,.35) 40%, rgba(160,220,255,.25) 50%, rgba(255,170,240,.25) 58%, transparent 72%); background-size: 260% 100%; mix-blend-mode: screen; animation: tcgshine 3.2s linear infinite; }
+.tcgcap { font-size: 16px; } .tcgnew { background: #58d858; color: #102010; font-size: 11px; padding: 1px 6px; border-radius: 6px; margin-left: 4px; }
+.tcgskip { font-size: 12px; padding: 4px 12px; opacity: .8; }
+.tcgsum { width: 100%; max-height: 100%; overflow: auto; padding: 16px; text-align: center; color: #fff; }
+.tcgsum h2 { margin: 0 0 10px; }
+.tcgsumgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; max-width: 760px; margin: 0 auto; }
+.tcgsumc { position: relative; border-radius: 6px; overflow: hidden; }
+.tcgsumc img { width: 100%; display: block; }
+.tcgsumc .tcgnew { position: absolute; left: 4px; top: 4px; margin: 0; }
+.tcgsumc.t1, .tcgsumc.t2, .tcgsumc.t3 { box-shadow: 0 0 0 2px #f8d030, 0 0 12px rgba(248,208,48,.6); }
+.tcgspark { position: absolute; width: 8px; height: 8px; border-radius: 50%; pointer-events: none; animation: tcgspark 1.6s ease-out forwards; z-index: 7; }
+@keyframes tcgspark { 0% { transform: scale(0); opacity: 1; } 60% { opacity: 1; } 100% { transform: scale(2.2) translateY(-60px); opacity: 0; } }
+.tcgtrade { background: var(--panel2); border-radius: 12px; padding: 10px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 6px; }
+.tcgrow { display: flex; gap: 6px; flex-wrap: wrap; }
+.tcgrow img { width: 64px; border-radius: 4px; }
+.tcgfriends { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.tcgfriends button { text-align: left; display: flex; align-items: center; gap: 8px; }
+.tcgtradehead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.tcgtradesum { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 12px 0 8px; padding: 8px; background: var(--panel2); border-radius: 12px; }
+.tcgtradesum > span { font-size: 22px; }
+.tcgshow { display: flex; gap: 8px; margin-top: 6px; } .tcgshow img { width: 30%; max-width: 140px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,.35); }
+.gbest { width: 26px; vertical-align: middle; border-radius: 2px; }
+@media (max-width: 600px) { .tcggrid { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); } .tcgsets { grid-template-columns: 1fr; } .tcgfree { margin-left: 0; width: 100%; } }
+@media (prefers-reduced-motion: reduce) { .tcgpack, .tcgpackfoil, .holo::after { animation: none !important; } .tcgflip > div { transition: none; } }
+`;
+	document.head.appendChild(css);
+})();
+if (typeof window !== 'undefined') setTimeout(() => { try { if (typeof GROUP !== 'undefined' && GROUP.on()) TCG.start(); } catch (e) {} }, 0);
+if (typeof module !== 'undefined') module.exports = TCG;

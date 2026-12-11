@@ -217,6 +217,8 @@ GROUP.draw = box => {
 				${look.motto && GROUP.mottoOk(look.motto) ? `<i class="gmotto">"${e(look.motto)}"</i>` : ''}
 				<span class="note">${rec(p)} in matches · ${p.gw}–${p.gl} in games${p.unfinished ? ` · ${p.unfinished} unfinished` : ''} · seen ${ago(seen[uid])}</span></button></div>`;
 		}).join('') || '<div class="sub center">Nobody here yet.</div>'}</div>`;
+	} else if (v.tab === 'cards') {
+		body = typeof TCG !== 'undefined' ? TCG.groupHTML(people, names, me) : '';
 	} else if (v.tab === 'cpu') {
 		body = GROUP.cpuHTML(people, names, me);
 	} else if (v.tab === 'pets') {
@@ -232,7 +234,7 @@ GROUP.draw = box => {
 	}
 	box.querySelector('.groupcard').innerHTML = `<h2 style="margin:0 0 6px">Group</h2>
 		<div class="openrooms-slot">${GROUP.roomsHTML()}</div>
-		<div class="gtabs">${[['board', 'Leaderboard'], ['players', 'Players'], ['h2h', 'Head-to-head'], ['pets', 'Pets'], ['cpu', 'Claudio']].map(([t, n]) => `<button class="chip ${v.tab === t ? 'on' : ''}" data-gtab="${t}">${n}</button>`).join('')}</div>
+		<div class="gtabs">${[['board', 'Leaderboard'], ['players', 'Players'], ['h2h', 'Head-to-head'], ['pets', 'Pets'], ['cards', 'Cards'], ['cpu', 'Claudio']].map(([t, n]) => `<button class="chip ${v.tab === t ? 'on' : ''}" data-gtab="${t}">${n}</button>`).join('')}</div>
 		<div class="gbody">${body}</div>
 		<div class="note">Everyone in the group sees results only (who played whom, the score and the date). Teams, builds and replays stay private.</div>
 		<div class="center" style="padding-top:8px"><button id="gClose">Close</button></div>`;
@@ -242,6 +244,7 @@ GROUP.draw = box => {
 	box.querySelectorAll('[data-gtab]').forEach(b => b.onclick = () => { v.tab = b.dataset.gtab; redraw(); });
 	box.querySelectorAll('[data-gsort]').forEach(b => b.onclick = () => { v.sort = b.dataset.gsort; redraw(); });
 	box.querySelectorAll('[data-psort]').forEach(b => b.onclick = () => { v.psort = b.dataset.psort; redraw(); });
+	box.querySelectorAll('[data-csort]').forEach(b => b.onclick = () => { v.csort = b.dataset.csort; redraw(); });
 	box.querySelectorAll('[data-gplayer]').forEach(b => b.onclick = () => GROUP.openProfile(b.dataset.gplayer));
 	if (q('#gSeason')) q('#gSeason').onchange = ev => { v.season = ev.target.value; redraw(); };
 	if (q('#gA')) q('#gA').onchange = ev => { v.a = ev.target.value; if (v.b === v.a) v.b = null; redraw(); };
@@ -367,6 +370,7 @@ GROUP.drawProfile = (box, uid) => {
 			<div class="pfrow"><span>Motto</span><input id="pMotto" maxlength="${GROUP.MOTTO_MAX}" placeholder="A short line others see on your profile" value="${e(look.motto || '')}"><button id="pMottoSave">Save</button></div>
 			<div class="autherr" id="pErr"></div>
 		</div>` : ''}
+		${typeof TCG !== 'undefined' ? TCG.profileHTML(look) : ''}
 		${GROUP.cpuLine(look.cpu) ? `<div class="psection"><h3>vs Claudio</h3><div class="pcpu">${GROUP.cpuLine(look.cpu)}</div></div>` : ''}
 		<div class="psection"><h3>Recent matches</h3>${recent.length ? recent.map(res).join('') : '<div class="note">No matches yet.</div>'}</div>
 		${mine && ACCOUNT.profile.admin ? `<div class="psection padmin"><h3>Admin</h3>
@@ -530,6 +534,7 @@ GROUP.start = () => {
 	GROUP.showButton(); GROUP.touch(); GROUP.watchRooms();
 	if (typeof PET !== 'undefined') PET.start();
 	if (typeof CPU !== 'undefined') CPU.cloudStart();
+	if (typeof TCG !== 'undefined') TCG.start();
 	// a room left behind when the host closed the tab without leaving: clear it (unless this tab is hosting again)
 	setTimeout(() => { if (typeof MODE === 'undefined' || MODE !== 'host') ACCOUNT.db.doc(`rooms/${ACCOUNT.profile.uid}`).delete().catch(() => {}); }, 5000);
 };

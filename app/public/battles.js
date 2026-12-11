@@ -854,6 +854,11 @@ function noteHistory() {
 	if (!g) { g = { game: st.game, winner: st.winner, log: BT.logs[viewSide()].slice() }; m.games.push(g); }
 	g.bans = bans;
 	m.score = st.score.slice(); m.winner = st.matchWinner !== null && st.matchWinner !== undefined ? st.names[st.matchWinner] : null;
+	// Battle Points for the card collection, once per finished match
+	if (m.winner && !m.rewarded && typeof TCG !== 'undefined') {
+		m.rewarded = true;
+		TCG.reward({ id, won: st.matchWinner === battleSeat(), cpu: MODE === 'cpu', level: MODE === 'cpu' ? CPU.level : null });
+	}
 	saveHistory(list);
 }
 function historyHTML(filterId) {

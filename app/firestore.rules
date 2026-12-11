@@ -42,7 +42,8 @@ service cloud.firestore {
         && request.resource.data.heartAt == request.time
         && (!('heartAt' in resource.data) || request.time > resource.data.heartAt + duration.value(30, 's'));
       allow write: if member() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['name', 'lastSeen', 'trainer', 'fav', 'motto', 'pet', 'petBest', 'cpu', 'hearts', 'heartBy', 'heartAt'])
+        && request.resource.data.keys().hasOnly(['name', 'lastSeen', 'trainer', 'fav', 'motto', 'pet', 'petBest', 'cpu', 'tcg', 'hearts', 'heartBy', 'heartAt'])
+        && (!('tcg' in request.resource.data) || request.resource.data.tcg is map)
         && (!('cpu' in request.resource.data) || request.resource.data.cpu is map)
         && (!('pet' in request.resource.data) || request.resource.data.pet is map)
         && (!('petBest' in request.resource.data) || request.resource.data.petBest is map)
@@ -75,6 +76,24 @@ service cloud.firestore {
         && d.players[1] is string && d.players[1] != request.auth.uid
         && d.names is list && d.names.size() == 2 && d.score is list && d.score.size() == 2
         && d.status in ['live', 'done'];
+    }
+
+    // Card trades between two players. The sender creates the offer (their cards are held in it); only the receiver
+    // can accept or decline it; only the sender can cancel it (while open) and finish it (after the answer).
+    match /trades/{id} {
+      function onlyStatus() { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updated']); }
+      allow read: if member() && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
+      allow create: if member() && request.resource.data.from == request.auth.uid && request.resource.data.to != request.auth.uid
+        && request.resource.data.status == 'open'
+        && request.resource.data.keys().hasOnly(['from', 'fromName', 'to', 'toName', 'give', 'want', 'status', 'created', 'updated'])
+        && request.resource.data.give is list && request.resource.data.want is list
+        && request.resource.data.give.size() >= 1 && request.resource.data.give.size() <= 6
+        && request.resource.data.want.size() >= 1 && request.resource.data.want.size() <= 6;
+      allow update: if member() && onlyStatus() && (
+        (resource.data.to == request.auth.uid && resource.data.status == 'open' && request.resource.data.status in ['accepted', 'declined'])
+        || (resource.data.from == request.auth.uid && resource.data.status == 'open' && request.resource.data.status == 'cancelled')
+        || (resource.data.from == request.auth.uid && resource.data.status == 'accepted' && request.resource.data.status == 'done')
+        || (resource.data.from == request.auth.uid && resource.data.status == 'declined' && request.resource.data.status == 'closed'));
     }
 
     // Matches against Claudio (the computer): a short summary each, for the admin to study and improve him.

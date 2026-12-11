@@ -525,7 +525,7 @@ header, main, #builder, #battle, .logwrap, .credits, .modal-card, .toast { zoom:
 <div class="logwrap" style="max-width:1240px;margin:0 auto;padding:0 22px 14px">
 	<div class="textbox"><h3>What's happening</h3><div class="log" id="log"></div></div>
 </div>
-<div class="credits">Background sprites from <a href="https://sprites.pmdcollab.org" target="_blank" rel="noopener">PMD SpriteCollab</a> (CC BY-NC 4.0). <a href="scene/CREDITS.md" target="_blank" rel="noopener">Artist credits</a>. Pokémon is © Nintendo / Game Freak. Fan project, not for sale.</div>
+<div class="credits">Background sprites from <a href="https://sprites.pmdcollab.org" target="_blank" rel="noopener">PMD SpriteCollab</a> (CC BY-NC 4.0). <a href="scene/CREDITS.md" target="_blank" rel="noopener">Artist credits</a>. Pokémon is © Nintendo / Game Freak. Card data from the Pokémon TCG API (pokemontcg.io); card images © The Pokémon Company. Fan project, not for sale.</div>
 
 <script>
 // scale the UI with the screen: normal on laptops, bigger on large monitors, unscaled on narrow screens
@@ -1557,6 +1557,7 @@ boot();
 <script src="typehelp.js?v=__BUILD__"></script>
 <script src="battles.js?v=__BUILD__"></script>
 <script src="cpu.js?v=__BUILD__"></script>
+<script src="tcg.js?v=__BUILD__"></script>
 <script>document.addEventListener('change', e => { if (e.target && e.target.id === 'cpuTalk') localStorage.setItem('dr-cpu-talk', e.target.checked ? '1' : '0'); });
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-cpulevel]'); if (b && MODE === 'cpu' && S.phase === 'lobby') { CPU.setLevel(b.dataset.cpulevel); render(); } });</script>
 <script src="vendor/obscenity.js?v=__BUILD__"></script>
