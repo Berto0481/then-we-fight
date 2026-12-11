@@ -186,9 +186,10 @@ for sid in HOSTED:
 	json.dump(rows, open(path, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 json.dump(sources, open(os.path.join(os.path.dirname(__file__), 'hosted-images.json'), 'w'), indent=1)
 
-ART = json.load(open(os.path.join(os.path.dirname(__file__), 'pack-art-sources.json')))
+_art = os.path.join(os.path.dirname(__file__), 'pack-art.json')  # written by fetch_images.py
+ART = json.load(open(_art)) if os.path.exists(_art) else {}
 for e in out_sets:
-	if e['id'] in ART: e['art'] = len(ART[e['id']])  # tcg/packs/<id>-<0..n-1>.webp
+	if ART.get(e['id']): e['art'] = ART[e['id']]  # tcg/packs/<id>-<0..n-1>.webp
 out_sets.sort(key=lambda x: x['date'])
 json.dump(out_sets, open(os.path.join(OUT, 'sets.json'), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 print(len(out_sets), 'sets,', sum(x['cards'] for x in out_sets), 'cards; unknown rarities:', unknown or 'none')
