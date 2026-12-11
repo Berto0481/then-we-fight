@@ -125,6 +125,18 @@ byid['mee'] = {'id': 'mee', 'name': 'Mega Evolution Energies', 'series': 'Mega E
 pool['mee'] = [({'id': f'mee-{n}', 'name': f'Basic {TYPES[(n - 1) % 8]} Energy', 'number': str(n), 'rarity': 'Common', 'supertype': 'Energy',
 	'subtypes': ['Basic'], 'images': {'small': f'https://images.scrydex.com/pokemon/mee-{n}/small'}}, None) for n in range(1, 17)]
 
+# Sun & Moon and Sword & Shield basic Energies (unnumbered in packs; not in the open data). Images from pkmncards.com.
+# Sun & Moon 1-9 came in packs until Lost Thunder, 10-18 from Team Up; Sword & Shield 1-9 until Fusion Strike, 10-17 from
+# Brilliant Stars (which has no Fairy).
+PK = 'https://pkmncards.com/wp-content/uploads/'
+ETYPES = ['Grass', 'Fire', 'Water', 'Lightning', 'Psychic', 'Fighting', 'Darkness', 'Metal', 'Fairy']
+def pk_energy(sid, name, date, code, nums, suffix):
+	byid[sid] = {'id': sid, 'name': name, 'series': name.split(' Energies')[0], 'releaseDate': date, 'images': {}}
+	pool[sid] = [({'id': f'{sid}-{n}', 'name': f'{ETYPES[(n - 1) % 9]} Energy', 'number': str(n), 'rarity': 'Common', 'supertype': 'Energy',
+		'subtypes': ['Basic'], 'images': {'small': f"{PK}en_US-{code}_Energy-{n:03d}-{ETYPES[(n - 1) % 9].lower()}_energy{suffix(n)}"}}, None) for n in nums]
+pk_energy('sme', 'Sun & Moon Energies', '2017/02/03', 'SM', range(1, 19), lambda n: '-1-312x435.jpg')
+pk_energy('swshe', 'Sword & Shield Energies', '2020/02/07', 'SWSH', range(1, 18), lambda n: '-312x435.jpg' if n <= 9 else '-312x435.jpeg')
+
 os.makedirs(os.path.join(OUT, 'cards'), exist_ok=True)
 out_sets, unknown = [], set()
 for sid, cards in pool.items():
@@ -144,7 +156,7 @@ for sid, cards in pool.items():
 	for r in rows: counts[r['t']] = counts.get(r['t'], 0) + 1; classes[r['s']] = classes.get(r['s'], 0) + 1
 	entry = {'id': sid, 'name': s['name'], 'series': s['series'], 'date': s['releaseDate'], 'cards': len(rows),
 		'logo': s['images'].get('logo'), 'symbol': s['images'].get('symbol'), 'tiers': counts, 'classes': classes}
-	if sid in ('sve', 'mee'): entry['shop'] = False  # only come as the Energy in packs
+	if sid in ('sve', 'mee', 'sme', 'swshe'): entry['shop'] = False  # only come as the Energy in packs
 	else:
 		entry['slots'] = recipe(sid, e, classes)
 		if energy_slot:
@@ -153,6 +165,8 @@ for sid, cards in pool.items():
 			elif e == 'wotc': entry['energy'] = [f'base1-{n}' for n in range(97, 103)]
 			elif sid == 'me55': entry['energy'] = [f'mee-{n}' for n in range(9, 17)]   # 30th Celebration YOSHIROTTEN foils
 			elif s['series'] == 'Mega Evolution': entry['energy'] = [f'mee-{n}' for n in range(1, 9)]
+			elif s['series'] == 'Sun & Moon': entry['energy'] = [f'sme-{n}' for n in (range(10, 19) if s['releaseDate'] >= '2019/02/01' else range(1, 10))]
+			elif s['series'] == 'Sword & Shield': entry['energy'] = [f'swshe-{n}' for n in (range(10, 18) if s['releaseDate'] >= '2022/02/25' else range(1, 10))]
 			else: entry['energy'] = [f'sve-{n}' for n in range(1, 9)]
 			if sid == 'me55': entry['foilEnergy'] = True
 		if sid in ('me55', 'cel25'): entry['foil'] = True  # every card in the pack is foil

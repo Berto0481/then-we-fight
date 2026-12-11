@@ -23,7 +23,7 @@ const TCG = {
 const tcgEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const tcgToday = () => new Date().toLocaleDateString('en-CA');
 TCG.fresh = () => ({ bp: 0, cards: {}, day: '', bonusDay: '', packDay: '', cpuDay: '', cpuBP: 0, starter: false, awarded: [], opened: 0, best: [], showcase: [] });
-TCG.big = img => /pokemontcg\.io/.test(img) ? img.replace(/\.png$/, '_hires.png') : img.replace(/\/small$/, '/large');
+TCG.big = img => /pokemontcg\.io/.test(img) ? img.replace(/\.png$/, '_hires.png') : /pkmncards\.com/.test(img) ? img.replace(/-312x435(\.\w+)$/, '$1') : img.replace(/\/small$/, '/large');
 TCG.brief = c => ({ i: c.i, n: c.n, img: c.img, t: c.t, r: c.r });
 TCG.rank = t => ({ C: 0, U: 1, R: 2, H: 3, 1: 4, 2: 5, 3: 6 })[t] || 0;
 
