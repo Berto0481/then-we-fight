@@ -237,7 +237,7 @@ Tap **🃏** at the top to open your collection. Your first visit gives you **50
 - Online match: 100 for a win, 50 for a loss.
 - Against Claudio: Easy 30 / Normal 60 / Hard 100 for a win (15 / 20 / 25 for a loss), up to 500 BP a day.
 - +100 for your first match each day.
-- Selling duplicates (you always keep one): common 1, uncommon 2, rare 10, holo 15, hits 25, ultra 40, secret 80.
+- Selling duplicates (you always keep one): common 2, uncommon 3, rare 10, holo 20, hits 35, ultra 60, secret 150.
 
 **Packs.** Every main set from Base Set to today. A pack costs 50 BP, and one pack a day is free. Packs follow each era's real structure (commons, uncommons, reverse holo, rare slot), so a Base Set pack has 11 cards and a Scarlet & Violet pack has two reverse slots.
 
@@ -245,4 +245,4 @@ Tap **🃏** at the top to open your collection. Your first visit gives you **50
 
 **Show off.** Your profile shows your pinned cards (or best pulls). Group → **Cards** ranks everyone by different cards, total cards and completed sets.
 
-**Trading.** Cards → Trades → New trade. Pick a friend, the cards you give, and cards from their duplicates. Your cards are held in the offer until they accept or decline; if they decline, or you cancel first, your cards come back.
+**Trading.** Cards → Trades → New trade. Pick a friend, the cards you give, and any of their cards you'd like (even their only copy, marked "only 1"). Nothing changes hands unless they accept. Your cards are held in the offer until they answer; if they decline, or you cancel first, your cards come back.

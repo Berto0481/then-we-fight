@@ -227,6 +227,26 @@ const MOCK = ([uid, name]) => {
 		await sleep(700);
 		const done = await ash.evaluate(() => ({ blastoise: TCG.st.cards['base1-2'], pika: TCG.st.cards['base1-58'] }));
 		ok(done.blastoise === 1 && done.pika === 1 && Object.values(store.trades).every(t => t.status === 'done'), 'Ash\'s side finishes it: Blastoise added, trade done');
+		// any card, even someone's only copy, when both agree
+		const only = await ash.evaluate(async () => {
+			await window.__players();
+			const brock = GROUP.players.find(p => p.uid === 'U2'), counts = TCG.ownOf(brock);
+			TCG.view.trade = { friend: 'U2', give: [], want: [] }; TCG.view.tab = 'trades'; await TCG.draw();
+			const shown = !!document.querySelector('[data-tpick="want|base1-44"] .tcglast');
+			TCG.view.trade = null;
+			await TCG.sendTrade({ uid: 'U2', name: 'Brock' }, [{ i: 'base1-4', n: 'Charizard', t: 'H', img: '', r: 'Rare Holo' }], [{ i: 'base1-44', n: 'Bulbasaur', t: 'C', img: '', r: 'Common' }]);
+			return { bulba: counts['base1-44'], shown };
+		});
+		await sleep(400);
+		await brock.evaluate(async () => { await new Promise(r => setTimeout(r, 300)); await TCG.answerTrade(TCG.incoming[0], true); });
+		await sleep(700);
+		const onlyDone = await ash.evaluate(() => ({ bulba: TCG.st.cards['base1-44'], zard: TCG.st.cards['base1-4'] || 0 }));
+		const brockNow = await brock.evaluate(() => ({ bulba: TCG.st.cards['base1-44'] || 0, zard: TCG.st.cards['base1-4'] }));
+		ok(only.bulba === 1 && only.shown && onlyDone.bulba === 1 && onlyDone.zard === 0 && brockNow.bulba === 0 && brockNow.zard === 1,
+			'trade for any card: Ash asks for Brock\'s only Bulbasaur (marked "only 1"), Brock agrees, they swap');
+		await ash.evaluate(() => TCG.apply({ cards: { 'base1-4': 1 } })); // give Ash a Charizard back for the next checks
+		await sleep(300);
+
 		// decline: cards come back; cancel: cards come back; accepting a cancelled trade is refused
 		const offer = (p, give, want) => p.evaluate(async ([give, want]) => { await window.__players(); return TCG.sendTrade({ uid: 'U2', name: 'Brock' }, [give], [want]); }, [give, want]);
 		const card = (i, n, t = 'R') => ({ i, n, t, img: '', r: 'Rare' });
