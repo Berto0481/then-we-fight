@@ -119,12 +119,13 @@ TCG.button = () => {
 };
 
 // ---------- card data ----------
+TCG.V = '__BUILD__'; // replaced with the build id at deploy, so a new deploy never reads yesterday's card data from the cache
 TCG.loadSets = async () => {
-	if (!TCG.sets) TCG.sets = await (await fetch('tcg/sets.json')).json();
+	if (!TCG.sets) TCG.sets = await (await fetch(`tcg/sets.json?v=${TCG.V}`)).json();
 	return TCG.sets;
 };
 TCG.loadSet = async id => {
-	if (!TCG.cards[id]) TCG.cards[id] = await (await fetch(`tcg/cards/${id}.json`)).json();
+	if (!TCG.cards[id]) TCG.cards[id] = await (await fetch(`tcg/cards/${id}.json?v=${TCG.V}`)).json();
 	return TCG.cards[id];
 };
 TCG.setOf = cardId => { const sid = cardId.slice(0, cardId.lastIndexOf('-')); return (TCG.sets || []).find(s => s.id === sid); };
