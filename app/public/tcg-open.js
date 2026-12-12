@@ -16,7 +16,7 @@
 // ---------- sounds ----------
 TCG.sfx = (() => {
 	let ctx = null, noise = null, master = null, unlocked = false;
-	const on = () => localStorage.getItem('dr-tcg-sound') !== '0';
+	const on = () => VOL.get('fx') > 0;
 	// a short silent WAV: playing it once moves iOS audio to "playback" (not muted by the silent switch)
 	const silentWav = () => {
 		const n = 800, b = new ArrayBuffer(44 + n), v = new DataView(b), w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
@@ -31,7 +31,8 @@ TCG.sfx = (() => {
 			if (navigator.audioSession) { try { navigator.audioSession.type = 'playback'; } catch { /* older browsers */ } }
 			if (!ctx) {
 				ctx = new (window.AudioContext || window.webkitAudioContext)();
-				master = ctx.createGain(); master.gain.value = 0.7; master.connect(ctx.destination);
+				master = ctx.createGain(); master.gain.value = 0.7 * VOL.rel('fx'); master.connect(ctx.destination);
+				window.addEventListener('atwf-volume', () => { master.gain.setTargetAtTime(0.7 * VOL.rel('fx'), ctx.currentTime, 0.05); });
 				noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
 				const d = noise.getChannelData(0);
 				for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -77,7 +78,6 @@ TCG.sfx = (() => {
 	const bell = (n, at, dur = 0.6, peak = 0.12) => { tone({ at, freq: N(n), dur, peak }); tone({ at, freq: N(n) * 2.76, dur: dur * 0.5, peak: peak * 0.25 }); };
 	return {
 		on, unlock,
-		toggle() { localStorage.setItem('dr-tcg-sound', on() ? '0' : '1'); if (on()) unlock(); return on(); },
 		state: () => (ctx ? ctx.state : 'none'),
 		_tap: () => ({ ctx, master }), // for the tests: listen to what comes out
 		// sliding along the cut line
@@ -118,6 +118,7 @@ TCG.sfx = (() => {
 // wake the audio on the first tap anywhere, so the first pack already has sound
 if (typeof document !== 'undefined') {
 	const wake = () => { if (TCG.sfx.on() || (TCG.music && TCG.music.on())) TCG.sfx.unlock(); };
+	// music turned back up mid-opening: let it carry on
 	document.addEventListener('pointerdown', wake, { capture: true, passive: true });
 	document.addEventListener('keydown', wake, { capture: true, passive: true });
 }
@@ -185,14 +186,9 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 	ov.innerHTML = '<div class="tcgsky"></div><div class="tcgrare"></div><div class="tcgdim"></div><div class="tcgstage"></div>';
 	const stage = ov.querySelector('.tcgstage'), rareBg = ov.querySelector('.tcgrare'), dim = ov.querySelector('.tcgdim');
 	const mus = TCG.music;
-	const soundBtn = () => `<div class="tcgsnds"><button class="tcgsnd tcgmus" aria-label="${mus.on() ? 'Turn the music off' : 'Turn the music on'}" title="Music">${mus.on() ? '🎵' : '<s>🎵</s>'}</button><button class="tcgsnd tcgfx" aria-label="${sfx.on() ? 'Mute pack sounds' : 'Turn pack sounds on'}" title="Sound effects">${sfx.on() ? '🔊' : '🔇'}</button></div>`;
-	ov.insertAdjacentHTML('beforeend', soundBtn());
-	const bindSound = () => {
-		const box = ov.querySelector('.tcgsnds');
-		box.querySelector('.tcgfx').onclick = e => { e.stopPropagation(); sfx.toggle(); box.outerHTML = soundBtn(); bindSound(); };
-		box.querySelector('.tcgmus').onclick = e => { e.stopPropagation(); mus.toggle(); box.outerHTML = soundBtn(); bindSound(); };
-	};
-	bindSound();
+	// 🎵 / 🔊: each opens the volume sliders (the same levels as everywhere on the site)
+	ov.insertAdjacentHTML('beforeend', `<div class="tcgsnds">${VOL.button('music', ['music', 'fx'], 'tcgsnd tcgmus')}${VOL.button('fx', ['music', 'fx'], 'tcgsnd tcgfx')}</div>`);
+	VOL.bind(ov);
 	const rel = el => { const r = el.getBoundingClientRect(), o = ov.getBoundingClientRect(); return { x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height }; };
 	const top = Math.max(0, ...packs.flat().map(c => TCG.rank(c.t))), aura = top >= 6 ? 'rainbow' : top >= 4 ? 'gold' : '';
 	const order = packs.flatMap((p, k) => p.map((c, i) => ({ c, k, i }))); // every card, pack after pack
@@ -388,7 +384,7 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 			</div></div>`;
 		const pops = Math.min(stage.querySelectorAll('.tcgsumc').length, 12);
 		for (let q = 0; q < pops; q++) setTimeout(() => sfx.pop(q), q * 60);
-		const close = () => { ov.remove(); TCG.opening = false; mus.stop(); };
+		const close = () => { ov.remove(); TCG.opening = false; mus.stop(); document.querySelectorAll('.volpop').forEach(p => p.__close && p.__close()); };
 		stage.querySelector('#tDone').onclick = () => { close(); TCG.draw(); };
 		const again = stage.querySelector('#tAgain') || stage.querySelector('#tAgainFree');
 		again.onclick = () => { close(); TCG.openPacks(set.id, 1, again.id === 'tAgainFree'); };
@@ -415,12 +411,13 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 @keyframes tcgrgb { from { filter: hue-rotate(0deg) saturate(1.2); } to { filter: hue-rotate(360deg) saturate(1.2); } }
 .tcgdim { position: absolute; inset: 0; background: rgba(10, 20, 50, .38); opacity: 0; transition: opacity .3s; pointer-events: none; }
 .tcgdim.on { opacity: 1; }
-.tcgstage { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; }
+.tcgstage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.tcgstage > * { margin: auto; }
 .tcgopen .note, .tcgopen .tcgpackhint { color: #3d4d72; opacity: 1; }
 .tcgdim.on ~ .tcgstage .tcgpackhint { color: #fff; }
 .tcgsnds { position: absolute; top: 10px; right: 10px; z-index: 8; display: flex; gap: 6px; }
 .tcgsnd s { text-decoration: none; opacity: .35; }
-.tcgsnd { position: relative; background: rgba(255,255,255,.75); border: 0; color: #23314f; font-size: 18px; width: 40px; height: 40px; border-radius: 50%; padding: 0; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+.tcgsnd.volbtn { position: relative; background: rgba(255,255,255,.75); border: 0; color: #23314f; font-size: 18px; width: 40px; height: 40px; border-radius: 50%; padding: 0; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
 .tcgpackhold { position: relative; touch-action: none; user-select: none; -webkit-user-select: none; animation: tcgpackin .5s cubic-bezier(.2,.9,.3,1.15); }
 @keyframes tcgpackin { from { transform: scale(.6) translateY(30px); opacity: 0; } to { transform: none; opacity: 1; } }
 .tcgpackhold .tcgpack { animation: tcgfloat 2.6s ease-in-out infinite; box-shadow: 0 18px 40px rgba(30,40,90,.35); }

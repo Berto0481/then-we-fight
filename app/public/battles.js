@@ -14,7 +14,7 @@ const BT = {
 	tera: false,
 	order: [], // team preview: chosen order
 	view: { side: null, sent: 0, idle: true, ready: false, plain: false },
-	vol: { music: Number(localStorage.getItem('dr-vol-music') ?? 30), fx: Number(localStorage.getItem('dr-vol-fx') ?? 50) },
+	vol: { music: VOL.get('music'), fx: VOL.get('fx') },
 };
 let HB = null; // host only: { teams: [sets|null, sets|null], battle, seed, inputLog, score, game, doubles }
 let engineLoad = null;
@@ -473,17 +473,11 @@ function renderBattle(forceFrame) {
 		<div class="note">Best of 3 · Game ${st ? st.game : 1}${st && st.doubles ? ' · Doubles' : ''}${MODE === 'test' ? ` · playing as <b>${esc(names[seat])}</b>` : ''}${watching() ? ' · 👀 Spectating' : ''}</div>
 		${st && st.timer ? `<div class="timers"><span>${esc(names[0])} <b data-timer="0"></b></span> <span>${esc(names[1])} <b data-timer="1"></b></span></div>` : ''}</div>
 		${MODE === 'test' ? `<button id="btSwap">Play as ${esc(names[1 - seat])}</button>` : ''}
-		<div class="vols"><label title="Battle music">🎵 <input type="range" min="0" max="100" step="5" id="volMusic" value="${BT.vol.music}"></label>
-		<label title="Sound effects">🔊 <input type="range" min="0" max="100" step="5" id="volFx" value="${BT.vol.fx}"></label>
+		<div class="vols">${VOL.button('music')}${VOL.button('fx')}
 		<label class="hintsw" title="Damage calcs in the move tooltips, and which of your Pokémon match up well to switch in (only you see these)"><input type="checkbox" id="hintsOn" ${hintsOn() ? 'checked' : ''}> Hints</label></div>`;
 	$('btBack').onclick = () => { if (watching()) BT.watchClosed = true; closeBattle(); };
 	$('hintsOn').onchange = e => { localStorage.setItem('dr-hints', e.target.checked ? 'on' : 'off'); renderControls(); };
-	const setVol = () => {
-		BT.vol = { music: Number($('volMusic').value), fx: Number($('volFx').value) };
-		localStorage.setItem('dr-vol-music', BT.vol.music); localStorage.setItem('dr-vol-fx', BT.vol.fx);
-		const w = viewerWin(); if (w) w.postMessage({ cmd: 'volume', ...BT.vol }, '*');
-	};
-	$('volMusic').oninput = setVol; $('volFx').oninput = setVol;
+	VOL.bind($('battleHead'));
 	if ($('btSwap')) $('btSwap').onclick = () => { testSeat = 1 - testSeat; BT.plan = []; BT.order = []; BT.pendingTarget = null; renderBattle(); };
 	$('bviewwrap').style.display = st && st.phase !== 'waiting' ? '' : 'none';
 	syncViewer();
@@ -902,3 +896,8 @@ function openHistory() {
 	box.querySelector('#histClose').onclick = () => box.remove();
 	box.onclick = e => { if (e.target === box) box.remove(); };
 }
+// the volume sliders (anywhere on the site) also reach the battle viewer
+window.addEventListener('atwf-volume', () => {
+	BT.vol = { music: VOL.get('music'), fx: VOL.get('fx') };
+	const w = typeof viewerWin === 'function' && viewerWin(); if (w) w.postMessage({ cmd: 'volume', ...BT.vol }, '*');
+});

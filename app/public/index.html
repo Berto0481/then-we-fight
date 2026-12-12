@@ -376,7 +376,7 @@ b.eff4, b.eff2 { color: #1f8f3a; } b.effh, b.effq { color: #c06a12; } b.eff0 { c
 .bcard.banned { opacity: .55; filter: grayscale(.7); }
 .banbadge { position: absolute; top: 10px; right: 12px; background: var(--hi); color: #fff; font: 400 13px 'Silkscreen', Nunito, sans-serif; padding: 3px 10px; border-radius: 999px; z-index: 2; }
 .modal .modal-card.party { width: min(760px, calc(94vw / var(--ui, 1))); max-width: none; }
-.vols { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.vols { display: flex; gap: 6px; align-items: center; font-size: 13px; }
 .vols label { display: flex; align-items: center; gap: 6px; }
 .vols input[type=range] { width: 110px; accent-color: var(--yellow); }
 .netbanner { display: none; position: fixed; left: 50%; top: 70px; transform: translateX(-50%); z-index: 80; max-width: min(720px, 94vw); background: #ffe3a3; color: #4a2c00; border: 3px solid #c47a00; border-radius: 12px; padding: 10px 16px; font-weight: 700; box-shadow: 0 8px 22px rgba(0,0,0,.3); }
@@ -578,6 +578,7 @@ header, main, #builder, #battle, .logwrap, .credits, .modal-card, .toast { zoom:
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="sprites-extra.js?v=__BUILD__"></script>
 <script src="care.js?v=__BUILD__"></script>
+<script src="volume.js?v=__BUILD__"></script>
 <script src="account.js?v=__BUILD__"></script>
 <script src="engine.js?v=__BUILD__"></script>
 <script>

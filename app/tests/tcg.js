@@ -340,7 +340,7 @@ const MOCK = ([uid, name]) => {
 		await ash.evaluate(async () => {
 			const cards = await TCG.loadSet('base1'), pick = t => cards.find(c => c.t === t);
 			window.__mk = TCG.makePack; TCG.makePack = () => [pick('C'), pick('U'), pick('R'), { ...cards.find(c => c.i === 'base1-4') }];
-			TCG.st.bp = 500; TCG.st.packDay = new Date().toLocaleDateString('en-CA'); localStorage.setItem('dr-tcg-sound', '1');
+			TCG.st.bp = 500; TCG.st.packDay = new Date().toLocaleDateString('en-CA'); localStorage.setItem('dr-vol-fx', '60');
 			TCG.opening = false; document.querySelectorAll('.tcgopen').forEach(o => o.remove());
 			TCG.openPacks('base1', 1, false);
 		});
@@ -386,27 +386,38 @@ const MOCK = ([uid, name]) => {
 			f.click(); await sleep(150);
 			const sum = !!document.querySelector('.tcgsum');
 			const musicWas = TCG.music.state();
+			// 🔊 opens the volume panel: a slider and a mute button for music and for effects
 			document.querySelector('.tcgfx').click();
-			const muted = localStorage.getItem('dr-tcg-sound') === '0' && document.querySelector('.tcgfx').textContent === '🔇';
-			document.querySelector('.tcgfx').click();
+			const pop = document.querySelector('.volpop'), fxRow = pop && pop.querySelector('[data-vrow="fx"]');
+			const panel = !!pop && pop.querySelectorAll('input[type=range]').length === 2;
+			fxRow.querySelector('.volmute').click();
+			const muted = localStorage.getItem('dr-vol-fx') === '0' && document.querySelector('.tcgfx').textContent === '🔇' && !TCG.sfx.on();
+			fxRow.querySelector('.volmute').click();
+			const back = localStorage.getItem('dr-vol-fx') === '60';
+			const slider = fxRow.querySelector('input'); slider.value = 25; slider.dispatchEvent(new Event('input'));
+			const slid = VOL.get('fx') === 25 && document.querySelector('.tcgfx').textContent === '🔈' && fxRow.querySelector('.volnum').textContent === '25';
+			slider.value = 60; slider.dispatchEvent(new Event('input'));
+			await new Promise(r => setTimeout(r, 30)); // a real tap comes later than the click that opened it
+			document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+			const closed = !document.querySelector('.volpop');
 			TCG.makePack = window.__mk; document.querySelector('#tDone').click();
-			return { aura: /gold/.test(aura), plain, during, blocked, after, sum, muted, soundBack: localStorage.getItem('dr-tcg-sound') === '1', audio: TCG.sfx.state(), musicWas, musicAfter: TCG.music.state() };
+			return { aura: /gold/.test(aura), plain, during, blocked, after, sum, muted, soundBack: back, panel, slid, closed, audio: TCG.sfx.state(), musicWas, musicAfter: TCG.music.state() };
 		});
 		// sound really comes out: listen to the output while each sound plays
 		const loud = await ash.evaluate(async () => {
-			localStorage.setItem('dr-tcg-sound', '1'); TCG.sfx.unlock();
+			localStorage.setItem('dr-vol-fx', '60'); TCG.sfx.unlock();
 			const { ctx, master } = TCG.sfx._tap(), an = ctx.createAnalyser(); an.fftSize = 2048; master.connect(an);
 			const buf = new Float32Array(an.fftSize), peak = async ms => { let m = 0; const end = performance.now() + ms; while (performance.now() < end) { an.getFloatTimeDomainData(buf); for (const v of buf) m = Math.max(m, Math.abs(v)); await new Promise(r => setTimeout(r, 15)); } return +m.toFixed(3); };
 			const out = { state: ctx.state, quiet: await peak(150) };
 			for (const [k, fn] of [['rip', () => TCG.sfx.rip()], ['rise', () => TCG.sfx.rise()], ['swish', () => TCG.sfx.swish()], ['tink', () => TCG.sfx.tink(0)], ['hit', () => TCG.sfx.hit(6)]]) { fn(); out[k] = await peak(k === 'hit' ? 1200 : 350); await new Promise(r => setTimeout(r, 200)); }
 			await new Promise(r => setTimeout(r, 2500));
-			localStorage.setItem('dr-tcg-sound', '0'); out.mutedRip = (TCG.sfx.rip(), await peak(300)); localStorage.setItem('dr-tcg-sound', '1');
+			localStorage.setItem('dr-vol-fx', '0'); out.mutedRip = (TCG.sfx.rip(), await peak(300)); localStorage.setItem('dr-vol-fx', '60');
 			master.disconnect(an);
 			return out;
 		});
 		ok(loud.state === 'running' && ['rip', 'rise', 'swish', 'tink', 'hit'].every(k => loud[k] > 0.02) && loud.mutedRip < 0.005, `every pack sound actually plays (peak levels ${JSON.stringify(loud)}); muted = silent`);
 		const mloud = await ash.evaluate(async () => {
-			localStorage.setItem('dr-tcg-music', '1'); TCG.sfx.unlock();
+			localStorage.setItem('dr-vol-music', '40'); TCG.sfx.unlock();
 			const M = TCG.music; M.start('full');
 			const { ctx, out } = M._tap(), an = ctx.createAnalyser(); an.fftSize = 2048; out.connect(an);
 			const buf = new Float32Array(an.fftSize), peak = async ms => { let m = 0; const end = performance.now() + ms; while (performance.now() < end) { an.getFloatTimeDomainData(buf); for (const v of buf) m = Math.max(m, Math.abs(v)); await new Promise(r => setTimeout(r, 15)); } return +m.toFixed(3); };
@@ -414,7 +425,7 @@ const MOCK = ([uid, name]) => {
 			r.leads = [4, 5, 6, 7].map(k => k).join();
 			const lead = M.fanfare(7); r.lead7 = lead; r.fanfare = await peak(2800);
 			M.stop(0.1); await new Promise(z => setTimeout(z, 4500)); r.after = await peak(300);
-			localStorage.setItem('dr-tcg-music', '0'); M.start('full'); r.offState = M.state(); M.stop(0); localStorage.setItem('dr-tcg-music', '1');
+			localStorage.setItem('dr-vol-music', '0'); M.start('full'); r.offState = M.state(); M.stop(0); localStorage.setItem('dr-vol-music', '40');
 			out.disconnect(an);
 			return r;
 		});
@@ -426,6 +437,7 @@ const MOCK = ([uid, name]) => {
 		ok(hit2.during.spin && hit2.during.bg && hit2.blocked, `the hit spins round on its own with the rare background; a tap can't skip it mid-spin (${JSON.stringify(hit2.during)})`);
 		ok(hit2.after.rim && hit2.after.flash && hit2.after.twinkles > 0, `then a flash, a glowing rim and twinkles (${JSON.stringify(hit2.after)})`);
 		ok(hit2.musicWas === 'full' && hit2.musicAfter === 'off', `music plays during the opening and stops when you're done (${hit2.musicWas} → ${hit2.musicAfter})`);
+		ok(hit2.panel && hit2.slid && hit2.closed, `🔊 opens a panel with music and effects sliders; sliding changes the level and the icon; tapping outside closes it (${JSON.stringify({ panel: hit2.panel, slid: hit2.slid, closed: hit2.closed })})`);
 		ok(hit2.sum && hit2.muted && hit2.soundBack && hit2.audio !== 'none', `then the results; the sound button mutes and unmutes; audio started (${hit2.audio})`);
 
 		// earn / spend tracking and the admin's Cards page

@@ -94,12 +94,12 @@ PET.save = (now) => {
 };
 
 // ---------- sound: its cry (uses the sound-effects volume) ----------
-PET.soundOn = () => localStorage.getItem('dr-pet-sound') !== '0';
+PET.soundOn = () => VOL.get('fx') > 0;
 PET.cry = s => {
 	if (!PET.soundOn()) return;
 	const id = x => String(x).toLowerCase().replace(/[^a-z0-9]/g, '');
 	const tries = [...new Set([id(s), id(String(s).split('-')[0])])];
-	const vol = Math.max(0, Math.min(1, Number(localStorage.getItem('dr-vol-fx') ?? 50) / 100)) * 0.6;
+	const vol = Math.min(1, 0.6 * VOL.rel('fx'));
 	const play = i => { if (i >= tries.length || !vol) return; const a = new Audio(`${SD_COPY}audio/cries/${tries[i]}.mp3`); a.volume = vol; a.onerror = () => play(i + 1); a.play().catch(() => {}); };
 	play(0);
 };
@@ -152,7 +152,7 @@ PET.draw = () => {
 	card.innerHTML = `
 		<div class="pethead">
 			<div><h2>${st.shiny ? '✨ ' : ''}${e(st.n)}</h2><div class="petsub"><span class="pethearts" title="Bond: grows a little with each bit of care (up to ${PET.BOND_DAY} a day)">${'♥'.repeat(PET.hearts(st.bond))}<span class="off">${'♥'.repeat(5 - PET.hearts(st.bond))}</span></span> <span class="petmood"></span></div></div>
-			<div class="petbtns"><button class="chip" id="petSound" title="Cry sound">${PET.soundOn() ? '🔊' : '🔇'}</button><button class="chip" id="petClose" aria-label="Close">✕</button></div>
+			<div class="petbtns">${VOL.button('fx', ['fx', 'music'], 'chip')}<button class="chip" id="petClose" aria-label="Close">✕</button></div>
 		</div>
 		<div class="petstage ${night ? 'night' : ''} ${st.sleeping ? 'asleep' : ''}" style="background-image:url('${SD_COPY}sprites/gen6bgs/${night ? 'bg-darkmeadow' : 'bg-meadow'}.jpg')">
 			<div class="petpoops"></div>
@@ -172,7 +172,7 @@ PET.draw = () => {
 		</div>`;
 	const q = s => card.querySelector(s);
 	q('#petClose').onclick = PET.close;
-	q('#petSound').onclick = () => { localStorage.setItem('dr-pet-sound', PET.soundOn() ? '0' : '1'); q('#petSound').textContent = PET.soundOn() ? '🔊' : '🔇'; };
+	VOL.bind(PET.box);
 	q('.petmonbtn').onclick = ev => PET.caress(ev);
 	card.querySelectorAll('[data-berry]').forEach(b => b.onclick = () => PET.feed(Number(b.dataset.berry), b));
 	q('[data-act="candy"]').onclick = ev => PET.candy(ev.currentTarget);

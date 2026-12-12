@@ -269,8 +269,11 @@ rainbow for the rarest, and light bursts out when it opens. Cards come face up o
 away (or tap) for the next. A hit gets its moment: the background turns iridescent, the card spins round, a flash and
 twinkles. The results show your best pulls, then each pack.
 There's music while you open packs (calm on the pack, the full band once it's cut), and each kind of hit has its own
-fanfare, bigger for rarer cards (ex/V, ultra, secret, and the 👑 chase cards). 🎵 turns the music off and 🔊 the
-sound effects; they're separate from the battle volume. On iPhone they play even with the silent switch on (the page asks for media playback).
+fanfare, bigger for rarer cards (ex/V, ultra, secret, and the 👑 chase cards). Tap 🎵 or 🔊 to set the volume.
+
+**Volume.** Anywhere there's sound (card packs, your pet, battles), tapping 🎵 or 🔊 opens two sliders: **Music** and
+**Sound effects**, each with a mute button. They set this site's sound only, so other tabs aren't affected, and
+they're the same levels everywhere (saved to your account). On iPhone they play even with the silent switch on (the page asks for media playback).
 
 **Opening several packs.** Tap **Open several** on a set, choose how many (1, 5, 10, or Max: as many as your BP
 allows, up to 50) and they're bought in one go (today's free pack counts as the first). Tap through each pack, use

@@ -11,7 +11,8 @@
 'use strict';
 
 TCG.music = (() => {
-	const on = () => localStorage.getItem('dr-tcg-music') !== '0';
+	const on = () => VOL.get('music') > 0;
+	let wanted = 'off', api = null;
 	let ctx = null, out = null, musicBus = null, duckF = null, verb = null, verbIn = null, timer = null, state = 'off', step = 0, nextT = 0;
 	const BPM = 112, S16 = 60 / BPM / 4, N = n => 440 * Math.pow(2, (n - 69) / 12);
 	// set up the mixer: music bus (with a filter for ducking) and a shared reverb
@@ -25,7 +26,11 @@ TCG.music = (() => {
 		const make = ctx.createGain(); make.gain.value = 1.25; comp.connect(make);
 		const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.1; // never clips
 		make.connect(lim); lim.connect(ctx.destination);
-		out = ctx.createGain(); out.gain.value = 0.55; out.connect(comp);
+		out = ctx.createGain(); out.gain.value = 0.55 * VOL.rel('music'); out.connect(comp);
+		window.addEventListener('atwf-volume', () => {
+			out.gain.setTargetAtTime(0.55 * VOL.rel('music'), ctx.currentTime, 0.05);
+			if (on() && wanted !== 'off' && !timer) api.start(wanted); // turned back up: carry on
+		});
 		// reverb: a generated 2.4 s room
 		verb = ctx.createConvolver();
 		const len = Math.floor(ctx.sampleRate * 2.4), ir = ctx.createBuffer(2, len, ctx.sampleRate);
@@ -131,18 +136,18 @@ TCG.music = (() => {
 			return 2.35;
 		},
 	};
-	return {
+	return (api = {
 		on,
-		toggle() { localStorage.setItem('dr-tcg-music', on() ? '0' : '1'); if (!on()) this.stop(0.3); else if (state !== 'off') this.start(state); return on(); },
 		// the pack screen: calm; after the cut: full
 		start(mode = 'calm') {
+			wanted = mode;
 			if (!ok()) { state = mode; return; }
 			const was = state; state = mode;
 			if (!timer) { step = 0; nextT = ctx.currentTime + 0.05; timer = setInterval(schedule, 40); schedule(); }
 			if (was === 'off' || !timer) fade(1, 0.8); else fade(1, 0.3);
 		},
 		stop(secs = 0.8) {
-			state = 'off';
+			state = 'off'; wanted = 'off';
 			if (!ctx || !musicBus) return;
 			fade(0, secs);
 			clearInterval(timer); timer = null;
@@ -169,5 +174,5 @@ TCG.music = (() => {
 		},
 		state: () => state,
 		_tap: () => ({ ctx, out }),
-	};
+	});
 })();
