@@ -88,6 +88,12 @@ TCG.sfx = (() => {
 			hiss({ at: 0.03, dur: 0.35, type: 'highpass', f0: 3500, f1: 1200, peak: 0.3 });
 			tone({ at: 0.02, freq: 180, to: 60, dur: 0.18, type: 'sine', peak: 0.35 });
 		},
+		// each pack in a multi-pack opening: a quicker tear, climbing as they go
+		popCut: (k, n) => {
+			const up = Math.min(1, k / Math.max(1, n - 1));
+			hiss({ dur: 0.1, type: 'bandpass', f0: 2200 + up * 1600, f1: 5200 + up * 1500, q: 0.8, peak: 0.55, a: 0.003 });
+			tone({ freq: 520 + up * 520, to: 900 + up * 700, dur: 0.07, type: 'triangle', peak: 0.05 });
+		},
 		// light pours out / the cards rise
 		rise: () => { hiss({ dur: 0.55, type: 'lowpass', f0: 300, f1: 3500, peak: 0.28, a: 0.15 }); bell(84, 0.25, 0.8, 0.06); bell(91, 0.35, 0.8, 0.05); },
 		// a card swiped away, and the next one settling
@@ -253,24 +259,26 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 	const rel = el => { const r = el.getBoundingClientRect(), o = ov.getBoundingClientRect(); return { x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height }; };
 	const top = Math.max(0, ...packs.flat().map(c => TCG.rank(c.t))), aura = top >= 6 ? 'rainbow' : top >= 4 ? 'gold' : '';
 	const order = packs.flatMap((p, k) => p.map((c, i) => ({ c, k, i }))); // every card, pack after pack
+	const auraOf = p => { const t = Math.max(0, ...p.map(c => TCG.rank(c.t))); return t >= 6 ? 'rainbow' : t >= 4 ? 'gold' : ''; };
 
 	// ---- the pack (or the stack of packs): slide along the top to cut, or tap
 	const packScreen = () => {
 		mus.start('calm'); mus.jingle();
 		const art = set.art ? `tcg/packs/${set.id}-${Math.floor(TCG.rand() * set.art)}.webp?v=${TCG.V}` : '';
 		const face = art ? `<img class="tcgpackimg" src="${art}" alt="${tcgEsc(set.name)} booster pack" draggable="false">` : `${set.logo ? `<img src="${tcgEsc(set.logo)}" alt="" draggable="false">` : ''}<b>${tcgEsc(set.name)}</b>`;
-		const behind = Math.min(packs.length - 1, 4);
+		const behind = Math.min(packs.length - 1, 6);
 		stage.innerHTML = `<div class="tcgpackwrap">
-			<div class="tcgpackhold ${aura}">
-				${Array.from({ length: behind }, (_, j) => `<div class="tcgpack tcgbehind ${art ? 'art' : ''}" style="--b:${behind - j}" aria-hidden="true">${face}</div>`).join('')}
+			<div class="tcgpackhold ${aura} ${many ? 'gather' : ''}" style="--n:${behind}">
+				${Array.from({ length: behind }, (_, j) => `<div class="tcgpack tcgbehind ${art ? 'art' : ''}" style="--b:${behind - j};--f:${j + 1}" aria-hidden="true">${face}</div>`).join('')}
 				<div class="tcgpack tcgmain ${art ? 'art' : ''}" tabindex="0" role="button" aria-label="Open the ${tcgEsc(set.name)} pack${many ? 's' : ''}">${face}<div class="tcgpackfoil"></div></div>
 				<div class="tcgpack tcgstrip ${art ? 'art' : ''}" aria-hidden="true">${face}</div>
-				<div class="tcgbeams"></div>
+				<div class="tcgbeams ${auraOf(packs[0])}"></div>
 				<div class="tcgcutline"><i class="tcgcutdot"></i><b class="tcgcutfill"></b></div>
 			</div>
-			<div class="tcgpackhint">${many ? `${packs.length} packs · ` : ''}Slide along the line to open</div>
+			<div class="tcgpackhint">${many ? `<b class="tcgleft">${packs.length}</b> packs · ` : ''}Slide along the line to open</div>
 			${many ? '<button class="tcgskipall">Skip to the results</button>' : ''}</div>`;
 		const hold = stage.querySelector('.tcgpackhold'), packEl = hold.querySelector('.tcgmain'), fill = hold.querySelector('.tcgcutfill');
+		if (many) setTimeout(() => hold.classList.remove('gather'), 900); // the packs have gathered into a stack
 		let cut = false, drag = null, moved = false, glowing = false, pending = false;
 		const glow = () => { // something good inside: it starts to shine as you cut
 			dim.classList.add('on');
@@ -283,12 +291,38 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 			if (cut) return; cut = true;
 			packEl.onclick = packEl.onkeydown = null;
 			fill.style.left = '0'; fill.style.width = '100%';
-			hold.classList.add('cut');
+			hold.classList.remove('gather'); hold.classList.add('cut');
 			sfx.rip(); mus.start('full');
 			const r = rel(hold), x = r.x + r.w / 2, y = r.y + r.h * 0.12;
-			if (aura) fx.fountain(x, y, r.w * 0.8, aura === 'rainbow' ? 120 : 70, aura === 'rainbow' ? TCG_RAINBOW : TCG_GOLD); // no hit inside: just a soft glow, no sparkles
-			setTimeout(() => { sfx.rise(); dim.classList.remove('on'); }, TCG.reduced() ? 0 : 260);
-			setTimeout(() => card(0), TCG.reduced() ? 150 : 560);
+			const burst = (a, big) => { if (a) fx.fountain(x, y, r.w * 0.8, a === 'rainbow' ? (big ? 120 : 70) : (big ? 70 : 40), a === 'rainbow' ? TCG_RAINBOW : TCG_GOLD); }; // no hit inside: just a soft glow, no sparkles
+			burst(auraOf(packs[0]), true);
+			const left = stage.querySelector('.tcgleft');
+			if (left) left.textContent = packs.length - 1;
+			// several packs: each one steps forward and pops its own top, one after another
+			const gap = TCG.reduced() ? 0 : Math.max(45, Math.min(150, 2000 / packs.length));
+			const pops = many && !TCG.reduced() ? packs.length - 1 : 0;
+			const faceHTML = packEl.innerHTML.replace(/<div class="tcgpackfoil"><\/div>/, '');
+			for (let k = 1; k <= pops; k++) {
+				setTimeout(() => {
+					if (!hold.isConnected) return;
+					const a = auraOf(packs[k]);
+					// the front of the stack shrinks as packs open (it shows at most a few)
+					const all = hold.querySelectorAll('.tcgbehind'), keep = Math.round(all.length * (packs.length - 1 - k) / (packs.length - 1));
+					all.forEach((el, q) => el.classList.toggle('gone', q >= keep)); // the nearest ones (last in the list) go first
+					const pop = document.createElement('div');
+					pop.className = `tcgpop ${a}`; pop.style.setProperty('--sx', (40 + Math.random() * 50).toFixed(0) + '%');
+					pop.innerHTML = `<div class="tcgpack ${packEl.classList.contains('art') ? 'art' : ''} tcgpbody">${faceHTML}</div><div class="tcgpack ${packEl.classList.contains('art') ? 'art' : ''} tcgpstrip">${faceHTML}</div><div class="tcgbeams ${a}"></div><i class="tcgpline"></i>`;
+					hold.appendChild(pop);
+					requestAnimationFrame(() => pop.classList.add('go'));
+					sfx.popCut(k, packs.length);
+					burst(a, false);
+					if (left) left.textContent = Math.max(0, packs.length - 1 - k);
+					setTimeout(() => pop.remove(), 1100);
+				}, 380 + (k - 1) * gap);
+			}
+			const allOpen = pops ? 380 + (pops - 1) * gap + 260 : 0;
+			setTimeout(() => { sfx.rise(); dim.classList.remove('on'); }, TCG.reduced() ? 0 : 260 + allOpen);
+			setTimeout(() => card(0), TCG.reduced() ? 150 : 560 + allOpen);
 		};
 		// slide along the top
 		const at = e => { const r = hold.getBoundingClientRect(); return { r, x: e.clientX - r.left, y: e.clientY - r.top }; };
@@ -483,12 +517,33 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 .tcgpackhold .tcgpack { animation: tcgfloat 2.6s ease-in-out infinite; box-shadow: 0 18px 40px rgba(30,40,90,.35); }
 .tcgpackhold .tcgbehind { position: absolute; inset: 0; transform: translate(calc(var(--b) * 9px), calc(var(--b) * -7px)) rotate(calc(var(--b) * 2.5deg)); filter: brightness(.85); animation: none; pointer-events: none; }
 .tcgpackhold .tcgstrip { position: absolute; inset: 0; pointer-events: none; clip-path: inset(0 0 87% 0); opacity: 0; animation: none; box-shadow: none; }
-.tcgpackhold.cut .tcgmain, .tcgpackhold.cut .tcgbehind { clip-path: inset(13% 0 0 0); animation: tcgpackdrop .7s cubic-bezier(.5,0,.8,.4) .22s forwards; }
+.tcgpackhold.cut .tcgmain { clip-path: inset(13% 0 0 0); animation: tcgpackdrop .7s cubic-bezier(.5,0,.8,.4) .22s forwards; }
 .tcgpackhold.cut .tcgstrip { opacity: 1; animation: tcgstripfly .7s cubic-bezier(.25,.7,.4,1) forwards; }
 @keyframes tcgstripfly { 0% { transform: translate(0,0) rotate(0); } 100% { transform: translate(70%, -90%) rotate(32deg); opacity: 0; } }
 @keyframes tcgpackdrop { 0% { translate: 0 0; } 100% { translate: 0 85%; opacity: 0; } }
+.tcgpackhold.gather .tcgbehind { animation: tcggather .75s cubic-bezier(.2,.8,.25,1) both; animation-delay: calc(var(--f) * 25ms); }
+.tcgpackhold.gather .tcgmain { animation: tcggatherfront .75s cubic-bezier(.2,.8,.25,1) both, tcgfloat 2.6s ease-in-out .75s infinite; }
+@keyframes tcggather { from { transform: translate(calc(var(--b) * -46%), calc(var(--b) * 7%)) rotate(calc(var(--b) * -7deg)) scale(.9); } to { transform: translate(calc(var(--b) * 9px), calc(var(--b) * -7px)) rotate(calc(var(--b) * 2.5deg)); } }
+@keyframes tcggatherfront { from { transform: translateX(46%) rotate(7deg) scale(.9); } to { transform: none; } }
+.tcgpackhold .tcgbehind { transition: opacity .12s, transform .12s; }
+.tcgpackhold .tcgbehind.gone { opacity: 0; transform: translate(0, 0) scale(.96); }
+.tcgpop { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.tcgpop .tcgpack { position: absolute; inset: 0; animation: none; box-shadow: 0 14px 30px rgba(30,40,90,.3); }
+.tcgpop .tcgpbody { clip-path: inset(13% 0 0 0); transform: translate(9px, -7px) rotate(2.5deg); }
+.tcgpop .tcgpstrip { clip-path: inset(0 0 87% 0); box-shadow: none; transform: translate(9px, -7px) rotate(2.5deg); }
+.tcgpop.go .tcgpbody { animation: tcgpopbody .42s cubic-bezier(.4,0,.6,1) forwards; }
+.tcgpop.go .tcgpstrip { animation: tcgpopstrip .6s cubic-bezier(.25,.7,.4,1) forwards; }
+@keyframes tcgpopbody { 0% { transform: translate(9px, -7px) rotate(2.5deg); } 22% { transform: none; opacity: 1; } 100% { transform: translateY(18%) scale(.9); opacity: 0; } }
+@keyframes tcgpopstrip { 0% { transform: translate(9px, -7px) rotate(2.5deg); } 15% { transform: none; } 100% { transform: translate(var(--sx, 65%), -95%) rotate(30deg); opacity: 0; } }
+.tcgpop .tcgpline { position: absolute; left: 3%; right: 3%; top: 12.5%; height: 4px; margin-top: -2px; border-radius: 2px; background: #fff; box-shadow: 0 0 12px 5px rgba(255,255,255,.9); opacity: 0; }
+.tcgpop.go .tcgpline { animation: tcgpline .25s ease-out forwards; }
+@keyframes tcgpline { 0% { opacity: 1; clip-path: inset(0 100% 0 0); } 50% { opacity: 1; clip-path: inset(0 0 0 0); } 100% { opacity: 0; } }
+.tcgpop.go .tcgbeams { animation: tcgbeams .8s ease-out forwards; }
+.tcgpop::after { content: ''; position: absolute; left: -20%; right: -20%; top: 12%; height: 26%; translate: 0 -50%; opacity: 0; background: radial-gradient(ellipse at 50% 50%, rgba(255,255,255,.9), rgba(255,255,255,.3) 40%, transparent 70%); }
+.tcgpop.go::after { animation: tcgsoftglow .6s ease-out forwards; }
+.tcgleft { display: inline-block; min-width: 1.4em; }
 .tcgfxc { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 6; }
-.tcgpackhold:not(.gold):not(.rainbow) .tcgbeams { display: none; }
+.tcgbeams:not(.gold):not(.rainbow) { display: none; }
 .tcgpackhold::after { content: ''; position: absolute; left: -20%; right: -20%; top: 12%; height: 26%; translate: 0 -50%; pointer-events: none; opacity: 0;
 	background: radial-gradient(ellipse at 50% 50%, rgba(255,255,255,.95), rgba(255,255,255,.35) 40%, transparent 70%); }
 .tcgpackhold.cut::after { animation: tcgsoftglow .8s ease-out forwards; }
@@ -496,8 +551,8 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 .tcgbeams { position: absolute; left: -35%; right: -35%; bottom: 87%; height: 130%; pointer-events: none; opacity: 0; transform-origin: 50% 100%; filter: blur(7px);
 	background: repeating-conic-gradient(from -64deg at 50% 100%, transparent 0deg 9deg, rgba(255,250,235,.85) 11deg 13deg, transparent 15deg 24deg);
 	-webkit-mask: radial-gradient(ellipse 60% 100% at 50% 100%, #000 15%, transparent 75%); mask: radial-gradient(ellipse 60% 100% at 50% 100%, #000 15%, transparent 75%); }
-.tcgpackhold.gold .tcgbeams { background: repeating-conic-gradient(from -64deg at 50% 100%, transparent 0deg 9deg, rgba(255,226,120,.9) 11deg 13deg, transparent 15deg 24deg); }
-.tcgpackhold.rainbow .tcgbeams { background: conic-gradient(from -64deg at 50% 100%, transparent 0deg 8deg, rgba(255,140,160,.85) 10deg 13deg, transparent 15deg 22deg, rgba(255,215,120,.85) 24deg 27deg, transparent 29deg 37deg, rgba(140,240,170,.85) 39deg 42deg, transparent 44deg 52deg, rgba(140,210,255,.85) 54deg 57deg, transparent 59deg 67deg, rgba(200,150,255,.85) 69deg 72deg, transparent 74deg 82deg, rgba(255,140,160,.85) 84deg 87deg, transparent 89deg 97deg, rgba(255,215,120,.85) 99deg 102deg, transparent 104deg 112deg, rgba(140,210,255,.85) 114deg 117deg, transparent 119deg 128deg); }
+.tcgbeams.gold { background: repeating-conic-gradient(from -64deg at 50% 100%, transparent 0deg 9deg, rgba(255,226,120,.9) 11deg 13deg, transparent 15deg 24deg); }
+.tcgbeams.rainbow { background: conic-gradient(from -64deg at 50% 100%, transparent 0deg 8deg, rgba(255,140,160,.85) 10deg 13deg, transparent 15deg 22deg, rgba(255,215,120,.85) 24deg 27deg, transparent 29deg 37deg, rgba(140,240,170,.85) 39deg 42deg, transparent 44deg 52deg, rgba(140,210,255,.85) 54deg 57deg, transparent 59deg 67deg, rgba(200,150,255,.85) 69deg 72deg, transparent 74deg 82deg, rgba(255,140,160,.85) 84deg 87deg, transparent 89deg 97deg, rgba(255,215,120,.85) 99deg 102deg, transparent 104deg 112deg, rgba(140,210,255,.85) 114deg 117deg, transparent 119deg 128deg); }
 .tcgpackhold.cut .tcgbeams { animation: tcgbeams 1s ease-out forwards; }
 @keyframes tcgbeams { 0% { opacity: 0; transform: scaleY(.2); } 25% { opacity: 1; } 100% { opacity: 0; transform: scaleY(1.1); } }
 .tcgcutline { position: absolute; left: 3%; right: 3%; top: 12.5%; height: 0; border-top: 3px dashed rgba(255,255,255,.95); filter: drop-shadow(0 0 2px rgba(20,30,70,.9)) drop-shadow(0 0 6px rgba(255,255,255,.7)); pointer-events: none; z-index: 2; }

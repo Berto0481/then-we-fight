@@ -310,7 +310,11 @@ const MOCK = ([uid, name]) => {
 			await wait('.tcgpack');
 			const hint = document.querySelector('.tcgpackhint').textContent;
 			const stacked = document.querySelectorAll('.tcgbehind').length;
-			document.querySelector('.tcgmain').click(); await wait('.tcgflip');
+			await new Promise(r => setTimeout(r, 950)); // the packs gather into a stack
+			const popsBefore = document.querySelectorAll('.tcgbehind:not(.gone)').length;
+			document.querySelector('.tcgmain').click();
+			await new Promise(r => setTimeout(r, 900)); const popping = document.querySelectorAll('.tcgpop').length, fewer = document.querySelectorAll('.tcgbehind:not(.gone)').length < popsBefore;
+			await wait('.tcgflip', 6000);
 			const nextPack = !!document.querySelector('.tcgskippack');
 			const first = /Pack 1 of 10/.test(document.querySelector('.tcgpos').textContent);
 			document.querySelector('.tcgskippack').click(); await new Promise(r => setTimeout(r, 100));
@@ -320,7 +324,7 @@ const MOCK = ([uid, name]) => {
 			const got = Object.values(TCG.st.cards).reduce((a, b) => a + b, 0) - before.cards;
 			const packsShown = [...sum.querySelectorAll('.tcgsumh')].filter(h => /^Pack \d+$/.test(h.textContent)).length;
 			const shown = [...sum.querySelectorAll('.tcgsumgrid:not(.best) .tcgsumc')].length;
-			const r = { max, cost, hint, stacked, packsShown, nextPack, second, bp: TCG.st.bp, opened: TCG.st.opened - before.opened, got, shown, title: sum.querySelector('h2').textContent,
+			const r = { max, cost, hint, stacked, popsBefore, popping, fewer, packsShown, nextPack, second, bp: TCG.st.bp, opened: TCG.st.opened - before.opened, got, shown, title: sum.querySelector('h2').textContent,
 				again: (sum.querySelector('#tAgainMany') || {}).disabled === undefined ? 'none' : 'shown' };
 			// not enough BP: the chooser stops at what you can afford
 			sum.querySelector('#tDone').click(); await new Promise(r => setTimeout(r, 100));
@@ -330,8 +334,9 @@ const MOCK = ([uid, name]) => {
 			r.tooMany = await TCG.buyMany('sv1', 5, false);
 			return r;
 		});
-		ok(multi.max === 10 && /10 packs · 500 BP/.test(multi.cost) && /10 packs/.test(multi.hint) && multi.stacked === 4, `choose how many packs: up to what you can afford, total cost shown (${JSON.stringify(multi)})`);
+		ok(multi.max === 10 && /10 packs · 500 BP/.test(multi.cost) && /10 packs/.test(multi.hint) && multi.stacked === 6, `choose how many packs: up to what you can afford, total cost shown (${JSON.stringify(multi)})`);
 		ok(multi.bp === 20 && multi.opened === 10 && multi.got >= 90 && multi.title.includes('10 packs'), 'one purchase: 500 BP, 10 packs into the binder');
+		ok(multi.popping > 0 && multi.fewer, `after your cut, the packs open one after another, each popping its own top, and the stack shrinks (${multi.popping} popping, stack ${multi.popsBefore} → fewer)`);
 		ok(multi.nextPack && multi.second, 'all 10 packs are cut at once; the cards run through them, "Next pack" jumps to the next one');
 		ok(multi.packsShown === 10 && multi.shown >= 90 && multi.shown <= multi.got, 'the results show every card, pack by pack (Energy left out)');
 		ok(multi.max2 === 2 && multi.tooMany === null, "with 120 BP: at most 2 packs, and buying 5 is refused");
