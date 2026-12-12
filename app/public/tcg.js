@@ -15,8 +15,8 @@
 const TCG = {
 	PACK_PRICE: 50, STARTER: 500, DAILY_BONUS: 100, CPU_DAY_CAP: 500,
 	WIN: 100, LOSS: 50, CPU: { easy: [30, 15], normal: [60, 20], hard: [100, 25] }, // [win, loss]
-	SELL: { C: 2, U: 3, R: 10, H: 20, 1: 35, 2: 60, 3: 150 },
-	TIER_NAME: { C: 'Common', U: 'Uncommon', R: 'Rare', H: 'Holo rare', 1: 'Hit', 2: 'Ultra rare', 3: 'Secret rare' },
+	SELL: { C: 2, U: 3, R: 10, H: 20, 1: 35, 2: 60, 3: 150, 4: 500 },
+	TIER_NAME: { C: 'Common', U: 'Uncommon', R: 'Rare', H: 'Holo rare', 1: 'Hit', 2: 'Ultra rare', 3: 'Secret rare', 4: 'Chase rare' },
 	SHOWCASE_MAX: 3, TRADE_MAX: 6,
 	st: null, sets: null, cards: {}, box: null, ready: false,
 };
@@ -39,7 +39,7 @@ if (typeof document !== 'undefined') document.addEventListener('error', e => {
 	if (alt) { img.dataset.alt = '1'; img.src = alt; }
 }, true);
 TCG.brief = c => ({ i: c.i, n: c.n, img: c.img, t: c.t, r: c.r });
-TCG.rank = t => ({ C: 0, U: 1, R: 2, H: 3, 1: 4, 2: 5, 3: 6 })[t] || 0;
+TCG.rank = t => ({ C: 0, U: 1, R: 2, H: 3, 1: 4, 2: 5, 3: 6, 4: 7 })[t] || 0; // 4: the chase cards (RGB Mew), about 1 in 4,000 packs
 
 // ---------- storage: a tiny layer (Firestore when signed in, this browser otherwise; tests swap it) ----------
 TCG.uid = () => (typeof GROUP !== 'undefined' && GROUP.on() ? ACCOUNT.profile.uid : null);
@@ -424,7 +424,7 @@ TCG.openPack = async (setId, free) => {
 		</div>`;
 		const f = ov.querySelector('.tcgflip');
 		requestAnimationFrame(() => setTimeout(() => f.classList.add('up'), 40));
-		if (TCG.rank(c.t) >= 5) TCG.sparkle(ov, c.t === '3' ? 60 : 30);
+		if (TCG.rank(c.t) >= 5) TCG.sparkle(ov, c.t === '4' ? 140 : c.t === '3' ? 60 : 30);
 		let done = false;
 		const next = () => { if (done) return; done = true; reveal(i + 1); };
 		f.onclick = next; f.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') next(); };
@@ -682,6 +682,7 @@ if (typeof document !== 'undefined') (function () {
 .tcgslot { position: relative; padding: 0; border: 0; background: none !important; box-shadow: none !important; cursor: pointer; border-radius: 6px; min-width: 0; }
 .tcgslot img { width: 100%; aspect-ratio: 63 / 88; object-fit: cover; border-radius: 5px; display: block; background: rgba(127,127,127,.15); }
 .tcgslot.miss img { filter: grayscale(1) brightness(.6); opacity: .28; }
+.tcgslot.own.t4 img { box-shadow: 0 0 0 3px #ff4fd8, 0 0 14px #4fd2ff; }
 .tcgslot.own.t1 img, .tcgslot.own.t2 img, .tcgslot.own.t3 img { box-shadow: 0 0 0 2px #f8d030, 0 0 10px rgba(248,208,48,.5); }
 .tcgslot.picked img { outline: 3px solid #58d858; }
 .tcgcount { position: absolute; right: 4px; bottom: 4px; background: rgba(0,0,0,.75); color: #fff; font-size: 12px; padding: 1px 6px; border-radius: 8px; }
@@ -717,6 +718,7 @@ if (typeof document !== 'undefined') (function () {
 .tcgback { background: #1d3b8f url(tcg/img/back.jpg) center / cover no-repeat; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
 .tcgflip.up .tcgfront { transform: rotateY(0); } .tcgflip.up .tcgback { transform: rotateY(-180deg); }
 .tcgflip.hit.up .tcgfront { box-shadow: 0 0 30px 6px rgba(248,208,48,.75), 0 10px 40px rgba(0,0,0,.6); }
+.tcgflip.t4.up .tcgfront { box-shadow: 0 0 50px 14px rgba(255,80,80,.7), 0 0 80px 24px rgba(80,200,255,.55), 0 0 110px 30px rgba(120,255,120,.4); }
 .tcgflip.t3.up .tcgfront { box-shadow: 0 0 40px 10px rgba(255,120,220,.8), 0 10px 40px rgba(0,0,0,.6); }
 .holo::after { content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; background: linear-gradient(115deg, transparent 25%, rgba(255,255,255,.35) 40%, rgba(160,220,255,.25) 50%, rgba(255,170,240,.25) 58%, transparent 72%); background-size: 260% 100%; mix-blend-mode: screen; animation: tcgshine 3.2s linear infinite; }
 .tcgcap { font-size: 16px; } .tcgnew { background: #58d858; color: #102010; font-size: 11px; padding: 1px 6px; border-radius: 6px; margin-left: 4px; }
@@ -727,6 +729,7 @@ if (typeof document !== 'undefined') (function () {
 .tcgsumc { position: relative; border-radius: 6px; overflow: hidden; }
 .tcgsumc img { width: 100%; display: block; }
 .tcgsumc .tcgnew { position: absolute; left: 4px; top: 4px; margin: 0; }
+.tcgsumc.t4 { box-shadow: 0 0 0 3px #ff4fd8, 0 0 16px #4fd2ff; }
 .tcgsumc.t1, .tcgsumc.t2, .tcgsumc.t3 { box-shadow: 0 0 0 2px #f8d030, 0 0 12px rgba(248,208,48,.6); }
 .tcgspark { position: absolute; width: 8px; height: 8px; border-radius: 50%; pointer-events: none; animation: tcgspark 1.6s ease-out forwards; z-index: 7; }
 @keyframes tcgspark { 0% { transform: scale(0); opacity: 1; } 60% { opacity: 1; } 100% { transform: scale(2.2) translateY(-60px); opacity: 0; } }

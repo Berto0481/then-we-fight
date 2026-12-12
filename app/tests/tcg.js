@@ -105,6 +105,15 @@ const MOCK = ([uid, name]) => {
 		});
 		ok(!packs.bad.length, `all ${packs.sets} sets make full packs of the right size, Energy where the era had one, no repeats` + (packs.bad.length ? ': ' + packs.bad.slice(0, 5).join(' | ') : ''));
 		console.log('     pack sizes by series (incl. Energy):', JSON.stringify(packs.sizes));
+		const rgb = await page.evaluate(async () => {
+			const set = (await TCG.loadSets()).find(s => s.id === 'me55'), cards = await TCG.loadSet('me55'), energy = await TCG.energyFor(set);
+			let hits = 0; const N = 40000;
+			for (let k = 0; k < N; k++) hits += TCG.makePack(set, cards, energy).filter(c => c.s === 'RGB').length;
+			const mew = cards.find(c => c.i === 'me55-R');
+			return { hits, N, sell: TCG.sellValue(mew), pika: TCG.sellValue(cards.find(c => c.s === 'PIKA')), r: mew.r };
+		});
+		ok(rgb.hits >= 2 && rgb.hits <= 30 && rgb.sell === 500 && rgb.sell > rgb.pika * 10 && rgb.r === 'RGB Rare',
+			`30th Celebration RGB Mew: ${rgb.hits} in ${rgb.N} packs (about 1 in 4,000), sells for ${rgb.sell} BP (Pikachu ${rgb.pika})`);
 		const m = packs.me55;
 		ok(m.size === 6 && m.pika === 1 && m.energy === 1 && !m.cls.U && m.cls.CC > 0 && m.cls.IR > 0,
 			`30th Celebration: 6 cards (2 commons, a common/IR/Classic slot, a Pikachu, the rare slot, a foil Energy), 1 Pikachu and 1 Energy every pack; Classic ${(m.cls.CC / 30).toFixed(1)}% / IR ${(m.cls.IR / 30).toFixed(1)}% of packs`);
