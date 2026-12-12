@@ -54,6 +54,7 @@
 		'Commander': 'Tatsugiri', 'Tera Shift': 'Terapagos', 'Multitype': 'Arceus', 'RKS System': 'Silvally',
 		'Battle Bond': 'Greninja', 'Embody Aspect (Teal)': 'Ogerpon', 'Embody Aspect (Wellspring)': 'Ogerpon',
 		'Embody Aspect (Hearthflame)': 'Ogerpon', 'Embody Aspect (Cornerstone)': 'Ogerpon',
+		'Poison Puppeteer': 'Pecharunt',
 	};
 	// need a form a drafted Pokémon can't start in (Terapagos-Terastal / -Stellar): dead everywhere
 	// never do anything in a battle like ours: Terapagos-only form abilities, and abilities that only matter outside battle
@@ -686,5 +687,5 @@
 		};
 	}
 
-	return { create, DEFAULT_SETTINGS, MODES, NEVER_WORKS };
+	return { create, DEFAULT_SETTINGS, MODES, NEVER_WORKS, SIGNATURE };
 });

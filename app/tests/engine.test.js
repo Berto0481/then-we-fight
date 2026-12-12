@@ -126,6 +126,16 @@ test('abilities with no battle effect count as dead (reroll allowed)', () => {
 	for (const n of ['Honey Gather', 'Ball Fetch', 'Run Away', 'Tera Shell']) assert.ok(DraftEngine.NEVER_WORKS.includes(n), n);
 });
 
+test('signature abilities: every ability the battle engine locks to one Pokémon can be rerolled on others', () => {
+	// e.g. Poison Puppeteer only works on Pecharunt
+	const src = require('fs').readFileSync(require('path').join(__dirname, '../public/battle/battle-engine.js'), 'utf8');
+	assert.strictEqual(DraftEngine.SIGNATURE['Poison Puppeteer'], 'Pecharunt');
+	for (const m of src.matchAll(/(\w+):\{on\w+\([^)]*\)\{\w\.baseSpecies\.name===?"([A-Za-z-]+)"/g)) {
+		const ab = ABILITIES.find(a => a.n.toLowerCase().replace(/[^a-z]/g, '') === m[1]);
+		if (ab) assert.ok(DraftEngine.SIGNATURE[ab.n] || DraftEngine.NEVER_WORKS.includes(ab.n), `${ab.n} only works on ${m[2]}`);
+	}
+});
+
 // ---- forms house rules ----
 test('forms: never rolled, chosen at the stage instead', () => {
 	const d = DraftEngine.create(POKEMON, ABILITIES, rng(1), MOVEDATA);
