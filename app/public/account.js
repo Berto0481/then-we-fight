@@ -176,6 +176,7 @@ async function afterSignIn(user) {
 	await SYNC.pull().catch(e => console.error('sync', e));
 	SYNC.start();
 	if (typeof GROUP !== 'undefined') GROUP.start();
+	if (typeof CARE !== 'undefined') CARE.afterSignIn();
 	if (readyResolve) { const r = readyResolve; readyResolve = null; r(true); }
 }
 
@@ -217,10 +218,14 @@ function accountSectionHTML() {
 		<div class="center" style="display:flex;flex-direction:column;gap:8px;padding-top:10px">
 			${google ? '<div class="sub">✓ Google is linked: you can also sign in with Google.</div>' : '<button id="linkGoogle">Link a Google account</button><div class="sub" style="margin-top:-4px">Then you can sign in with Google if you forget your password.</div>'}
 			<button id="syncNow">Sync now</button>
+			<button id="reportBtn">Report a problem</button>
+			<button id="newsBtn">What's new</button>
 			<button id="signOut" class="danger">Sign out</button></div>`;
 }
 function bindAccountSection(box, close) {
 	const user = ACCOUNT.user;
+	box.querySelector('#reportBtn').onclick = () => { close(); CARE.reportDialog(); };
+	box.querySelector('#newsBtn').onclick = () => { close(); CARE.newsDialog(true); };
 	const rn = box.querySelector('#renameBtn');
 	if (rn) rn.onclick = () => { close(); ACCOUNT.renameDialog(); };
 	box.querySelector('#syncNow').onclick = async () => { box.querySelector('#syncState').textContent = 'Syncing…'; await SYNC.pushAll().catch(() => {}); await SYNC.pull().catch(() => {}); box.querySelector('#syncState').textContent = SYNC.state; };
@@ -319,7 +324,7 @@ ACCOUNT.renameDialog = () => {
 // Each kind of data merges so nothing is lost when two devices change things:
 //   builds: per Pokémon, the newest change wins; history: per match, games are combined (replays kept);
 //   settings: the newest change wins.
-const SYNC_PREFS = ['dr-trainer', 'dr-vol-music', 'dr-vol-fx', 'dr-hints', 'dr-theme', 'dr-sprites', 'dr-saved-teams'];
+const SYNC_PREFS = ['dr-news-seen', 'dr-trainer', 'dr-vol-music', 'dr-vol-fx', 'dr-hints', 'dr-theme', 'dr-sprites', 'dr-saved-teams'];
 const SYNC = {
 	state: 'Not synced yet.', started: false, quiet: false, timers: {}, pushed: new Map(),
 	ref(path) { return ACCOUNT.db.doc(`members/${ACCOUNT.profile.uid}/${path}`); },

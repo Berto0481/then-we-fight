@@ -103,6 +103,19 @@ service cloud.firestore {
       allow read, delete: if admin();
     }
 
+    // Problem reports from players, and errors their pages hit: anyone in the group can send one; only the admin reads them.
+    match /reports/{id} {
+      allow create: if member() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'kind', 'text', 'at', 'v', 'ctx', 'errors'])
+        && request.resource.data.kind in ['report', 'error']
+        && request.resource.data.at == request.time
+        && request.resource.data.text is string && request.resource.data.text.size() <= 2000
+        && request.resource.data.ctx is string && request.resource.data.ctx.size() <= 6000
+        && request.resource.data.errors is string && request.resource.data.errors.size() <= 4000;
+      allow read, delete: if admin();
+      allow update: if admin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done']);
+    }
+
     // Usernames (lowercase): claimed once, at sign-up, together with the player's account.
     match /usernames/{name} {
       allow get: if signedIn();

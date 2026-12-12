@@ -391,7 +391,7 @@ GROUP.drawProfile = (box, uid) => {
 		<div class="psection"><h3>Recent matches</h3>${recent.length ? recent.map(res).join('') : '<div class="note">No matches yet.</div>'}</div>
 		${mine && ACCOUNT.profile.admin ? `<div class="psection padmin"><h3>Admin</h3>
 			<div class="pfrow"><span>Test mode</span><span class="note">One screen, you play both seats. Test games aren't saved to history or records.</span><button id="pTest">Open</button></div>
-			<div class="pfrow"><span>Group admin</span><span class="note">Members, invite code, match results, open rooms.</span><button id="pAdmin">Open</button></div></div>` : ''}
+			<div class="pfrow"><span>Group admin</span><span class="note">Members, invite code, match results, open rooms, problem reports.</span><button id="pAdmin">Open</button></div></div>` : ''}
 		${mine ? `<details class="psection pacct"><summary>Account & sync</summary>${accountSectionHTML()}</details>` : ''}
 		<div class="center" style="padding-top:8px"><button id="pClose">Close</button></div>`;
 	const q = s => box.querySelector(s), close = () => box.remove(), redraw = () => GROUP.drawProfile(box, uid);
@@ -503,7 +503,12 @@ GROUP.adminLoad = async () => {
 		invite: inv.exists ? inv.data().code : '',
 		results: res.docs.map(d => ({ id: d.id, ...d.data() })),
 		rooms: rooms.docs.map(d => ({ uid: d.id, ...d.data() })),
+		reports: [],
 	};
+	try { // separate, so the rest still loads if this part can't
+		const rep = await db.collection('reports').orderBy('at', 'desc').limit(60).get();
+		GROUP.admin.data.reports = rep.docs.map(d => ({ id: d.id, ...d.data() }));
+	} catch (e) { console.warn('reports', e.code || e); }
 };
 GROUP.openAdmin = async () => {
 	document.querySelectorAll('.modal.adminm').forEach(m => m.remove());
@@ -523,6 +528,7 @@ GROUP.openAdmin = async () => {
 };
 GROUP.drawAdmin = box => {
 	const A = GROUP.admin, D = A.data, e = GROUP.esc, me = ACCOUNT.profile.uid, now = Date.now();
+	D.reports = D.reports || [];
 	const day = t => t ? new Date(t).toLocaleDateString() : '–';
 	let body = '';
 	if (A.tab === 'members') {
@@ -542,6 +548,14 @@ GROUP.drawAdmin = box => {
 		<div class="gplist">${D.results.map(r => { const st = GROUP.state(r, now);
 			return `<div class="gres aresult"><span><b>${e(GROUP.rn(r, 0))}</b> ${r.score[0]}–${r.score[1]} <b>${e(GROUP.rn(r, 1))}</b> <span class="note">${e(GROUP.modeName(r.mode))} · ${day(r.updated)} · ${st === 'done' ? `🏆 ${e(GROUP.rn(r, r.winner))}` : st === 'live' ? 'playing now' : 'not finished'}</span></span>
 				<button class="asmall danger" data-aresult="${e(r.id)}">Delete</button></div>`; }).join('') || '<div class="note">No matches recorded yet.</div>'}</div>`;
+	} else if (A.tab === 'reports') {
+		const when = t => t && t.toDate ? t.toDate().toLocaleString() : '–';
+		const pretty = s => { try { return JSON.stringify(JSON.parse(s), null, 1); } catch { return s || ''; } };
+		body = `<div class="note">Problems players reported, and errors their pages hit (sent on their own). Newest first.</div>
+		<div class="gplist">${D.reports.map(r => `<div class="gres arep ${r.done ? 'done' : ''}"><b>${r.kind === 'error' ? '⚠️ Error' : '📝 Report'}</b> · <b>${e(GROUP.currentName(r.name, r.uid))}</b> <span class="note">${e(when(r.at))} · version ${e(r.v)}</span>
+			<div>${e(r.text)}</div>
+			<details><summary class="note">What was on screen${r.errors && r.errors !== '[]' ? ' + recent errors' : ''}</summary><pre>${e(pretty(r.ctx))}</pre>${r.errors && r.errors !== '[]' ? `<pre>${e(pretty(r.errors))}</pre>` : ''}</details>
+			<div style="margin-top:6px">${r.done ? '' : `<button class="asmall" data-arepdone="${e(r.id)}">Mark handled</button> `}<button class="asmall danger" data-arepdel="${e(r.id)}">Delete</button></div></div>`).join('') || '<div class="note">Nothing reported. 🎉</div>'}</div>`;
 	} else {
 		const live = D.rooms.filter(r => now - (r.updated || 0) < GROUP.STALE_ROOM);
 		body = `<div class="note">Rooms listed in Open rooms right now. Closing one only takes it off the list; the host's game keeps going.</div>
@@ -550,13 +564,15 @@ GROUP.drawAdmin = box => {
 		<div class="note" style="margin-top:8px">Relay (for players whose networks block direct connections): usage and limits are on the <a href="https://dashboard.metered.ca" target="_blank" rel="noopener">Metered dashboard</a>.</div>`;
 	}
 	box.querySelector('.admincard').innerHTML = `<h2 style="margin:0 0 6px">Group admin</h2>
-		<div class="gtabs">${[['members', 'Members'], ['invite', 'Invite code'], ['results', 'Match results'], ['rooms', 'Open rooms']].map(([t, n]) => `<button class="chip ${A.tab === t ? 'on' : ''}" data-atab="${t}">${n}</button>`).join('')}</div>
+		<div class="gtabs">${[['members', 'Members'], ['invite', 'Invite code'], ['results', 'Match results'], ['rooms', 'Open rooms'], ['reports', `Reports${D.reports.filter(r => !r.done).length ? ` (${D.reports.filter(r => !r.done).length})` : ''}`]].map(([t, n]) => `<button class="chip ${A.tab === t ? 'on' : ''}" data-atab="${t}">${n}</button>`).join('')}</div>
 		<div class="gbody">${body}</div>
 		<div class="center" style="padding-top:8px"><button id="aClose">Close</button></div>`;
 	const q = s => box.querySelector(s), redraw = () => GROUP.drawAdmin(box), db = ACCOUNT.db;
 	const act = async (fn, okMsg) => { try { await fn(); if (okMsg) toast(okMsg); await GROUP.adminLoad(); GROUP.loaded = false; redraw(); } catch (err) { console.error(err); toast(err && err.code === 'permission-denied' ? 'Not allowed.' : "Couldn't do that. Check your connection."); } };
 	q('#aClose').onclick = () => box.remove();
 	box.querySelectorAll('[data-atab]').forEach(b => b.onclick = () => { A.tab = b.dataset.atab; redraw(); });
+	box.querySelectorAll('[data-arepdone]').forEach(b => b.onclick = () => act(() => db.doc(`reports/${b.dataset.arepdone}`).update({ done: true })));
+	box.querySelectorAll('[data-arepdel]').forEach(b => b.onclick = () => act(() => db.doc(`reports/${b.dataset.arepdel}`).delete(), 'Deleted.'));
 	box.querySelectorAll('[data-aclear]').forEach(b => b.onclick = () => act(() => db.doc(`players/${b.dataset.aclear}`).update({ motto: '' }), 'Motto cleared.'));
 	box.querySelectorAll('[data-aremove]').forEach(b => b.onclick = () => {
 		const m = D.members.find(x => x.uid === b.dataset.aremove);

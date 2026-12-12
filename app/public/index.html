@@ -256,6 +256,17 @@ img[data-g="sv"], img[data-g="swsh"], img[data-g="la"], img[data-g="bdsp"] { tra
 .pacct summary { cursor: pointer; font-weight: 600; padding: 2px 0; }
 .pacct[open] summary { margin-bottom: 6px; }
 .favgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; flex: 1 1 auto; overflow-y: auto; min-height: 160px; padding: 4px; align-content: start; }
+.updbar { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 9000; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px;
+	max-width: min(560px, calc(100vw - 20px)); padding: 10px 12px; border-radius: 12px; background: var(--panel); border: 2px solid var(--yellow); box-shadow: 0 6px 24px rgba(0,0,0,.35); font-size: 14px; }
+.updbar span { flex: 1 1 220px; }
+.updbar button { padding: 6px 14px; }
+.newsm ul { margin: 4px 0 10px; padding-left: 20px; text-align: left; }
+.newsm li { margin: 5px 0; line-height: 1.4; }
+.newsday .note { text-align: left; }
+#repForm textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 8px; border-radius: 8px; resize: vertical; }
+.arep { display: block; text-align: left; }
+.arep pre { white-space: pre-wrap; word-break: break-word; font-size: 11px; max-height: 180px; overflow: auto; margin: 6px 0 0; padding: 6px; background: var(--box2); border-radius: 6px; }
+.arep.done { opacity: .55; }
 .acctname { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; margin-bottom: 8px; background: var(--panel2); border-radius: 10px; }
 .acctname .note { width: 100%; }
 .acctname > div:first-child .note { width: auto; }
@@ -554,6 +565,7 @@ header, main, #builder, #battle, .logwrap, .credits, .modal-card, .toast { zoom:
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="sprites-extra.js?v=__BUILD__"></script>
+<script src="care.js?v=__BUILD__"></script>
 <script src="account.js?v=__BUILD__"></script>
 <script src="engine.js?v=__BUILD__"></script>
 <script>

@@ -27,6 +27,14 @@ Open **https://berto0481.github.io/then-we-fight/**
 - Names are 3 to 16 letters, numbers or _, and can't be someone else's name or login. You can change it once every
   7 days, and not in the middle of a room or match.
 
+**Updates, problems and what's new**
+- When a new version goes live, a bar at the bottom says **Update ready**. Refresh when it suits you; a room or match
+  picks up where it left off.
+- **Report a problem** (profile → Account & sync) sends your note to the admin with what's on your screen (the draft
+  or battle, your team, recent errors). No passwords or room codes. Errors the page hits are also sent on their own
+  (a few per visit at most). The admin reads them in Group admin → **Reports**.
+- After an update, **What's new** shows once. Open it again any time from your profile.
+
 **Test mode**: on the same page, click "Test mode" to play both seats on one screen.
 
 ## Backup option: run your own server

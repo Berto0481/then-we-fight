@@ -1,0 +1,132 @@
+// Keeping everyone on the newest version and hearing about problems:
+//  - "Update ready" bar: the page checks every few minutes whether a newer version is live and offers a refresh.
+//  - Report a problem: a short note from the player, sent with what was on screen and any recent errors.
+//    Errors the page hits are also sent on their own (a few per visit at most). The admin reads both in Group admin.
+//  - What's new: a short note shown once after an update.
+'use strict';
+
+const CARE = { BUILD: '__BUILD__', latest: null, errors: [], autoSent: 0, sentKeys: new Set() };
+const careEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+// ---------- what's new (newest first; ids are dates, keep them increasing) ----------
+CARE.NEWS = [
+	{ id: '2026-12-12', title: "What's new", items: [
+		'<b>Change your name</b>: open your profile (👤 at the top) → Account &amp; sync → Change name. You still log in with your username. Once a week.',
+		'<b>Card sell prices follow pull rates</b>: rarer cards never sell for less than more common ones. RGB Mew and the Mega Hyper Rares sell for 500 BP.',
+		'<b>Real pull rates</b> for every set\'s packs.',
+		'<b>Poison Puppeteer</b> only works on Pecharunt, so you can reroll it on anything else.',
+		'<b>Report a problem</b>: in your profile. It sends what was on your screen so bugs get fixed faster.',
+	] },
+];
+
+// ---------- 1. the "update ready" bar ----------
+CARE.check = async () => {
+	if (CARE.BUILD.startsWith('__')) return; // a local copy: nothing to compare
+	try {
+		const txt = await (await fetch(`version.js?t=${Date.now()}`, { cache: 'no-store' })).text();
+		const m = txt.match(/ATWF_LATEST\s*=\s*'([^']+)'/);
+		if (m && !m[1].startsWith('__')) { CARE.latest = m[1]; if (m[1] !== CARE.BUILD) CARE.showUpdate(); }
+	} catch { /* offline: try again later */ }
+};
+CARE.inGame = () => typeof MODE !== 'undefined' && MODE && MODE !== 'menu';
+CARE.showUpdate = () => {
+	if (document.getElementById('updBar')) return;
+	const bar = document.createElement('div');
+	bar.id = 'updBar'; bar.className = 'updbar'; bar.setAttribute('role', 'status');
+	bar.innerHTML = `<span><b>Update ready.</b> ${CARE.inGame() ? 'Refresh when it suits you: your room picks up where it left off.' : 'Refresh to get the newest version.'}</span>
+		<button id="updGo" class="primary">Refresh</button><button id="updLater" aria-label="Hide for now">Later</button>`;
+	document.body.appendChild(bar);
+	bar.querySelector('#updGo').onclick = () => location.reload();
+	bar.querySelector('#updLater').onclick = () => { bar.remove(); CARE.snoozed = Date.now(); };
+};
+setInterval(() => { if (!CARE.snoozed || Date.now() - CARE.snoozed > 30 * 60e3) CARE.check(); }, 5 * 60e3);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !CARE.snoozed) CARE.check(); });
+setTimeout(CARE.check, 15e3);
+
+// ---------- 2. errors and problem reports ----------
+const CARE_NOISE = /play\(\) request was interrupted|ResizeObserver loop|NotAllowedError|AbortError|Failed to fetch|NetworkError|Load failed|network-request-failed|unavailable|Script error\.?$/i;
+CARE.addError = (msg, where) => {
+	msg = String(msg || '').slice(0, 300);
+	if (!msg || CARE_NOISE.test(msg)) return;
+	const e = { at: new Date().toISOString(), msg, where: String(where || '').slice(0, 200) };
+	CARE.errors.push(e); if (CARE.errors.length > 15) CARE.errors.shift();
+	// send it on its own: once per kind of error, at most 3 per visit
+	const key = msg.slice(0, 120);
+	const signedIn = typeof ACCOUNT !== 'undefined' && ACCOUNT.db && ACCOUNT.profile;
+	if (signedIn && CARE.autoSent < 3 && !CARE.sentKeys.has(key)) { CARE.sentKeys.add(key); CARE.autoSent++; CARE.send('error', msg).catch(() => {}); }
+};
+window.addEventListener('error', ev => CARE.addError(ev.message || (ev.error && ev.error.message), ev.error && ev.error.stack ? ev.error.stack.split('\n').slice(1, 3).join(' | ') : `${ev.filename || ''}:${ev.lineno || ''}`));
+window.addEventListener('unhandledrejection', ev => { const r = ev.reason; CARE.addError(r && (r.message || r.code) || String(r), r && r.stack ? r.stack.split('\n').slice(1, 3).join(' | ') : 'promise'); });
+
+// what was on screen: the draft or battle state in short (no codes, tokens or passwords)
+CARE.context = () => {
+	const c = { v: CARE.BUILD, latest: CARE.latest, screen: `${innerWidth}×${innerHeight}`, ua: navigator.userAgent.slice(0, 160), online: navigator.onLine };
+	try {
+		if (typeof MODE !== 'undefined') c.mode = MODE;
+		if (typeof S !== 'undefined' && S) {
+			c.phase = S.phase; c.draft = S.settings && S.settings.mode; c.format = S.settings && S.settings.format;
+			const seat = typeof viewSide === 'function' ? viewSide() : (me && me.seat);
+			const p = S.players && S.players[seat];
+			if (p) {
+				c.seat = seat; c.stage = p.stage;
+				if (p.options) c.options = p.options.slice(0, 8).map(o => (o && (o.n || o.s)) + (o && o.dead ? ' (dead)' : ''));
+				if (p.team) c.team = p.team.map(t => `${t.final ? t.final.n : t.mon && t.mon.n}${t.ability ? ' / ' + t.ability.n : ''}`);
+			}
+		}
+		if (typeof BT !== 'undefined' && BT.status) c.battle = { phase: BT.status.phase, game: BT.status.game, score: BT.status.score };
+		if (typeof NET !== 'undefined' && NET.status) c.net = NET.status;
+	} catch (e) { c.ctxError = String(e); }
+	return c;
+};
+CARE.send = async (kind, text) => {
+	if (typeof ACCOUNT === 'undefined' || !ACCOUNT.db || !ACCOUNT.profile) throw new Error('Sign in first.');
+	await ACCOUNT.db.collection('reports').add({
+		uid: ACCOUNT.profile.uid, name: ACCOUNT.profile.name, kind, text: String(text).slice(0, 2000),
+		at: firebase.firestore.FieldValue.serverTimestamp(), v: CARE.BUILD,
+		ctx: JSON.stringify(CARE.context()).slice(0, 6000), errors: JSON.stringify(CARE.errors).slice(0, 4000),
+	});
+};
+CARE.reportDialog = () => {
+	const box = document.createElement('div');
+	box.className = 'modal';
+	box.innerHTML = `<div class="panel modal-card" role="dialog" aria-label="Report a problem"><h2 style="margin:0 0 4px">Report a problem</h2>
+		<div class="sub">What happened, and what did you expect? Your note goes to the admin with what's on your screen right now (the draft or battle, your team, any errors). No passwords or room codes.</div>
+		<form id="repForm" class="authform"><textarea name="text" rows="5" maxlength="2000" required placeholder="e.g. Poison Puppeteer on my Charizard had no reroll button"></textarea>
+		<div class="autherr" id="repErr"></div>
+		<div class="center" style="display:flex;gap:8px;justify-content:center;padding-top:6px"><button class="primary" type="submit">Send report</button><button type="button" id="repCancel">Cancel</button></div></form></div>`;
+	document.body.appendChild(box);
+	const close = () => box.remove(), ta = box.querySelector('textarea');
+	box.onclick = e => { if (e.target === box) close(); };
+	box.querySelector('#repCancel').onclick = close;
+	ta.focus();
+	box.querySelector('#repForm').onsubmit = async ev => {
+		ev.preventDefault();
+		const btn = box.querySelector('[type=submit]'); btn.disabled = true;
+		try { await CARE.send('report', ta.value.trim()); close(); toast('Report sent. Thanks!'); }
+		catch (e) { box.querySelector('#repErr').textContent = "Couldn't send it. Check your connection and try again."; btn.disabled = false; }
+	};
+};
+
+// ---------- 3. what's new ----------
+CARE.newsDialog = (all = false) => {
+	const seen = localStorage.getItem('dr-news-seen') || '';
+	const list = all ? CARE.NEWS : CARE.NEWS.filter(n => n.id > seen);
+	if (!list.length) return;
+	localStorage.setItem('dr-news-seen', CARE.NEWS[0].id);
+	const box = document.createElement('div');
+	box.className = 'modal newsm';
+	box.innerHTML = `<div class="panel modal-card" role="dialog" aria-label="What's new"><h2 style="margin:0 0 6px">✨ What's new</h2>
+		${list.map(n => `<div class="newsday"><div class="note">${careEsc(new Date(n.id + 'T12:00').toLocaleDateString([], { month: 'long', day: 'numeric' }))}</div><ul>${n.items.map(i => `<li>${i}</li>`).join('')}</ul></div>`).join('')}
+		<div class="center" style="padding-top:6px"><button class="primary" id="newsOk">Got it</button></div></div>`;
+	document.body.appendChild(box);
+	const close = () => box.remove();
+	box.onclick = e => { if (e.target === box) close(); };
+	box.querySelector('#newsOk').onclick = close;
+};
+// after sign-in: new players don't get a list of changes (everything is new to them)
+CARE.afterSignIn = () => {
+	const seen = localStorage.getItem('dr-news-seen');
+	const created = ACCOUNT.profile && ACCOUNT.profile.created;
+	if (!seen && created && Date.now() - created < 3 * 864e5) { localStorage.setItem('dr-news-seen', CARE.NEWS[0].id); return; }
+	if (!CARE.inGame()) setTimeout(() => CARE.newsDialog(), 1200);
+};
