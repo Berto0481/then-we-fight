@@ -160,6 +160,7 @@ TCG.progress = set => {
 // turn up (C U R H, X for the rare slot's ex/GX/V hits, IR/SIR/HR for Scarlet & Violet's second reverse slot,
 // SH for shiny vault cards, TG/GG for galleries, CC for Classic Collection, PIKA for the 30th Celebration Pikachu...).
 TCG.rand = Math.random;
+TCG.PLAIN = new Set(['C', 'U', 'R', 'H']);
 TCG.pick = (weights, byClass) => {
 	const opts = Object.entries(weights).filter(([k, w]) => w > 0 && (byClass[k] || []).length);
 	if (!opts.length) return null;
@@ -189,7 +190,7 @@ TCG.makePack = (set, cards, energyCards) => {
 		const cls = TCG.pick(weights, byClass);
 		let c = cls && draw(cls);
 		if (!c) for (const f of ['C', 'U', 'R', 'H']) if ((c = draw(f))) break;
-		if (c) out.push({ ...c, ...(rev && 'CURH'.includes(c.s) ? { rev: true } : {}) });
+		if (c) out.push({ ...c, ...(rev && TCG.PLAIN.has(c.s) ? { rev: true } : {}) }); // only plain cards become reverse holos
 	}
 	return out;
 };

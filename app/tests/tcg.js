@@ -89,7 +89,7 @@ const MOCK = ([uid, name]) => {
 					st.rev += p.filter(c => c.rev && !c.energy).length;
 					st.energy += p.filter(c => c.energy).length;
 					st.pika += p.filter(c => c.s === 'PIKA').length;
-					if (p.some(c => !'CURHE'.includes(c.s) && c.s !== 'PIKA')) st.hits++;
+					if (p.some(c => !['C', 'U', 'R', 'H', 'E', 'PIKA'].includes(c.s))) st.hits++;
 					for (const c of p) st.cls[c.s] = (st.cls[c.s] || 0) + 1;
 				}
 				const size = [...st.size];
@@ -114,6 +114,16 @@ const MOCK = ([uid, name]) => {
 		});
 		ok(rgb.hits >= 2 && rgb.hits <= 30 && rgb.sell === 500 && rgb.sell > rgb.pika * 10 && rgb.r === 'RGB Rare',
 			`30th Celebration RGB Mew: ${rgb.hits} in ${rgb.N} packs (about 1 in 4,000), sells for ${rgb.sell} BP (Pikachu ${rgb.pika})`);
+		const fixes = await page.evaluate(async () => {
+			const get = async (sid, id) => (await TCG.loadSet(sid)).find(c => c.i === id);
+			const rot = await get('pl2', 'pl2-RT1'), sl = await get('col1', 'col1-SL1'), kyu = await get('dv1', 'dv1-21'), vic = await get('zsv10pt5', 'zsv10pt5-171');
+			// Ultra Rares that land in a reverse slot (Paldean Fates) must not be marked reverse holo
+			const set = (await TCG.loadSets()).find(s => s.id === 'sv4pt5'), cards = await TCG.loadSet('sv4pt5');
+			let urRev = 0; for (let k = 0; k < 3000; k++) urRev += TCG.makePack(set, cards, []).filter(c => c.s === 'UR' && c.rev).length;
+			return { rot: [rot.s, rot.t], sl: [sl.s, sl.t], kyu: [kyu.s, kyu.t], vic: [vic.s, vic.r], urRev };
+		});
+		ok(fixes.rot[0] === 'RT' && fixes.sl[0] === 'SL' && fixes.kyu.join() === 'SR,3' && fixes.vic.join() === 'HR,Black White Rare' && fixes.urRev === 0,
+			`mislabelled cards fixed (Rising Rivals Rotoms, Call of Legends shinies, Dragon Vault Kyurem, Victini) and Ultra Rares are never shown as reverse holos (${JSON.stringify(fixes)})`);
 		const m = packs.me55;
 		ok(m.size === 6 && m.pika === 1 && m.energy === 1 && !m.cls.U && m.cls.CC > 0 && m.cls.IR > 0,
 			`30th Celebration: 6 cards (2 commons, a common/IR/Classic slot, a Pikachu, the rare slot, a foil Energy), 1 Pikachu and 1 Energy every pack; Classic ${(m.cls.CC / 30).toFixed(1)}% / IR ${(m.cls.IR / 30).toFixed(1)}% of packs`);
