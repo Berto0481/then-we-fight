@@ -136,6 +136,17 @@ test('signature abilities: every ability the battle engine locks to one Pokémon
 	}
 });
 
+test('move-based abilities: useless (rerollable) only when the Pokémon has no move they act on', () => {
+	const moves = s => { const li = MOVEDATA.learn.by[s]; return MOVEDATA.learn.lists[li].split(',').map(x => MOVEDATA.moves[parseInt(x, 36)]).filter(Boolean); };
+	const works = (ab, s) => moves(s).some(DraftEngine.MOVE_NEEDS[ab]);
+	assert.ok(!works('Sheer Force', 'wobbuffet') && works('Sheer Force', 'charizard'), 'Sheer Force needs moves with added effects');
+	assert.ok(!works('Huge Power', 'cosmog') && works('Huge Power', 'azumarill'), 'Huge Power needs physical moves');
+	assert.ok(works('Liquid Voice', 'primarina') && works('Tough Claws', 'charizard') && works('Technician', 'scizor'));
+	assert.ok(works('Rock Head', 'aggron') && !works('Rock Head', 'caterpie'), 'Rock Head needs recoil moves');
+	const hv = MOVEDATA.moves.find(m => m.n === 'Hyper Voice'), fb = MOVEDATA.moves.find(m => m.n === 'Flare Blitz');
+	assert.ok(hv.f.includes('D') && fb.f.includes('C') && fb.f.includes('E') && fb.f.includes('K'), 'move data carries sound / contact / effect / recoil');
+});
+
 // ---- forms house rules ----
 test('forms: never rolled, chosen at the stage instead', () => {
 	const d = DraftEngine.create(POKEMON, ABILITIES, rng(1), MOVEDATA);

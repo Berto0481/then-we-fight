@@ -14,7 +14,7 @@ CARE.NEWS = [
 		'<b>Change your name</b>: open your profile (👤 at the top) → Account &amp; sync → Change name. You still log in with your username. Once a week.',
 		'<b>Card sell prices follow pull rates</b>: rarer cards never sell for less than more common ones. RGB Mew and the Mega Hyper Rares sell for 500 BP.',
 		'<b>Real pull rates</b> for every set\'s packs.',
-		'<b>Poison Puppeteer</b> only works on Pecharunt, so you can reroll it on anything else.',
+		'<b>More rerolls</b>: Poison Puppeteer (only works on Pecharunt), and abilities that need moves your Pokémon can\'t learn, like Sheer Force with no moves that have added effects, Huge Power with no physical moves, or Liquid Voice with no sound moves.',
 		'<b>Report a problem</b>: in your profile. It sends what was on your screen so bugs get fixed faster.',
 	] },
 ];

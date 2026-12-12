@@ -99,7 +99,8 @@ const moveList = dex.moves.all()
 	.filter(m => m.exists && !m.isMax && !m.isZ && !['CAP', 'Custom'].includes(m.isNonstandard))
 	.sort((a, b) => a.name.localeCompare(b.name));
 const moveIndex = new Map(moveList.map((m, i) => [m.id, i]));
-// P punch, B bite, U pulse, S slicing, M multi-hit, R recoil/crash, H healing, N Normal move that -ate abilities convert
+// P punch, B bite, U pulse, S slicing, M multi-hit, R recoil/crash, H healing, N Normal move that -ate abilities convert,
+// C contact, D sound, E has added effects (what Sheer Force / Serene Grace act on), K recoil only (Rock Head)
 const NO_ATE = ['judgment', 'multiattack', 'naturalgift', 'revelationdance', 'technoblast', 'terrainpulse', 'weatherball'];
 function moveFlags(m) {
 	let f = '';
@@ -111,6 +112,10 @@ function moveFlags(m) {
 	if (m.recoil || m.hasCrashDamage) f += 'R';
 	if (m.flags.heal) f += 'H';
 	if (m.type === 'Normal' && m.category !== 'Status' && !NO_ATE.includes(m.id)) f += 'N';
+	if (m.flags.contact) f += 'C';
+	if (m.flags.sound) f += 'D';
+	if (m.secondary || (m.secondaries && m.secondaries.length)) f += 'E';
+	if (m.recoil) f += 'K';
 	return f;
 }
 const moves = moveList.map(m => ({

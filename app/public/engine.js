@@ -116,6 +116,20 @@
 		'Triage': m => m.f.includes('H'),
 		'Steelworker': m => m.t === 'Steel' && m.c !== 'Status', 'Dragon\'s Maw': m => m.t === 'Dragon' && m.c !== 'Status',
 		'Transistor': m => m.t === 'Electric' && m.c !== 'Status', 'Rocky Payload': m => m.t === 'Rock' && m.c !== 'Status',
+		'Steely Spirit': m => m.t === 'Steel' && m.c !== 'Status', 'Fire Mane': m => m.t === 'Fire' && m.c !== 'Status',
+		'Dragonize': m => m.f.includes('N'),
+		// what kind of move it acts on (C contact, D sound, E added effects, K recoil)
+		'Tough Claws': m => m.f.includes('C') && m.c !== 'Status', 'Unseen Fist': m => m.f.includes('C') && m.c !== 'Status',
+		'Poison Touch': m => m.f.includes('C') && m.c !== 'Status', 'Piercing Drill': m => m.f.includes('C') && m.c !== 'Status',
+		'Liquid Voice': m => m.f.includes('D') && m.c !== 'Status',
+		'Sheer Force': m => m.f.includes('E') && m.c !== 'Status', 'Serene Grace': m => m.f.includes('E'),
+		'Rock Head': m => m.f.includes('K'),
+		'Technician': m => m.c !== 'Status' && ((m.p > 0 && m.p <= 60) || m.f.includes('M')),
+		'Prankster': m => m.c === 'Status', 'Mycelium Might': m => m.c === 'Status',
+		// only help one kind of attack
+		'Huge Power': m => m.c === 'Physical', 'Pure Power': m => m.c === 'Physical', 'Hustle': m => m.c === 'Physical',
+		'Gorilla Tactics': m => m.c === 'Physical', 'Guts': m => m.c === 'Physical', 'Toxic Boost': m => m.c === 'Physical',
+		'Flare Boost': m => m.c === 'Special', 'Solar Power': m => m.c === 'Special',
 	};
 
 	// MOVEDATA (optional): { moves, learn } from moves.json / learnsets.json, for the move-based dead check
@@ -687,5 +701,5 @@
 		};
 	}
 
-	return { create, DEFAULT_SETTINGS, MODES, NEVER_WORKS, SIGNATURE };
+	return { create, DEFAULT_SETTINGS, MODES, NEVER_WORKS, SIGNATURE, MOVE_NEEDS };
 });
