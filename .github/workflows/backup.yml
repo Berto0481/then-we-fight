@@ -1,0 +1,51 @@
+# Weekly backup of the database (accounts, collections, history, results, everything).
+# The file is encrypted with the BACKUP_PASSWORD secret before it's kept, because this repository is public:
+# anyone can see this workflow's logs and download its files, but only someone with the password can open the backup.
+# Each backup is kept for 90 days (Actions > Database backup > a run > Artifacts). To open one:
+#   openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in backup.json.gz.enc -out backup.json.gz && gunzip backup.json.gz
+# and to put documents back: app/tools/restore.mjs (it shows what it would do first).
+name: Database backup
+on:
+  schedule:
+    - cron: '17 7 * * 0' # Sundays, early morning
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: backup
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check the password is set
+        env:
+          BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
+        run: |
+          if [ -z "$BACKUP_PASSWORD" ]; then echo "::error::Add the BACKUP_PASSWORD secret first (Settings > Secrets and variables > Actions)."; exit 1; fi
+      - name: Back up
+        env:
+          KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ANDTHENWEFIGHT }}
+        run: |
+          umask 077
+          printf '%s' "$KEY" > "$RUNNER_TEMP/key.json"
+          cd app && npm install --no-save --no-audit --no-fund firebase-admin@12 > /dev/null
+          GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/key.json" node tools/backup.mjs "$RUNNER_TEMP/backup.json"
+          rm -f "$RUNNER_TEMP/key.json"
+      - name: Encrypt
+        env:
+          BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
+        run: |
+          mkdir -p out
+          gzip -9 "$RUNNER_TEMP/backup.json"
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:BACKUP_PASSWORD -in "$RUNNER_TEMP/backup.json.gz" -out "out/backup.json.gz.enc"
+          rm -f "$RUNNER_TEMP/backup.json.gz"
+          echo "Encrypted backup: $(stat -c %s out/backup.json.gz.enc) bytes" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: database-backup-${{ github.run_number }}
+          path: out/backup.json.gz.enc
+          retention-days: 90
+          if-no-files-found: error
