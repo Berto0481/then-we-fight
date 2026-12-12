@@ -10,6 +10,9 @@ const careEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '
 
 // ---------- what's new (newest first; ids are dates, keep them increasing) ----------
 CARE.NEWS = [
+	{ id: '2026-12-12b', items: [
+		'<b>Open several packs at once</b>: tap <b>Open several</b> on a set, pick how many (1, 5, 10 or as many as you can afford) and open them in one go. Flip through each pack or skip to one summary of everything you pulled.',
+	] },
 	{ id: '2026-12-12', title: "What's new", items: [
 		'<b>Change your name</b>: open your profile (👤 at the top) → Account &amp; sync → Change name. You still log in with your username. Once a week.',
 		'<b>Card sell prices follow pull rates</b>: rarer cards never sell for less than more common ones. RGB Mew and the Mega Hyper Rares sell for 500 BP.',
@@ -116,7 +119,7 @@ CARE.newsDialog = (all = false) => {
 	const box = document.createElement('div');
 	box.className = 'modal newsm';
 	box.innerHTML = `<div class="panel modal-card" role="dialog" aria-label="What's new"><h2 style="margin:0 0 6px">✨ What's new</h2>
-		${list.map(n => `<div class="newsday"><div class="note">${careEsc(new Date(n.id + 'T12:00').toLocaleDateString([], { month: 'long', day: 'numeric' }))}</div><ul>${n.items.map(i => `<li>${i}</li>`).join('')}</ul></div>`).join('')}
+		${list.map(n => `<div class="newsday"><div class="note">${careEsc(new Date(n.id.slice(0, 10) + 'T12:00').toLocaleDateString([], { month: 'long', day: 'numeric' }))}</div><ul>${n.items.map(i => `<li>${i}</li>`).join('')}</ul></div>`).join('')}
 		<div class="center" style="padding-top:6px"><button class="primary" id="newsOk">Got it</button></div></div>`;
 	document.body.appendChild(box);
 	const close = () => box.remove();

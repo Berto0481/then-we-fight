@@ -294,6 +294,44 @@ const MOCK = ([uid, name]) => {
 		await ash.evaluate(async id => { await new Promise(r => setTimeout(r, 200)); await TCG.cancelTrade(TCG.outgoing.find(t => t.id === id)); }, tid);
 		const late = await brock.evaluate(async id => { await new Promise(r => setTimeout(r, 400)); const before = TCG.st.cards['base1-2']; await TCG.answerTrade({ ...Object.values(TCG.received || []).find(t => t.id === id), id }, true); return before === TCG.st.cards['base1-2']; }, tid);
 		ok(await ash.evaluate(() => TCG.st.cards['base1-4'] === 1) && late, 'cancelling gives it back, and Brock can\'t accept it afterwards');
+		// open several packs at once: choose how many, one purchase, skip to one summary
+		const multi = await ash.evaluate(async () => {
+			const wait = async (sel, ms = 3000) => { for (let t = 0; t < ms / 50 && !document.querySelector(sel); t++) await new Promise(r => setTimeout(r, 50)); return document.querySelector(sel); };
+			TCG.st.packDay = new Date().toLocaleDateString('en-CA'); // free pack already used today
+			TCG.st.bp = 520; TCG.view.tab = 'packs'; await TCG.open(); await TCG.draw();
+			const before = { bp: TCG.st.bp, opened: TCG.st.opened, cards: Object.values(TCG.st.cards).reduce((a, b) => a + b, 0) };
+			document.querySelector('[data-several="sv1"]').click();
+			await wait('.tcgcountin');
+			const max = Number(document.querySelector('#cN').max);
+			document.querySelector('[data-cn="10"]').click();
+			const cost = document.querySelector('.tcgcost').textContent;
+			document.querySelector('#cGo').click();
+			await wait('.tcgpack');
+			const hint = document.querySelector('.tcgpackhint').textContent;
+			document.querySelector('.tcgpack').click(); await wait('.tcgflip');
+			const nextPack = !!document.querySelector('.tcgskippack');
+			document.querySelector('.tcgskippack').click(); await wait('.tcgpack');
+			const second = /Pack 2 of 10/.test(document.querySelector('.tcgpackhint').textContent);
+			document.querySelector('.tcgskipall').click(); await wait('.tcgsum');
+			const sum = document.querySelector('.tcgsum');
+			const got = Object.values(TCG.st.cards).reduce((a, b) => a + b, 0) - before.cards;
+			const shown = [...sum.querySelectorAll('.tcgsumc')].reduce((a, el) => a + Number((el.querySelector('.tcgx') || { textContent: '×1' }).textContent.slice(1)), 0);
+			const r = { max, cost, hint, nextPack, second, bp: TCG.st.bp, opened: TCG.st.opened - before.opened, got, shown, title: sum.querySelector('h2').textContent,
+				again: (sum.querySelector('#tAgainMany') || {}).disabled === undefined ? 'none' : 'shown' };
+			// not enough BP: the chooser stops at what you can afford
+			sum.querySelector('#tDone').click(); await new Promise(r => setTimeout(r, 100));
+			TCG.st.bp = 120; TCG.chooseCount('sv1'); await wait('.tcgcountin');
+			r.max2 = Number(document.querySelector('#cN').max);
+			document.querySelector('#cCancel').click();
+			r.tooMany = await TCG.buyMany('sv1', 5, false);
+			return r;
+		});
+		ok(multi.max === 10 && /10 packs · 500 BP/.test(multi.cost) && /Pack 1 of 10/.test(multi.hint), `choose how many packs: up to what you can afford, total cost shown (${JSON.stringify(multi)})`);
+		ok(multi.bp === 20 && multi.opened === 10 && multi.got >= 90 && multi.title.includes('10 packs'), 'one purchase: 500 BP, 10 packs into the binder');
+		ok(multi.nextPack && multi.second, '"Next pack" skips to the next one');
+		ok(multi.shown >= 90 && multi.shown <= multi.got, 'the summary shows every card (×count for repeats; Energy left out)');
+		ok(multi.max2 === 2 && multi.tooMany === null, "with 120 BP: at most 2 packs, and buying 5 is refused");
+
 		// earn / spend tracking and the admin's Cards page
 		const led = await ash.evaluate(async () => {
 			const before = { ...TCG.st };

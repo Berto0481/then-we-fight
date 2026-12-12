@@ -262,6 +262,10 @@ cards are worth, where BP comes from (friend matches, Claudio, the daily bonus, 
 goes into packs, each player's collection and best pull, trades, and a note if pack prices and rewards look out of
 balance. Earned and spent are counted from December 12, 2026; balances and cards are all-time. Only the admin can see it.
 
+**Opening several packs.** Tap **Open several** on a set, choose how many (1, 5, 10, or Max: as many as your BP
+allows, up to 50) and they're bought in one go (today's free pack counts as the first). Tap through each pack, use
+**Next pack** to jump ahead, or **Skip to the summary** to see every card from all of them at once, rarest first.
+
 **Binder.** Pick a set to see what you have (missing cards greyed out, ×N for duplicates). Tap a card to see it big, sell a duplicate, or pin it to your profile (up to 3).
 
 **Show off.** Your profile shows your pinned cards (or best pulls). Group → **Cards** ranks everyone by different cards, total cards and completed sets.

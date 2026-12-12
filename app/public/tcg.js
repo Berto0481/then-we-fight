@@ -211,23 +211,31 @@ TCG.energyFor = async set => {
 	}
 	return out;
 };
-// buy (or claim the free one) and open
-TCG.buy = async (setId, free) => {
-	const st = TCG.st, today = tcgToday();
-	const test = TCG.test();
+// buy packs (the first can be today's free one) and add them to the binder in one go
+TCG.MAX_PACKS = 50;
+TCG.freeLeft = () => TCG.test() || TCG.st.packDay !== tcgToday();
+TCG.maxPacks = free => TCG.test() ? TCG.MAX_PACKS : Math.min(TCG.MAX_PACKS, Math.floor(TCG.st.bp / TCG.PACK_PRICE) + (free && TCG.freeLeft() ? 1 : 0));
+TCG.buyMany = async (setId, n = 1, free = false) => {
+	const st = TCG.st, today = tcgToday(), test = TCG.test();
+	n = Math.max(1, Math.min(TCG.MAX_PACKS, Math.floor(n) || 1));
 	if (!test && free && st.packDay === today) { toast('Your free pack for today is already opened.'); return null; }
-	if (!test && !free && st.bp < TCG.PACK_PRICE) { toast(`A pack costs ${TCG.PACK_PRICE} BP. Win matches to earn more.`); return null; }
+	const freeN = test ? n : free ? 1 : 0, paid = n - freeN, cost = paid * TCG.PACK_PRICE;
+	if (st.bp < cost) { toast(n > 1 ? `${n} packs cost ${cost} BP; you have ${st.bp}.` : `A pack costs ${TCG.PACK_PRICE} BP. Win matches to earn more.`); return null; }
 	const sets = await TCG.loadSets(), set = sets.find(s => s.id === setId);
-	const cards = await TCG.loadSet(setId);
-	const pack = TCG.makePack(set, cards, await TCG.energyFor(set));
-	const add = {};
-	for (const c of pack) { if (!st.cards[c.i] && !add[c.i]) c.nw = true; add[c.i] = (add[c.i] || 0) + 1; } // NEW only on the first copy
+	const cards = await TCG.loadSet(setId), energy = await TCG.energyFor(set);
+	const packs = [], add = {};
+	for (let k = 0; k < n; k++) {
+		const pack = TCG.makePack(set, cards, energy);
+		for (const c of pack) { if (!st.cards[c.i] && !add[c.i]) c.nw = true; add[c.i] = (add[c.i] || 0) + 1; } // NEW only on the first copy
+		packs.push(pack);
+	}
 	// best pulls ever (top 6 by rarity), for the showcase and the group
-	const best = [...st.best, ...pack.filter(c => TCG.rank(c.t) >= 3).map(TCG.brief)]
+	const best = [...st.best, ...packs.flat().filter(c => TCG.rank(c.t) >= 3).map(TCG.brief)]
 		.filter((c, i, a) => a.findIndex(x => x.i === c.i) === i).sort((a, b) => TCG.rank(b.t) - TCG.rank(a.t)).slice(0, 6);
-	TCG.apply({ inc: { bp: free || test ? 0 : -TCG.PACK_PRICE, opened: 1, ...(test ? {} : free ? { freePacks: 1 } : { spentPacks: TCG.PACK_PRICE }) }, cards: add, set: { best, ...(free && !test ? { packDay: today } : {}) } });
-	return { set, pack };
+	TCG.apply({ inc: { bp: -cost, opened: n, ...(test ? {} : { ...(freeN ? { freePacks: freeN } : {}), ...(cost ? { spentPacks: cost } : {}) }) }, cards: add, set: { best, ...(free && !test ? { packDay: today } : {}) } });
+	return { set, packs, cost, freeN };
 };
+TCG.buy = async (setId, free) => { const got = await TCG.buyMany(setId, 1, free); return got && { set: got.set, pack: got.packs[0] }; };
 
 // ---------- selling duplicates ----------
 TCG.sellValue = c => TCG.SELL[c.t] || 1;
@@ -402,6 +410,7 @@ TCG.bind = card => {
 	const search = card.querySelector('#tcgSearch');
 	if (search) search.oninput = () => { v.q = search.value; const pos = search.selectionStart; TCG.draw().then(() => { const s = TCG.box && TCG.box.querySelector('#tcgSearch'); if (s) { s.focus(); s.setSelectionRange(pos, pos); } }); };
 	q('[data-buy]').forEach(b => b.onclick = () => TCG.openPack(b.dataset.buy, b.dataset.free === '1'));
+	q('[data-several]').forEach(b => b.onclick = () => TCG.chooseCount(b.dataset.several));
 	q('[data-binder]').forEach(b => b.onclick = () => { v.tab = 'binder'; v.set = b.dataset.binder; TCG.draw(); });
 	const pick = card.querySelector('#tcgSetPick');
 	if (pick) pick.onchange = () => { v.set = pick.value; TCG.draw(); };
@@ -414,6 +423,7 @@ TCG.bind = card => {
 };
 TCG.packsHTML = () => {
 	const st = TCG.st, v = TCG.view, test = TCG.test(), free = test || st.packDay !== tcgToday(), q = v.q.trim().toLowerCase();
+	const manyOk = TCG.maxPacks(true) >= 2;
 	const sets = TCG.sets.filter(s => s.shop !== false).filter(s => !q || s.name.toLowerCase().includes(q) || s.series.toLowerCase().includes(q)).slice().reverse();
 	const bySeries = [];
 	for (const s of sets) { let g = bySeries.find(x => x.series === s.series); if (!g) bySeries.push(g = { series: s.series, sets: [] }); g.sets.push(s); }
@@ -425,6 +435,7 @@ TCG.packsHTML = () => {
 				<div class="tcgsetname"><b>${tcgEsc(s.name)}</b><span class="note">${s.date.slice(0, 4)} · ${TCG.packSize(s)} cards a pack · ${own}/${s.cards} (${pct}%)</span></div>
 				<div class="tcgbar"><i style="width:${pct}%"></i></div>
 				<div class="tcgsetbtns">${free ? `<button class="primary" data-buy="${s.id}" data-free="1">${test ? 'Open (test)' : 'Open free'}</button>` : `<button class="primary" data-buy="${s.id}" ${st.bp < TCG.PACK_PRICE ? 'disabled' : ''}>Open · ${TCG.PACK_PRICE} BP</button>`}
+				${manyOk ? `<button data-several="${s.id}" title="Open several packs of this set at once">Open several</button>` : ''}
 				<button data-binder="${s.id}" title="See this set in your binder">Binder</button></div>
 			</div>`;
 		}).join('')}</div>`).join('') || '<div class="sub center">No set matches that search.</div>'}`;
@@ -471,32 +482,44 @@ TCG.zoom = async id => {
 };
 
 // ---------- opening a pack ----------
-TCG.openPack = async (setId, free) => {
-	const got = await TCG.buy(setId, free);
-	if (!got) return;
+TCG.openPack = (setId, free) => TCG.openPacks(setId, 1, free);
+// open n packs: tear each one and flip its cards (or skip ahead), then one summary of everything
+TCG.openPacks = async (setId, n = 1, free = false) => {
+	if (TCG.opening) return;
 	TCG.opening = true;
-	const { set, pack } = got;
+	let got = null;
+	try { got = await TCG.buyMany(setId, n, free); } finally { if (!got) TCG.opening = false; }
+	if (!got) return;
+	const { set, packs } = got, many = packs.length > 1;
 	const ov = document.createElement('div');
 	ov.className = 'tcgopen';
-	// the set's real booster wrapper (one of its pack arts, at random) when we have it; a designed pack otherwise
-	const art = set.art ? `tcg/packs/${set.id}-${Math.floor(TCG.rand() * set.art)}.webp?v=${TCG.V}` : '';
-	ov.innerHTML = `<div class="tcgpackwrap"><div class="tcgpack ${art ? 'art' : ''}" tabindex="0" role="button" aria-label="Tear open the ${tcgEsc(set.name)} pack">
-			${art ? `<img class="tcgpackimg" src="${art}" alt="${tcgEsc(set.name)} booster pack">` : `${set.logo ? `<img src="${tcgEsc(set.logo)}" alt="">` : ''}<b>${tcgEsc(set.name)}</b>`}
-			<div class="tcgpackfoil"></div>
-		</div><div class="tcgpackhint">${pack.length} cards · tap to open</div></div>`;
 	TCG.box.appendChild(ov);
-	const packEl = ov.querySelector('.tcgpack');
-	const tear = () => {
-		packEl.onclick = null; packEl.onkeydown = null;
-		packEl.classList.add('torn');
-		setTimeout(() => reveal(0), 650);
+	// the set's real booster wrapper (one of its pack arts, at random) when we have it; a designed pack otherwise
+	const packScreen = k => {
+		const pack = packs[k];
+		const art = set.art ? `tcg/packs/${set.id}-${Math.floor(TCG.rand() * set.art)}.webp?v=${TCG.V}` : '';
+		ov.innerHTML = `<div class="tcgpackwrap"><div class="tcgpack ${art ? 'art' : ''}" tabindex="0" role="button" aria-label="Tear open the ${tcgEsc(set.name)} pack">
+				${art ? `<img class="tcgpackimg" src="${art}" alt="${tcgEsc(set.name)} booster pack">` : `${set.logo ? `<img src="${tcgEsc(set.logo)}" alt="">` : ''}<b>${tcgEsc(set.name)}</b>`}
+				<div class="tcgpackfoil"></div>
+			</div><div class="tcgpackhint">${many ? `Pack ${k + 1} of ${packs.length} · ` : ''}${pack.length} cards · tap to open</div>
+			${many ? '<button class="tcgskipall">Skip to the summary</button>' : ''}</div>`;
+		const packEl = ov.querySelector('.tcgpack');
+		const tear = () => {
+			packEl.onclick = null; packEl.onkeydown = null;
+			packEl.classList.add('torn');
+			setTimeout(() => reveal(k, 0), 650);
+		};
+		packEl.onclick = tear;
+		packEl.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') tear(); };
+		const all = ov.querySelector('.tcgskipall');
+		if (all) all.onclick = e => { e.stopPropagation(); summary(); };
+		setTimeout(() => packEl.focus(), 50);
 	};
-	packEl.onclick = tear;
-	packEl.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') tear(); };
-	setTimeout(() => packEl.focus(), 50);
 	// one card at a time, the best last; tap (or Enter) for the next
-	const reveal = i => {
-		if (i >= pack.length) return summary();
+	const nextPack = k => (k + 1 < packs.length ? packScreen(k + 1) : summary());
+	const reveal = (k, i) => {
+		const pack = packs[k];
+		if (i >= pack.length) return nextPack(k);
 		const c = pack[i], hit = TCG.rank(c.t) >= 4, holo = set.foil || c.rev || TCG.rank(c.t) >= 3;
 		ov.innerHTML = `<div class="tcgreveal">
 			<div class="tcgflip ${hit ? 'hit' : ''} t${c.t}" tabindex="0" role="button" aria-label="Next card">
@@ -504,32 +527,83 @@ TCG.openPack = async (setId, free) => {
 				<div class="tcgback"></div>
 			</div>
 			<div class="tcgcap"><b>${tcgEsc(c.n)}</b> <span class="note">${c.energy ? 'Basic Energy' : tcgEsc(c.r)}${c.rev && !set.foil && !c.energy ? ' · reverse holo' : ''}</span>${c.nw ? ' <b class="tcgnew">NEW</b>' : ''}</div>
-			<div class="note">${i + 1} / ${pack.length} · tap for the next card</div>
-			<button class="tcgskip">Skip to the end</button>
+			<div class="note">${many ? `Pack ${k + 1} of ${packs.length} · ` : ''}${i + 1} / ${pack.length} · tap for the next card</div>
+			<div class="tcgskips">${many && k + 1 < packs.length ? '<button class="tcgskippack">Next pack</button>' : ''}<button class="tcgskip">${many ? 'Skip to the summary' : 'Skip to the end'}</button></div>
 		</div>`;
 		const f = ov.querySelector('.tcgflip');
 		requestAnimationFrame(() => setTimeout(() => f.classList.add('up'), 40));
 		if (TCG.rank(c.t) >= 5) TCG.sparkle(ov, c.t === '4' ? 140 : c.t === '3' ? 60 : 30);
 		let done = false;
-		const next = () => { if (done) return; done = true; reveal(i + 1); };
-		f.onclick = next; f.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') next(); };
-		ov.querySelector('.tcgskip').onclick = e => { e.stopPropagation(); done = true; summary(); };
+		const go = fn => { if (done) return; done = true; fn(); };
+		f.onclick = () => go(() => reveal(k, i + 1)); f.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') go(() => reveal(k, i + 1)); };
+		ov.querySelector('.tcgskip').onclick = e => { e.stopPropagation(); go(summary); };
+		const sp = ov.querySelector('.tcgskippack');
+		if (sp) sp.onclick = e => { e.stopPropagation(); go(() => nextPack(k)); };
 		setTimeout(() => f.focus(), 60);
 	};
 	const summary = () => {
-		const st = TCG.st, today = tcgToday();
-		ov.innerHTML = `<div class="tcgsum"><h2>${tcgEsc(set.name)}</h2>
-			<div class="tcgsumgrid">${pack.map(c => `<div class="tcgsumc t${c.t} ${set.foil || c.rev || TCG.rank(c.t) >= 3 ? 'holo' : ''}"><img src="${tcgEsc(c.img)}" alt="${tcgEsc(c.n)}">${c.nw ? '<b class="tcgnew">NEW</b>' : ''}</div>`).join('')}</div>
-			<div class="note">${pack.filter(c => c.nw).length} new for your binder · ${TCG.progress(set)}/${set.cards} of this set</div>
+		const st = TCG.st, cards = packs.flat().filter(c => !c.energy || !many);
+		const holo = c => set.foil || c.rev || TCG.rank(c.t) >= 3;
+		let grid;
+		if (!many) grid = packs[0].map(c => `<div class="tcgsumc t${c.t} ${holo(c) ? 'holo' : ''}"><img src="${tcgEsc(c.img)}" alt="${tcgEsc(c.n)}">${c.nw ? '<b class="tcgnew">NEW</b>' : ''}</div>`).join('');
+		else {
+			// several packs: each card once (×count), rarest first
+			const g = new Map();
+			for (const c of cards) { const k = c.i + (c.rev ? 'r' : ''); const e = g.get(k); if (e) { e.n++; e.nw = e.nw || c.nw; } else g.set(k, { c, n: 1, nw: !!c.nw }); }
+			grid = [...g.values()].sort((a, b) => TCG.rank(b.c.t) - TCG.rank(a.c.t) || TCG.sellValue(b.c) - TCG.sellValue(a.c) || a.c.n.localeCompare(b.c.n))
+				.map(({ c, n, nw }) => `<div class="tcgsumc t${c.t} ${holo(c) ? 'holo' : ''}"><img src="${tcgEsc(c.img)}" alt="${tcgEsc(c.n)}" loading="lazy">${nw ? '<b class="tcgnew">NEW</b>' : ''}${n > 1 ? `<b class="tcgx">×${n}</b>` : ''}</div>`).join('');
+		}
+		const hits = packs.flat().filter(c => TCG.rank(c.t) >= 4).length, newN = packs.flat().filter(c => c.nw).length;
+		const freeNow = TCG.freeLeft(), cost = k => Math.max(0, k - (freeNow ? 1 : 0)) * TCG.PACK_PRICE;
+		const canMany = many && (TCG.test() || st.bp >= cost(packs.length));
+		ov.innerHTML = `<div class="tcgsum"><h2>${tcgEsc(set.name)}${many ? ` · ${packs.length} packs` : ''}</h2>
+			${many ? `<div class="note">${hits ? `${hits} hit${hits > 1 ? 's' : ''} (ex, V and rarer) · ` : ''}${newN} new for your binder${got.cost ? ` · spent ${got.cost} BP` : ''}</div>` : ''}
+			<div class="tcgsumgrid ${many ? 'many' : ''}">${grid}</div>
+			<div class="note">${many ? '' : `${newN} new for your binder · `}${TCG.progress(set)}/${set.cards} of this set${many ? ` · ${st.bp} BP left` : ''}</div>
 			<div class="seat-row" style="margin-top:10px">
-				${TCG.test() || st.packDay !== today ? `<button class="primary" id="tAgainFree">Open another (${TCG.test() ? 'test' : 'free'})</button>` : `<button class="primary" id="tAgain" ${st.bp < TCG.PACK_PRICE ? 'disabled' : ''}>Open another · ${TCG.PACK_PRICE} BP</button>`}
+				${canMany ? `<button class="primary" id="tAgainMany">Open ${packs.length} more${TCG.test() ? ' (test)' : ` · ${cost(packs.length)} BP`}</button>` : ''}
+				${TCG.test() || freeNow ? `<button class="${canMany ? '' : 'primary'}" id="tAgainFree">Open another (${TCG.test() ? 'test' : 'free'})</button>` : `<button class="${canMany ? '' : 'primary'}" id="tAgain" ${st.bp < TCG.PACK_PRICE ? 'disabled' : ''}>Open another · ${TCG.PACK_PRICE} BP</button>`}
+				<button id="tMore">Open several…</button>
 				<button id="tDone">Done</button>
 			</div></div>`;
-		const done = () => { ov.remove(); TCG.opening = false; TCG.draw(); };
-		ov.querySelector('#tDone').onclick = done;
+		const close = () => { ov.remove(); TCG.opening = false; };
+		ov.querySelector('#tDone').onclick = () => { close(); TCG.draw(); };
 		const again = ov.querySelector('#tAgain') || ov.querySelector('#tAgainFree');
-		again.onclick = () => { ov.remove(); TCG.opening = false; TCG.openPack(set.id, again.id === 'tAgainFree'); };
+		again.onclick = () => { close(); TCG.openPacks(set.id, 1, again.id === 'tAgainFree'); };
+		const againMany = ov.querySelector('#tAgainMany');
+		if (againMany) againMany.onclick = () => { close(); TCG.openPacks(set.id, packs.length, freeNow); };
+		ov.querySelector('#tMore').onclick = () => { close(); TCG.draw(); TCG.chooseCount(set.id); };
 	};
+	packScreen(0);
+};
+// how many packs? (Open several…)
+TCG.chooseCount = setId => {
+	const set = TCG.sets.find(s => s.id === setId), test = TCG.test(), freeNow = TCG.freeLeft(), max = TCG.maxPacks(true);
+	if (max < 1) { toast(`A pack costs ${TCG.PACK_PRICE} BP. Win matches to earn more.`); return; }
+	let n = Math.min(max, TCG.view.lastCount || 10);
+	const z = document.createElement('div');
+	z.className = 'tcgzoom tcgcount';
+	TCG.box.appendChild(z);
+	const draw = () => {
+		const paid = test ? 0 : n - (freeNow ? 1 : 0), cost = paid * TCG.PACK_PRICE;
+		z.innerHTML = `<div class="tcgcountin" role="dialog" aria-label="How many packs">
+			<h3>${tcgEsc(set.name)}</h3>
+			<div class="note">How many packs? ${test ? 'Test packs are free.' : `You have ${TCG.st.bp} BP · ${TCG.PACK_PRICE} BP a pack${freeNow ? ' · the first one is your free daily pack' : ''}.`}</div>
+			<div class="tcgstep"><button id="cMinus" aria-label="One less" ${n <= 1 ? 'disabled' : ''}>−</button><input id="cN" type="number" min="1" max="${max}" value="${n}" aria-label="Number of packs"><button id="cPlus" aria-label="One more" ${n >= max ? 'disabled' : ''}>+</button></div>
+			<div class="tcgchips">${[1, 5, 10, max].filter((v, i, a) => v <= max && a.indexOf(v) === i).map(v => `<button class="chip ${v === n ? 'on' : ''}" data-cn="${v}">${v === max && ![1, 5, 10].includes(v) ? `Max (${v})` : v}</button>`).join('')}</div>
+			<div class="tcgcost">${n} pack${n > 1 ? 's' : ''} · <b>${test ? 'free (test)' : cost ? `${cost} BP` : 'free'}</b>${!test && cost ? ` <span class="note">(${TCG.st.bp - cost} BP left)</span>` : ''}</div>
+			<div class="tcgzoombtns"><button class="primary" id="cGo">Open ${n} pack${n > 1 ? 's' : ''}</button><button id="cCancel">Cancel</button></div></div>`;
+		const set_ = v => { n = Math.max(1, Math.min(max, Math.floor(Number(v)) || 1)); draw(); };
+		z.querySelector('#cMinus').onclick = () => set_(n - 1);
+		z.querySelector('#cPlus').onclick = () => set_(n + 1);
+		z.querySelector('#cN').onchange = e => set_(e.target.value);
+		z.querySelectorAll('[data-cn]').forEach(b => b.onclick = () => set_(b.dataset.cn));
+		z.querySelector('#cCancel').onclick = () => z.remove();
+		z.querySelector('#cGo').onclick = () => { TCG.view.lastCount = n; z.remove(); TCG.openPacks(setId, n, freeNow); };
+	};
+	z.onclick = ev => { if (ev.target === z) z.remove(); };
+	draw();
+	setTimeout(() => { const g = z.querySelector('#cGo'); if (g) g.focus(); }, 50);
 };
 TCG.sparkle = (root, n) => {
 	if (typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -807,12 +881,22 @@ if (typeof document !== 'undefined') (function () {
 .tcgflip.t3.up .tcgfront { box-shadow: 0 0 40px 10px rgba(255,120,220,.8), 0 10px 40px rgba(0,0,0,.6); }
 .holo::after { content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; background: linear-gradient(115deg, transparent 25%, rgba(255,255,255,.35) 40%, rgba(160,220,255,.25) 50%, rgba(255,170,240,.25) 58%, transparent 72%); background-size: 260% 100%; mix-blend-mode: screen; animation: tcgshine 3.2s linear infinite; }
 .tcgcap { font-size: 16px; } .tcgnew { background: #58d858; color: #102010; font-size: 11px; padding: 1px 6px; border-radius: 6px; margin-left: 4px; }
-.tcgskip { font-size: 12px; padding: 4px 12px; opacity: .8; }
+.tcgskip, .tcgskippack, .tcgskipall { font-size: 12px; padding: 4px 12px; opacity: .8; }
+.tcgskips { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.tcgsumgrid.many { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; max-width: 900px; margin: 6px auto; }
+.tcgsumc .tcgx { position: absolute; right: 4px; bottom: 4px; background: rgba(10,12,30,.85); color: #fff; font-size: 12px; padding: 1px 6px; border-radius: 6px; }
+.tcgcountin { background: var(--panel); color: var(--text); border-radius: 14px; padding: 16px 18px; width: min(360px, 92vw); display: flex; flex-direction: column; gap: 10px; text-align: center; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+.tcgcountin h3 { margin: 0; }
+.tcgstep { display: flex; justify-content: center; align-items: center; gap: 8px; }
+.tcgstep button { width: 44px; height: 44px; font-size: 22px; padding: 0; }
+.tcgstep input { width: 80px; height: 44px; text-align: center; font-size: 22px; font-weight: bold; border-radius: 10px; }
+.tcgchips { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+.tcgcost { font-size: 15px; }
 .tcgsum { width: 100%; max-height: 100%; overflow: auto; padding: 16px; text-align: center; color: #fff; }
 .tcgsum h2 { margin: 0 0 10px; }
 .tcgsumgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; max-width: 760px; margin: 0 auto; }
-.tcgsumc { position: relative; border-radius: 6px; overflow: hidden; }
-.tcgsumc img { width: 100%; display: block; }
+.tcgsumc { position: relative; border-radius: 6px; overflow: hidden; aspect-ratio: 63 / 88; background: rgba(255,255,255,.08); }
+.tcgsumc img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .tcgsumc .tcgnew { position: absolute; left: 4px; top: 4px; margin: 0; }
 .tcgsumc.t4 { box-shadow: 0 0 0 3px #ff4fd8, 0 0 16px #4fd2ff; }
 .tcgsumc.t1, .tcgsumc.t2, .tcgsumc.t3 { box-shadow: 0 0 0 2px #f8d030, 0 0 12px rgba(248,208,48,.6); }
