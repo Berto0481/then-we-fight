@@ -73,6 +73,17 @@ const MOCK = ([uid, name]) => {
 		return page;
 	};
 	try {
+		// sell prices follow pull rates: in every set, a kind of hit at least twice as rare never sells for less
+		{
+			const SELL = { C: 2, U: 3, R: 10, H: 20, 1: 35, 2: 60, 3: 150, 4: 500 }, PLAIN = new Set(['C', 'U', 'R', 'H', 'E']), bad = [];
+			for (const set of JSON.parse(fs.readFileSync(path.join(PUB, 'tcg/sets.json'))).filter(s => s.slots)) {
+				const p = {}, lo = {}, hi = {};
+				for (const [n, w] of set.slots) { const tot = Object.values(w).reduce((a, b) => a + b, 0); for (const [k, v] of Object.entries(w)) p[k] = (p[k] || 0) + n * v / tot; }
+				for (const c of JSON.parse(fs.readFileSync(path.join(PUB, `tcg/cards/${set.id}.json`)))) if (p[c.s]) { lo[c.s] = Math.min(lo[c.s] ?? 1e9, SELL[c.t]); hi[c.s] = Math.max(hi[c.s] || 0, SELL[c.t]); }
+				for (const a in lo) for (const b in hi) if (!PLAIN.has(a) && p[a] * 2 <= p[b] && lo[a] < hi[b]) bad.push(`${set.id} ${a} < ${b}`);
+			}
+			ok(!bad.length, 'rarer kinds of hits never sell for less than more common ones' + (bad.length ? ': ' + bad.slice(0, 5).join(', ') : ''));
+		}
 		// ---------- single player (this browser) ----------
 		const page = await open('solo');
 		const packs = await page.evaluate(async () => {

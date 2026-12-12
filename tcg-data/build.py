@@ -182,6 +182,30 @@ pk_energy('sme', 'Sun & Moon Energies', '2017/02/03', 'SM', range(1, 19), lambda
 pk_energy('swshe', 'Sword & Shield Energies', '2020/02/07', 'SWSH', range(1, 18), lambda n: '-312x435.jpg' if n <= 9 else '-312x435.jpeg')
 
 os.makedirs(os.path.join(OUT, 'cards'), exist_ok=True)
+# Sell prices follow how hard a card is to pull, not only its printed rarity: in each set,
+#  - a kind of hit that's at least twice as rare as another kind sells for at least as much as it, and
+#  - a kind of hit you'd pull less than once in 400 packs is a top chase card (the highest price).
+# Plain commons, uncommons, rares and holos keep their price; only the special slots (hits) move up, never down.
+ORDER = ['C', 'U', 'R', 'H', '1', '2', '3', '4']
+PLAIN = {'C', 'U', 'R', 'H', 'E'}
+def fair_prices(rows, slots):
+	p = {}
+	for n, w, _rev in slots:
+		tot = sum(w.values())
+		for k, v in w.items(): p[k] = p.get(k, 0) + n * v / tot
+	top = {}
+	for r in rows:
+		if p.get(r['s']): top[r['s']] = max(top.get(r['s'], 0), ORDER.index(r['t']))
+	floor = {}
+	for k in top:
+		if k in PLAIN: continue
+		f = max([top[o] for o in top if p[o] >= 2 * p[k]] + [0])
+		if p[k] < 1 / 400: f = len(ORDER) - 1
+		floor[k] = f
+	for r in rows:
+		f = floor.get(r['s'], 0)
+		if r['i'] not in FIX and ORDER.index(r['t']) < f: r['t'] = ORDER[f]
+
 out_sets, unknown = [], set()
 for sid, cards in pool.items():
 	s = byid[sid]
@@ -195,11 +219,10 @@ for sid, cards in pool.items():
 		k = 'E' if (sid == 'sve' or (energy_slot and is_basic_energy(c))) else slot_class(c, sub, e)
 		rows.append({'i': c['id'], 'n': c['name'], 'no': c['number'], 't': FIX[c['id']][1] if c['id'] in FIX else TIER_OF.get(k, TIER.get(r, 'R')), 'r': FIX[c['id']][2] if c['id'] in FIX else 'RGB Rare' if k == 'RGB' else NICE.get(r, r or 'Common'),
 			'img': c['images']['small'], 'k': c['supertype'][0], 's': k})
-	json.dump(rows, open(os.path.join(OUT, 'cards', f'{sid}.json'), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
-	counts, classes = {}, {}
-	for r in rows: counts[r['t']] = counts.get(r['t'], 0) + 1; classes[r['s']] = classes.get(r['s'], 0) + 1
+	classes = {}
+	for r in rows: classes[r['s']] = classes.get(r['s'], 0) + 1
 	entry = {'id': sid, 'name': s['name'], 'series': s['series'], 'date': s['releaseDate'], 'cards': len(rows),
-		'logo': s['images'].get('logo'), 'symbol': s['images'].get('symbol'), 'tiers': counts, 'classes': classes}
+		'logo': s['images'].get('logo'), 'symbol': s['images'].get('symbol'), 'tiers': {}, 'classes': classes}
 	if sid in ('sve', 'mee', 'sme', 'swshe'): entry['shop'] = False  # only come as the Energy in packs
 	else:
 		entry['slots'] = recipe(sid, e, classes, s['series'], s['releaseDate'])
@@ -214,6 +237,11 @@ for sid, cards in pool.items():
 			else: entry['energy'] = [f'sve-{n}' for n in range(1, 9)]
 			if sid == 'me55': entry['foilEnergy'] = True
 		if sid in ('me55', 'cel25'): entry['foil'] = True  # every card in the pack is foil
+		fair_prices(rows, entry['slots'])
+	counts = {}
+	for r in rows: counts[r['t']] = counts.get(r['t'], 0) + 1
+	entry['tiers'] = counts
+	json.dump(rows, open(os.path.join(OUT, 'cards', f'{sid}.json'), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 	out_sets.append(entry)
 # cards whose images live on the site itself (tcg/img/<id>.jpg small, <id>-l.jpg large): fetched once by
 # .github/workflows/fetch-images.yml from the sources listed in tcg-data/hosted-images.json

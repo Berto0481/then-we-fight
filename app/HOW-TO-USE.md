@@ -243,7 +243,9 @@ Tap **🃏** at the top to open your collection. Your first visit gives you **50
 - Online match: 100 for a win, 50 for a loss.
 - Against Claudio: Easy 30 / Normal 60 / Hard 100 for a win (15 / 20 / 25 for a loss), up to 500 BP a day.
 - +100 for your first match each day.
-- Selling duplicates (you always keep one): common 2, uncommon 3, rare 10, holo 20, hits 35, ultra 60, secret 150.
+- Selling duplicates (you always keep one): common 2, uncommon 3, rare 10, holo 20, hits 35, ultra 60, secret 150,
+  top chase cards 500 (like RGB Mew or the Mega Hyper Rares). Prices follow how hard a card is to pull: in each set,
+  a kind of card that is rarer to pull never sells for less than a more common one.
 
 **Packs.** Every main set from Base Set to today. A pack costs 50 BP, and one pack a day is free. Packs follow each era's real structure (commons, uncommons, reverse holo, rare slot), so a Base Set pack has 11 cards and a Scarlet & Violet pack has two reverse slots.
 
