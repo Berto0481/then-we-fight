@@ -267,6 +267,18 @@ img[data-g="sv"], img[data-g="swsh"], img[data-g="la"], img[data-g="bdsp"] { tra
 .arep { display: block; text-align: left; }
 .arep pre { white-space: pre-wrap; word-break: break-word; font-size: 11px; max-height: 180px; overflow: auto; margin: 6px 0 0; padding: 6px; background: var(--box2); border-radius: 6px; }
 .arep.done { opacity: .55; }
+.tcgadm { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin: 8px 0; }
+.tcgadm div { background: var(--box2); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; }
+.tcgadm b { font-size: 20px; }
+.tcgadm span { font-size: 12px; opacity: .8; }
+.admincard h4 { margin: 14px 0 4px; }
+.tcgadmbar div { display: grid; grid-template-columns: 170px 60px 1fr 40px; align-items: center; gap: 8px; margin: 3px 0; font-size: 13px; }
+.tcgadmbar i { display: block; height: 10px; border-radius: 5px; background: var(--yellow); min-width: 2px; }
+.tcgadmbar em { font-style: normal; opacity: .75; text-align: right; }
+@media (max-width: 520px) { .tcgadmbar div { grid-template-columns: 120px 50px 1fr 36px; } }
+.tcgadmbest { display: flex; flex-wrap: wrap; gap: 10px; }
+.tcgadmbest figure { margin: 0; width: 96px; font-size: 12px; text-align: center; }
+.tcgadmbest img { width: 96px; border-radius: 6px; }
 .acctname { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; margin-bottom: 8px; background: var(--panel2); border-radius: 10px; }
 .acctname .note { width: 100%; }
 .acctname > div:first-child .note { width: auto; }

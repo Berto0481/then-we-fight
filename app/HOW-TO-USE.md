@@ -257,6 +257,11 @@ Tap **🃏** at the top to open your collection. Your first visit gives you **50
 
 **Packs.** Every main set from Base Set to today. A pack costs 50 BP, and one pack a day is free. Packs follow each era's real structure (commons, uncommons, reverse holo, rare slot), so a Base Set pack has 11 cards and a Scarlet & Violet pack has two reverse slots.
 
+**Admin: Cards page.** Group admin → **Cards** shows the card economy: BP everyone holds, packs opened, what all the
+cards are worth, where BP comes from (friend matches, Claudio, the daily bonus, the starter gift, selling) and how much
+goes into packs, each player's collection and best pull, trades, and a note if pack prices and rewards look out of
+balance. Earned and spent are counted from December 12, 2026; balances and cards are all-time. Only the admin can see it.
+
 **Binder.** Pick a set to see what you have (missing cards greyed out, ×N for duplicates). Tap a card to see it big, sell a duplicate, or pin it to your profile (up to 3).
 
 **Show off.** Your profile shows your pinned cards (or best pulls). Group → **Cards** ranks everyone by different cards, total cards and completed sets.

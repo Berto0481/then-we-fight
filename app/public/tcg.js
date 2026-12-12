@@ -7,7 +7,9 @@
 //
 // Saved in your account (signed out: in this browser):
 //   members/{uid}/tcg/state   { bp, cards: { id: count }, day, bonusDay, packDay, cpuDay, cpuBP, starter, awarded: [],
-//                               opened, best: [card], showcase: [id] }   (only you)
+//                               opened, best: [card], showcase: [id],
+//                               earnBattle, earnCpu, earnBonus, earnGift, earnSell, spentPacks, freePacks, ledSince }
+//                               (only you, and the admin for the Cards page in Group admin; the earn/spent totals count from ledSince)
 //   players/{uid}.tcg         { unique, total, sets, best: [card], showcase: [card], own: 'id:n,id:n…' }   (the group sees it)
 //   trades/{id}               { from, fromName, to, toName, give: [card], want: [card], status, created, updated }
 // A trade holds the offered cards (they leave your binder when you send it); see the trading section for the steps.
@@ -79,6 +81,8 @@ TCG.load = async () => {
 		if (!d && TCG.uid()) { try { await TCG.db.ref().set(TCG.st); } catch (e) { console.warn('tcg create', e.code || e); } }
 		if (TCG.unwatch) TCG.unwatch();
 		TCG.unwatch = TCG.db.watch(data => { TCG.st = { ...TCG.fresh(), ...data }; TCG.refresh(); });
+		// from now on, count where BP comes from and goes (for the admin's Cards page)
+		if (!TCG.st.ledSince && TCG.uid() && !TCG.test()) { TCG.st.ledSince = tcgToday(); TCG.db.write({ set: { ledSince: TCG.st.ledSince } }).catch(() => {}); }
 		TCG.ready = true;
 		TCG.button();
 		return TCG.st;
@@ -106,16 +110,18 @@ TCG.reward = async ({ id, won, cpu, level }) => {
 	if (st.awarded.includes(id)) return 0;
 	const today = tcgToday();
 	let bp = 0, why = [], cpuSet = null;
+	const led = {}; // where BP came from, for the admin's Cards page
 	if (cpu) {
 		const [w, l] = TCG.CPU[level] || TCG.CPU.normal;
 		const used = st.cpuDay === today ? st.cpuBP : 0;
 		const base = Math.max(0, Math.min(won ? w : l, TCG.CPU_DAY_CAP - used));
 		bp += base; why.push(base ? `${won ? 'win' : 'match'} vs Claudio` : 'Claudio daily limit reached');
+		led.earnCpu = base;
 		cpuSet = { cpuDay: today, cpuBP: used + base };
-	} else { bp += won ? TCG.WIN : TCG.LOSS; why.push(won ? 'win' : 'match played'); }
+	} else { bp += won ? TCG.WIN : TCG.LOSS; why.push(won ? 'win' : 'match played'); led.earnBattle = bp; }
 	const bonus = st.bonusDay !== today;
-	if (bonus) { bp += TCG.DAILY_BONUS; why.push('first match today'); }
-	TCG.apply({ inc: { bp }, set: { awarded: [id, ...st.awarded].slice(0, 100), ...(bonus ? { bonusDay: today } : {}), ...(cpuSet || {}) } },
+	if (bonus) { bp += TCG.DAILY_BONUS; why.push('first match today'); led.earnBonus = TCG.DAILY_BONUS; }
+	TCG.apply({ inc: { bp, ...led }, set: { awarded: [id, ...st.awarded].slice(0, 100), ...(bonus ? { bonusDay: today } : {}), ...(cpuSet || {}) } },
 		bp ? `🃏 +${bp} Battle Points (${why.join(' + ')})` : null);
 	return bp;
 };
@@ -219,7 +225,7 @@ TCG.buy = async (setId, free) => {
 	// best pulls ever (top 6 by rarity), for the showcase and the group
 	const best = [...st.best, ...pack.filter(c => TCG.rank(c.t) >= 3).map(TCG.brief)]
 		.filter((c, i, a) => a.findIndex(x => x.i === c.i) === i).sort((a, b) => TCG.rank(b.t) - TCG.rank(a.t)).slice(0, 6);
-	TCG.apply({ inc: { bp: free || test ? 0 : -TCG.PACK_PRICE, opened: 1 }, cards: add, set: { best, ...(free && !test ? { packDay: today } : {}) } });
+	TCG.apply({ inc: { bp: free || test ? 0 : -TCG.PACK_PRICE, opened: 1, ...(test ? {} : free ? { freePacks: 1 } : { spentPacks: TCG.PACK_PRICE }) }, cards: add, set: { best, ...(free && !test ? { packDay: today } : {}) } });
 	return { set, pack };
 };
 
@@ -230,7 +236,7 @@ TCG.sell = (card, n = 1) => {
 	n = Math.min(n, have - 1); // always keep one
 	if (n <= 0) return 0;
 	const bp = TCG.sellValue(card) * n;
-	TCG.apply({ inc: { bp }, cards: { [card.i]: -n } }, `Sold ${n} × ${card.n} for ${bp} BP`);
+	TCG.apply({ inc: { bp, earnSell: bp }, cards: { [card.i]: -n } }, `Sold ${n} × ${card.n} for ${bp} BP`);
 	return bp;
 };
 TCG.sellAllInSet = async setId => {
@@ -238,8 +244,85 @@ TCG.sellAllInSet = async setId => {
 	let bp = 0, n = 0;
 	for (const c of cards) { const extra = (TCG.st.cards[c.i] || 0) - 1; if (extra > 0) { add[c.i] = -extra; bp += extra * TCG.sellValue(c); n += extra; } }
 	if (!n) return 0;
-	TCG.apply({ inc: { bp }, cards: add }, `Sold ${n} duplicate${n > 1 ? 's' : ''} for ${bp} BP`);
+	TCG.apply({ inc: { bp, earnSell: bp }, cards: add }, `Sold ${n} duplicate${n > 1 ? 's' : ''} for ${bp} BP`);
 	return bp;
+};
+
+// ---------- the admin's Cards page (Group admin → Cards) ----------
+// Reads every player's collection (the database rules let only the admin do this) and the trades, and sums up the
+// card economy: where BP comes from, what it's spent on, and whether pack prices and rewards are in balance.
+TCG.adminLoad = async (db, members) => {
+	await TCG.loadSets();
+	const players = await Promise.all(members.map(async m => {
+		let st = null;
+		try { const d = await db.doc(`members/${m.uid}/tcg/state`).get(); st = d.exists ? d.data() : null; } catch (e) { console.warn('tcg admin', e.code || e); return { uid: m.uid, name: m.name, denied: true }; }
+		return { uid: m.uid, name: m.name, st };
+	}));
+	// card values: load the sets these collections use
+	const setIds = new Set();
+	for (const p of players) for (const id of Object.keys((p.st && p.st.cards) || {})) setIds.add(id.slice(0, id.lastIndexOf('-')));
+	const byId = {};
+	await Promise.all([...setIds].filter(id => TCG.sets.some(s => s.id === id)).map(async id => { for (const c of await TCG.loadSet(id)) byId[c.i] = c; }));
+	let trades = [];
+	try { trades = (await db.collection('trades').get()).docs.map(d => d.data()); } catch (e) { console.warn('tcg admin trades', e.code || e); }
+	return { players, byId, trades };
+};
+TCG.adminStats = data => {
+	const rows = data.players.filter(p => p.st).map(p => {
+		const st = { ...TCG.fresh(), ...p.st };
+		let total = 0, unique = 0, value = 0, spare = 0, best = null;
+		for (const [id, n] of Object.entries(st.cards)) {
+			const c = data.byId[id]; total += n; unique++;
+			if (!c) continue;
+			const v = TCG.sellValue(c); value += v * n; spare += v * (n - 1);
+			if (!best || TCG.rank(c.t) > TCG.rank(best.t)) best = c;
+		}
+		const earned = ['earnBattle', 'earnCpu', 'earnBonus', 'earnGift', 'earnSell'].reduce((a, k) => a + (st[k] || 0), 0);
+		return { uid: p.uid, name: p.name, st, total, unique, value, spare, best, earned, spent: st.spentPacks || 0 };
+	});
+	const sum = k => rows.reduce((a, r) => a + (typeof k === 'function' ? k(r) : r.st[k] || 0), 0);
+	const g = {
+		players: rows.length, bp: sum('bp'), opened: sum('opened'), free: sum('freePacks'), value: sum(r => r.value), spare: sum(r => r.spare),
+		earn: { battle: sum('earnBattle'), cpu: sum('earnCpu'), bonus: sum('earnBonus'), gift: sum('earnGift'), sell: sum('earnSell') },
+		spent: sum('spentPacks'),
+		since: rows.map(r => r.st.ledSince).filter(Boolean).sort()[0] || null,
+		trades: { done: data.trades.filter(t => t.status === 'done' || t.status === 'accepted').length, open: data.trades.filter(t => t.status === 'open').length, all: data.trades.length },
+	};
+	g.earned = Object.values(g.earn).reduce((a, b) => a + b, 0);
+	// what a pack gives back if you sold everything in it but one copy is kept: value of all cards / packs opened
+	g.perPack = g.opened ? Math.round(g.value / g.opened) : 0;
+	return { rows: rows.sort((a, b) => b.value - a.value), g, denied: data.players.filter(p => p.denied).length, empty: data.players.filter(p => !p.denied && !p.st).length };
+};
+TCG.adminHTML = (data, nameOf) => {
+	const e = tcgEsc, { rows, g, denied, empty } = TCG.adminStats(data), n = x => Math.round(x).toLocaleString();
+	const pct = (a, b) => b ? `${Math.round(100 * a / b)}%` : '–';
+	const tip = [];
+	if (g.perPack > TCG.PACK_PRICE) tip.push(`Packs are worth more than they cost: the cards from an average pack sell for about ${g.perPack} BP vs ${TCG.PACK_PRICE} BP to buy, so selling makes BP grow. If BP piles up, lower sell prices or raise the pack price.`);
+	else if (g.opened >= 20) tip.push(`An average pack's cards sell for about ${g.perPack} BP vs ${TCG.PACK_PRICE} BP to buy: selling can't make BP out of nothing.`);
+	if (g.players && g.bp / g.players > 1500) tip.push(`Players are saving up BP (about ${n(g.bp / g.players)} each): rewards may be more than people spend. Fine if they're saving for something.`);
+	if (g.earned && g.earn.cpu / g.earned > 0.6) tip.push('Most BP comes from Claudio matches. The daily Claudio limit is what controls how fast BP comes in.');
+	const best = rows.map(r => r.best && { r, c: r.best }).filter(Boolean).sort((a, b) => TCG.rank(b.c.t) - TCG.rank(a.c.t) || TCG.sellValue(b.c) - TCG.sellValue(a.c)).slice(0, 6);
+	return `<div class="note">Everyone's card collection, from their saved data. Earned and spent count from ${g.since ? e(new Date(g.since + 'T12:00').toLocaleDateString()) : 'when players next open the site'} (when tracking started); balances, packs and cards are all-time.</div>
+		<div class="tcgadm">
+			<div><b>${n(g.bp)}</b><span>BP held by ${g.players} player${g.players === 1 ? '' : 's'}</span></div>
+			<div><b>${n(g.opened)}</b><span>packs opened (${n(g.free)} free daily)</span></div>
+			<div><b>${n(g.value)}</b><span>BP if every card were sold</span></div>
+			<div><b>${g.perPack || '–'}</b><span>BP of cards per pack (pack costs ${TCG.PACK_PRICE})</span></div>
+			<div><b>${g.trades.done}</b><span>trades done${g.trades.open ? ` · ${g.trades.open} open` : ''}</span></div>
+		</div>
+		<h4>Where BP came from</h4>
+		<div class="tcgadmbar">${[['battle', 'Friend matches'], ['cpu', 'Claudio'], ['bonus', 'First match of the day'], ['gift', 'Starter gift'], ['sell', 'Selling cards']].map(([k, l]) => `<div><span>${l}</span><b>${n(g.earn[k])}</b><i style="width:${g.earned ? 100 * g.earn[k] / g.earned : 0}%"></i><em>${pct(g.earn[k], g.earned)}</em></div>`).join('')}</div>
+		<div class="note">Earned ${n(g.earned)} BP · spent ${n(g.spent)} BP on packs (${pct(g.spent, g.earned)} of what came in).</div>
+		${tip.length ? `<h4>Balance</h4>${tip.map(t => `<div class="note">• ${e(t)}</div>`).join('')}` : ''}
+		<h4>Players</h4>
+		<table class="gtable atable"><thead><tr><th>Player</th><th>BP</th><th>Packs</th><th class="ahide">Cards</th><th>Value</th><th class="ahide">Earned / spent</th><th class="ahide">Best pull</th></tr></thead><tbody>
+		${rows.map(r => `<tr><td><b>${e(nameOf(r.name, r.uid))}</b></td><td>${n(r.st.bp)}</td><td>${n(r.st.opened)}</td><td class="ahide">${n(r.unique)} <span class="note">(${n(r.total)})</span></td><td>${n(r.value)}</td>
+			<td class="ahide">${n(r.earned)} / ${n(r.spent)}</td><td class="ahide">${r.best ? `${e(r.best.n)} <span class="note">${e(r.best.r)}</span>` : '–'}</td></tr>`).join('') || '<tr><td colspan="7" class="note">Nobody has started collecting yet.</td></tr>'}</tbody></table>
+		${empty ? `<div class="note">${empty} member${empty === 1 ? " hasn't" : "s haven't"} opened the cards yet.</div>` : ''}
+		${denied ? `<div class="note">Couldn't read ${denied} collection${denied === 1 ? '' : 's'} (database rules).</div>` : ''}
+		${best.length ? `<h4>Top pulls</h4><div class="tcgadmbest">${best.map(({ r, c }) => `<figure><img src="${e(c.img)}" alt="${e(c.n)}" loading="lazy"><figcaption>${e(c.n)}<br><span class="note">${e(nameOf(r.name, r.uid))} · ${TCG.sellValue(c)} BP</span></figcaption></figure>`).join('')}</div>` : ''}
+		<h4>Rates now</h4>
+		<div class="note">Pack ${TCG.PACK_PRICE} BP · friend match ${TCG.WIN} win / ${TCG.LOSS} loss · first match of the day +${TCG.DAILY_BONUS} · Claudio ${Object.entries(TCG.CPU).map(([k, [w, l]]) => `${k} ${w}/${l}`).join(', ')} (up to ${TCG.CPU_DAY_CAP} a day) · free pack daily · starter ${TCG.STARTER}.</div>`;
 };
 
 // ---------- what the group sees ----------
@@ -272,8 +355,8 @@ TCG.view = { tab: 'packs', set: null, q: '' };
 TCG.open = async (tab) => {
 	if (!TCG.st) await TCG.load();
 	// the starter gift went up from 300 to 500: top up anyone who got the old one
-	if (TCG.st.starter && !TCG.st.starter2 && !TCG.test()) TCG.apply({ inc: { bp: TCG.STARTER - 300 }, set: { starter2: true } }, `🎁 Packs got cheaper and battles pay more! Here are ${TCG.STARTER - 300} extra BP.`);
-	if (!TCG.st.starter && !TCG.test()) TCG.apply({ inc: { bp: TCG.STARTER }, set: { starter: true, starter2: true } }, `🎉 Welcome to the card collection! Here are ${TCG.STARTER} BP to get you started.`);
+	if (TCG.st.starter && !TCG.st.starter2 && !TCG.test()) TCG.apply({ inc: { bp: TCG.STARTER - 300, earnGift: TCG.STARTER - 300 }, set: { starter2: true } }, `🎁 Packs got cheaper and battles pay more! Here are ${TCG.STARTER - 300} extra BP.`);
+	if (!TCG.st.starter && !TCG.test()) TCG.apply({ inc: { bp: TCG.STARTER, earnGift: TCG.STARTER }, set: { starter: true, starter2: true } }, `🎉 Welcome to the card collection! Here are ${TCG.STARTER} BP to get you started.`);
 	await TCG.loadSets();
 	if (tab) TCG.view.tab = tab;
 	document.querySelectorAll('.modal.tcgm').forEach(m => m.remove());

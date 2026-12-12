@@ -294,6 +294,29 @@ const MOCK = ([uid, name]) => {
 		await ash.evaluate(async id => { await new Promise(r => setTimeout(r, 200)); await TCG.cancelTrade(TCG.outgoing.find(t => t.id === id)); }, tid);
 		const late = await brock.evaluate(async id => { await new Promise(r => setTimeout(r, 400)); const before = TCG.st.cards['base1-2']; await TCG.answerTrade({ ...Object.values(TCG.received || []).find(t => t.id === id), id }, true); return before === TCG.st.cards['base1-2']; }, tid);
 		ok(await ash.evaluate(() => TCG.st.cards['base1-4'] === 1) && late, 'cancelling gives it back, and Brock can\'t accept it afterwards');
+		// earn / spend tracking and the admin's Cards page
+		const led = await ash.evaluate(async () => {
+			const before = { ...TCG.st };
+			await TCG.reward({ id: 'led-1', won: true, cpu: false });
+			await TCG.reward({ id: 'led-2', won: false, cpu: true, level: 'hard' });
+			const paid = true;
+			await TCG.openPack('base1', false);
+			const d = k => (TCG.st[k] || 0) - (before[k] || 0);
+			return { battle: d('earnBattle'), cpu: d('earnCpu'), bonus: d('earnBonus'), spent: d('spentPacks'), free: d('freePacks'), paid, since: !!TCG.st.ledSince || TCG.uid() === null };
+		});
+		ok(led.battle === 100 && led.cpu === 25 && (led.paid ? led.spent === 50 : led.free === 1), `BP earned and spent are counted by kind (${JSON.stringify(led)})`);
+		const adm = await ash.evaluate(async () => {
+			const base1 = await TCG.loadSet('base1'), byId = Object.fromEntries(base1.map(c => [c.i, c]));
+			const data = { byId, trades: [{ status: 'done' }, { status: 'open' }], players: [
+				{ uid: 'a', name: 'Ash', st: { bp: 900, opened: 10, freePacks: 2, cards: { 'base1-4': 2, 'base1-60': 5 }, earnBattle: 400, earnCpu: 200, earnBonus: 100, earnGift: 500, earnSell: 50, spentPacks: 400, ledSince: '2026-12-12' } },
+				{ uid: 'b', name: 'Brock', st: { bp: 100, opened: 2, cards: { 'base1-2': 1 } } },
+				{ uid: 'c', name: 'Misty', st: null }, { uid: 'd', name: 'Gary', denied: true }] };
+			const s = TCG.adminStats(data), html = TCG.adminHTML(data, n => n);
+			return { bp: s.g.bp, opened: s.g.opened, earned: s.g.earned, spent: s.g.spent, trades: s.g.trades.done, first: s.rows[0].name, best: s.rows[0].best && s.rows[0].best.n,
+				html: /Charizard/.test(html) && /1 member hasn't opened/.test(html) && /Couldn't read 1 collection/.test(html) && /Where BP came from/.test(html) };
+		});
+		ok(adm.bp === 1000 && adm.opened === 12 && adm.earned === 1250 && adm.spent === 400 && adm.trades === 1 && adm.first === 'Ash' && adm.best === 'Charizard' && adm.html,
+			`admin Cards page: totals, earned by kind, players by value, best pull (${JSON.stringify(adm)})`);
 		ok(!errors.length, 'no page errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
 	} catch (e) { ok(false, 'crashed: ' + e.message); }
 	await browser.close(); server.close();

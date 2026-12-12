@@ -83,6 +83,7 @@ service cloud.firestore {
     match /trades/{id} {
       function onlyStatus() { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updated']); }
       allow read: if member() && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
+      allow read: if admin(); // the admin's Cards page counts trades
       allow create: if member() && request.resource.data.from == request.auth.uid && request.resource.data.to != request.auth.uid
         && request.resource.data.status == 'open'
         && request.resource.data.keys().hasOnly(['from', 'fromName', 'to', 'toName', 'give', 'want', 'status', 'created', 'updated'])
@@ -169,6 +170,10 @@ service cloud.firestore {
         && request.resource.data.invite == resource.data.invite
         && request.resource.data.get('admin', false) == resource.data.get('admin', false)
         && (request.resource.data.name == resource.data.name || nameChangeOk(uid));
+      // the admin can read card collections (Group admin → Cards), nothing else of theirs
+      match /tcg/{doc} {
+        allow read: if admin();
+      }
       // their synced data (builds, settings, history): one level below the account, never the account itself
       match /{sub}/{rest=**} {
         allow read, write: if signedIn() && request.auth.uid == uid
