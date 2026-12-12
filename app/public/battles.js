@@ -847,6 +847,12 @@ function noteHistory() {
 	const id = historyId(st.matchId), list = loadHistory();
 	let m = list.find(x => x.id === id);
 	if (!m) { m = { id, code: NET.code || '', date: Date.now(), names: st.names, games: [], mode: S.settings.mode, ...(MODE === 'cpu' ? { vs: 'claudio', level: CPU.level } : {}) }; list.unshift(m); }
+	// who played (account ids), so history shows players' current names if they change them
+	if (!m.uids && typeof ACCOUNT !== 'undefined' && ACCOUNT.profile) {
+		const u = [null, null], mine = battleSeat();
+		u[mine] = ACCOUNT.profile.uid; u[1 - mine] = MODE === 'cpu' ? 'claudio' : (NET.friendUid || null);
+		m.uids = u;
+	}
 	// vs Claudio: your team (with your current builds) and its rules, so it can be saved and brought back
 	if (MODE === 'cpu' && typeof CPU !== 'undefined') m.team = CPU.teamSnapshot();
 	const bans = st.bans.map(b => b.map(x => x.n));
@@ -867,10 +873,12 @@ function historyHTML(filterId) {
 	// "in progress" only for the match being played right now; an older match without a winner was left unfinished
 	// (a new draft or a new match started before anyone won 2 games)
 	const live = BT.status && BT.status.matchId && S && S.phase === 'done' ? historyId(BT.status.matchId) : null;
-	return list.map(m => `<div class="hmatch"><div class="hhead"><b>${esc(m.names[0])} ${m.score ? m.score[0] : 0} – ${m.score ? m.score[1] : 0} ${esc(m.names[1])}</b>
-		<span class="note">${m.vs === 'claudio' ? `vs Claudio (${esc((m.level || 'normal')[0].toUpperCase() + (m.level || 'normal').slice(1))}) · ` : ''}${new Date(m.date).toLocaleString()}${m.winner ? ` · 🏆 ${esc(m.winner)}` : m.id === live ? ' · in progress' : ' · not finished'}</span>
+	const nm = (m, k) => typeof GROUP !== 'undefined' && GROUP.currentName ? GROUP.currentName(m.names[k], m.uids && m.uids[k]) : m.names[k];
+	const wn = (m, w) => { const k = m.names.indexOf(w); return k >= 0 ? nm(m, k) : w; };
+	return list.map(m => `<div class="hmatch"><div class="hhead"><b>${esc(nm(m, 0))} ${m.score ? m.score[0] : 0} – ${m.score ? m.score[1] : 0} ${esc(nm(m, 1))}</b>
+		<span class="note">${m.vs === 'claudio' ? `vs Claudio (${esc((m.level || 'normal')[0].toUpperCase() + (m.level || 'normal').slice(1))}) · ` : ''}${new Date(m.date).toLocaleString()}${m.winner ? ` · 🏆 ${esc(wn(m, m.winner))}` : m.id === live ? ' · in progress' : ' · not finished'}</span>
 		${m.team && typeof CPU !== 'undefined' ? `<button class="hsave" data-saveteam="${esc(m.id)}" title="Save this team to play Claudio with it again">💾 Save team</button>` : ''}</div>
-		${m.games.map(g => `<div class="hgame">Game ${g.game}: ${g.winner ? `<b>${esc(g.winner)}</b> won` : 'tie'}${g.bans && (g.bans[0].length || g.bans[1].length) ? ` <span class="note">· bans so far: ${[0, 1].filter(s => g.bans[s].length).map(s => `${esc(m.names[s])}: ${g.bans[s].map(esc).join(', ')}`).join(' · ')}</span>` : ''}
+		${m.games.map(g => `<div class="hgame">Game ${g.game}: ${g.winner ? `<b>${esc(wn(m, g.winner))}</b> won` : 'tie'}${g.bans && (g.bans[0].length || g.bans[1].length) ? ` <span class="note">· bans so far: ${[0, 1].filter(s => g.bans[s].length).map(s => `${esc(nm(m, s))}: ${g.bans[s].map(esc).join(', ')}`).join(' · ')}</span>` : ''}
 			${g.log ? `<button class="hreplay" data-replay="${esc(m.id)}|${g.game}">Replay</button>` : ''}</div>`).join('')}</div>`).join('');
 }
 function bindHistory(root) {

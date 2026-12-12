@@ -47,7 +47,7 @@ service cloud.firestore {
         && (!('cpu' in request.resource.data) || request.resource.data.cpu is map)
         && (!('pet' in request.resource.data) || request.resource.data.pet is map)
         && (!('petBest' in request.resource.data) || request.resource.data.petBest is map)
-        && request.resource.data.name == get(/databases/$(database)/documents/members/$(uid)).data.name
+        && request.resource.data.name == getAfter(/databases/$(database)/documents/members/$(uid)).data.name
         && (!('motto' in request.resource.data) || (request.resource.data.motto is string && request.resource.data.motto.size() <= 40))
         && (!('trainer' in request.resource.data) || (request.resource.data.trainer is string && request.resource.data.trainer.size() <= 40))
         && (!('fav' in request.resource.data) || request.resource.data.fav == null || request.resource.data.fav is map);
@@ -110,7 +110,32 @@ service cloud.firestore {
         && name.matches('^[a-z0-9_]{3,16}$')
         && request.resource.data.keys().hasOnly(['uid'])
         && request.resource.data.uid == request.auth.uid
-        && getAfter(/databases/$(database)/documents/members/$(request.auth.uid)).data.username == name;
+        && getAfter(/databases/$(database)/documents/members/$(request.auth.uid)).data.username == name
+        // not a name someone else goes by now
+        && (!exists(/databases/$(database)/documents/displaynames/$(name))
+          || get(/databases/$(database)/documents/displaynames/$(name)).data.uid == request.auth.uid);
+    }
+
+    // Changing the name others see (the login username never changes): 3-16 letters/numbers/_, at most once every 7 days,
+    // and the new name must be their own login name or a name they hold in displaynames.
+    function nameChangeOk(uid) {
+      let n = request.resource.data.name;
+      return n is string && n.matches('^[A-Za-z0-9_]{3,16}$')
+        && request.resource.data.nameAt == request.time
+        && (!('nameAt' in resource.data) || request.time > resource.data.nameAt + duration.value(7, 'd'))
+        && (n.lower() == resource.data.username
+          || getAfter(/databases/$(database)/documents/displaynames/$(n.lower())).data.uid == uid);
+    }
+    // Changed names in use (lowercase): unique, and never another player's login name.
+    match /displaynames/{name} {
+      allow get: if signedIn();
+      allow create: if member() && name.matches('^[a-z0-9_]{3,16}$')
+        && request.resource.data.keys().hasOnly(['uid']) && request.resource.data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/members/$(request.auth.uid)).data.name.lower() == name
+        && (!exists(/databases/$(database)/documents/usernames/$(name))
+          || get(/databases/$(database)/documents/usernames/$(name)).data.uid == request.auth.uid);
+      allow delete: if member() && resource.data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/members/$(request.auth.uid)).data.name.lower() != name;
     }
 
     // A player's account (needs the invite code to create) and all their data: only they can see or change it.
@@ -129,7 +154,8 @@ service cloud.firestore {
       allow update: if signedIn() && request.auth.uid == uid
         && request.resource.data.username == resource.data.username
         && request.resource.data.invite == resource.data.invite
-        && request.resource.data.get('admin', false) == resource.data.get('admin', false);
+        && request.resource.data.get('admin', false) == resource.data.get('admin', false)
+        && (request.resource.data.name == resource.data.name || nameChangeOk(uid));
       // their synced data (builds, settings, history): one level below the account, never the account itself
       match /{sub}/{rest=**} {
         allow read, write: if signedIn() && request.auth.uid == uid

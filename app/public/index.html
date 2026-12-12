@@ -256,6 +256,9 @@ img[data-g="sv"], img[data-g="swsh"], img[data-g="la"], img[data-g="bdsp"] { tra
 .pacct summary { cursor: pointer; font-weight: 600; padding: 2px 0; }
 .pacct[open] summary { margin-bottom: 6px; }
 .favgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; flex: 1 1 auto; overflow-y: auto; min-height: 160px; padding: 4px; align-content: start; }
+.acctname { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; margin-bottom: 8px; background: var(--panel2); border-radius: 10px; }
+.acctname .note { width: 100%; }
+.acctname > div:first-child .note { width: auto; }
 .favgrid img { width: 64px; height: 64px; object-fit: contain; }
 .favfilters { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 6px; }
 .favtypes { display: flex; flex-wrap: wrap; gap: 4px; }

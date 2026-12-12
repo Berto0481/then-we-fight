@@ -47,6 +47,7 @@ TCG.uid = () => (typeof GROUP !== 'undefined' && GROUP.on() ? ACCOUNT.profile.ui
 // (members/{uid}/tcg/preview). The real collection, the group's Cards tab and trades are never touched.
 TCG.test = () => (typeof location !== 'undefined' && /--preview-/.test(location.hostname) && !!(typeof ACCOUNT !== 'undefined' && ACCOUNT.profile && ACCOUNT.profile.admin))
 	|| !!(typeof window !== 'undefined' && window.ATWF_TCG_TEST);
+TCG.who = (name, uid) => typeof GROUP !== 'undefined' && GROUP.currentName ? GROUP.currentName(name, uid) : name; // current names in trades
 TCG.myName = () => (typeof ACCOUNT !== 'undefined' && ACCOUNT.profile && ACCOUNT.profile.name) || 'You';
 TCG.db = {
 	ref: () => ACCOUNT.db.doc(`members/${TCG.uid()}/tcg/${TCG.test() ? 'preview' : 'state'}`),
@@ -497,7 +498,7 @@ TCG.settle = async () => {
 			if (!d) continue;
 			const back = t.status === 'accepted' ? t.want : t.give, add = {};
 			for (const c of back) add[c.i] = (add[c.i] || 0) + 1;
-			TCG.apply({ cards: add }, t.status === 'accepted' ? `🤝 ${t.toName} accepted your trade: ${t.want.map(c => c.n).join(', ')} added to your binder` : `${t.toName} declined your trade; your cards are back`);
+			TCG.apply({ cards: add }, t.status === 'accepted' ? `🤝 ${TCG.who(t.toName, t.to)} accepted your trade: ${t.want.map(c => c.n).join(', ')} added to your binder` : `${TCG.who(t.toName, t.to)} declined your trade; your cards are back`);
 		} catch (e) { console.warn('settle', e.code || e); }
 	}
 };
@@ -518,8 +519,8 @@ TCG.answerTrade = async (t, accept) => {
 		const ch = {};
 		for (const c of t.want) ch[c.i] = (ch[c.i] || 0) - 1;
 		for (const c of t.give) ch[c.i] = (ch[c.i] || 0) + 1;
-		TCG.apply({ cards: ch }, `🤝 Trade done with ${t.fromName}`);
-	} else toast(`Declined ${t.fromName}'s trade`);
+		TCG.apply({ cards: ch }, `🤝 Trade done with ${TCG.who(t.fromName, t.from)}`);
+	} else toast(`Declined ${TCG.who(t.fromName, t.from)}'s trade`);
 };
 TCG.cancelTrade = async t => {
 	const d = await TCG.trades.move(t.id, 'open', 'cancelled');
@@ -540,13 +541,13 @@ TCG.tradesHTML = async () => {
 	const label = { done: 'done', closed: 'declined', accepted: 'accepted', declined: 'declined', cancelled: 'cancelled' };
 	return `<div class="seat-row" style="justify-content:flex-start"><button class="primary" id="tNew">New trade</button></div>
 		<h3 class="tcgseries">Offers for you</h3>
-		${TCG.incoming.length ? TCG.incoming.map(t => `<div class="tcgtrade"><div><b>${tcgEsc(t.fromName)}</b> offers</div>${TCG.cardsRow(t.give)}
+		${TCG.incoming.length ? TCG.incoming.map(t => `<div class="tcgtrade"><div><b>${tcgEsc(TCG.who(t.fromName, t.from))}</b> offers</div>${TCG.cardsRow(t.give)}
 			<div>for your</div>${TCG.cardsRow(t.want)}
 			<div class="seat-row" style="justify-content:flex-start"><button class="primary" data-taccept="${t.id}">Accept</button><button data-tdecline="${t.id}">Decline</button></div></div>`).join('') : '<div class="note">No offers right now.</div>'}
 		<h3 class="tcgseries">Your offers</h3>
-		${open.length ? open.map(t => `<div class="tcgtrade"><div>To <b>${tcgEsc(t.toName)}</b>: you give</div>${TCG.cardsRow(t.give)}<div>for</div>${TCG.cardsRow(t.want)}
+		${open.length ? open.map(t => `<div class="tcgtrade"><div>To <b>${tcgEsc(TCG.who(t.toName, t.to))}</b>: you give</div>${TCG.cardsRow(t.give)}<div>for</div>${TCG.cardsRow(t.want)}
 			<div class="seat-row" style="justify-content:flex-start"><span class="note">Waiting for an answer. Your cards are held in the offer.</span><button data-tcancel="${t.id}">Cancel</button></div></div>`).join('') : '<div class="note">None waiting.</div>'}
-		${past.length ? `<h3 class="tcgseries">Recent</h3>${past.map(t => `<div class="note">${t.from === TCG.uid() ? `You → ${tcgEsc(t.toName)}` : `${tcgEsc(t.fromName)} → you`}: ${t.give.map(c => tcgEsc(c.n)).join(', ')} for ${t.want.map(c => tcgEsc(c.n)).join(', ')} · ${label[t.status] || t.status}</div>`).join('')}` : ''}`;
+		${past.length ? `<h3 class="tcgseries">Recent</h3>${past.map(t => `<div class="note">${t.from === TCG.uid() ? `You → ${tcgEsc(TCG.who(t.toName, t.to))}` : `${tcgEsc(TCG.who(t.fromName, t.from))} → you`}: ${t.give.map(c => tcgEsc(c.n)).join(', ')} for ${t.want.map(c => tcgEsc(c.n)).join(', ')} · ${label[t.status] || t.status}</div>`).join('')}` : ''}`;
 };
 // a friend's collection from their shared summary: { id: count }
 TCG.ownOf = p => {

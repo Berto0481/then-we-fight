@@ -194,7 +194,7 @@ GROUP.draw = box => {
 	const result = (r, pov) => {
 		const s = pov && r.players.includes(pov) ? r.players.indexOf(pov) : 0, o = 1 - s, st = GROUP.state(r, now);
 		const tag = st === 'done' ? (pov ? (r.winner === s ? '<span class="gwin">Won</span>' : '<span class="gloss">Lost</span>') : '') : st === 'live' ? '<span class="note">playing now</span>' : '<span class="note">not finished</span>';
-		return `<div class="gres">${tag} <b>${e(r.names[s])}</b> ${r.score[s]}–${r.score[o]} <b>${e(r.names[o])}</b> <span class="note">${e(GROUP.modeName(r.mode))} · ${new Date(r.updated).toLocaleDateString()}</span></div>`;
+		return `<div class="gres">${tag} <b>${e(GROUP.rn(r, s))}</b> ${r.score[s]}–${r.score[o]} <b>${e(GROUP.rn(r, o))}</b> <span class="note">${e(GROUP.modeName(r.mode))} · ${new Date(r.updated).toLocaleDateString()}</span></div>`;
 	};
 	let body = '';
 	if (v.tab === 'board') {
@@ -316,6 +316,20 @@ GROUP.lookOf = uid => GROUP.players.find(p => p.uid === uid) || {};
 GROUP.myTrainer = () => { const t = localStorage.getItem('dr-trainer'); return typeof TRAINERS !== 'undefined' && TRAINERS.includes(t) ? t : ''; };
 GROUP.mottoOk = m => !window.Obscenity || !Obscenity.bad(m);  // checked when saving and again when showing
 GROUP.MOTTO_MAX = 40;
+// the name a player goes by now (names can change): by account id, or by an old name seen in results or your past names
+GROUP.currentName = (name, uid) => {
+	const me = typeof ACCOUNT !== 'undefined' && ACCOUNT.profile;
+	if (!uid && name && me) {
+		const low = String(name).toLowerCase();
+		if ((me.pastNames || []).some(n => n.toLowerCase() === low) || me.name.toLowerCase() === low) uid = me.uid;
+		else for (const r of GROUP.results || []) { const k = (r.names || []).findIndex(n => String(n).toLowerCase() === low); if (k >= 0 && r.players) { uid = r.players[k]; break; } }
+	}
+	if (uid === 'claudio') return 'Claudio';
+	if (uid && me && uid === me.uid) return me.name;
+	const p = uid && (GROUP.players || []).find(x => x.uid === uid);
+	return (p && p.name) || name || 'Player';
+};
+GROUP.rn = (r, k) => GROUP.currentName(r.names && r.names[k], r.players && r.players[k]); // a result's player k, by current name
 GROUP.favHTML = (uid, cls = 'gfav') => { const f = GROUP.lookOf(uid).fav; return f && f.s && typeof sprite === 'function' ? sprite({ s: f.s, shiny: !!f.shiny }, cls) : ''; };
 GROUP.saveLook = async patch => {
 	if (!GROUP.on()) return;
@@ -356,7 +370,7 @@ GROUP.drawProfile = (box, uid) => {
 	const recent = GROUP.results.filter(r => r.players && r.players.includes(uid) && GROUP.state(r, now) !== 'live').slice(0, 5);
 	const motto = look.motto && (mine || GROUP.mottoOk(look.motto)) ? look.motto : '';
 	const res = r => { const k = r.players.indexOf(uid), o = 1 - k, st = GROUP.state(r, now);
-		return `<div class="gres">${st === 'done' ? (r.winner === k ? '<span class="gwin">Won</span>' : '<span class="gloss">Lost</span>') : '<span class="note">not finished</span>'} vs <b>${e(r.names[o])}</b> ${r.score[k]}–${r.score[o]} <span class="note">${e(GROUP.modeName(r.mode))} · ${new Date(r.updated).toLocaleDateString()}</span></div>`; };
+		return `<div class="gres">${st === 'done' ? (r.winner === k ? '<span class="gwin">Won</span>' : '<span class="gloss">Lost</span>') : '<span class="note">not finished</span>'} vs <b>${e(GROUP.rn(r, o))}</b> ${r.score[k]}–${r.score[o]} <span class="note">${e(GROUP.modeName(r.mode))} · ${new Date(r.updated).toLocaleDateString()}</span></div>`; };
 	box.querySelector('.profilecard').innerHTML = `
 		<div class="pfhead">
 			<div class="ptrainer">${trainer ? `<img src="${trainerImg(trainer)}" alt="">` : '<div class="pnotrainer">?</div>'}</div>
@@ -526,7 +540,7 @@ GROUP.drawAdmin = box => {
 	} else if (A.tab === 'results') {
 		body = `<div class="note">The last ${D.results.length} recorded matches. Delete a result to take it out of everyone's records (for example, a match played by mistake).</div>
 		<div class="gplist">${D.results.map(r => { const st = GROUP.state(r, now);
-			return `<div class="gres aresult"><span><b>${e(r.names[0])}</b> ${r.score[0]}–${r.score[1]} <b>${e(r.names[1])}</b> <span class="note">${e(GROUP.modeName(r.mode))} · ${day(r.updated)} · ${st === 'done' ? `🏆 ${e(r.names[r.winner])}` : st === 'live' ? 'playing now' : 'not finished'}</span></span>
+			return `<div class="gres aresult"><span><b>${e(GROUP.rn(r, 0))}</b> ${r.score[0]}–${r.score[1]} <b>${e(GROUP.rn(r, 1))}</b> <span class="note">${e(GROUP.modeName(r.mode))} · ${day(r.updated)} · ${st === 'done' ? `🏆 ${e(GROUP.rn(r, r.winner))}` : st === 'live' ? 'playing now' : 'not finished'}</span></span>
 				<button class="asmall danger" data-aresult="${e(r.id)}">Delete</button></div>`; }).join('') || '<div class="note">No matches recorded yet.</div>'}</div>`;
 	} else {
 		const live = D.rooms.filter(r => now - (r.updated || 0) < GROUP.STALE_ROOM);

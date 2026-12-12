@@ -21,6 +21,12 @@ Open **https://berto0481.github.io/then-we-fight/**
 - **Watch link**: **Copy watch link** in the room lets anyone spectate the draft and the battles. Spectators
   only see what's public (no hidden picks, no held items, no exact HP) and can't do anything.
 
+**Changing your name**: open your profile (the 👤 button at the top), then **Account & sync** → **Change name**.
+- It changes the name everyone sees: drafts, battles, the group, results and trades. Old matches show your new name too.
+- You still **log in with the username you signed up with** (it's shown under your name). That part can't change.
+- Names are 3 to 16 letters, numbers or _, and can't be someone else's name or login. You can change it once every
+  7 days, and not in the middle of a room or match.
+
 **Test mode**: on the same page, click "Test mode" to play both seats on one screen.
 
 ## Backup option: run your own server

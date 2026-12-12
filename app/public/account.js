@@ -137,7 +137,7 @@ async function claimAccount(user, username, invite, keepUserOnFail) {
 	try { await batch.commit(); }
 	catch (e) {
 		let taken = false;
-		try { taken = (await db.doc(`usernames/${lower}`).get()).exists; } catch {}
+		try { taken = (await db.doc(`usernames/${lower}`).get()).exists || (await db.doc(`displaynames/${lower}`).get()).exists; } catch {}
 		if (!keepUserOnFail) { try { await user.delete(); } catch { await ACCOUNT.auth.signOut(); } }
 		throw { message: taken ? 'That username is taken.' : "That invite code isn't right." };
 	}
@@ -209,7 +209,10 @@ function showAccountChip() {
 // the account part of your profile page: sync state, Google link, sign out
 function accountSectionHTML() {
 	const user = ACCOUNT.user, google = (user.providerData || []).some(p => p.providerId === 'google.com');
-	return `<div class="sub">Your history, replays, builds, trainer and settings are saved to your account and follow you to any device.</div>
+	const wait = ACCOUNT.renameWait();
+	return `<div class="acctname"><div><span class="note">Name</span> <b>${authEsc(ACCOUNT.profile.name)}</b>${ACCOUNT.profile.name.toLowerCase() !== ACCOUNT.profile.username ? ` <span class="note">· you log in as ${authEsc(ACCOUNT.profile.username)}</span>` : ''}</div>
+			<button id="renameBtn" ${wait ? 'disabled' : ''}>Change name</button>${wait ? `<div class="note">You can change it again in ${wait}.</div>` : ''}</div>
+		<div class="sub">Your history, replays, builds, trainer and settings are saved to your account and follow you to any device.</div>
 		<div class="sub" id="syncState">${authEsc(SYNC.state)}</div>
 		<div class="center" style="display:flex;flex-direction:column;gap:8px;padding-top:10px">
 			${google ? '<div class="sub">✓ Google is linked: you can also sign in with Google.</div>' : '<button id="linkGoogle">Link a Google account</button><div class="sub" style="margin-top:-4px">Then you can sign in with Google if you forget your password.</div>'}
@@ -218,6 +221,8 @@ function accountSectionHTML() {
 }
 function bindAccountSection(box, close) {
 	const user = ACCOUNT.user;
+	const rn = box.querySelector('#renameBtn');
+	if (rn) rn.onclick = () => { close(); ACCOUNT.renameDialog(); };
 	box.querySelector('#syncNow').onclick = async () => { box.querySelector('#syncState').textContent = 'Syncing…'; await SYNC.pushAll().catch(() => {}); await SYNC.pull().catch(() => {}); box.querySelector('#syncState').textContent = SYNC.state; };
 	box.querySelector('#signOut').onclick = async () => {
 		await SYNC.pushAll().catch(() => {});
@@ -242,6 +247,73 @@ function openAccountMenu() {
 	box.querySelector('#acctClose').onclick = close;
 	bindAccountSection(box, close);
 }
+
+// ---------- changing your name ----------
+// The name others see can change (once every 7 days); the login stays the username picked at sign-up (it's tied to the
+// sign-in itself, which the free Firebase plan can't change). Names are unique: displaynames/{lowercase} records who
+// has a changed name, and nobody can take another player's login name. The database rules check all of this.
+ACCOUNT.RENAME_DAYS = 7;
+ACCOUNT.nameAtMs = () => { const t = ACCOUNT.profile && ACCOUNT.profile.nameAt; return !t ? 0 : typeof t === 'number' ? t : t.toMillis ? t.toMillis() : t.seconds ? t.seconds * 1000 : 0; };
+ACCOUNT.renameWait = () => { // '' when allowed, otherwise e.g. "3 days"
+	const left = ACCOUNT.nameAtMs() + ACCOUNT.RENAME_DAYS * 864e5 - Date.now();
+	if (left <= 0) return '';
+	const d = Math.ceil(left / 864e5), h = Math.ceil(left / 36e5);
+	return d > 1 ? `${d} days` : `${h} hour${h > 1 ? 's' : ''}`;
+};
+// is a name free for me? (another player's login or changed name blocks it)
+ACCOUNT.nameFree = async name => {
+	const lower = name.toLowerCase(), me = ACCOUNT.profile.uid, db = ACCOUNT.db;
+	const [u, d] = await Promise.all([db.doc(`usernames/${lower}`).get(), db.doc(`displaynames/${lower}`).get()]);
+	if (u.exists && u.data().uid !== me) return false;
+	if (d.exists && d.data().uid !== me) return false;
+	if (typeof GROUP !== 'undefined') for (const p of GROUP.players || []) if (p.uid !== me && (p.name || '').toLowerCase() === lower) return false;
+	return true;
+};
+ACCOUNT.rename = async name => {
+	name = String(name || '').trim();
+	const prof = ACCOUNT.profile, old = prof.name, lower = name.toLowerCase(), oldLower = old.toLowerCase();
+	if (!USERNAME_RE.test(name)) throw new Error('Names are 3 to 16 letters, numbers or _.');
+	if (name === old) throw new Error("That's already your name.");
+	if (ACCOUNT.renameWait()) throw new Error(`You can change your name again in ${ACCOUNT.renameWait()}.`);
+	if (typeof MODE !== 'undefined' && MODE && MODE !== 'menu') throw new Error('Leave your current room or match first, then change your name.');
+	if (!(await ACCOUNT.nameFree(name))) throw new Error('That name is taken.');
+	const db = ACCOUNT.db, FV = firebase.firestore.FieldValue, b = db.batch();
+	const past = [old, ...(prof.pastNames || []).filter(n => n.toLowerCase() !== lower && n !== old)].slice(0, 10);
+	b.update(db.doc(`members/${prof.uid}`), { name, nameAt: FV.serverTimestamp(), pastNames: past });
+	if (lower !== oldLower) {
+		if (lower !== prof.username) b.set(db.doc(`displaynames/${lower}`), { uid: prof.uid });
+		if (oldLower !== prof.username) b.delete(db.doc(`displaynames/${oldLower}`));
+	}
+	b.set(db.doc(`players/${prof.uid}`), { name, lastSeen: Date.now() }, { merge: true });
+	await b.commit();
+	Object.assign(prof, { name, nameAt: Date.now(), pastNames: past });
+	localStorage.setItem('dr-name', name);
+	if (typeof myName !== 'undefined') myName = name; // eslint-disable-line no-global-assign
+	showAccountChip();
+	if (typeof GROUP !== 'undefined' && GROUP.players) { const p = GROUP.players.find(x => x.uid === prof.uid); if (p) p.name = name; }
+	return name;
+};
+ACCOUNT.renameDialog = () => {
+	const box = document.createElement('div');
+	box.className = 'modal';
+	box.innerHTML = `<div class="panel modal-card" role="dialog" aria-label="Change your name"><h2 style="margin:0 0 4px">Change name</h2>
+		<div class="sub">The name everyone sees in drafts, battles, the group and trades. You'll still log in as <b>${authEsc(ACCOUNT.profile.username)}</b>.</div>
+		<form id="renameForm" class="authform"><label>New name <input name="name" maxlength="16" required value="${authEsc(ACCOUNT.profile.name)}" autocomplete="off"></label>
+		<div class="note">3 to 16 letters, numbers or _. You can change it once every ${ACCOUNT.RENAME_DAYS} days.</div>
+		<div class="autherr" id="renameErr"></div>
+		<div class="center" style="display:flex;gap:8px;justify-content:center;padding-top:6px"><button class="primary" type="submit">Save name</button><button type="button" id="renameCancel">Cancel</button></div></form></div>`;
+	document.body.appendChild(box);
+	const close = () => box.remove(), input = box.querySelector('input'), err = box.querySelector('#renameErr');
+	box.onclick = e => { if (e.target === box) close(); };
+	box.querySelector('#renameCancel').onclick = close;
+	input.focus(); input.select();
+	box.querySelector('#renameForm').onsubmit = async ev => {
+		ev.preventDefault();
+		const btn = box.querySelector('[type=submit]'); btn.disabled = true; err.textContent = '';
+		try { const n = await ACCOUNT.rename(input.value); close(); toast(`You're now ${n}.`); }
+		catch (e) { err.textContent = (e && e.code === 'permission-denied') ? 'That name is taken, or you changed it too recently.' : (e && e.message) || String(e); btn.disabled = false; }
+	};
+};
 
 // ---------- sync: localStorage <-> the player's account ----------
 // Each kind of data merges so nothing is lost when two devices change things:
