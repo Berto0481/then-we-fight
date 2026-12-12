@@ -262,10 +262,13 @@ cards are worth, where BP comes from (friend matches, Claudio, the daily bonus, 
 goes into packs, each player's collection and best pull, trades, and a note if pack prices and rewards look out of
 balance. Earned and spent are counted from December 12, 2026; balances and cards are all-time. Only the admin can see it.
 
-**Opening a pack.** Swipe across the top of the pack to cut it (or just tap it). If there's a hit inside (ex, V or
-rarer) the pack glows gold while you cut, rainbow for the rarest, and sparks fly when it opens. Cards come out as a
-stack: swipe the top card away (or tap) for the next. Hits come out face down and glowing: tap to flip them. Pack
-sounds follow the sound-effects volume; 🔊 in the corner mutes them.
+**Opening a pack** (like TCG Pocket). Slide along the dashed line at the top of the pack to cut it (or just tap it);
+when you open several, they're cut together. If there's a hit inside (ex, V or rarer) the pack glows gold while you cut,
+rainbow for the rarest, and light bursts out when it opens. Cards come face up one at a time with their rarity marks
+(◆ for commons up to ◆◆◆◆, ★ to ★★★ for hits, 👑 for the chase cards) and NEW on cards you didn't have: swipe the card
+away (or tap) for the next. A hit gets its moment: the background turns iridescent, the card spins round, a flash and
+twinkles. The results show your best pulls, then each pack. Pack sounds are separate from the battle volume: 🔊 in the
+corner turns them off. On iPhone they play even with the silent switch on (the page asks for media playback).
 
 **Opening several packs.** Tap **Open several** on a set, choose how many (1, 5, 10, or Max: as many as your BP
 allows, up to 50) and they're bought in one go (today's free pack counts as the first). Tap through each pack, use

@@ -1,275 +1,392 @@
-// Opening booster packs, in the style of Pokémon TCG Pocket:
-//  - swipe across the top of the pack to cut it (or tap it): the strip flies off and light pours out;
-//    a pack with a hit inside glows and throws sparkles while you cut (rainbow for the rarest);
-//  - the cards come out as a stack: swipe the top card away (or tap) for the next one;
-//    hits come out face down and glowing: tap to flip them, with a flash and a chime;
-//  - a summary where the cards pop in, hits last.
-// Sounds are made in the browser (no files), follow the sound-effects volume, and can be muted here.
+// Opening booster packs, in the style of Pokémon TCG Pocket (studied frame by frame from recordings of it):
+//  - the pack (or the stack of packs) floats in; slide along the line at the top to cut it (or tap); the screen
+//    dims while you cut, a light runs along the line; the strip flies off, light pours out, the pack drops away
+//    and the cards rise out of it. Several packs are cut together, and the cards run through all of them.
+//    A pack with a hit inside glows while you cut and throws sparks when it opens (rainbow for the rarest);
+//  - the cards come face up, one at a time: the rarity marks pop in under it (◆ to ★★★, 👑 for the chase
+//    cards) and NEW on cards you didn't have; swipe the card away (or tap) for the next;
+//  - a hit gets its moment: the background turns iridescent (red/green/blue for the chase cards), the card spins
+//    round, a white flash, a glowing rim and twinkling stars, then it calms down;
+//  - the results, pack by pack.
+// Sounds are made in the browser (nothing to download) to match the game's: a riser into a hit, a pause, a deep
+// impact with a bright chord, a tearing cut, swishes and tinks. 🔊 turns them off; it's separate from the
+// battle volume. On iPhones the page switches audio to "playback" so the silent switch doesn't mute it.
 'use strict';
 
 // ---------- sounds ----------
 TCG.sfx = (() => {
-	let ctx = null, noise = null;
+	let ctx = null, noise = null, master = null, unlocked = false;
 	const on = () => localStorage.getItem('dr-tcg-sound') !== '0';
-	const vol = () => Math.max(0, Math.min(1, Number(localStorage.getItem('dr-vol-fx') ?? 50) / 100)) * 0.5;
-	const ac = () => {
-		if (!on() || !vol()) return null;
+	// a short silent WAV: playing it once moves iOS audio to "playback" (not muted by the silent switch)
+	const silentWav = () => {
+		const n = 800, b = new ArrayBuffer(44 + n), v = new DataView(b), w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+		w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+		v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true);
+		for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+		return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+	};
+	// call from inside a tap: creates / wakes the audio (browsers only allow sound after a tap)
+	const unlock = () => {
+		if (!on()) return null;
 		try {
+			if (navigator.audioSession) { try { navigator.audioSession.type = 'playback'; } catch { /* older browsers */ } }
 			if (!ctx) {
 				ctx = new (window.AudioContext || window.webkitAudioContext)();
-				noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+				master = ctx.createGain(); master.gain.value = 0.7; master.connect(ctx.destination);
+				noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
 				const d = noise.getChannelData(0);
 				for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
 			}
-			if (ctx.state === 'suspended') ctx.resume();
+			if (ctx.state !== 'running') ctx.resume().catch(() => {});
+			if (!unlocked) {
+				unlocked = true;
+				const s = ctx.createBufferSource(); s.buffer = ctx.createBuffer(1, 1, 22050); s.connect(ctx.destination); s.start(0);
+				try { const a = new Audio(silentWav()); a.setAttribute('playsinline', ''); a.volume = 0.01; a.play().catch(() => {}); } catch { /* fine without */ }
+			}
 			return ctx;
 		} catch { return null; }
 	};
-	const out = (c, g = 1) => { const n = c.createGain(); n.gain.value = vol() * g; n.connect(c.destination); return n; };
-	// a burst of noise through a moving filter (tearing, swishing)
-	const hiss = (dur, type, f0, f1, g, q = 1) => {
+	const ac = () => (on() && ctx ? (ctx.state !== 'running' && ctx.resume().catch(() => {}), ctx) : null);
+	const T = (c, at = 0) => c.currentTime + at;
+	const env = (c, g, t, a, peak, dur) => {
+		g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + a);
+		g.gain.exponentialRampToValueAtTime(0.0001, t + a + dur);
+	};
+	// noise through a moving filter: tearing, whooshes, crashes
+	const hiss = ({ at = 0, dur, type = 'bandpass', f0, f1, q = 1, peak = 0.5, a = 0.01 }) => {
 		const c = ac(); if (!c) return;
-		const t = c.currentTime, src = c.createBufferSource(), f = c.createBiquadFilter(), e = c.createGain();
+		const t = T(c, at), src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
 		src.buffer = noise; f.type = type; f.Q.value = q;
-		f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
-		e.gain.setValueAtTime(0.0001, t); e.gain.exponentialRampToValueAtTime(1, t + 0.02); e.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-		src.connect(f); f.connect(e); e.connect(out(c, g));
-		src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.05);
+		f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + a + dur);
+		env(c, g, t, a, peak, dur);
+		src.connect(f); f.connect(g); g.connect(master);
+		src.start(t, Math.random()); src.stop(t + a + dur + 0.05);
 	};
-	// a soft bell note
-	const bell = (freq, at, dur, g = 0.5, type = 'sine') => {
+	// a tone (bells, chords, risers, thumps)
+	const tone = ({ at = 0, freq, to, dur, type = 'sine', peak = 0.3, a = 0.005, glide, lp }) => {
 		const c = ac(); if (!c) return;
-		const t = c.currentTime + at, o = c.createOscillator(), o2 = c.createOscillator(), e = c.createGain();
-		o.type = type; o.frequency.value = freq; o2.type = 'sine'; o2.frequency.value = freq * 2.01;
-		e.gain.setValueAtTime(0.0001, t); e.gain.exponentialRampToValueAtTime(1, t + 0.01); e.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-		const g2 = c.createGain(); g2.gain.value = 0.25;
-		o.connect(e); o2.connect(g2); g2.connect(e); e.connect(out(c, g));
-		o.start(t); o2.start(t); o.stop(t + dur + 0.05); o2.stop(t + dur + 0.05);
+		const t = T(c, at), o = c.createOscillator(), g = c.createGain();
+		o.type = type; o.frequency.setValueAtTime(freq, t);
+		if (to) o.frequency.exponentialRampToValueAtTime(to, t + (glide || dur));
+		let node = o;
+		if (lp) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(lp[0], t); f.frequency.exponentialRampToValueAtTime(lp[1], t + dur); o.connect(f); node = f; }
+		env(c, g, t, a, peak, dur);
+		node.connect(g); g.connect(master);
+		o.start(t); o.stop(t + a + dur + 0.05);
 	};
-	const NOTE = n => 440 * Math.pow(2, (n - 69) / 12);
+	const N = n => 440 * Math.pow(2, (n - 69) / 12);
+	const bell = (n, at, dur = 0.6, peak = 0.12) => { tone({ at, freq: N(n), dur, peak }); tone({ at, freq: N(n) * 2.76, dur: dur * 0.5, peak: peak * 0.25 }); };
 	return {
-		on, toggle() { localStorage.setItem('dr-tcg-sound', on() ? '0' : '1'); return on(); },
-		unlock: () => ac(),
-		cutStart: () => hiss(0.12, 'bandpass', 1500, 2200, 0.25, 2),
-		rip: () => { hiss(0.38, 'bandpass', 700, 4200, 0.9, 1.2); hiss(0.25, 'highpass', 3000, 6000, 0.35); },
-		whoosh: () => hiss(0.5, 'lowpass', 300, 2400, 0.35),
-		swish: () => hiss(0.16, 'highpass', 5000, 1600, 0.45),
-		snap: () => bell(NOTE(84), 0, 0.06, 0.12, 'triangle'),
-		pop: (k = 0) => bell(NOTE(76 + (k % 5) * 2), 0, 0.12, 0.12),
-		// the pack has something good in it: rising sparkle
-		shimmer: tier => { const n = tier >= 6 ? 9 : tier >= 5 ? 6 : 4; for (let i = 0; i < n; i++) bell(NOTE(84 + Math.floor(Math.random() * 12)), i * 0.06, 0.35, 0.12); },
-		// a hit is revealed: a chime that grows with the rarity
-		reveal: rank => {
-			const chord = rank >= 7 ? [72, 76, 79, 84, 88, 91, 96] : rank >= 6 ? [72, 76, 79, 84, 88] : rank >= 5 ? [72, 76, 79, 84] : [74, 79, 83];
-			chord.forEach((n, i) => bell(NOTE(n), i * (rank >= 6 ? 0.09 : 0.07), rank >= 6 ? 1.4 : 0.8, 0.28));
-			if (rank >= 6) hiss(1.2, 'highpass', 8000, 4000, 0.15);
+		on, unlock,
+		toggle() { localStorage.setItem('dr-tcg-sound', on() ? '0' : '1'); if (on()) unlock(); return on(); },
+		state: () => (ctx ? ctx.state : 'none'),
+		_tap: () => ({ ctx, master }), // for the tests: listen to what comes out
+		// sliding along the cut line
+		slide: () => hiss({ dur: 0.25, type: 'bandpass', f0: 900, f1: 2600, q: 3, peak: 0.12, a: 0.05 }),
+		// the cut: a tearing burst (1–6 kHz, ~0.15 s) with a tail, and the strip flying off
+		rip: () => {
+			hiss({ dur: 0.16, type: 'bandpass', f0: 2000, f1: 5000, q: 0.7, peak: 0.9, a: 0.004 });
+			hiss({ at: 0.03, dur: 0.35, type: 'highpass', f0: 3500, f1: 1200, peak: 0.3 });
+			tone({ at: 0.02, freq: 180, to: 60, dur: 0.18, type: 'sine', peak: 0.35 });
 		},
+		// light pours out / the cards rise
+		rise: () => { hiss({ dur: 0.55, type: 'lowpass', f0: 300, f1: 3500, peak: 0.28, a: 0.15 }); bell(84, 0.25, 0.8, 0.06); bell(91, 0.35, 0.8, 0.05); },
+		// a card swiped away, and the next one settling
+		swish: () => hiss({ dur: 0.18, type: 'highpass', f0: 6000, f1: 1500, peak: 0.4, a: 0.01 }),
+		settle: () => tone({ freq: 1400, to: 900, dur: 0.05, type: 'triangle', peak: 0.06 }),
+		// one rarity mark popping in (they go up the scale)
+		tink: k => { bell(88 + [0, 4, 7, 12, 16][k % 5], 0, 0.35, 0.09); },
+		newTag: () => { bell(91, 0, 0.3, 0.07); bell(95, 0.06, 0.4, 0.07); },
+		// a hit in the pack: shimmer as you cut
+		shimmer: big => { for (let i = 0; i < (big ? 9 : 5); i++) bell(84 + Math.floor(Math.random() * 14), i * 0.06, 0.5, 0.06); },
+		// the hit's moment: a riser while it spins, a split-second pause, then an impact and a bright chord
+		hit: (rank, spin = 0.62) => {
+			const big = rank >= 6, top = rank >= 7;
+			[0, 7, 12, 16].forEach((d, i) => tone({ freq: N(55 + d), to: N(67 + d + (big ? 5 : 0)), dur: spin, glide: spin, type: 'sawtooth', peak: 0.045 - i * 0.006, a: 0.15, lp: [500, 4500] }));
+			hiss({ dur: spin, type: 'bandpass', f0: 600, f1: 6000, q: 2, peak: 0.12, a: spin * 0.8 });
+			tone({ at: Math.max(0, spin - 0.18), freq: 200, to: 40, dur: 0.16, type: 'sine', peak: 0.3 }); // the bass drops just before
+			const at = spin + 0.08; // …a short silence, then the hit
+			tone({ at, freq: 95, to: 38, dur: 0.6, type: 'sine', peak: 0.75, glide: 0.5 });
+			hiss({ at, dur: 0.9, type: 'highpass', f0: 2500, f1: 7000, peak: big ? 0.35 : 0.22 });
+			const chord = top ? [48, 55, 60, 64, 67, 72, 76, 79, 84] : big ? [48, 55, 60, 64, 67, 72, 76] : [50, 57, 62, 66, 69, 74];
+			chord.forEach(n => tone({ at, freq: N(n), dur: big ? 2 : 1.4, type: n < 60 ? 'triangle' : 'sawtooth', peak: n < 60 ? 0.12 : 0.03, a: 0.02, lp: [5000, 900] }));
+			for (let i = 0; i < (top ? 16 : big ? 11 : 7); i++) bell(96 + Math.floor(Math.random() * 12), at + 0.05 + i * 0.07, 0.7, 0.05);
+		},
+		// the results popping in
+		pop: k => tone({ freq: N(79 + (k % 6) * 2), dur: 0.09, type: 'triangle', peak: 0.06 }),
 	};
 })();
+// wake the audio on the first tap anywhere, so the first pack already has sound
+if (typeof document !== 'undefined') {
+	const wake = () => { if (TCG.sfx.on()) TCG.sfx.unlock(); };
+	document.addEventListener('pointerdown', wake, { capture: true, passive: true });
+	document.addEventListener('keydown', wake, { capture: true, passive: true });
+}
 
-// ---------- opening ----------
+// ---------- helpers ----------
+// move focus to the pack / card only for people using the keyboard (no outline after a tap)
+TCG.kbd = false;
+if (typeof document !== 'undefined') {
+	document.addEventListener('keydown', e => { if (e.key === 'Tab' || e.key === 'Enter' || e.key === ' ' || e.key.startsWith('Arrow')) TCG.kbd = true; }, true);
+	document.addEventListener('pointerdown', () => { TCG.kbd = false; }, true);
+}
+TCG.focus = el => { if (TCG.kbd && el && el.isConnected) el.focus({ preventScroll: true }); };
 TCG.reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 TCG.particles = (root, x, y, n, colors, spread = 1) => {
 	if (TCG.reduced()) return;
 	for (let k = 0; k < n; k++) {
 		const s = document.createElement('i');
 		s.className = 'tcgp';
-		const a = Math.random() * Math.PI * 2, d = (60 + Math.random() * 160) * spread;
+		const a = Math.random() * Math.PI * 2, d = (60 + Math.random() * 170) * spread;
 		s.style.left = x + 'px'; s.style.top = y + 'px';
 		s.style.setProperty('--dx', Math.cos(a) * d + 'px'); s.style.setProperty('--dy', (Math.sin(a) * d - 40 * spread) + 'px');
-		s.style.background = colors[k % colors.length];
+		s.style.color = s.style.background = colors[k % colors.length];
 		s.style.animationDelay = (Math.random() * 0.25) + 's';
-		const sz = 4 + Math.random() * 6; s.style.width = s.style.height = sz + 'px';
+		const sz = 3 + Math.random() * 6; s.style.width = s.style.height = sz + 'px';
 		root.appendChild(s);
-		setTimeout(() => s.remove(), 1500);
+		setTimeout(() => s.remove(), 1600);
+	}
+};
+// four-pointed twinkle stars around a card
+TCG.twinkles = (root, rect, n, colors) => {
+	if (TCG.reduced()) return;
+	for (let k = 0; k < n; k++) {
+		const s = document.createElement('i');
+		s.className = 'tcgtw';
+		s.style.left = (rect.x - 40 + Math.random() * (rect.w + 80)) + 'px';
+		s.style.top = (rect.y - 30 + Math.random() * (rect.h + 60)) + 'px';
+		s.style.color = colors[k % colors.length];
+		s.style.setProperty('--s', (0.5 + Math.random() * 1.1).toFixed(2));
+		s.style.animationDelay = (Math.random() * 0.9) + 's';
+		root.appendChild(s);
+		setTimeout(() => s.remove(), 2200);
 	}
 };
 const TCG_GOLD = ['#fff6b0', '#ffe066', '#ffd23f', '#fff'], TCG_RAINBOW = ['#ff6b6b', '#ffd93d', '#6bff95', '#6bd5ff', '#c56bff', '#fff'];
+// rarity marks under a card, like the game's diamonds and stars
+TCG.marks = c => {
+	if (c.energy) return [];
+	const r = TCG.rank(c.t);
+	return r >= 7 ? ['👑'] : r >= 4 ? Array(r - 3).fill('★') : Array(r + 1).fill('◆');
+};
 
+// ---------- opening ----------
 TCG.openPacks = async (setId, n = 1, free = false) => {
 	if (TCG.opening) return;
+	TCG.sfx.unlock(); // still inside the tap: browsers only allow sound that starts here
 	TCG.opening = true;
 	let got = null;
 	try { got = await TCG.buyMany(setId, n, free); } finally { if (!got) TCG.opening = false; }
 	if (!got) return;
-	TCG.sfx.unlock();
-	const { set, packs } = got, many = packs.length > 1;
+	const { set, packs } = got, many = packs.length > 1, sfx = TCG.sfx;
 	const ov = document.createElement('div');
 	ov.className = 'tcgopen';
 	TCG.box.appendChild(ov);
-	const best = pack => Math.max(...pack.map(c => TCG.rank(c.t)));
-	const soundBtn = () => `<button class="tcgsnd" aria-label="${TCG.sfx.on() ? 'Mute pack sounds' : 'Turn pack sounds on'}" title="Pack sounds">${TCG.sfx.on() ? '🔊' : '🔇'}</button>`;
-	const bindSound = () => { const b = ov.querySelector('.tcgsnd'); if (b) b.onclick = e => { e.stopPropagation(); TCG.sfx.toggle(); b.outerHTML = soundBtn(); bindSound(); }; };
+	// background layers: the soft sky, the colors a hit brings, the dim while cutting
+	ov.innerHTML = '<div class="tcgsky"></div><div class="tcgrare"></div><div class="tcgdim"></div><div class="tcgstage"></div>';
+	const stage = ov.querySelector('.tcgstage'), rareBg = ov.querySelector('.tcgrare'), dim = ov.querySelector('.tcgdim');
+	const soundBtn = () => `<button class="tcgsnd" aria-label="${sfx.on() ? 'Mute pack sounds' : 'Turn pack sounds on'}" title="Pack sounds">${sfx.on() ? '🔊' : '🔇'}</button>`;
+	ov.insertAdjacentHTML('beforeend', soundBtn());
+	const bindSound = () => { const b = ov.querySelector('.tcgsnd'); b.onclick = e => { e.stopPropagation(); sfx.toggle(); b.outerHTML = soundBtn(); bindSound(); }; };
+	bindSound();
+	const rel = el => { const r = el.getBoundingClientRect(), o = ov.getBoundingClientRect(); return { x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height }; };
+	const top = Math.max(0, ...packs.flat().map(c => TCG.rank(c.t))), aura = top >= 6 ? 'rainbow' : top >= 4 ? 'gold' : '';
+	const order = packs.flatMap((p, k) => p.map((c, i) => ({ c, k, i }))); // every card, pack after pack
 
-	// ---- the pack: swipe across the top to cut it, or tap it
-	const packScreen = k => {
-		const pack = packs[k], top = best(pack), aura = top >= 6 ? 'rainbow' : top >= 4 ? 'gold' : '';
+	// ---- the pack (or the stack of packs): slide along the top to cut, or tap
+	const packScreen = () => {
 		const art = set.art ? `tcg/packs/${set.id}-${Math.floor(TCG.rand() * set.art)}.webp?v=${TCG.V}` : '';
 		const face = art ? `<img class="tcgpackimg" src="${art}" alt="${tcgEsc(set.name)} booster pack" draggable="false">` : `${set.logo ? `<img src="${tcgEsc(set.logo)}" alt="" draggable="false">` : ''}<b>${tcgEsc(set.name)}</b>`;
-		ov.innerHTML = `${soundBtn()}<div class="tcgpackwrap">
+		const behind = Math.min(packs.length - 1, 4);
+		stage.innerHTML = `<div class="tcgpackwrap">
 			<div class="tcgpackhold ${aura}">
-				<div class="tcgpack ${art ? 'art' : ''}" tabindex="0" role="button" aria-label="Open the ${tcgEsc(set.name)} pack">${face}<div class="tcgpackfoil"></div></div>
+				${Array.from({ length: behind }, (_, j) => `<div class="tcgpack tcgbehind ${art ? 'art' : ''}" style="--b:${behind - j}" aria-hidden="true">${face}</div>`).join('')}
+				<div class="tcgpack tcgmain ${art ? 'art' : ''}" tabindex="0" role="button" aria-label="Open the ${tcgEsc(set.name)} pack${many ? 's' : ''}">${face}<div class="tcgpackfoil"></div></div>
 				<div class="tcgpack tcgstrip ${art ? 'art' : ''}" aria-hidden="true">${face}</div>
+				<div class="tcgbeams"></div>
 				<div class="tcgcutline"><i class="tcgcutdot"></i><b class="tcgcutfill"></b></div>
 			</div>
-			<div class="tcgpackhint">${many ? `Pack ${k + 1} of ${packs.length} · ` : ''}Swipe across the top to open</div>
-			${many ? '<button class="tcgskipall">Skip to the summary</button>' : ''}</div>`;
-		bindSound();
-		const hold = ov.querySelector('.tcgpackhold'), packEl = hold.querySelector('.tcgpack:not(.tcgstrip)'), fill = hold.querySelector('.tcgcutfill');
+			<div class="tcgpackhint">${many ? `${packs.length} packs · ` : ''}Slide along the line to open</div>
+			${many ? '<button class="tcgskipall">Skip to the results</button>' : ''}</div>`;
+		const hold = stage.querySelector('.tcgpackhold'), packEl = hold.querySelector('.tcgmain'), fill = hold.querySelector('.tcgcutfill');
 		let cut = false, drag = null, moved = false, glowing = false, pending = false;
-		const glow = () => { // a hit inside: the pack starts to shine as you cut
+		const glow = () => { // something good inside: it starts to shine as you cut
+			dim.classList.add('on');
 			if (glowing || !aura) return; glowing = true;
-			hold.classList.add('glowing'); TCG.sfx.shimmer(top);
-			const r = hold.getBoundingClientRect(), o = ov.getBoundingClientRect();
-			const spray = () => { if (!hold.isConnected || cut) return; TCG.particles(ov, r.left - o.left + r.width * Math.random(), r.top - o.top + r.height * 0.2, aura === 'rainbow' ? 6 : 3, aura === 'rainbow' ? TCG_RAINBOW : TCG_GOLD, 0.6); setTimeout(spray, 160); };
+			hold.classList.add('glowing'); sfx.shimmer(aura === 'rainbow');
+			const spray = () => { if (!hold.isConnected || cut) return; const r = rel(hold); TCG.particles(ov, r.x + r.w * Math.random(), r.y + r.h * 0.15, aura === 'rainbow' ? 6 : 3, aura === 'rainbow' ? TCG_RAINBOW : TCG_GOLD, 0.6); setTimeout(spray, 150); };
 			spray();
 		};
 		const doCut = () => {
 			if (cut) return; cut = true;
 			packEl.onclick = packEl.onkeydown = null;
-			fill.style.width = '100%';
+			fill.style.left = '0'; fill.style.width = '100%';
 			hold.classList.add('cut');
-			TCG.sfx.rip();
-			const r = hold.getBoundingClientRect(), o = ov.getBoundingClientRect(), x = r.left - o.left + r.width / 2, y = r.top - o.top + r.height * 0.12;
-			TCG.particles(ov, x, y, aura === 'rainbow' ? 70 : aura ? 40 : 14, aura === 'rainbow' ? TCG_RAINBOW : aura ? TCG_GOLD : ['#fff', '#cfe3ff'], aura ? 1.3 : 0.8);
-			if (aura) { const f = document.createElement('div'); f.className = `tcgburst ${aura}`; f.style.left = x + 'px'; f.style.top = y + 'px'; ov.appendChild(f); }
-			setTimeout(() => { TCG.sfx.whoosh(); stack(k, 0); }, TCG.reduced() ? 150 : 520);
+			sfx.rip();
+			const r = rel(hold), x = r.x + r.w / 2, y = r.y + r.h * 0.12;
+			TCG.particles(ov, x, y, aura === 'rainbow' ? 80 : aura ? 45 : 16, aura === 'rainbow' ? TCG_RAINBOW : aura ? TCG_GOLD : ['#fff', '#dbe8ff'], aura ? 1.3 : 0.8);
+			setTimeout(() => { sfx.rise(); dim.classList.remove('on'); }, TCG.reduced() ? 0 : 260);
+			setTimeout(() => card(0), TCG.reduced() ? 150 : 560);
 		};
-		// swipe
-		const x0 = e => { const r = hold.getBoundingClientRect(); return { r, x: e.clientX - r.left, y: e.clientY - r.top }; };
+		// slide along the top
+		const at = e => { const r = hold.getBoundingClientRect(); return { r, x: e.clientX - r.left, y: e.clientY - r.top }; };
 		hold.addEventListener('pointerdown', e => {
 			if (cut) return;
-			const p = x0(e);
-			if (p.y > p.r.height * 0.45) return; // cut near the top
+			const p = at(e);
+			if (p.y > p.r.height * 0.45) return;
 			drag = { start: p.x, w: p.r.width }; moved = false;
-			hold.setPointerCapture(e.pointerId); TCG.sfx.cutStart();
+			hold.setPointerCapture(e.pointerId); sfx.slide();
 		});
 		hold.addEventListener('pointermove', e => {
 			if (!drag || cut) return;
-			const p = x0(e), d = Math.abs(p.x - drag.start);
+			const p = at(e), d = Math.abs(p.x - drag.start);
 			if (d > 8) { moved = true; glow(); }
-			const from = Math.min(drag.start, p.x), to = Math.max(drag.start, p.x);
+			const from = Math.max(0, Math.min(drag.start, p.x)), to = Math.min(drag.w, Math.max(drag.start, p.x));
 			fill.style.left = (from / drag.w * 100) + '%'; fill.style.width = ((to - from) / drag.w * 100) + '%';
-			if (d > drag.w * 0.6) { fill.style.left = '0'; doCut(); }
+			if (d > drag.w * 0.6) doCut();
 		});
-		const end = () => { if (!drag || cut) return; drag = null; if (moved) { fill.style.width = '0'; } };
+		const end = () => { if (!drag || cut) return; drag = null; if (moved) { fill.style.width = '0'; dim.classList.remove('on'); } };
 		hold.addEventListener('pointerup', end); hold.addEventListener('pointercancel', end);
 		// a tap (or Enter) cuts it for you
 		const autoCut = () => {
 			if (cut || pending) return;
 			if (moved) { moved = false; return; }
 			pending = true; glow();
-			fill.style.transition = 'width .2s ease-out'; fill.style.left = '0'; fill.style.width = '100%';
-			TCG.sfx.cutStart();
-			setTimeout(doCut, 200);
+			fill.style.transition = 'width .22s ease-out'; fill.style.left = '0'; fill.style.width = '100%';
+			sfx.slide();
+			setTimeout(doCut, 220);
 		};
 		packEl.onclick = autoCut;
-		hold.onclick = e => { if (e.target !== packEl && !packEl.contains(e.target)) autoCut(); };
+		hold.onclick = e => { if (!packEl.contains(e.target)) autoCut(); };
 		packEl.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); autoCut(); } };
-		const all = ov.querySelector('.tcgskipall');
-		if (all) all.onclick = e => { e.stopPropagation(); summary(); };
-		setTimeout(() => packEl.focus(), 50);
+		const all = stage.querySelector('.tcgskipall');
+		if (all) all.onclick = e => { e.stopPropagation(); results(); };
+		setTimeout(() => TCG.focus(packEl), 50);
 	};
 
-	// ---- the cards: a stack; swipe (or tap) the top one away; hits come face down: tap to flip
-	const nextPack = k => (k + 1 < packs.length ? packScreen(k + 1) : summary());
-	const stack = (k, i) => {
-		const pack = packs[k];
-		if (i >= pack.length) return nextPack(k);
-		const c = pack[i], rank = TCG.rank(c.t), hit = rank >= 4, holo = set.foil || c.rev || rank >= 3, left = pack.length - i - 1;
-		ov.innerHTML = `${soundBtn()}<div class="tcgreveal">
-			<div class="tcgpile">${Array.from({ length: Math.min(3, left) }, (_, j) => `<i style="--o:${j + 1}"></i>`).join('')}
-				<div class="tcgflip ${hit ? 'hit face' : ''} t${c.t} ${i === 0 ? 'rise' : ''}" tabindex="0" role="button" aria-label="${hit ? 'Flip the card' : 'Next card'}">
-					<div class="tcgfront ${holo ? 'holo' : ''}"><img src="${tcgEsc(TCG.big(c.img))}" alt="${tcgEsc(c.n)}" draggable="false"></div>
+	// ---- the cards, face up, one at a time
+	let calmTimer = null;
+	const card = j => {
+		if (j < 0 || j >= order.length) return results();
+		const { c, k, i } = order[j], pack = packs[k], rank = TCG.rank(c.t), hit = rank >= 4, holo = set.foil || c.rev || rank >= 3;
+		const left = order.length - j - 1;
+		clearTimeout(calmTimer); rareBg.className = 'tcgrare';
+		stage.innerHTML = `<div class="tcgreveal">
+			<div class="tcgpile">${Array.from({ length: Math.min(3, left) }, (_, m) => `<i style="--o:${m + 1}"></i>`).join('')}
+				<div class="tcgflip up t${c.t} ${hit ? 'hit' : ''} ${j === 0 ? 'rise' : 'settle'}" tabindex="0" role="button" aria-label="${tcgEsc(c.n)}: next card">
+					<div class="tcgfront ${holo ? 'holo' : ''}"><img src="${tcgEsc(TCG.big(c.img))}" alt="${tcgEsc(c.n)}" draggable="false"><i class="tcgsheen"></i></div>
 					<div class="tcgback"></div>
-				</div></div>
-			<div class="tcgcap" ${hit ? 'style="visibility:hidden"' : ''}><b>${tcgEsc(c.n)}</b> <span class="note">${c.energy ? 'Basic Energy' : tcgEsc(c.r)}${c.rev && !set.foil && !c.energy ? ' · reverse holo' : ''}</span>${c.nw ? ' <b class="tcgnew">NEW</b>' : ''}</div>
-			<div class="note">${many ? `Pack ${k + 1} of ${packs.length} · ` : ''}${i + 1} / ${pack.length} · ${hit ? 'something special… tap to flip' : 'swipe or tap for the next card'}</div>
-			<div class="tcgskips">${many && k + 1 < packs.length ? '<button class="tcgskippack">Next pack</button>' : ''}<button class="tcgskip">${many ? 'Skip to the summary' : 'Skip to the end'}</button></div>
+					${c.nw ? '<b class="tcgnewtag">NEW</b>' : ''}
+				</div>
+				<span class="tcgarrow l" aria-hidden="true">‹</span><span class="tcgarrow r" aria-hidden="true">›</span>
+			</div>
+			<div class="tcgmarks ${hit ? 'gold' : ''}" aria-label="${tcgEsc(c.r)}">${TCG.marks(c).map((m, q) => `<i style="--q:${q}">${m}</i>`).join('')}</div>
+			<div class="tcgcap"><b>${tcgEsc(c.n)}</b> <span class="note">${c.energy ? 'Basic Energy' : tcgEsc(c.r)}${c.rev && !set.foil && !c.energy ? ' · reverse holo' : ''}</span></div>
+			<div class="note tcgpos">${many ? `Pack ${k + 1} of ${packs.length} · ` : ''}${i + 1} / ${pack.length}</div>
+			<div class="tcgskips">${many && k + 1 < packs.length ? '<button class="tcgskippack">Next pack</button>' : ''}<button class="tcgskip">${many ? 'Skip to the results' : 'Skip to the end'}</button></div>
 		</div>`;
-		bindSound();
-		const f = ov.querySelector('.tcgflip');
-		let flipped = !hit, done = false;
-		if (!hit) requestAnimationFrame(() => setTimeout(() => f.classList.add('up'), 20));
-		if (i > 0) TCG.sfx.snap();
-		const flip = () => {
-			flipped = true; f.classList.add('up'); f.classList.remove('face');
-			TCG.sfx.reveal(rank);
-			ov.querySelector('.tcgcap').style.visibility = '';
-			ov.querySelector('.tcgreveal > .note').textContent = `${many ? `Pack ${k + 1} of ${packs.length} · ` : ''}${i + 1} / ${pack.length} · swipe or tap for the next card`;
-			const fl = document.createElement('div'); fl.className = `tcgflash t${c.t}`; ov.appendChild(fl); setTimeout(() => fl.remove(), 900);
-			const r = f.getBoundingClientRect(), o = ov.getBoundingClientRect();
-			TCG.particles(ov, r.left - o.left + r.width / 2, r.top - o.top + r.height / 2, rank >= 7 ? 120 : rank >= 6 ? 80 : rank >= 5 ? 50 : 28, rank >= 6 ? TCG_RAINBOW : TCG_GOLD, rank >= 6 ? 1.6 : 1.1);
+		const f = stage.querySelector('.tcgflip'), marks = stage.querySelector('.tcgmarks'), reveal = stage.querySelector('.tcgreveal');
+		let busy = hit && !TCG.reduced(), done = false;
+		if (j > 0) sfx.settle();
+		// the rarity marks, then NEW
+		const showMarks = delay => {
+			setTimeout(() => {
+				if (!f.isConnected) return;
+				marks.classList.add('in');
+				[...marks.children].forEach((m, q) => setTimeout(() => { if (m.isConnected) sfx.tink(q); }, q * 110));
+				if (c.nw) setTimeout(() => { if (!f.isConnected) return; f.classList.add('newin'); sfx.newTag(); }, marks.children.length * 110 + 60);
+			}, delay);
 		};
-		// the card leaves (a copy flies off) and the next one shows straight away
+		if (!hit) showMarks(j === 0 ? 420 : 160);
+		else {
+			// the hit's moment: the background changes, it spins round, a flash, a glowing rim, twinkles
+			const spin = TCG.reduced() ? 0 : 0.62, start = j === 0 ? 520 : 260;
+			reveal.classList.add('hitting');
+			setTimeout(() => {
+				if (!f.isConnected) return;
+				rareBg.className = `tcgrare on ${rank >= 7 ? 'rgb' : rank >= 6 ? 'rainbow' : 'sunset'}`;
+				f.classList.add('spin');
+				sfx.hit(rank, spin || 0.3);
+			}, start);
+			setTimeout(() => {
+				if (!f.isConnected) return;
+				f.classList.remove('spin'); f.classList.add('rim');
+				const fl = document.createElement('div'); fl.className = `tcgflash t${c.t}`; ov.appendChild(fl); setTimeout(() => fl.remove(), 1400);
+				const r = rel(f);
+				TCG.particles(ov, r.x + r.w / 2, r.y + r.h / 2, rank >= 7 ? 110 : rank >= 6 ? 70 : 40, rank >= 6 ? TCG_RAINBOW : TCG_GOLD, rank >= 6 ? 1.6 : 1.1);
+				TCG.twinkles(ov, r, rank >= 7 ? 26 : rank >= 6 ? 18 : 12, rank >= 7 ? ['#fff', '#ff8080', '#80ff9a', '#80c8ff'] : ['#fff', '#fff6b0', '#ffd6f5']);
+				busy = false; reveal.classList.remove('hitting');
+				showMarks(420);
+				calmTimer = setTimeout(() => { rareBg.className = 'tcgrare'; f.classList.remove('rim'); }, rank >= 7 ? 2600 : 1800);
+			}, start + (spin + 0.08) * 1000);
+		}
+		// the card leaves (a copy flies off) and the next one is already there
 		const away = (dir = -1) => {
-			if (done) return; done = true;
-			TCG.sfx.swish();
-			const r = f.getBoundingClientRect(), o = ov.getBoundingClientRect(), ghost = f.cloneNode(true);
-			ghost.classList.add('ghost'); ghost.style.left = (r.left - o.left) + 'px'; ghost.style.top = (r.top - o.top) + 'px'; ghost.style.width = r.width + 'px'; ghost.style.height = r.height + 'px';
+			if (done || busy) return; // a hit finishes its moment first
+			done = true;
+			sfx.swish();
+			const r = rel(f), ghost = f.cloneNode(true);
+			ghost.className = `tcgflip up ghost t${c.t}`; ghost.removeAttribute('tabindex'); ghost.removeAttribute('role');
+			Object.assign(ghost.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
 			ghost.style.setProperty('--dir', dir); ghost.style.setProperty('--rot', f.style.getPropertyValue('--rot') || '0deg'); ghost.style.setProperty('--x', f.style.getPropertyValue('--x') || '0px');
-			stack(k, i + 1);
+			card(j + 1);
 			ov.appendChild(ghost); setTimeout(() => ghost.remove(), 500);
 		};
-		const tap = () => { if (!flipped) flip(); else away(-1); };
-		f.onclick = () => { if (f.dataset.dragged) { delete f.dataset.dragged; return; } tap(); };
-		f.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tap(); } else if (e.key === 'ArrowLeft' && flipped) away(-1); else if (e.key === 'ArrowRight' && flipped) away(1); };
-		// drag the card sideways to send it away
+		f.onclick = () => { if (f.dataset.dragged) { delete f.dataset.dragged; return; } away(-1); };
+		f.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowLeft') { e.preventDefault(); away(-1); } else if (e.key === 'ArrowRight') away(1); };
+		// drag sideways to send it off; moving over it tilts it and moves the shine
 		let d = null;
-		f.addEventListener('pointerdown', e => { if (!flipped) return; d = { x: e.clientX }; f.setPointerCapture(e.pointerId); f.classList.add('drag'); });
+		f.addEventListener('pointerdown', e => { if (busy) return; d = { x: e.clientX }; f.setPointerCapture(e.pointerId); f.classList.add('drag'); });
 		f.addEventListener('pointermove', e => {
-			if (!d) return; const dx = e.clientX - d.x;
-			if (Math.abs(dx) > 6) f.dataset.dragged = '1';
-			f.style.setProperty('--x', dx + 'px'); f.style.setProperty('--rot', (dx / 18) + 'deg');
+			if (d) { const dx = e.clientX - d.x; if (Math.abs(dx) > 6) f.dataset.dragged = '1'; f.style.setProperty('--x', dx + 'px'); f.style.setProperty('--rot', (dx / 18) + 'deg'); return; }
+			if (busy || TCG.reduced()) return;
+			const r = f.getBoundingClientRect(), px = (e.clientX - r.left) / r.width - 0.5, py = (e.clientY - r.top) / r.height - 0.5;
+			f.style.setProperty('--ry', (px * 18).toFixed(1) + 'deg'); f.style.setProperty('--rx', (-py * 14).toFixed(1) + 'deg'); f.style.setProperty('--sx', ((px + 0.5) * 100).toFixed(0) + '%');
 		});
+		f.addEventListener('pointerleave', () => { if (!d) { f.style.setProperty('--ry', '0deg'); f.style.setProperty('--rx', '0deg'); } });
 		const up = e => {
 			if (!d) return; const dx = e.clientX - d.x; d = null; f.classList.remove('drag');
 			if (Math.abs(dx) > 70) away(Math.sign(dx)); else { f.style.setProperty('--x', '0px'); f.style.setProperty('--rot', '0deg'); }
 		};
 		f.addEventListener('pointerup', up); f.addEventListener('pointercancel', up);
-		ov.querySelector('.tcgskip').onclick = e => { e.stopPropagation(); done = true; summary(); };
-		const sp = ov.querySelector('.tcgskippack');
-		if (sp) sp.onclick = e => { e.stopPropagation(); done = true; nextPack(k); };
-		setTimeout(() => f.focus(), 60);
+		stage.querySelector('.tcgskip').onclick = e => { e.stopPropagation(); done = true; results(); };
+		const sp = stage.querySelector('.tcgskippack');
+		if (sp) sp.onclick = e => { e.stopPropagation(); done = true; card(order.findIndex(o => o.k === k + 1)); };
+		setTimeout(() => TCG.focus(f), 60);
 	};
 
-	// ---- everything you got
-	const summary = () => {
-		const st = TCG.st, cards = packs.flat().filter(c => !c.energy || !many);
-		const holo = c => set.foil || c.rev || TCG.rank(c.t) >= 3;
-		let list;
-		if (!many) list = packs[0].map(c => ({ c, n: 1, nw: !!c.nw }));
-		else {
-			// several packs: each card once (×count), rarest first
-			const g = new Map();
-			for (const c of cards) { const k = c.i + (c.rev ? 'r' : ''); const e = g.get(k); if (e) { e.n++; e.nw = e.nw || c.nw; } else g.set(k, { c, n: 1, nw: !!c.nw }); }
-			list = [...g.values()].sort((a, b) => TCG.rank(b.c.t) - TCG.rank(a.c.t) || TCG.sellValue(b.c) - TCG.sellValue(a.c) || a.c.n.localeCompare(b.c.n));
-		}
-		const grid = list.map(({ c, n, nw }, j) => `<div class="tcgsumc t${c.t} ${holo(c) ? 'holo' : ''}" style="--d:${Math.min(j, 40) * (many ? 0.025 : 0.07)}s"><img src="${tcgEsc(c.img)}" alt="${tcgEsc(c.n)}" loading="lazy">${nw ? '<b class="tcgnew">NEW</b>' : ''}${n > 1 ? `<b class="tcgx">×${n}</b>` : ''}</div>`).join('');
-		const hits = packs.flat().filter(c => TCG.rank(c.t) >= 4).length, newN = packs.flat().filter(c => c.nw).length;
-		const freeNow = TCG.freeLeft(), cost = k => Math.max(0, k - (freeNow ? 1 : 0)) * TCG.PACK_PRICE;
+	// ---- the results: the best pulls, then pack by pack
+	const results = () => {
+		clearTimeout(calmTimer); rareBg.className = 'tcgrare'; dim.classList.remove('on');
+		const st = TCG.st, holo = c => set.foil || c.rev || TCG.rank(c.t) >= 3;
+		const cardHTML = (c, d) => `<div class="tcgsumc t${c.t} ${holo(c) ? 'holo' : ''}" style="--d:${d}s"><img src="${tcgEsc(c.img)}" alt="${tcgEsc(c.n)}" loading="lazy">${c.nw ? '<b class="tcgnew">NEW</b>' : ''}</div>`;
+		const hitsList = packs.flat().filter(c => TCG.rank(c.t) >= 4).sort((a, b) => TCG.rank(b.t) - TCG.rank(a.t));
+		const newN = packs.flat().filter(c => c.nw).length;
+		const body = !many ? `<div class="tcgsumgrid">${packs[0].map((c, q) => cardHTML(c, q * 0.07)).join('')}</div>`
+			: `${hitsList.length ? `<h3 class="tcgsumh">Best pulls</h3><div class="tcgsumgrid many best">${hitsList.slice(0, 12).map((c, q) => cardHTML(c, q * 0.05)).join('')}</div>` : ''}
+			${packs.map((p, k) => `<h3 class="tcgsumh">Pack ${k + 1}</h3><div class="tcgsumgrid many">${p.filter(c => !c.energy).map((c, q) => cardHTML(c, Math.min(0.3 + k * 0.05 + q * 0.02, 1))).join('')}</div>`).join('')}`;
+		const freeNow = TCG.freeLeft(), cost = q => Math.max(0, q - (freeNow ? 1 : 0)) * TCG.PACK_PRICE;
 		const canMany = many && (TCG.test() || st.bp >= cost(packs.length));
-		ov.innerHTML = `${soundBtn()}<div class="tcgsum"><h2>${tcgEsc(set.name)}${many ? ` · ${packs.length} packs` : ''}</h2>
-			${many ? `<div class="note">${hits ? `${hits} hit${hits > 1 ? 's' : ''} (ex, V and rarer) · ` : ''}${newN} new for your binder${got.cost ? ` · spent ${got.cost} BP` : ''}</div>` : ''}
-			<div class="tcgsumgrid ${many ? 'many' : ''}">${grid}</div>
-			<div class="note">${many ? '' : `${newN} new for your binder · `}${TCG.progress(set)}/${set.cards} of this set${many ? ` · ${st.bp} BP left` : ''}</div>
+		stage.innerHTML = `<div class="tcgsum"><h2>${tcgEsc(set.name)}${many ? ` · ${packs.length} packs` : ''}</h2>
+			<div class="note">${hitsList.length ? `${hitsList.length} hit${hitsList.length > 1 ? 's' : ''} (ex, V and rarer) · ` : ''}${newN} new for your binder${got.cost ? ` · spent ${got.cost} BP` : ''} · ${TCG.progress(set)}/${set.cards} of this set${many ? ` · ${st.bp} BP left` : ''}</div>
+			${body}
 			<div class="seat-row" style="margin-top:10px">
 				${canMany ? `<button class="primary" id="tAgainMany">Open ${packs.length} more${TCG.test() ? ' (test)' : ` · ${cost(packs.length)} BP`}</button>` : ''}
 				${TCG.test() || freeNow ? `<button class="${canMany ? '' : 'primary'}" id="tAgainFree">Open another (${TCG.test() ? 'test' : 'free'})</button>` : `<button class="${canMany ? '' : 'primary'}" id="tAgain" ${st.bp < TCG.PACK_PRICE ? 'disabled' : ''}>Open another · ${TCG.PACK_PRICE} BP</button>`}
 				<button id="tMore">Open several…</button>
 				<button id="tDone">Done</button>
 			</div></div>`;
-		bindSound();
-		if (!many) packs[0].forEach((c, j) => setTimeout(() => TCG.sfx.pop(j), j * 70));
+		const pops = Math.min(stage.querySelectorAll('.tcgsumc').length, 12);
+		for (let q = 0; q < pops; q++) setTimeout(() => sfx.pop(q), q * 60);
 		const close = () => { ov.remove(); TCG.opening = false; };
-		ov.querySelector('#tDone').onclick = () => { close(); TCG.draw(); };
-		const again = ov.querySelector('#tAgain') || ov.querySelector('#tAgainFree');
+		stage.querySelector('#tDone').onclick = () => { close(); TCG.draw(); };
+		const again = stage.querySelector('#tAgain') || stage.querySelector('#tAgainFree');
 		again.onclick = () => { close(); TCG.openPacks(set.id, 1, again.id === 'tAgainFree'); };
-		const againMany = ov.querySelector('#tAgainMany');
+		const againMany = stage.querySelector('#tAgainMany');
 		if (againMany) againMany.onclick = () => { close(); TCG.openPacks(set.id, packs.length, freeNow); };
-		ov.querySelector('#tMore').onclick = () => { close(); TCG.draw(); TCG.chooseCount(set.id); };
+		stage.querySelector('#tMore').onclick = () => { close(); TCG.draw(); TCG.chooseCount(set.id); };
 	};
-	packScreen(0);
+	packScreen();
 };
 
 // ---------- looks ----------
@@ -277,53 +394,101 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 	if (typeof document === 'undefined') return;
 	const css = document.createElement('style');
 	css.textContent = `
-.tcgsnd { position: absolute; top: 10px; right: 10px; z-index: 3; background: rgba(255,255,255,.12); border: 0; color: #fff; font-size: 18px; width: 40px; height: 40px; border-radius: 50%; padding: 0; }
-.tcgpackhold { position: relative; touch-action: none; user-select: none; -webkit-user-select: none; }
-.tcgpackhold .tcgpack { animation: tcgfloat 2.4s ease-in-out infinite; }
-.tcgpackhold .tcgstrip { position: absolute; inset: 0; pointer-events: none; clip-path: inset(0 0 87% 0); opacity: 0; animation: none; }
-.tcgpackhold.cut .tcgpack:not(.tcgstrip) { clip-path: inset(13% 0 0 0); animation: tcgpackdrop .65s ease-in .15s forwards; }
-.tcgpackhold.cut .tcgstrip { opacity: 1; animation: tcgstripfly .6s cubic-bezier(.3,.7,.4,1) forwards; }
-@keyframes tcgstripfly { 0% { transform: translate(0,0) rotate(0); } 100% { transform: translate(55%, -60%) rotate(28deg); opacity: 0; } }
-@keyframes tcgpackdrop { 0% { transform: translateY(0); } 30% { transform: translateY(-4%) scale(1.02); } 100% { transform: translateY(70%) scale(.9); opacity: 0; } }
-.tcgcutline { position: absolute; left: 3%; right: 3%; top: 12.5%; height: 0; border-top: 3px dashed rgba(255,255,255,.9); filter: drop-shadow(0 0 3px rgba(0,0,0,.9)) drop-shadow(0 0 6px rgba(255,255,255,.6)); pointer-events: none; z-index: 2; }
-.tcgpackhold .tcgpack:focus { outline: none; } .tcgpackhold .tcgpack:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
-.tcgreveal .tcgflip:focus { outline: none; } .tcgreveal .tcgflip:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
-.tcgcutdot { position: absolute; top: -7px; left: 0; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 0 12px 4px rgba(255,255,255,.8); animation: tcgcutguide 1.6s ease-in-out infinite; }
-@keyframes tcgcutguide { 0% { left: 0; opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { left: calc(100% - 12px); opacity: 0; } }
-.tcgcutfill { position: absolute; top: -3px; left: 0; width: 0; height: 4px; border-radius: 2px; background: #fff; box-shadow: 0 0 14px 5px rgba(255,255,255,.9), 0 0 30px 10px rgba(255,230,120,.6); }
-.tcgpackhold.cut .tcgcutline { opacity: 0; transition: opacity .3s .2s; }
-.tcgpackhold.glowing.gold .tcgpack:not(.tcgstrip) { box-shadow: 0 0 30px 10px rgba(255,214,64,.75), 0 0 80px 20px rgba(255,214,64,.35); animation: tcgfloat 2.4s ease-in-out infinite, tcgshake .35s ease-in-out infinite; }
-.tcgpackhold.glowing.rainbow .tcgpack:not(.tcgstrip) { animation: tcgfloat 2.4s ease-in-out infinite, tcgshake .22s ease-in-out infinite, tcgrainbow 1.2s linear infinite; }
+.tcgopen { background: #c9d6f2; color: #23314f; display: block; }
+.tcgsky { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 38%, #ffffff 0%, #eef3ff 30%, #cdd9f4 70%, #b7c6ea 100%); }
+.tcgrare { position: absolute; inset: 0; opacity: 0; transition: opacity .45s ease; background-size: 300% 300%; }
+.tcgrare.on { opacity: 1; animation: tcgiri 3s ease-in-out infinite; }
+.tcgrare.sunset { background-image: linear-gradient(135deg, #ffb3c7, #ff9a76 30%, #f5a3ff 60%, #9fb8ff 100%); }
+.tcgrare.rainbow { background-image: linear-gradient(135deg, #ff9aa8, #ffd36e 25%, #8ff0b0 50%, #8fd3ff 75%, #d09bff 100%); }
+.tcgrare.rgb { background-image: conic-gradient(from 200deg at 50% 45%, #ff1e3c, #20e04a 33%, #1d3cff 66%, #ff1e3c); background-size: 100% 100%; animation: tcgrgb 2.2s linear infinite; }
+@keyframes tcgiri { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+@keyframes tcgrgb { from { filter: hue-rotate(0deg) saturate(1.2); } to { filter: hue-rotate(360deg) saturate(1.2); } }
+.tcgdim { position: absolute; inset: 0; background: rgba(10, 20, 50, .38); opacity: 0; transition: opacity .3s; pointer-events: none; }
+.tcgdim.on { opacity: 1; }
+.tcgstage { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; }
+.tcgopen .note, .tcgopen .tcgpackhint { color: #3d4d72; opacity: 1; }
+.tcgdim.on ~ .tcgstage .tcgpackhint { color: #fff; }
+.tcgsnd { position: absolute; top: 10px; right: 10px; z-index: 8; background: rgba(255,255,255,.75); border: 0; color: #23314f; font-size: 18px; width: 40px; height: 40px; border-radius: 50%; padding: 0; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+.tcgpackhold { position: relative; touch-action: none; user-select: none; -webkit-user-select: none; animation: tcgpackin .5s cubic-bezier(.2,.9,.3,1.15); }
+@keyframes tcgpackin { from { transform: scale(.6) translateY(30px); opacity: 0; } to { transform: none; opacity: 1; } }
+.tcgpackhold .tcgpack { animation: tcgfloat 2.6s ease-in-out infinite; box-shadow: 0 18px 40px rgba(30,40,90,.35); }
+.tcgpackhold .tcgbehind { position: absolute; inset: 0; transform: translate(calc(var(--b) * 9px), calc(var(--b) * -7px)) rotate(calc(var(--b) * 2.5deg)); filter: brightness(.85); animation: none; pointer-events: none; }
+.tcgpackhold .tcgstrip { position: absolute; inset: 0; pointer-events: none; clip-path: inset(0 0 87% 0); opacity: 0; animation: none; box-shadow: none; }
+.tcgpackhold.cut .tcgmain, .tcgpackhold.cut .tcgbehind { clip-path: inset(13% 0 0 0); animation: tcgpackdrop .7s cubic-bezier(.5,0,.8,.4) .22s forwards; }
+.tcgpackhold.cut .tcgstrip { opacity: 1; animation: tcgstripfly .7s cubic-bezier(.25,.7,.4,1) forwards; }
+@keyframes tcgstripfly { 0% { transform: translate(0,0) rotate(0); } 100% { transform: translate(70%, -90%) rotate(32deg); opacity: 0; } }
+@keyframes tcgpackdrop { 0% { translate: 0 0; } 100% { translate: 0 85%; opacity: 0; } }
+.tcgbeams { position: absolute; left: -30%; right: -30%; bottom: 87%; height: 120%; pointer-events: none; opacity: 0; transform-origin: 50% 100%;
+	background: repeating-conic-gradient(from -60deg at 50% 100%, rgba(255,255,255,0) 0deg 6deg, rgba(255,255,255,.9) 8deg 11deg, rgba(255,255,255,0) 13deg 18deg);
+	-webkit-mask: linear-gradient(to top, #000 10%, transparent 90%); mask: linear-gradient(to top, #000 10%, transparent 90%); }
+.tcgpackhold.gold .tcgbeams { background: repeating-conic-gradient(from -60deg at 50% 100%, transparent 0deg 6deg, rgba(255,236,150,.95) 8deg 11deg, transparent 13deg 18deg); }
+.tcgpackhold.rainbow .tcgbeams { background: repeating-conic-gradient(from -60deg at 50% 100%, transparent 0deg 6deg, rgba(255,120,120,.9) 7deg 9deg, rgba(255,230,120,.9) 9deg 11deg, rgba(120,255,170,.9) 11deg 13deg, rgba(120,200,255,.9) 13deg 15deg, transparent 16deg 22deg); }
+.tcgpackhold.cut .tcgbeams { animation: tcgbeams 1s ease-out forwards; }
+@keyframes tcgbeams { 0% { opacity: 0; transform: scaleY(.2); } 25% { opacity: 1; } 100% { opacity: 0; transform: scaleY(1.1); } }
+.tcgcutline { position: absolute; left: 3%; right: 3%; top: 12.5%; height: 0; border-top: 3px dashed rgba(255,255,255,.95); filter: drop-shadow(0 0 2px rgba(20,30,70,.9)) drop-shadow(0 0 6px rgba(255,255,255,.7)); pointer-events: none; z-index: 2; }
+.tcgcutdot { position: absolute; top: -8px; left: 0; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 0 14px 5px rgba(255,255,255,.9); animation: tcgcutguide 1.7s ease-in-out infinite; }
+@keyframes tcgcutguide { 0% { left: 0; opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { left: calc(100% - 14px); opacity: 0; } }
+.tcgcutfill { position: absolute; top: -3px; left: 0; width: 0; height: 5px; border-radius: 3px; background: #fff; box-shadow: 0 0 14px 6px rgba(255,255,255,.95), 0 0 34px 12px rgba(160,220,255,.7); }
+.tcgpackhold.gold .tcgcutfill { box-shadow: 0 0 14px 6px #fff, 0 0 34px 12px rgba(255,214,64,.9); }
+.tcgpackhold.rainbow .tcgcutfill { box-shadow: 0 0 14px 6px #fff, 0 0 30px 10px rgba(255,107,107,.7), 0 0 50px 16px rgba(107,213,255,.6); }
+.tcgpackhold.cut .tcgcutline { opacity: 0; transition: opacity .25s .15s; }
+.tcgpackhold.glowing.gold .tcgmain { box-shadow: 0 0 30px 10px rgba(255,214,64,.85), 0 0 80px 24px rgba(255,214,64,.45); animation: tcgfloat 2.6s ease-in-out infinite, tcgshake .35s ease-in-out infinite; }
+.tcgpackhold.glowing.rainbow .tcgmain { animation: tcgfloat 2.6s ease-in-out infinite, tcgshake .22s ease-in-out infinite, tcgrainbow 1.2s linear infinite; }
 @keyframes tcgshake { 0%,100% { translate: 0 0; } 25% { translate: -2px 1px; } 75% { translate: 2px -1px; } }
 @keyframes tcgrainbow { 0% { box-shadow: 0 0 34px 12px #ff6b6b, 0 0 90px 24px rgba(255,107,107,.4); } 25% { box-shadow: 0 0 34px 12px #ffd93d, 0 0 90px 24px rgba(255,217,61,.4); } 50% { box-shadow: 0 0 34px 12px #6bff95, 0 0 90px 24px rgba(107,255,149,.4); } 75% { box-shadow: 0 0 34px 12px #6bd5ff, 0 0 90px 24px rgba(107,213,255,.4); } 100% { box-shadow: 0 0 34px 12px #ff6b6b, 0 0 90px 24px rgba(255,107,107,.4); } }
-.tcgburst { position: absolute; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; pointer-events: none; z-index: 2; animation: tcgburst .9s ease-out forwards; }
-.tcgburst.gold { background: radial-gradient(circle, #fff 0%, rgba(255,224,102,.9) 30%, rgba(255,224,102,0) 70%); }
-.tcgburst.rainbow { background: conic-gradient(from 0deg, #ff6b6b, #ffd93d, #6bff95, #6bd5ff, #c56bff, #ff6b6b); filter: blur(6px); }
-@keyframes tcgburst { 0% { transform: scale(0); opacity: 1; } 100% { transform: scale(40); opacity: 0; } }
-.tcgp { position: absolute; border-radius: 50%; pointer-events: none; z-index: 4; box-shadow: 0 0 8px currentColor; animation: tcgp 1.2s cubic-bezier(.15,.7,.3,1) forwards; }
+.tcgp { position: absolute; border-radius: 50%; pointer-events: none; z-index: 6; box-shadow: 0 0 8px currentColor; animation: tcgp 1.3s cubic-bezier(.15,.7,.3,1) forwards; }
 @keyframes tcgp { 0% { transform: translate(0,0) scale(.4); opacity: 1; } 70% { opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) scale(1); opacity: 0; } }
-.tcgpile { position: relative; }
-.tcgpile > i { position: absolute; inset: 0; border-radius: 14px; background: #1d3b8f url(tcg/img/back.jpg) center / cover no-repeat; transform: translate(calc(var(--o) * 5px), calc(var(--o) * 5px)); box-shadow: 0 6px 18px rgba(0,0,0,.5); z-index: 0; }
-.tcgpile .tcgflip { z-index: 1; transform: translateX(var(--x, 0)) rotate(var(--rot, 0deg)); transition: transform .25s ease; touch-action: none; }
+.tcgtw { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; pointer-events: none; z-index: 6; background: currentColor; opacity: 0;
+	clip-path: polygon(50% 0, 58% 42%, 100% 50%, 58% 58%, 50% 100%, 42% 58%, 0 50%, 42% 42%); filter: drop-shadow(0 0 4px currentColor); animation: tcgtw 1.1s ease-in-out forwards; }
+@keyframes tcgtw { 0% { opacity: 0; transform: scale(0) rotate(0); } 40% { opacity: 1; transform: scale(var(--s)) rotate(45deg); } 100% { opacity: 0; transform: scale(0) rotate(90deg); } }
+.tcgreveal { color: #23314f; gap: 6px; }
+.tcgpile { position: relative; perspective: 1100px; }
+.tcgpile > i { position: absolute; inset: 0; border-radius: 14px; background: #1d3b8f url(tcg/img/back.jpg) center / cover no-repeat; transform: translate(calc(var(--o) * 4px), calc(var(--o) * 5px)); box-shadow: 0 6px 18px rgba(30,40,90,.35); z-index: 0; }
+.tcgpile .tcgflip { z-index: 1; transform: translateX(var(--x, 0)) rotate(var(--rot, 0deg)) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .25s ease; touch-action: none; transform-style: preserve-3d; perspective: none; }
 .tcgpile .tcgflip.drag { transition: none; }
-.tcgflip.rise { animation: tcgrise .45s cubic-bezier(.2,.8,.3,1.2); }
-@keyframes tcgrise { 0% { transform: translateY(60%) scale(.8); opacity: 0; } 100% { transform: translateY(0) scale(1); opacity: 1; } }
-.tcgflip.face .tcgback { box-shadow: 0 0 26px 8px rgba(255,214,64,.8); animation: tcgpulse 1s ease-in-out infinite; }
-.tcgflip.face.t2 .tcgback, .tcgflip.face.t3 .tcgback { box-shadow: 0 0 34px 12px rgba(255,120,220,.85); }
-.tcgflip.face.t4 .tcgback { animation: tcgpulse .7s ease-in-out infinite, tcgrainbow 1s linear infinite; }
-@keyframes tcgpulse { 0%,100% { filter: brightness(1); } 50% { filter: brightness(1.35); } }
+.tcgpile .tcgflip > div { transition: none; }
+.tcgflip.rise { animation: tcgrise .5s cubic-bezier(.2,.8,.3,1.15); }
+.tcgflip.settle { animation: tcgsettle .22s ease-out; }
+@keyframes tcgrise { 0% { transform: translateY(70%) scale(.85); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes tcgsettle { 0% { transform: scale(.96); } 100% { transform: none; } }
+.tcgflip.spin { animation: tcgspin .62s cubic-bezier(.45,.05,.4,1) forwards; }
+@keyframes tcgspin { 0% { transform: rotateY(0) scale(1); } 50% { transform: rotateY(180deg) scale(1.08); } 100% { transform: rotateY(360deg) scale(1); } }
+.tcgflip.rim .tcgfront { box-shadow: 0 0 0 4px #fff, 0 0 26px 10px rgba(255,255,255,.95), 0 0 60px 20px rgba(255,255,255,.55); animation: tcgrim .5s ease-in-out 3 alternate; }
+.tcgflip.rim.t4 .tcgfront { box-shadow: 0 0 0 4px #fff, 0 0 30px 12px #fff, 0 0 70px 26px rgba(255,80,80,.6), 0 0 110px 40px rgba(80,160,255,.5); }
+@keyframes tcgrim { from { filter: brightness(1.25); } to { filter: brightness(1); } }
+.tcgsheen { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: soft-light; opacity: .25; background: linear-gradient(105deg, transparent 20%, rgba(255,255,255,.9) calc(var(--sx, 50%) - 6%), transparent calc(var(--sx, 50%) + 14%)); }
+.tcgfront.holo .tcgsheen { opacity: .6; }
+.tcgnewtag { position: absolute; left: -6px; top: -10px; z-index: 3; background: #ff4f7a; color: #fff; font-size: 12px; padding: 2px 8px; border-radius: 8px; box-shadow: 0 2px 6px rgba(0,0,0,.25); transform: scale(0); transform-origin: 30% 70%; }
+.tcgflip.newin .tcgnewtag { animation: tcgnewin .4s cubic-bezier(.2,.9,.3,1.5) forwards; }
+@keyframes tcgnewin { 0% { transform: scale(0) rotate(-20deg); } 100% { transform: scale(1) rotate(-6deg); } }
+.tcgarrow { position: absolute; top: 50%; translate: 0 -50%; font-size: 34px; color: rgba(60,80,130,.35); pointer-events: none; animation: tcgnudge 1.6s ease-in-out infinite; }
+.tcgarrow.l { left: -34px; } .tcgarrow.r { right: -34px; animation-direction: reverse; }
+@keyframes tcgnudge { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(-5px); } }
+.tcgreveal.hitting .tcgarrow, .tcgreveal.hitting .tcgskips { visibility: hidden; }
+.tcgmarks { height: 26px; display: flex; gap: 4px; justify-content: center; align-items: center; }
+.tcgmarks i { font-style: normal; font-size: 18px; color: #6f86c7; text-shadow: 0 1px 0 #fff; opacity: 0; transform: scale(0); }
+.tcgmarks.gold i { color: #e8b400; text-shadow: 0 0 6px rgba(255,200,40,.8); }
+.tcgmarks.in i { animation: tcgmark .35s cubic-bezier(.2,.9,.3,1.6) forwards; animation-delay: calc(var(--q) * .11s); }
+@keyframes tcgmark { 0% { opacity: 0; transform: scale(0) rotate(-30deg); } 60% { opacity: 1; transform: scale(1.5); } 100% { opacity: 1; transform: scale(1); } }
+.tcgcap { color: #23314f; } .tcgcap .note { color: #4b5d86; }
+.tcgpos { font-size: 12px; }
+.tcgskip, .tcgskippack, .tcgskipall { background: rgba(255,255,255,.75); color: #23314f; }
 .tcgflip.ghost { position: absolute; z-index: 5; pointer-events: none; transform: none; animation: tcgaway .45s ease-in forwards; }
-.tcgflip.ghost > div { transition: none; }
-@keyframes tcgaway { 0% { transform: translateX(var(--x)) rotate(var(--rot)); } 100% { transform: translateX(calc(var(--dir) * 120vw)) rotate(calc(var(--dir) * 35deg)); opacity: .6; } }
-.tcgflash { position: absolute; inset: 0; pointer-events: none; z-index: 3; background: radial-gradient(circle at 50% 45%, rgba(255,255,255,.95), rgba(255,230,140,.5) 30%, transparent 65%); animation: tcgflash .8s ease-out forwards; }
-.tcgflash.t2, .tcgflash.t3 { background: radial-gradient(circle at 50% 45%, #fff, rgba(255,140,230,.6) 32%, transparent 68%); }
-.tcgflash.t4 { background: radial-gradient(circle at 50% 45%, #fff, rgba(255,107,107,.5) 22%, rgba(107,213,255,.45) 40%, rgba(107,255,149,.35) 55%, transparent 72%); animation-duration: 1.3s; }
-@keyframes tcgflash { 0% { opacity: 0; } 15% { opacity: 1; } 100% { opacity: 0; } }
-.tcgsum .tcgsumc { animation: tcgpopin .35s cubic-bezier(.2,.9,.3,1.3) both; animation-delay: var(--d, 0s); }
+@keyframes tcgaway { 0% { transform: translateX(var(--x)) rotate(var(--rot)); } 100% { transform: translateX(calc(var(--dir) * 120vw)) rotate(calc(var(--dir) * 35deg)); opacity: .7; } }
+.tcgflash { position: absolute; inset: 0; pointer-events: none; z-index: 7; background: radial-gradient(circle at 50% 45%, #fff, rgba(255,255,255,.85) 30%, rgba(255,240,200,.3) 60%, transparent 80%); animation: tcgflash .9s ease-out forwards; }
+.tcgflash.t4 { background: radial-gradient(circle at 50% 45%, #fff, rgba(255,255,255,.9) 25%, rgba(255,107,107,.45) 45%, rgba(107,213,255,.4) 60%, transparent 80%); animation-duration: 1.3s; }
+@keyframes tcgflash { 0% { opacity: 0; } 12% { opacity: 1; } 100% { opacity: 0; } }
+.tcgsum { color: #23314f; }
+.tcgsumh { margin: 12px auto 4px; max-width: 900px; text-align: left; font-size: 14px; color: #4b5d86; }
+.tcgsum .tcgsumc { animation: tcgpopin .35s cubic-bezier(.2,.9,.3,1.3) both; animation-delay: var(--d, 0s); box-shadow: 0 3px 8px rgba(30,40,90,.2); }
+.tcgsumgrid.best .tcgsumc { box-shadow: 0 0 0 2px #f8d030, 0 0 14px rgba(248,208,48,.7); }
 @keyframes tcgpopin { 0% { transform: scale(.6) translateY(12px); opacity: 0; } 100% { transform: none; opacity: 1; } }
+.tcgpackhold .tcgpack:focus { outline: none; } .tcgpackhold .tcgpack:focus-visible { outline: 3px solid #3d6bff; outline-offset: 4px; }
+.tcgreveal .tcgflip:focus { outline: none; } .tcgreveal .tcgflip:focus-visible .tcgfront { outline: 3px solid #3d6bff; outline-offset: 4px; }
 @media (prefers-reduced-motion: reduce) {
-	.tcgpackhold .tcgpack, .tcgflip.rise, .tcgsum .tcgsumc, .tcgcutdot, .tcgflip.face .tcgback { animation: none !important; }
-	.tcgpackhold.cut .tcgpack:not(.tcgstrip), .tcgpackhold.cut .tcgstrip { animation: none; opacity: 0; }
+	.tcgpackhold, .tcgpackhold .tcgpack, .tcgflip.rise, .tcgflip.settle, .tcgflip.spin, .tcgsum .tcgsumc, .tcgcutdot, .tcgarrow, .tcgrare.on { animation: none !important; }
+	.tcgpackhold.cut .tcgpack { animation: none !important; opacity: 0; }
+	.tcgmarks.in i, .tcgflip.newin .tcgnewtag { animation: none; opacity: 1; transform: none; }
 }`;
 	document.head.appendChild(css);
 })();

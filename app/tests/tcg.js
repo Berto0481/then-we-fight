@@ -309,15 +309,18 @@ const MOCK = ([uid, name]) => {
 			document.querySelector('#cGo').click();
 			await wait('.tcgpack');
 			const hint = document.querySelector('.tcgpackhint').textContent;
-			document.querySelector('.tcgpack').click(); await wait('.tcgflip');
+			const stacked = document.querySelectorAll('.tcgbehind').length;
+			document.querySelector('.tcgmain').click(); await wait('.tcgflip');
 			const nextPack = !!document.querySelector('.tcgskippack');
-			document.querySelector('.tcgskippack').click(); await wait('.tcgpack');
-			const second = /Pack 2 of 10/.test(document.querySelector('.tcgpackhint').textContent);
-			document.querySelector('.tcgskipall').click(); await wait('.tcgsum');
+			const first = /Pack 1 of 10/.test(document.querySelector('.tcgpos').textContent);
+			document.querySelector('.tcgskippack').click(); await new Promise(r => setTimeout(r, 100));
+			const second = first && /Pack 2 of 10 · 1 \//.test(document.querySelector('.tcgpos').textContent) && !document.querySelector('.tcgpackhold');
+			document.querySelector('.tcgskip').click(); await wait('.tcgsum');
 			const sum = document.querySelector('.tcgsum');
 			const got = Object.values(TCG.st.cards).reduce((a, b) => a + b, 0) - before.cards;
-			const shown = [...sum.querySelectorAll('.tcgsumc')].reduce((a, el) => a + Number((el.querySelector('.tcgx') || { textContent: '×1' }).textContent.slice(1)), 0);
-			const r = { max, cost, hint, nextPack, second, bp: TCG.st.bp, opened: TCG.st.opened - before.opened, got, shown, title: sum.querySelector('h2').textContent,
+			const packsShown = [...sum.querySelectorAll('.tcgsumh')].filter(h => /^Pack \d+$/.test(h.textContent)).length;
+			const shown = [...sum.querySelectorAll('.tcgsumgrid:not(.best) .tcgsumc')].length;
+			const r = { max, cost, hint, stacked, packsShown, nextPack, second, bp: TCG.st.bp, opened: TCG.st.opened - before.opened, got, shown, title: sum.querySelector('h2').textContent,
 				again: (sum.querySelector('#tAgainMany') || {}).disabled === undefined ? 'none' : 'shown' };
 			// not enough BP: the chooser stops at what you can afford
 			sum.querySelector('#tDone').click(); await new Promise(r => setTimeout(r, 100));
@@ -327,10 +330,10 @@ const MOCK = ([uid, name]) => {
 			r.tooMany = await TCG.buyMany('sv1', 5, false);
 			return r;
 		});
-		ok(multi.max === 10 && /10 packs · 500 BP/.test(multi.cost) && /Pack 1 of 10/.test(multi.hint), `choose how many packs: up to what you can afford, total cost shown (${JSON.stringify(multi)})`);
+		ok(multi.max === 10 && /10 packs · 500 BP/.test(multi.cost) && /10 packs/.test(multi.hint) && multi.stacked === 4, `choose how many packs: up to what you can afford, total cost shown (${JSON.stringify(multi)})`);
 		ok(multi.bp === 20 && multi.opened === 10 && multi.got >= 90 && multi.title.includes('10 packs'), 'one purchase: 500 BP, 10 packs into the binder');
-		ok(multi.nextPack && multi.second, '"Next pack" skips to the next one');
-		ok(multi.shown >= 90 && multi.shown <= multi.got, 'the summary shows every card (×count for repeats; Energy left out)');
+		ok(multi.nextPack && multi.second, 'all 10 packs are cut at once; the cards run through them, "Next pack" jumps to the next one');
+		ok(multi.packsShown === 10 && multi.shown >= 90 && multi.shown <= multi.got, 'the results show every card, pack by pack (Energy left out)');
 		ok(multi.max2 === 2 && multi.tooMany === null, "with 120 BP: at most 2 packs, and buying 5 is refused");
 
 		// TCG Pocket-style opening: swipe across the top to cut, cards in a stack, hits face down until tapped
@@ -360,35 +363,54 @@ const MOCK = ([uid, name]) => {
 			const f = document.querySelector('.tcgreveal .tcgflip');
 			return { n: /4 \/ 4/.test(document.querySelector('.tcgreveal').textContent), face: f.classList.contains('face') };
 		});
-		// a real hit: ex card
+		// a real hit: an ex card spins round on its own, with a flash and the rare background
 		const hit2 = await ash.evaluate(async () => {
+			const sleep = ms => new Promise(r => setTimeout(r, ms));
 			document.querySelectorAll('.tcgopen').forEach(o => o.remove()); TCG.opening = false;
 			const sv = await TCG.loadSet('sv1'), ex = sv.find(c => c.t === '1'), c0 = sv.find(c => c.t === 'C');
 			TCG.makePack = () => [{ ...c0 }, { ...ex }];
 			TCG.openPacks('sv1', 1, false);
-			for (let i = 0; i < 40 && !document.querySelector('.tcgpack'); i++) await new Promise(r => setTimeout(r, 50));
+			for (let i = 0; i < 40 && !document.querySelector('.tcgmain'); i++) await sleep(50);
 			const aura = document.querySelector('.tcgpackhold').className;
-			document.querySelector('.tcgpack').click();
-			for (let i = 0; i < 60 && !document.querySelector('.tcgreveal'); i++) await new Promise(r => setTimeout(r, 50));
-			document.querySelector('.tcgreveal .tcgflip').click(); await new Promise(r => setTimeout(r, 120));
+			document.querySelector('.tcgmain').click();
+			for (let i = 0; i < 60 && !document.querySelector('.tcgreveal'); i++) await sleep(50);
+			const firstMarks = () => document.querySelectorAll('.tcgmarks i').length;
+			const plain = { up: document.querySelector('.tcgreveal .tcgflip').classList.contains('up'), marks: firstMarks() };
+			document.querySelector('.tcgreveal .tcgflip').click(); await sleep(350);
 			const f = document.querySelector('.tcgreveal .tcgflip');
-			const before = { face: f.classList.contains('face'), up: f.classList.contains('up'), capHidden: document.querySelector('.tcgcap').style.visibility === 'hidden' };
-			f.click(); await new Promise(r => setTimeout(r, 60));
-			const after = { up: f.classList.contains('up'), flash: !!document.querySelector('.tcgflash'), sparks: document.querySelectorAll('.tcgp').length, cap: document.querySelector('.tcgcap').style.visibility !== 'hidden' };
-			f.click(); await new Promise(r => setTimeout(r, 150));
+			const during = { spin: f.classList.contains('spin'), bg: document.querySelector('.tcgrare').classList.contains('on'), stars: firstMarks() };
+			f.click(); await sleep(50);
+			const blocked = document.querySelector('.tcgreveal .tcgflip') === f; // a tap mid-spin doesn't skip it
+			await sleep(700);
+			const after = { rim: f.classList.contains('rim'), flash: !!document.querySelector('.tcgflash'), twinkles: document.querySelectorAll('.tcgtw').length, sparks: document.querySelectorAll('.tcgp').length };
+			f.click(); await sleep(150);
 			const sum = !!document.querySelector('.tcgsum');
 			const snd = document.querySelector('.tcgsnd'); snd.click();
 			const muted = localStorage.getItem('dr-tcg-sound') === '0' && document.querySelector('.tcgsnd').textContent === '🔇';
 			document.querySelector('.tcgsnd').click();
 			TCG.makePack = window.__mk; document.querySelector('#tDone').click();
-			return { aura: /gold/.test(aura), before, after, sum, muted, soundBack: localStorage.getItem('dr-tcg-sound') === '1' };
+			return { aura: /gold/.test(aura), plain, during, blocked, after, sum, muted, soundBack: localStorage.getItem('dr-tcg-sound') === '1', audio: TCG.sfx.state() };
 		});
+		// sound really comes out: listen to the output while each sound plays
+		const loud = await ash.evaluate(async () => {
+			localStorage.setItem('dr-tcg-sound', '1'); TCG.sfx.unlock();
+			const { ctx, master } = TCG.sfx._tap(), an = ctx.createAnalyser(); an.fftSize = 2048; master.connect(an);
+			const buf = new Float32Array(an.fftSize), peak = async ms => { let m = 0; const end = performance.now() + ms; while (performance.now() < end) { an.getFloatTimeDomainData(buf); for (const v of buf) m = Math.max(m, Math.abs(v)); await new Promise(r => setTimeout(r, 15)); } return +m.toFixed(3); };
+			const out = { state: ctx.state, quiet: await peak(150) };
+			for (const [k, fn] of [['rip', () => TCG.sfx.rip()], ['rise', () => TCG.sfx.rise()], ['swish', () => TCG.sfx.swish()], ['tink', () => TCG.sfx.tink(0)], ['hit', () => TCG.sfx.hit(6)]]) { fn(); out[k] = await peak(k === 'hit' ? 1200 : 350); await new Promise(r => setTimeout(r, 200)); }
+			await new Promise(r => setTimeout(r, 2500));
+			localStorage.setItem('dr-tcg-sound', '0'); out.mutedRip = (TCG.sfx.rip(), await peak(300)); localStorage.setItem('dr-tcg-sound', '1');
+			master.disconnect(an);
+			return out;
+		});
+		ok(loud.state === 'running' && ['rip', 'rise', 'swish', 'tink', 'hit'].every(k => loud[k] > 0.02) && loud.mutedRip < 0.005, `every pack sound actually plays (peak levels ${JSON.stringify(loud)}); muted = silent`);
 		ok(!glowing && cutOk, `swipe across the top cuts the pack; no glow when there's no hit inside (glow ${glowing}, cut ${cutOk})`);
 		ok(swiped, 'swipe a card sideways for the next one');
-		ok(hit.n && !hit.face, 'cards that aren\'t hits come face up');
-		ok(hit2.aura && hit2.before.face && !hit2.before.up && hit2.before.capHidden, `a pack with a hit glows gold; the hit comes out face down, glowing, name hidden (${JSON.stringify(hit2.before)})`);
-		ok(hit2.after.up && hit2.after.flash && hit2.after.cap, `tap: it flips with a flash and sparkles (${JSON.stringify(hit2.after)})`);
-		ok(hit2.sum && hit2.muted && hit2.soundBack, 'then the summary; the sound button mutes and unmutes');
+		ok(hit.n && !hit.face, 'cards come face up');
+		ok(hit2.aura && hit2.plain.up && hit2.plain.marks === 1, `a pack with a hit glows gold; a common comes face up with one ◆ (${JSON.stringify(hit2.plain)})`);
+		ok(hit2.during.spin && hit2.during.bg && hit2.blocked, `the hit spins round on its own with the rare background; a tap can't skip it mid-spin (${JSON.stringify(hit2.during)})`);
+		ok(hit2.after.rim && hit2.after.flash && hit2.after.twinkles > 0, `then a flash, a glowing rim and twinkles (${JSON.stringify(hit2.after)})`);
+		ok(hit2.sum && hit2.muted && hit2.soundBack && hit2.audio !== 'none', `then the results; the sound button mutes and unmutes; audio started (${hit2.audio})`);
 
 		// earn / spend tracking and the admin's Cards page
 		const led = await ash.evaluate(async () => {
