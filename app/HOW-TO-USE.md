@@ -267,8 +267,10 @@ when you open several, they're cut together. If there's a hit inside (ex, V or r
 rainbow for the rarest, and light bursts out when it opens. Cards come face up one at a time with their rarity marks
 (◆ for commons up to ◆◆◆◆, ★ to ★★★ for hits, 👑 for the chase cards) and NEW on cards you didn't have: swipe the card
 away (or tap) for the next. A hit gets its moment: the background turns iridescent, the card spins round, a flash and
-twinkles. The results show your best pulls, then each pack. Pack sounds are separate from the battle volume: 🔊 in the
-corner turns them off. On iPhone they play even with the silent switch on (the page asks for media playback).
+twinkles. The results show your best pulls, then each pack.
+There's music while you open packs (calm on the pack, the full band once it's cut), and each kind of hit has its own
+fanfare, bigger for rarer cards (ex/V, ultra, secret, and the 👑 chase cards). 🎵 turns the music off and 🔊 the
+sound effects; they're separate from the battle volume. On iPhone they play even with the silent switch on (the page asks for media playback).
 
 **Opening several packs.** Tap **Open several** on a set, choose how many (1, 5, 10, or Max: as many as your BP
 allows, up to 50) and they're bought in one go (today's free pack counts as the first). Tap through each pack, use

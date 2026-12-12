@@ -1593,6 +1593,7 @@ boot();
 <script src="battles.js?v=__BUILD__"></script>
 <script src="cpu.js?v=__BUILD__"></script>
 <script src="tcg.js?v=__BUILD__"></script>
+<script src="tcg-music.js?v=__BUILD__"></script>
 <script src="tcg-open.js?v=__BUILD__"></script>
 <script>document.addEventListener('change', e => { if (e.target && e.target.id === 'cpuTalk') localStorage.setItem('dr-cpu-talk', e.target.checked ? '1' : '0'); });
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-cpulevel]'); if (b && MODE === 'cpu' && S.phase === 'lobby') { CPU.setLevel(b.dataset.cpulevel); render(); } });</script>

@@ -385,11 +385,12 @@ const MOCK = ([uid, name]) => {
 			const after = { rim: f.classList.contains('rim'), flash: !!document.querySelector('.tcgflash'), twinkles: document.querySelectorAll('.tcgtw').length, sparks: document.querySelectorAll('.tcgp').length };
 			f.click(); await sleep(150);
 			const sum = !!document.querySelector('.tcgsum');
-			const snd = document.querySelector('.tcgsnd'); snd.click();
-			const muted = localStorage.getItem('dr-tcg-sound') === '0' && document.querySelector('.tcgsnd').textContent === '🔇';
-			document.querySelector('.tcgsnd').click();
+			const musicWas = TCG.music.state();
+			document.querySelector('.tcgfx').click();
+			const muted = localStorage.getItem('dr-tcg-sound') === '0' && document.querySelector('.tcgfx').textContent === '🔇';
+			document.querySelector('.tcgfx').click();
 			TCG.makePack = window.__mk; document.querySelector('#tDone').click();
-			return { aura: /gold/.test(aura), plain, during, blocked, after, sum, muted, soundBack: localStorage.getItem('dr-tcg-sound') === '1', audio: TCG.sfx.state() };
+			return { aura: /gold/.test(aura), plain, during, blocked, after, sum, muted, soundBack: localStorage.getItem('dr-tcg-sound') === '1', audio: TCG.sfx.state(), musicWas, musicAfter: TCG.music.state() };
 		});
 		// sound really comes out: listen to the output while each sound plays
 		const loud = await ash.evaluate(async () => {
@@ -404,12 +405,27 @@ const MOCK = ([uid, name]) => {
 			return out;
 		});
 		ok(loud.state === 'running' && ['rip', 'rise', 'swish', 'tink', 'hit'].every(k => loud[k] > 0.02) && loud.mutedRip < 0.005, `every pack sound actually plays (peak levels ${JSON.stringify(loud)}); muted = silent`);
+		const mloud = await ash.evaluate(async () => {
+			localStorage.setItem('dr-tcg-music', '1'); TCG.sfx.unlock();
+			const M = TCG.music; M.start('full');
+			const { ctx, out } = M._tap(), an = ctx.createAnalyser(); an.fftSize = 2048; out.connect(an);
+			const buf = new Float32Array(an.fftSize), peak = async ms => { let m = 0; const end = performance.now() + ms; while (performance.now() < end) { an.getFloatTimeDomainData(buf); for (const v of buf) m = Math.max(m, Math.abs(v)); await new Promise(r => setTimeout(r, 15)); } return +m.toFixed(3); };
+			const r = { groove: await peak(1500) };
+			r.leads = [4, 5, 6, 7].map(k => k).join();
+			const lead = M.fanfare(7); r.lead7 = lead; r.fanfare = await peak(2800);
+			M.stop(0.1); await new Promise(z => setTimeout(z, 4500)); r.after = await peak(300);
+			localStorage.setItem('dr-tcg-music', '0'); M.start('full'); r.offState = M.state(); M.stop(0); localStorage.setItem('dr-tcg-music', '1');
+			out.disconnect(an);
+			return r;
+		});
+		ok(mloud.groove > 0.02 && mloud.fanfare > mloud.groove * 0.8 && mloud.lead7 > 2 && mloud.after < 0.02, `the music and the 👑 fanfare actually play, and stop (${JSON.stringify(mloud)})`);
 		ok(!glowing && cutOk, `swipe across the top cuts the pack; no glow when there's no hit inside (glow ${glowing}, cut ${cutOk})`);
 		ok(swiped, 'swipe a card sideways for the next one');
 		ok(hit.n && !hit.face, 'cards come face up');
 		ok(hit2.aura && hit2.plain.up && hit2.plain.marks === 1, `a pack with a hit glows gold; a common comes face up with one ◆ (${JSON.stringify(hit2.plain)})`);
 		ok(hit2.during.spin && hit2.during.bg && hit2.blocked, `the hit spins round on its own with the rare background; a tap can't skip it mid-spin (${JSON.stringify(hit2.during)})`);
 		ok(hit2.after.rim && hit2.after.flash && hit2.after.twinkles > 0, `then a flash, a glowing rim and twinkles (${JSON.stringify(hit2.after)})`);
+		ok(hit2.musicWas === 'full' && hit2.musicAfter === 'off', `music plays during the opening and stops when you're done (${hit2.musicWas} → ${hit2.musicAfter})`);
 		ok(hit2.sum && hit2.muted && hit2.soundBack && hit2.audio !== 'none', `then the results; the sound button mutes and unmutes; audio started (${hit2.audio})`);
 
 		// earn / spend tracking and the admin's Cards page
