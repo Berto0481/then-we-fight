@@ -262,6 +262,11 @@ cards are worth, where BP comes from (friend matches, Claudio, the daily bonus, 
 goes into packs, each player's collection and best pull, trades, and a note if pack prices and rewards look out of
 balance. Earned and spent are counted from December 12, 2026; balances and cards are all-time. Only the admin can see it.
 
+**Opening a pack.** Swipe across the top of the pack to cut it (or just tap it). If there's a hit inside (ex, V or
+rarer) the pack glows gold while you cut, rainbow for the rarest, and sparks fly when it opens. Cards come out as a
+stack: swipe the top card away (or tap) for the next. Hits come out face down and glowing: tap to flip them. Pack
+sounds follow the sound-effects volume; 🔊 in the corner mutes them.
+
 **Opening several packs.** Tap **Open several** on a set, choose how many (1, 5, 10, or Max: as many as your BP
 allows, up to 50) and they're bought in one go (today's free pack counts as the first). Tap through each pack, use
 **Next pack** to jump ahead, or **Skip to the summary** to see every card from all of them at once, rarest first.
