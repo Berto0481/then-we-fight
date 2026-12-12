@@ -351,6 +351,8 @@ const MOCK = ([uid, name]) => {
 		const glowing = await ash.evaluate(() => document.querySelector('.tcgpackhold').classList.contains('glowing'));
 		await ash.mouse.move(box.x + box.width - 5, box.y + box.height * 0.12, { steps: 5 }); await ash.mouse.up();
 		const cutOk = await ash.evaluate(() => document.querySelector('.tcgpackhold.cut') !== null);
+		await ash.waitForTimeout(120);
+		const plainSparks = await ash.evaluate(() => ({ n: TCG.fxNow.count(), beams: getComputedStyle(document.querySelector('.tcgbeams')).display }));
 		await ash.waitForSelector('.tcgflip:not(.ghost)', { timeout: 3000 });
 		const fb = await ash.locator('.tcgreveal .tcgflip').boundingBox();
 		await ash.mouse.move(fb.x + fb.width / 2, fb.y + fb.height / 2); await ash.mouse.down();
@@ -373,6 +375,7 @@ const MOCK = ([uid, name]) => {
 			for (let i = 0; i < 40 && !document.querySelector('.tcgmain'); i++) await sleep(50);
 			const aura = document.querySelector('.tcgpackhold').className;
 			document.querySelector('.tcgmain').click();
+			await sleep(330); const fountain = TCG.fxNow.count(), beamsOn = getComputedStyle(document.querySelector('.tcgbeams')).display !== 'none';
 			for (let i = 0; i < 60 && !document.querySelector('.tcgreveal'); i++) await sleep(50);
 			const firstMarks = () => document.querySelectorAll('.tcgmarks i').length;
 			const plain = { up: document.querySelector('.tcgreveal .tcgflip').classList.contains('up'), marks: firstMarks() };
@@ -382,7 +385,7 @@ const MOCK = ([uid, name]) => {
 			f.click(); await sleep(50);
 			const blocked = document.querySelector('.tcgreveal .tcgflip') === f; // a tap mid-spin doesn't skip it
 			await sleep(700);
-			const after = { rim: f.classList.contains('rim'), flash: !!document.querySelector('.tcgflash'), twinkles: document.querySelectorAll('.tcgtw').length, sparks: document.querySelectorAll('.tcgp').length };
+			const after = { rim: f.classList.contains('rim'), flash: !!document.querySelector('.tcgflash'), sparks: TCG.fxNow.count(), canvas: !!document.querySelector('.tcgfxc') };
 			f.click(); await sleep(150);
 			const sum = !!document.querySelector('.tcgsum');
 			const musicWas = TCG.music.state();
@@ -401,7 +404,7 @@ const MOCK = ([uid, name]) => {
 			document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
 			const closed = !document.querySelector('.volpop');
 			TCG.makePack = window.__mk; document.querySelector('#tDone').click();
-			return { aura: /gold/.test(aura), plain, during, blocked, after, sum, muted, soundBack: back, panel, slid, closed, audio: TCG.sfx.state(), musicWas, musicAfter: TCG.music.state() };
+			return { aura: /gold/.test(aura), fountain, beamsOn, plain, during, blocked, after, sum, muted, soundBack: back, panel, slid, closed, audio: TCG.sfx.state(), musicWas, musicAfter: TCG.music.state() };
 		});
 		// sound really comes out: listen to the output while each sound plays
 		const loud = await ash.evaluate(async () => {
@@ -430,12 +433,13 @@ const MOCK = ([uid, name]) => {
 			return r;
 		});
 		ok(mloud.groove > 0.02 && mloud.fanfare > mloud.groove * 0.8 && mloud.lead7 > 2 && mloud.after < 0.02, `the music and the 👑 fanfare actually play, and stop (${JSON.stringify(mloud)})`);
-		ok(!glowing && cutOk, `swipe across the top cuts the pack; no glow when there's no hit inside (glow ${glowing}, cut ${cutOk})`);
+		ok(!glowing && cutOk && plainSparks.n === 0 && plainSparks.beams === 'none', `swipe across the top cuts the pack; no glow, sparkles or rays when there's no hit inside (glow ${glowing}, cut ${cutOk}, ${JSON.stringify(plainSparks)})`);
 		ok(swiped, 'swipe a card sideways for the next one');
 		ok(hit.n && !hit.face, 'cards come face up');
+		ok(hit2.fountain > 30 && hit2.beamsOn, `a pack with a hit bursts gold glints and light rays when cut (${hit2.fountain} glints)`);
 		ok(hit2.aura && hit2.plain.up && hit2.plain.marks === 1, `a pack with a hit glows gold; a common comes face up with one ◆ (${JSON.stringify(hit2.plain)})`);
 		ok(hit2.during.spin && hit2.during.bg && hit2.blocked, `the hit spins round on its own with the rare background; a tap can't skip it mid-spin (${JSON.stringify(hit2.during)})`);
-		ok(hit2.after.rim && hit2.after.flash && hit2.after.twinkles > 0, `then a flash, a glowing rim and twinkles (${JSON.stringify(hit2.after)})`);
+		ok(hit2.after.rim && hit2.after.flash && hit2.after.sparks > 40 && hit2.after.canvas, `then a flash, a glowing rim and a burst of glints (${JSON.stringify(hit2.after)})`);
 		ok(hit2.musicWas === 'full' && hit2.musicAfter === 'off', `music plays during the opening and stops when you're done (${hit2.musicWas} → ${hit2.musicAfter})`);
 		ok(hit2.panel && hit2.slid && hit2.closed, `🔊 opens a panel with music and effects sliders; sliding changes the level and the icon; tapping outside closes it (${JSON.stringify({ panel: hit2.panel, slid: hit2.slid, closed: hit2.closed })})`);
 		ok(hit2.sum && hit2.muted && hit2.soundBack && hit2.audio !== 'none', `then the results; the sound button mutes and unmutes; audio started (${hit2.audio})`);
