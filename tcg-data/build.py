@@ -35,7 +35,7 @@ SKIP = re.compile(r'Promo|Trainer Kit|McDonald|Futsal|Best of Game|Rumble|Kalos 
 
 # ---------- where each card can turn up in a pack (its "slot class") ----------
 # C U R H: common, uncommon, rare, holo rare. X: the rare slot's usual hits (ex, GX, V, Double Rare, LV.X, Prime, LEGEND...).
-# UR: ultra / full art / VMAX / VSTAR. SR: secret, rainbow, gold, gold star. IR SIR HR MAR: Scarlet & Violet's second
+# UR: ultra / full art (and VMAX / VSTAR before Sword & Shield). VX: Sword & Shield's regular VMAX / VSTAR. SR: secret, rainbow, gold, gold star. IR SIR HR MAR: Scarlet & Violet's second
 # reverse slot hits (illustration, special illustration, hyper, Mega attack). ACE: ACE SPEC (first reverse slot from
 # Temporal Forces). RAD: Radiant (reverse slot). SH SHU SHX: shiny vault (baby shiny, shiny ex/GX/V, shiny golds).
 # TG TGU / GG GGU: Trainer / Galarian Gallery (holo, ultra). CC: Classic Collection. PIKA: 30th Celebration Pikachu.
@@ -62,12 +62,12 @@ def slot_class(c, sub, era):
 	if sub in ('sma', 'swsh45sv'):
 		return 'SH' if r == 'Rare Shiny' else 'SHX' if r in ('Rare Secret', 'Rare Ultra') else 'SHU'
 	if sub and sub.endswith('tg'): return 'TG' if r == 'Trainer Gallery Rare Holo' else 'TGU'
-	if sub and sub.endswith('gg'): return 'GG' if r == 'Trainer Gallery Rare Holo' else 'GGU'
+	if sub and sub.endswith('gg'): return 'GG' if r == 'Trainer Gallery Rare Holo' else 'GGX' if r == 'Rare Secret' else 'GGU'  # GGX: the gold VSTARs
 	if c['number'].startswith('RC'): return 'RCC' if r == 'Common' else 'RCU' if r == 'Uncommon' else 'RCX'
 	if r == 'Rare ACE': return 'X'
 	return MAIN.get(r, 'X')
 # sell value tier per slot class where it differs from the printed rarity (common pulls shouldn't sell like hits)
-TIER_OF = {'RGB': '4', 'SH': 'H', 'TG': '1', 'GG': 'H', 'CC': 'H', 'PIKA': 'R', 'RCC': 'U', 'RCU': 'R', 'RCX': '2', 'E': 'C', 'RAD': '1'}
+TIER_OF = {'RGB': '4', 'SH': 'H', 'TG': '1', 'GG': 'H', 'GGX': '3', 'CC': 'H', 'PIKA': 'R', 'RCC': 'U', 'RCU': 'R', 'RCX': '2', 'E': 'C', 'RAD': '1'}
 
 def era(series, sid):
 	if sid == 'base6': return 'lc'
@@ -99,7 +99,11 @@ def rare_slot(e, sid, series, date, classes):
 	if e == 'dp': return P(plain, {'X': N(16), 'UR': N(40), 'SR': N(36)}, classes)  # LV.X / Prime about 2 a box, secret rares 1 a box
 	if e == 'bw': return P(plain, {'X': N(10), 'UR': N(25), 'SR': N(80)}, classes)  # EX about 3.5 a box, full arts 1.5, secrets 1 in 2 boxes
 	if series == 'Sun & Moon': return P(plain, {'X': N(9), 'UR': N(24), 'SR': N(44)}, classes)  # GX 1 in 9, full art 1 in 24, rainbow 1 in 68 + gold 1 in 123
-	if series == 'Sword & Shield': return P(plain, {'X': N(9), 'UR': N(14), 'SR': N(40)}, classes)  # V 1 in 9, VMAX/VSTAR/full art 1 in 14, rainbow 1 in 67 + gold 1 in 105
+	# Sword & Shield: regular VMAX / VSTAR (VX) apart from full arts (UR), since a regular VMAX is far easier to pull than a full art
+	if sid == 'pgo': return P(plain, {'X': N(6), 'VX': N(40) + N(53), 'UR': N(19.4), 'SR': N(38.7) + N(63)}, classes)  # Pokémon GO (card codex)
+	if sid == 'swsh12pt5': return P(plain, {'X': N(8.1), 'VX': N(30.7) + N(49.1), 'UR': N(35.1), 'SR': N(133.3)}, classes)  # Crown Zenith (card codex)
+	if sid == 'swsh10': return P(plain, {'X': N(7.8), 'VX': N(37.1) + N(129.7), 'UR': N(25.3), 'SR': N(78.1) + N(131.6)}, classes)  # Astral Radiance (card codex)
+	if series == 'Sword & Shield': return P(plain, {'X': N(9), 'VX': N(23), 'UR': N(29), 'SR': N(40)}, classes)  # V 1 in 9, VMAX/VSTAR 1 in 23, full art 1 in 29, rainbow 1 in 67 + gold 1 in 105
 	if sid == 'me2pt5': return P({'R': 1}, {'X': N(5), 'UR': N(21)}, classes)  # Ascended Heroes: Ultra Rare 4.8% (Mega Attack Rares take the rest)
 	if series == 'Mega Evolution': return P({'R': 1}, {'X': N(5), 'UR': N(12)}, classes)  # Double Rare 1 in 5, Ultra Rare 1 in 12
 	return P({'R': 1}, {'X': N(6), 'UR': N(15)}, classes)  # Scarlet & Violet: Double Rare 1 in 6, Ultra Rare 1 in 15
@@ -138,7 +142,9 @@ def recipe(sid, e, classes, series='', date=''):
 		extra = {'RAD': N(13), 'TG': N(9), 'TGU': N(30)}  # Radiant 1 in 13; Trainer Gallery about 1 in 7 in all
 		if sid == 'sm115': extra = {'SH': N(4), 'SHU': N(12), 'SHX': N(60)}   # Hidden Fates shiny vault
 		if sid == 'swsh45': extra = {'SH': N(3), 'SHU': N(14), 'SHX': N(100)}  # Shining Fates shiny vault
-		if sid == 'swsh12pt5': extra = {'GG': N(5), 'GGU': N(9), 'RAD': N(15)}  # Crown Zenith Galarian Gallery (about 1 in 3)
+		if sid == 'swsh12pt5': extra = {'GG': N(4.5), 'GGU': N(26.7) + N(26.7) + N(29.6) + N(88.9), 'GGX': N(125), 'RAD': N(22)}  # Crown Zenith Galarian Gallery (card codex)
+		if sid == 'pgo': extra = {'RAD': N(17)}                                   # Pokémon GO: Radiant 1 in 17
+		if sid == 'swsh10': extra = {'RAD': N(20), 'TG': N(11.4), 'TGU': N(56.6) + N(101.9) + N(128.6) + N(254.9)}  # Astral Radiance
 		return [[5, {'C': 1}, 0], [3, {'U': 1}, 0], [1, P(REV, extra, classes), 1], [1, rare, 0]]
 	# Scarlet & Violet and Mega Evolution: 4 commons, 3 uncommons, two reverse slots, the rare
 	rev1 = P(REV, {'ACE': N(20), 'SH': N(4.1), 'SHU': N(11)}, classes)  # ACE SPEC 1 in 20; Paldean Fates shinies 1 in 4 / 1 in 11
@@ -220,6 +226,7 @@ for sid, cards in pool.items():
 		r = c.get('rarity')
 		if r not in TIER: unknown.add(r)
 		k = 'E' if (sid == 'sve' or (energy_slot and is_basic_energy(c))) else slot_class(c, sub, e)
+		if k == 'UR' and s['series'] == 'Sword & Shield' and sid != 'cel25' and r in ('Rare Holo VMAX', 'Holo Rare VMAX', 'Rare Holo VSTAR', 'Holo Rare VSTAR'): k = 'VX'  # regular VMAX / VSTAR
 		rows.append({'i': c['id'], 'n': c['name'], 'no': c['number'], 't': FIX[c['id']][1] if c['id'] in FIX else TIER_SET.get((sid, r)) or TIER_OF.get(k, TIER.get(r, 'R')), 'r': FIX[c['id']][2] if c['id'] in FIX else 'RGB Rare' if k == 'RGB' else NICE.get(r, r or 'Common'),
 			'img': c['images']['small'], 'k': c['supertype'][0], 's': k})
 	classes = {}
