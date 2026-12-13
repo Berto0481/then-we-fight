@@ -643,9 +643,13 @@ CPU.damage = (att, attSet, move, def, board) => {
 	if (window.DraftCalc && CPU.lv() >= 1) {
 		const r = DraftCalc.damage(
 			{ species: att.species.name, opts: { level: att.level, ability: att.ability ? D.abilities.get(att.ability).name : undefined, item: att.item ? D.items.get(att.item).name : undefined,
-				nature: attSet.nature, evs: attSet.evs, ivs: attSet.ivs, boosts: { ...att.boosts }, status: att.status || undefined, teraType: att.terastallized || undefined } },
-			{ species: def.species, opts: { level: def.level, ability: def.ability || undefined, boosts: { ...def.boosts }, status: def.status || undefined, teraType: def.tera || undefined } },
-			mv.name, { gameType: board.doubles ? 'Doubles' : 'Singles', weather: CALC_WEATHER[board.weather] || undefined });
+				nature: attSet.nature, evs: attSet.evs, ivs: attSet.ivs, boosts: { ...att.boosts }, status: att.status || undefined, teraType: att.terastallized || undefined,
+				overrides: { types: att.getTypes(true, true) } } }, // its real types before Tera (a fusion's come from its type donor)
+			{ species: def.species, opts: { level: def.level, ability: def.ability || undefined, boosts: { ...def.boosts }, status: def.status || undefined, teraType: def.tera || undefined,
+				overrides: def.tera || !def.types ? undefined : { types: def.types } } },
+			mv.name, { gameType: board.doubles ? 'Doubles' : 'Singles', weather: CALC_WEATHER[board.weather] || undefined,
+				terrain: { electricterrain: 'Electric', grassyterrain: 'Grassy', psychicterrain: 'Psychic', mistyterrain: 'Misty' }[board.terrain] || undefined },
+			att.terastallized === 'Stellar' ? { isStellarFirstUse: !(att.stellarBoostedTypes || []).includes(mv.type) } : undefined);
 		if (r && r.hp) return ((r.min + r.max) / 2) / r.hp * ((mv.accuracy === true ? 100 : mv.accuracy) / 100);
 	}
 	const myTypes = att.getTypes();

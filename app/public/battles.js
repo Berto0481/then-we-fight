@@ -710,6 +710,21 @@ const toId = x => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const CALC_WEATHER = { sunnyday: 'Sun', raindance: 'Rain', sandstorm: 'Sand', snowscape: 'Snow', snow: 'Snow', hail: 'Hail', desolateland: 'Harsh Sunshine', primordialsea: 'Heavy Rain', deltastream: 'Strong Winds' };
 const CALC_STATUS = { brn: 'brn', par: 'par', psn: 'psn', tox: 'tox', slp: 'slp', frz: 'frz' };
 function viewerBattle() { try { const w = viewerWin(); return w && w.peekBattle ? w.peekBattle() : null; } catch { return null; } }
+// Tera Stellar boosts each type once: the types this Pokémon has already attacked with since it terastallized
+function stellarUsed(vb, side, mon) {
+	const used = new Set();
+	if (!mon || !vb || !vb.stepQueue) return used;
+	const who = `|${side}a: ${mon.name}|`, who2 = `|${side}b: ${mon.name}|`;
+	let on = false;
+	for (const line of vb.stepQueue) {
+		if (line.startsWith('|-terastallize|') && (line.includes(who) || line.includes(who2))) on = true;
+		else if (on && (line.startsWith('|move' + who) || line.startsWith('|move' + who2))) {
+			const mv = BD.moveByName && BD.moveByName.get(String(line.split('|')[3]).toLowerCase());
+			if (mv) used.add(mv.t);
+		}
+	}
+	return used;
+}
 function calcHTML(m, slot) {
 	if (watching() || !BT.req || !hintsOn()) return ''; // part of the Hints switch
 	if (!window.DraftCalc) { loadCalc().then(() => { if (tipEl && tipEl.style.display === 'block' && tipTarget) showTip(tipTarget); }, () => {}); return '<div class="tt-row calc muted">Damage calc loading…</div>'; }
@@ -733,6 +748,7 @@ function calcHTML(m, slot) {
 		evs: saved ? saved.evs : {}, ivs: saved ? saved.ivs : {},
 		boosts: vMine ? { ...vMine.boosts } : {}, status: vMine ? CALC_STATUS[vMine.status] : undefined,
 		teraType: mine.terastallized || undefined,
+		abilityOn: !!(vMine && vMine.volatiles && vMine.volatiles.slowstart) || undefined, // Slow Start still counting down
 		overrides: entry && entry.fusion ? { types: entry.final.t.slice(0, 2) } : undefined,
 	} };
 	// field
@@ -754,8 +770,9 @@ function calcHTML(m, slot) {
 			overrides: types && !f.terastallized ? { types } : undefined,
 		};
 		const bulk = m.c === 'Physical' ? 'def' : 'spd';
-		const lo = DraftCalc.damage(att, { species: f.speciesForme, opts: { ...base, nature: 'Serious' } }, m.n, field);
-		const hi = DraftCalc.damage(att, { species: f.speciesForme, opts: { ...base, evs: { hp: 252, [bulk]: 252 }, nature: bulk === 'def' ? 'Bold' : 'Calm' } }, m.n, field);
+		const mo = mine.terastallized === 'Stellar' ? { isStellarFirstUse: !stellarUsed(vb, me, vMine).has(m.t) } : undefined;
+		const lo = DraftCalc.damage(att, { species: f.speciesForme, opts: { ...base, nature: 'Serious' } }, m.n, field, mo);
+		const hi = DraftCalc.damage(att, { species: f.speciesForme, opts: { ...base, evs: { hp: 252, [bulk]: 252 }, nature: bulk === 'def' ? 'Bold' : 'Calm' } }, m.n, field, mo);
 		if (!lo || !hi) return `<div class="tt-row calc muted">vs ${esc(f.speciesForme)}: no damage calc for this matchup (the calculator doesn't know this Pokémon or move yet)</div>`;
 		const pct = r => r.max === 0 ? 'no effect' : `${Math.round(r.min / r.hp * 1000) / 10}–${Math.round(r.max / r.hp * 1000) / 10}%`;
 		const left = f.maxhp ? Math.round(f.hp / f.maxhp * 100) : 100;
