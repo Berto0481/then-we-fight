@@ -244,6 +244,8 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 	try { got = await TCG.buyMany(setId, n, free); } finally { if (!got) TCG.opening = false; }
 	if (!got) return;
 	const { set, packs } = got, many = packs.length > 1, sfx = TCG.sfx;
+	// start loading the cards now (during the cut): every small image, and the first two sharp ones
+	packs.flat().forEach((c, q) => { const im = new Image(); im.src = c.img; if (q < 2) { const big = new Image(); big.src = TCG.big(c.img); } });
 	const ov = document.createElement('div');
 	ov.className = 'tcgopen';
 	TCG.box.appendChild(ov);
@@ -371,7 +373,7 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 		stage.innerHTML = `<div class="tcgreveal">
 			<div class="tcgpile"><div class="tcgstack">${pack.slice(i + 1).slice(0, 14).map((b, m) => `<i class="tcgedge e-${edgeOf(b)}" style="--z:${m + 1};background-image:url('${tcgEsc(b.img).replace(/'/g, '%27')}')"></i>`).join('')}
 				<div class="tcgflip up t${c.t} ${hit ? 'hit' : ''} ${j === 0 ? 'rise' : 'settle'}" tabindex="0" role="button" aria-label="${tcgEsc(c.n)}: next card">
-					<div class="tcgfront ${holo ? 'holo' : ''}"><img src="${tcgEsc(TCG.big(c.img))}" alt="${tcgEsc(c.n)}" draggable="false"><i class="tcgsheen"></i></div>
+					<div class="tcgfront ${holo ? 'holo' : ''}" style="background-image:url('${tcgEsc(c.img).replace(/'/g, '%27')}')"><img src="${tcgEsc(TCG.big(c.img))}" alt="${tcgEsc(c.n)}" draggable="false"><i class="tcgsheen"></i></div>
 					<div class="tcgback"></div>
 					${c.nw ? '<b class="tcgnewtag">NEW</b>' : ''}
 				</div></div>
@@ -383,6 +385,8 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 			<div class="tcgskips">${many && k + 1 < packs.length ? '<button class="tcgskippack">Next pack</button>' : ''}<button class="tcgskip">${many ? 'Skip to the results' : 'Skip to the end'}</button></div>
 		</div>`;
 		const f = stage.querySelector('.tcgflip'), marks = stage.querySelector('.tcgmarks'), reveal = stage.querySelector('.tcgreveal');
+		// the next cards' sharp images load now, so they're ready when you get there (their small ones already show behind)
+		for (const o of order.slice(j + 1, j + 3)) { const im = new Image(); im.decoding = 'async'; im.src = TCG.big(o.c.img); }
 		let busy = hit && !TCG.reduced(), done = false;
 		if (j > 0) sfx.settle();
 		// the rarity marks, then NEW
@@ -609,6 +613,7 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 .tcgstack.held { scale: 1.03; } .tcgstack { transition: transform .45s cubic-bezier(.2,.9,.3,1.25), scale .15s ease-out; }
 .tcgreveal .tcgflip { cursor: pointer; } .tcgstack.held .tcgflip { cursor: grabbing; }
 .tcgreveal.hitting .tcgedge, .tcgreveal.build .tcgedge { visibility: hidden; }
+.tcgreveal .tcgfront { background: #eef1f8 center / 100% 100% no-repeat; }
 .tcgedge { pointer-events: none; position: absolute; inset: 0; border-radius: 14px; transform: translateZ(calc(var(--z) * -9px)); background: #e9ebf2 center / 100% 100% no-repeat; box-shadow: 0 0 0 1px rgba(40,50,90,.18), 0 3px 8px rgba(30,40,90,.18); }
 .tcgedge::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
 .tcgedge.e-holo::after { background: linear-gradient(115deg, rgba(160,200,255,.35), rgba(255,170,235,.35) 35%, rgba(170,255,215,.35) 65%, rgba(210,180,255,.35)); mix-blend-mode: screen; }

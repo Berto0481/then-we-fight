@@ -445,6 +445,31 @@ const MOCK = ([uid, name]) => {
 		await ash.evaluate(() => { document.querySelector('.tcgskip').click(); document.querySelector('#tDone').click(); TCG.makePack = window.__mk; });
 		ok(got.every(g => g === 1), `a click anywhere on the card collects it, even after hovering a corner (${got.join(',')})`);
 		ok(!/matrix3d/.test(faceTilt), `hovering never tilts the top card on its own, so nothing pokes through it (${faceTilt.slice(0, 30)})`);
+		// slow sharp images: the top card still shows itself at once (its small image), never the card behind it
+		const slow = await browser.newPage({ viewport: { width: 420, height: 760 } });
+		await slow.addInitScript(() => { window.ATWF_NO_AUTH = true; localStorage.setItem('dr-vol-fx', '0'); localStorage.setItem('dr-vol-music', '0'); });
+		await slow.route(/gstatic\.com\/firebasejs/, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
+		await slow.route(/pages\.dev|pokemonshowdown|pokestats|githubusercontent/, r => r.fulfill({ status: 404, body: '' }));
+		const tiny = fs.readFileSync(path.join(PUB, 'tcg/img/mee-1.jpg'));
+		await slow.route(/pokemontcg\.io|scrydex/, async r => { if (/_hires|\/large/.test(r.request().url())) await new Promise(z => setTimeout(z, 2500)); r.fulfill({ status: 200, contentType: 'image/jpeg', body: tiny }); });
+		await slow.goto(BASE); await slow.waitForFunction(() => typeof TCG !== 'undefined');
+		const seen = await slow.evaluate(async () => {
+			const sleep = ms => new Promise(r => setTimeout(r, ms));
+			await TCG.load(); TCG.st.starter = TCG.st.starter2 = true; TCG.st.bp = 500; TCG.st.packDay = new Date().toLocaleDateString('en-CA'); await TCG.open('packs');
+			const sv = await TCG.loadSet('sv1'), cs = sv.filter(c => c.t === 'C').slice(0, 4);
+			TCG.makePack = () => cs.map(c => ({ ...c }));
+			TCG.openPacks('sv1', 1, false);
+			for (let i = 0; i < 40 && !document.querySelector('.tcgmain'); i++) await sleep(50);
+			document.querySelector('.tcgmain').click();
+			for (let i = 0; i < 60 && !document.querySelector('.tcgreveal'); i++) await sleep(50);
+			await sleep(300);
+			document.querySelector('.tcgreveal .tcgflip').click(); await sleep(30);
+			const face = document.querySelector('.tcgreveal .tcgfront'), cs2 = getComputedStyle(face);
+			return { own: cs2.backgroundImage.includes(cs[1].img), opaque: cs2.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs2.backgroundColor !== 'transparent', name: document.querySelector('.tcgcap b').textContent === cs[1].n,
+				preloaded: performance.getEntriesByType('resource').some(e => e.name.includes(TCG.big(cs[2].img).split('/').slice(-2).join('/'))) || !!document.querySelector('img') };
+		});
+		await slow.close();
+		ok(seen.own && seen.opaque && seen.name, `the next card shows itself straight away, even while its sharp image is still loading (${JSON.stringify(seen)})`);
 		ok(afterWobble === '2', `a click with a little mouse wobble collects the card (now on card ${afterWobble})`);
 		ok(held && afterHold === '2', `press and hold peeks (the stack lifts); letting go never throws the card, even after a big drag (still on card ${afterHold})`);
 
