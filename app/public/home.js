@@ -112,13 +112,16 @@ HOME.syncPet = async () => {
 	} catch (e) { console.warn('home pet', e.code || e); }
 };
 // the partner with its animated sprite, when it has one (otherwise the game sprite stays)
-HOME.pmdPartner = el => {
+HOME.pmdPartner = async el => {
 	const img = el.querySelector('.hpetimg'), fav = HOME.fav();
 	if (!img || !fav || typeof PMDPET === 'undefined') return;
 	if (!PMDPET.list) { PMDPET.ready().then(() => { if (PMDPET.has(fav.s, !!fav.shiny)) HOME.draw(); }); return; }
 	if (!PMDPET.has(fav.s, !!fav.shiny)) return;
-	const p = PMDPET.make(fav.s, !!fav.shiny), own = PET.local(fav.s), st = own ? PET.step(own) : null;
-	const idle = PMDPET.list[fav.s].anims.Idle || { fh: 40 }, S = Math.max(2, Math.ceil(120 / idle.fh));
+	let p;
+	try { p = await PMDPET.make(fav.s, !!fav.shiny); } catch (e) { return; } // keeps the game sprite
+	if (!img.isConnected) return p.stop();
+	const own = PET.local(fav.s), st = own ? PET.step(own) : null;
+	const idle = p.A.Idle || { fh: 40 }, S = Math.max(2, Math.ceil(120 / idle.fh));
 	p.el.className = 'hpetimg pmd';
 	p.el.style.width = p.W * S + 'px'; p.el.style.height = p.H * S + 'px';
 	p.el.style.marginBottom = -Math.round(p.footFromBottom * p.H * S) + 'px';

@@ -201,14 +201,18 @@ PET.drawBars = () => {
 	poops.querySelectorAll('.petpoop').forEach(b => b.onclick = ev => { ev.stopPropagation(); PET.st.poops = Math.max(0, PET.st.poops - 1); PET.st.hyg = PET.clamp(PET.st.hyg + 5); PET.addBond(PET.st, 1); PET.drawBars(); PET.save(); });
 };
 // ---------- animated sprites (pet-pmd.js): it walks around, idles, eats, sleeps, hops… ----------
-PET.mountPmd = () => {
+PET.mountPmd = async () => {
+	if (PET.pmd) PET.pmd.stop();
 	PET.pmd = null;
 	clearTimeout(PET.wanderT); cancelAnimationFrame(PET.walkRaf);
 	const st = PET.st, btn = PET.box.querySelector('.petmonbtn');
 	if (typeof PMDPET === 'undefined' || !PMDPET.has(st.s, st.shiny) || !btn) return;
-	const p = PMDPET.make(st.s, st.shiny), stage = PET.box.querySelector('.petstage'), wrap = PET.box.querySelector('.petwrap');
-	// size: whole pixels, about half the stage tall for its idle pose
-	const idle = PMDPET.list[st.s].anims.Idle || { fh: 40 };
+	let p;
+	try { p = await PMDPET.make(st.s, st.shiny); } catch (e) { console.warn('pet sprite', e); return; } // keeps the game sprite
+	if (!PET.box || !btn.isConnected || PET.st !== st) return p.stop(); // closed or redrawn meanwhile
+	const stage = PET.box.querySelector('.petstage'), wrap = PET.box.querySelector('.petwrap');
+	// size: whole pixels, a good part of the stage tall for its idle pose
+	const idle = p.A.Idle || { fh: 40 };
 	const S = Math.max(2, Math.floor(stage.clientHeight * 0.85 / idle.fh));
 	p.el.className = 'petmon pmd';
 	p.el.style.width = p.W * S + 'px'; p.el.style.height = p.H * S + 'px';

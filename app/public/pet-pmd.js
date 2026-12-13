@@ -1,25 +1,23 @@
 // Pet sprites with real animations (PMD SpriteCollab, the meadow's art): walking, idling, eating, sleeping,
-// hopping, attacking… Only the pet screen and the home screen's partner use them, and only for Pokémon listed in
-// pet/index.json (pet-sprites/build.py); everything else keeps the game sprites.
-//   PMDPET.ready()            loads the list (once)
-//   PMDPET.has(s, shiny)      this Pokémon has them
-//   PMDPET.make(s, shiny)     a player: { el (canvas), play(name, { once, dir, then }), dir, has(name), stop() }
+// hopping, attacking… Only the pet screen and the home screen's partner use them, for every Pokémon/form that has
+// them (pet-sprites/, published to Cloudflare Pages like the 3D sprites); everything else keeps the game sprites.
+//   await PMDPET.ready()          the list of who has them (once)
+//   PMDPET.has(s, shiny)          this Pokémon has them
+//   await PMDPET.make(s, shiny)   a player: { el (canvas), play(name, { once, dir, then, speed }), has(name), length(name), stop() }
 'use strict';
-const PMDPET = { list: null, loading: null, imgs: {} };
-PMDPET.V = '__BUILD__';
-PMDPET.ready = () => PMDPET.loading || (PMDPET.loading = fetch(`pet/index.json?v=${PMDPET.V}`).then(r => r.ok ? r.json() : {}).catch(() => ({})).then(j => (PMDPET.list = j)));
-PMDPET.has = (s, shiny) => { const e = PMDPET.list && PMDPET.list[s]; return !!e && (!shiny || e.shiny); };
-PMDPET.sheet = (folder, name) => {
-	const k = folder + '/' + name;
-	if (!PMDPET.imgs[k]) { const im = new Image(); im.src = `pet/${k}.png?v=${PMDPET.V}`; PMDPET.imgs[k] = im; }
-	return PMDPET.imgs[k];
-};
-// PMD sheet rows by facing: 0 down, 1 down-right, 2 right, 3 up-right, 4 up, 5 up-left, 6 left, 7 down-left
-PMDPET.DIR = { down: 0, right: 2, left: 6, up: 4 };
+const PMDPET = { list: null, loading: null, meta: {}, imgs: {} };
+PMDPET.BASE = 'https://atwf-pet.pages.dev/';
+PMDPET.ready = () => PMDPET.loading || (PMDPET.loading = fetch(PMDPET.BASE + 'index.json').then(r => r.ok ? r.json() : {}).catch(() => ({})).then(j => (PMDPET.list = j)));
+PMDPET.has = (s, shiny) => { const e = PMDPET.list && PMDPET.list[s]; return !!e && (!shiny || e === 2); };
+// facings: 0 down, 2 right, 6 left (the sheets only keep the ones the pet uses)
+PMDPET.DIR = { down: 0, right: 2, left: 6 };
 PMDPET.FOOT = 4; // the feet sit this many pixels below a frame's centre (as in the meadow)
-PMDPET.make = (s, shiny) => {
-	const e = PMDPET.list[s], folder = s + (shiny && e.shiny ? '-shiny' : '');
-	const A = e.anims;
+const pmdLoad = (map, key, make) => map[key] || (map[key] = make().catch(e => { delete map[key]; throw e; }));
+PMDPET.make = async (s, shiny) => {
+	const file = s + (shiny && PMDPET.has(s, true) ? '-shiny' : '');
+	const meta = await pmdLoad(PMDPET.meta, s, () => fetch(`${PMDPET.BASE}${s}.json`).then(r => { if (!r.ok) throw new Error('no sprite'); return r.json(); }));
+	const im = await pmdLoad(PMDPET.imgs, file, () => new Promise((ok, no) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = no; i.src = `${PMDPET.BASE}${file}.png`; }));
+	const A = meta.a;
 	// one canvas big enough for every animation, each frame drawn centred on the same point
 	const W = Math.max(...Object.values(A).map(a => a.fw)), H = Math.max(...Object.values(A).map(a => a.fh));
 	const el = document.createElement('canvas');
@@ -27,14 +25,12 @@ PMDPET.make = (s, shiny) => {
 	el.className = 'pmdmon';
 	const ctx = el.getContext('2d');
 	ctx.imageSmoothingEnabled = false;
-	Object.keys(A).forEach(n => PMDPET.sheet(folder, n)); // load them all up front
 	const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-	const p = { el, W, H, anim: 'Idle', dir: 0, frame: 0, t: 0, once: false, then: null, alive: true, speed: 1 };
+	const p = { el, W, H, A, anim: 'Idle', dir: 0, frame: 0, t: 0, once: false, then: null, alive: true, speed: 1 };
 	p.has = name => !!A[name];
-	p.pick = (...names) => names.find(n => A[n]) || 'Idle';
 	p.play = (name, o = {}) => {
 		name = A[name] ? name : 'Idle';
-		if (p.anim === name && !o.once && !p.once && o.dir === undefined) return;
+		if (p.anim === name && !o.once && !p.once && (o.dir === undefined || o.dir === p.dir)) return;
 		p.anim = name; p.frame = 0; p.t = 0; p.once = !!o.once; p.then = o.then || null;
 		if (o.dir !== undefined) p.dir = o.dir;
 		p.speed = o.speed || 1;
@@ -42,11 +38,11 @@ PMDPET.make = (s, shiny) => {
 	};
 	p.length = name => { const a = A[name]; return a ? a.d.reduce((x, y) => x + y, 0) / 60 * 1000 : 0; };
 	const draw = () => {
-		const a = A[p.anim], im = PMDPET.sheet(folder, p.anim);
+		const a = A[p.anim];
 		ctx.clearRect(0, 0, W, H);
-		if (!a || !im.complete || !im.naturalWidth) return;
-		const row = a.rows > 1 ? Math.min(p.dir, a.rows - 1) : 0;
-		ctx.drawImage(im, (p.frame % a.frames) * a.fw, row * a.fh, a.fw, a.fh, Math.round((W - a.fw) / 2), Math.round((H - a.fh) / 2), a.fw, a.fh);
+		if (!a) return;
+		const row = Math.max(0, a.r.indexOf(p.dir));
+		ctx.drawImage(im, (p.frame % a.f) * a.fw, a.y + row * a.fh, a.fw, a.fh, Math.round((W - a.fw) / 2), Math.round((H - a.fh) / 2), a.fw, a.fh);
 	};
 	let last = 0;
 	const tick = now => {
@@ -59,8 +55,8 @@ PMDPET.make = (s, shiny) => {
 			while (p.t >= a.d[p.frame % a.d.length]) {
 				p.t -= a.d[p.frame % a.d.length];
 				p.frame++;
-				if (p.frame >= a.frames) {
-					if (p.once) { const then = p.then; p.once = false; p.then = null; p.frame = a.frames - 1; if (then) then(); else p.play('Idle'); break; }
+				if (p.frame >= a.f) {
+					if (p.once) { const then = p.then; p.once = false; p.then = null; p.frame = a.f - 1; if (then) then(); else p.play('Idle'); break; }
 					p.frame = 0;
 				}
 			}
@@ -68,6 +64,7 @@ PMDPET.make = (s, shiny) => {
 		draw();
 		requestAnimationFrame(tick);
 	};
+	draw();
 	requestAnimationFrame(tick);
 	p.stop = () => { p.alive = false; };
 	// where the feet are, as a share of the canvas height from the bottom (to stand it on the ground)

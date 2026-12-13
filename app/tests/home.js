@@ -17,6 +17,9 @@ const server = http.createServer((req, res) => { const rel = decodeURIComponent(
 		const page = await b.newPage({ viewport: { width: 1400, height: 900 } });
 		await page.addInitScript(() => { window.ATWF_NO_AUTH = true; localStorage.setItem('dr-name', 'Ash'); });
 		await page.route(/gstatic\.com\/firebasejs|pages\.dev|pokemonshowdown|pokemontcg|scrydex|githubusercontent/, r => r.fulfill({ status: 404, body: '' }));
+		// the pet sprites (normally on Cloudflare Pages): a small copy with Zeraora only
+		await page.route(/atwf-pet\.pages\.dev\//, r => { const f = path.join(__dirname, 'fixtures/pet', new URL(r.request().url()).pathname.slice(1));
+			return fs.existsSync(f) ? r.fulfill({ status: 200, body: fs.readFileSync(f), headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': f.endsWith('.png') ? 'image/png' : 'application/json' } }) : r.fulfill({ status: 404, body: '' }); });
 		page.on('pageerror', e => errors.push(String(e)));
 		page.on('dialog', d => d.accept());
 		await page.goto(`http://localhost:${PORT}/`);
@@ -86,7 +89,7 @@ const server = http.createServer((req, res) => { const rel = decodeURIComponent(
 		// the pet screen: Pokémon with PMD sprites (pet/index.json) walk around with real animations; others keep the game sprite
 		const pmd = await page.evaluate(async () => {
 			localStorage.setItem('dr-vol-fx', '0'); ACCOUNT.db = null; // signed out: the pet keeps to this browser
-			await PET.open({ s: 'zeraora', n: 'Zeraora' });
+			await PET.open({ s: 'zeraora', n: 'Zeraora' }); await new Promise(z => setTimeout(z, 500));
 			const r = { canvas: !!document.querySelector('.petmon.pmd'), idle: PET.pmd && PET.pmd.anim };
 			PET.walkTo(80); await new Promise(z => setTimeout(z, 400));
 			r.walk = PET.pmd.anim === 'Walk' && PET.pmd.dir === PMDPET.DIR.right && PET.pmdX > 50;
