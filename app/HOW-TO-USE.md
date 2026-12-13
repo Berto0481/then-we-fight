@@ -11,7 +11,7 @@ Open **https://berto0481.github.io/then-we-fight/**
 3. Your friend opens the link, types their name and clicks **JOIN**. Done: draft away.
 
 The home screen has two cards: **Draft with a friend** (host, type a code, or pick one of the group's open rooms)
-and **Play vs Claudio**. During a draft or a battle, **⌂ Home** at the top takes you back
+and **Play vs Claudio** (pick his level and start). During a draft or a battle, **⌂ Home** at the top takes you back
 to the home screen: a match vs Claudio waits there with **Resume**, and so does a room you host (**Resume room**).
 Below them: **🃏 Cards** (your Battle Points, saved free packs, win streaks and best pulls, with Packs / Binder /
 Trades), **🐾 your partner** (your favorite Pokémon's mood and needs; Play opens it) and **👥 Group** (who's around,
@@ -225,8 +225,8 @@ When both players have pressed it, the battle starts:
 Your server is still there as a backup: copy the paste below and use it in Fusion Showdown as before.
 
 ## Playing vs Claudio (the computer)
-No partner around? On the home screen press **⚔ Play vs Claudio**. Pick the draft mode and rules as usual, choose his
-difficulty (**Easy**, **Normal** or **Hard**), then **Start draft**. He drafts at his own pace, builds his team with
+No partner around? On the home screen pick his level (**Easy**, **Normal** or **Hard**) in the **Play vs Claudio** card and press **⚔ Play vs Claudio**. Pick the draft mode and rules as usual, then
+**Start draft** (to change his level, go ⌂ Home and pick another). He drafts at his own pace, builds his team with
 the same ✨ Recommend logic players have, bans in best of 3, and battles.
 - He plays fair: in the draft he only sees his own seat's view (your hidden picks stay hidden from him), and in battle
   only public information (species, HP %, boosts, status, field, abilities once revealed). Never your moves, items or EVs.

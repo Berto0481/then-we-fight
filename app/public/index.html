@@ -131,6 +131,9 @@ main.home #stage { background: none; border: 0; box-shadow: none; padding: 0; }
 .homecard .openrooms { max-width: none; margin: 6px 0 0; }
 .homecpu { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 14px; }
 .homecpu .cpuart { margin: 0; }
+.homelvls { display: flex; gap: 8px; }
+.homelvls .chip { flex: 1; font-size: 14px; padding: 8px 6px; }
+.homelvlnote { min-height: 1.5em; }
 .homecard .cpubtn { margin-top: 0; }
 .homecard .cpuresume { margin: 0; max-width: none; }
 .homelink { font-size: 13px; padding: 6px 12px; }
@@ -1542,7 +1545,8 @@ function menuHTML() {
 	let saved = null;
 	try { saved = JSON.parse(localStorage.getItem('dr-host') || 'null'); } catch {}
 	const resumable = saved && saved.state && Date.now() - saved.at < 12 * 3600 * 1000 && saved.state.phase !== 'lobby';
-	const cpu = typeof CPU !== 'undefined';
+	const cpu = typeof CPU !== 'undefined', lvl = cpu ? CPU.level : 'normal';
+	const LEVEL_NOTE = { easy: 'Loose picks, goes for his hardest hit.', normal: 'Good picks, reads type matchups.', hard: 'Builds for synergy, runs damage calcs, bans smart.' };
 	const name = ACCOUNT.profile ? ACCOUNT.profile.name : '';
 	const hour = new Date().getHours(), hello = hour < 5 ? 'Up late' : hour < 12 ? 'Good morning' : hour < 19 ? 'Good afternoon' : 'Good evening';
 	return `<div class="hometop">
@@ -1564,9 +1568,11 @@ function menuHTML() {
 			${joinCode || !cpu ? '' : `<section class="panel homecard claudio">
 				<h3 class="hometitle"><span class="hdot" style="background:var(--p2)"></span>Play vs Claudio</h3>
 				<div class="homecpu"><div class="cpuart"><img class="cpt" src="claudio/trainer@2x.png" alt="Claudio"><img class="cpm" src="claudio/missingno.gif" alt=""></div>
-					<div class="note">No partner around? He drafts and battles on his own, and only sees what a real opponent would. Pick Easy, Normal or Hard when you set up the draft.</div></div>
+					<div class="note">No partner around? He drafts and battles on his own, and only sees what a real opponent would.</div></div>
 				${CPU.saved() ? `<div class="cpuresume"><div><b>Unfinished match</b><div class="note">${esc(CPU.savedSummary(CPU.saved()))}</div>
 					<div class="seat-row" style="justify-content:flex-start;margin-top:6px"><button class="primary" id="cpuResume">Resume</button><button id="cpuAbandon">Abandon</button></div></div></div>` : ''}
+				<div class="homelvls" role="radiogroup" aria-label="Claudio's level">${['easy', 'normal', 'hard'].map(l => `<button class="chip ${lvl === l ? 'on primary' : ''}" data-homelvl="${l}" role="radio" aria-checked="${lvl === l}">${l[0].toUpperCase() + l.slice(1)}</button>`).join('')}</div>
+				<div class="note homelvlnote">${LEVEL_NOTE[lvl]}</div>
 				<button id="cpuBtn" class="homebig cpubtn">⚔ Play vs Claudio</button>
 				${CPU.teams().length ? `<button id="cpuTeams" class="homelink">📁 My saved teams (${CPU.teams().length})</button>` : ''}
 			</section>`}
@@ -1577,9 +1583,7 @@ function menuHTML() {
 function roomBoxHTML() {
 	if (MODE === 'cpu') return `<div class="panel cpubox" style="background:var(--panel2);padding:12px 14px;text-align:center">
 		<div class="cpuart"><img class="cpt" src="claudio/trainer@2x.png" alt="Claudio"><img class="cpm" src="claudio/missingno.gif" alt="MissingNo."></div>
-		<div class="sub">Your opponent: <b>Claudio</b>. He drafts and battles on his own, and only sees what a real opponent would.</div>
-		<div class="seat-row" style="margin-top:8px">${['easy', 'normal', 'hard'].map(l => `<button class="chip ${CPU.level === l ? 'on primary' : ''}" data-cpulevel="${l}" aria-pressed="${CPU.level === l}" ${S.phase !== 'lobby' ? 'disabled' : ''}>${l[0].toUpperCase() + l.slice(1)}</button>`).join('')}</div>
-		<div class="note" style="margin-top:6px">${({ easy: 'Easy: loose picks, mostly goes for his hardest-hitting move.', normal: 'Normal: good picks, reads type matchups, switches out of bad spots.', hard: 'Hard: builds for synergy, runs damage calcs, sets up, uses Tera and bans smart.' })[CPU.level]}</div>
+		<div class="sub">Your opponent: <b>Claudio</b> (${esc(CPU.level[0].toUpperCase() + CPU.level.slice(1))}). He drafts and battles on his own, and only sees what a real opponent would.</div>
 		<label class="note" style="display:block;margin-top:6px"><input type="checkbox" id="cpuTalk" ${CPU.talks() ? 'checked' : ''}> Claudio talks (speech bubbles)</label>
 	</div>`;
 	if (MODE !== 'host' && MODE !== 'guest') return '';
@@ -1618,6 +1622,7 @@ function bindMenu() {
 		if (CPU.saved() && !confirm('Start a new match vs Claudio? Your unfinished one will be abandoned.')) return;
 		CPU.start(n);
 	};
+	document.querySelectorAll('[data-homelvl]').forEach(b => b.onclick = () => { CPU.setLevel(b.dataset.homelvl); render(); });
 	if ($('cpuResume')) $('cpuResume').onclick = () => CPU.resume();
 	if ($('cpuTeams')) $('cpuTeams').onclick = () => CPU.teamsDialog();
 	if ($('cpuAbandon')) $('cpuAbandon').onclick = () => { CPU.clearSave(true); render(); };
@@ -1673,8 +1678,7 @@ boot();
 <script src="tcg.js?v=__BUILD__"></script>
 <script src="tcg-music.js?v=__BUILD__"></script>
 <script src="tcg-open.js?v=__BUILD__"></script>
-<script>document.addEventListener('change', e => { if (e.target && e.target.id === 'cpuTalk') localStorage.setItem('dr-cpu-talk', e.target.checked ? '1' : '0'); });
-document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-cpulevel]'); if (b && MODE === 'cpu' && S.phase === 'lobby') { CPU.setLevel(b.dataset.cpulevel); render(); } });</script>
+<script>document.addEventListener('change', e => { if (e.target && e.target.id === 'cpuTalk') localStorage.setItem('dr-cpu-talk', e.target.checked ? '1' : '0'); });</script>
 <script src="vendor/obscenity.js?v=__BUILD__"></script>
 <script src="group.js?v=__BUILD__"></script>
 <script src="pet.js?v=__BUILD__"></script>
