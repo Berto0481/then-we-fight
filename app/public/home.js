@@ -99,9 +99,21 @@ HOME.bind = el => {
 	el.querySelectorAll('[data-hgplayer]').forEach(b => b.onclick = () => GROUP.openProfile(b.dataset.hgplayer));
 	el.querySelectorAll('[data-hgroup]').forEach(b => b.onclick = () => GROUP.open());
 };
+// the partner section reads this device's copy of your pet; bring in the account's copy when it's newer
+// (you played on another device), so the bars match what the pet screen shows
+HOME.syncPet = async () => {
+	const fav = HOME.fav();
+	if (!fav || typeof PET === 'undefined' || PET.box || Date.now() - (HOME.petAt || 0) < 60e3) return;
+	HOME.petAt = Date.now();
+	try {
+		const st = await PET.load(fav.s), mine = PET.local(fav.s);
+		if (st && st.saved && (!mine || st.saved > (mine.saved || 0))) { localStorage.setItem('dr-pet:' + fav.s, JSON.stringify(st)); HOME.draw(); }
+	} catch (e) { console.warn('home pet', e.code || e); }
+};
 // called when the home screen is drawn: fetch the group's data now and then (it isn't watched live)
 HOME.start = () => {
 	HOME.draw();
+	HOME.syncPet();
 	if (HOME.signedIn() && Date.now() - HOME.groupAt > 2 * 60e3) {
 		HOME.groupAt = Date.now();
 		GROUP.load().then(() => { GROUP.loadedAt = Date.now(); HOME.draw(); }).catch(e => console.warn('home group', e.code || e));

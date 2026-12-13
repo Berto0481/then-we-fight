@@ -67,6 +67,21 @@ const server = http.createServer((req, res) => { const rel = decodeURIComponent(
 		ok(/Cards/.test(dash.titles) && /Pikachu/.test(dash.titles) && /Group/.test(dash.titles) && dash.bp && dash.streak, `home: Cards (BP, streaks), your partner and the group as sections (${JSON.stringify(dash)})`);
 		ok(dash.online === 'Blasthero' && dash.result, 'the group section shows who is around and the latest results');
 		ok(dash.headerGone && dash.binder, 'the 🃏 🐾 👥 header buttons are gone; Binder opens the binder');
+		// the partner's bars: a newer copy saved from another device wins over this device's old one
+		const pet = await page.evaluate(async () => {
+			const now = Date.now();
+			localStorage.setItem('dr-pet:pikachu', JSON.stringify({ s: 'pikachu', food: 10, joy: 10, energy: 10, hyg: 10, poops: 0, weight: 0, sleeping: false, t: now, poopT: now, bond: 0, saved: now - 3600e3 }));
+			const server = { s: 'pikachu', food: 100, joy: 100, energy: 100, hyg: 100, poops: 0, weight: 0, sleeping: false, t: now, poopT: now, bond: 0, saved: now - 60e3 };
+			const realDb = ACCOUNT.db;
+			ACCOUNT.db = { doc: () => ({ get: async () => ({ data: () => server }) }) };
+			HOME.draw();
+			const before = document.querySelector('.hpbar b').style.width;
+			HOME.petAt = 0; await HOME.syncPet();
+			const after = document.querySelector('.hpbar b').style.width;
+			ACCOUNT.db = realDb;
+			return { before, after };
+		});
+		ok(pet.before === '10%' && pet.after === '100%', `the partner section picks up the newer copy from another device (${JSON.stringify(pet)})`);
 		ok(!errors.length, 'no page errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
 	} catch (e) { ok(false, 'crashed: ' + e.message); }
 	await b.close(); server.close();
