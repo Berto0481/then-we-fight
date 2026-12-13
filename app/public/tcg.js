@@ -6,7 +6,7 @@
 // and 1 2 3 (hits: ex/GX/V-type, ultra/illustration, secret/special illustration).
 //
 // Saved in your account (signed out: in this browser):
-//   members/{uid}/tcg/state   { bp, cards: { id: count }, day, bonusDay, packDay, freeBank, freeDay, cpuDay, cpuBP, starter, awarded: [], streak: { online, easy, normal, hard },
+//   members/{uid}/tcg/state   { bp, cards: { id: count }, day, bonusDay, packDay, freeBank, freeDay, cpuDay, cpuBP, starter, awarded: [], streak: { online, easy, normal, hard }, cpuOpen: { id, level } (a Claudio match in play),
 //                               opened, best: [card], showcase: [id],
 //                               earnBattle, earnCpu, earnStreak, earnBonus, earnGift, earnSell, spentPacks, freePacks, ledSince }
 //                               (only you, and the admin for the Cards page in Group admin; the earn/spent totals count from ledSince)
@@ -108,7 +108,7 @@ TCG.apply = (ch, note) => {
 // ---------- earning Battle Points ----------
 // called once per finished match (from noteHistory): online matches and matches vs Claudio
 TCG.streakBonus = (kind, n) => { const b = TCG.STREAK[kind]; return !b || n < 3 ? 0 : n < 5 ? b[0] : b[1]; };
-TCG.reward = async ({ id, won, cpu, level }) => {
+TCG.reward = async ({ id, won, cpu, level, forfeit }) => {
 	if (!TCG.st) await TCG.load();
 	const st = TCG.st;
 	if (st.awarded.includes(id)) return 0;
@@ -118,6 +118,12 @@ TCG.reward = async ({ id, won, cpu, level }) => {
 	const kind = cpu ? (TCG.CPU[level] ? level : 'normal') : 'online';
 	const streak = { ...(st.streak || {}) }, run = won ? (streak[kind] || 0) + 1 : 0;
 	streak[kind] = run;
+	const open = cpu && st.cpuOpen && st.cpuOpen.id === id ? { cpuOpen: null } : {};
+	// lost a match you forfeited in: no Battle Points (not even today's first-match bonus), and the streak ends
+	if (forfeit && !won) {
+		TCG.apply({ set: { streak, awarded: [id, ...st.awarded].slice(0, 100), ...open } }, '🃏 No Battle Points for a forfeited match.');
+		return 0;
+	}
 	const extra = won ? TCG.streakBonus(kind, run) : 0;
 	let gotExtra = extra;
 	if (cpu) {
@@ -132,9 +138,23 @@ TCG.reward = async ({ id, won, cpu, level }) => {
 	if (gotExtra) { bp += gotExtra; why.push(`🔥 ${run}-win streak`); led.earnStreak = gotExtra; }
 	const bonus = st.bonusDay !== today;
 	if (bonus) { bp += TCG.DAILY_BONUS; why.push('first match today'); led.earnBonus = TCG.DAILY_BONUS; }
-	TCG.apply({ inc: { bp, ...led }, set: { streak, awarded: [id, ...st.awarded].slice(0, 100), ...(bonus ? { bonusDay: today } : {}), ...(cpuSet || {}) } },
+	TCG.apply({ inc: { bp, ...led }, set: { streak, ...open, awarded: [id, ...st.awarded].slice(0, 100), ...(bonus ? { bonusDay: today } : {}), ...(cpuSet || {}) } },
 		bp ? `🃏 +${bp} Battle Points (${why.join(' + ')})` : null);
 	return bp;
+};
+// a match vs Claudio began: if the last one was left unfinished, that level's streak ends (no quitting to save it)
+TCG.matchStarted = async (id, level) => {
+	if (TCG.test && TCG.test()) return;
+	if (!TCG.st) await TCG.load();
+	const st = TCG.st, was = st.cpuOpen;
+	if (was && was.id === id) return; // the same match, picked up after a refresh
+	const set = { cpuOpen: { id, level } };
+	let note = null;
+	if (was && (st.streak || {})[was.level] > 0 && !st.awarded.includes(was.id)) {
+		set.streak = { ...st.streak, [was.level]: 0 };
+		note = `🔥 Your Claudio ${was.level} streak ended: the last match wasn't finished.`;
+	}
+	TCG.apply({ set }, note);
 };
 // the streak line under the packs: what you're on and what the next win adds
 TCG.streakHTML = () => {

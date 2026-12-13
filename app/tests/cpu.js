@@ -108,6 +108,45 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			ok(r.hiddenFromHim, `${tag}: your picks stayed hidden from him during the draft`);
 			ok(!refused.length, `${tag}: no refused choices${refused.length ? ': ' + refused.slice(0, 3).join(' | ') : ''}`);
 		}
+		// forfeiting vs Claudio: no Battle Points (no farming by forfeiting), and quitting a match ends that level's streak
+		const ff = await page.evaluate(async () => {
+			const sleep = ms => new Promise(r => setTimeout(r, ms));
+			if (!TCG.st) await TCG.load();
+			const r = {};
+			const ready = () => { const p = BUILD.team.map((e, i) => i).filter(i => !myBans(0).includes(i)).slice(0, 6); return hbAction(0, 'ready', { team: battleSets(p), picks: p, avatar: null }); };
+			const playOut = async forfeit => {
+				for (let i = 0; i < 6000; i++) {
+					const st = BT.status;
+					if (st && (st.matchWinner === 0 || st.matchWinner === 1)) return st;
+					if (st && st.banPending && st.banPending.by === 0) { await hbAction(0, 'ban', { index: st.banPending.options[0].i }); continue; }
+					if (st && ((st.phase === 'over' && !st.banPending) || (st.phase === 'waiting' && !st.ready[0] && !st.banPending))) { await ready(); await sleep(5); continue; }
+					if (st && st.phase === 'battle') { if (forfeit) { await hbAction(0, 'forfeit'); continue; } const q = BT.req.p1; if (q && !q.wait && !BT.chosen.p1) await hbAction(0, 'choose', { choice: 'default' }); }
+					await sleep(2);
+				}
+				return BT.status;
+			};
+			CPU.setLevel('hard');
+			TCG.st.streak = { hard: 4 }; TCG.st.bonusDay = ''; TCG.st.cpuDay = ''; TCG.st.cpuBP = 0;
+			let bp0 = TCG.st.bp;
+			r.nm = await hbAction(0, 'newmatch'); r.s0 = JSON.stringify(BT.status && { p: BT.status.phase, rd: BT.status.ready, mw: BT.status.matchWinner, bp: BT.status.banPending }); const st1 = await playOut(true); await sleep(300); r.s1 = JSON.stringify(st1 && { p: st1.phase, mw: st1.matchWinner, sc: st1.score, ff: st1.forfeit });
+			r.lost = st1.matchWinner === 1; r.forfeitBp = TCG.st.bp - bp0; r.streakAfter = TCG.st.streak.hard; r.bonusKept = TCG.st.bonusDay !== tcgToday();
+			// a match left unfinished: starting the next one ends the streak
+			TCG.st.streak = { hard: 3 };
+			await hbAction(0, 'newmatch'); await ready(); for (let i = 0; i < 400 && BT.status.phase !== 'battle'; i++) await sleep(5);
+			const first = TCG.st.cpuOpen && TCG.st.cpuOpen.id;
+			r.keptMid = TCG.st.streak.hard === 3;
+			HB.battle.ended = true; await hbAction(0, 'newmatch');   // walk away from it (as a new draft or leaving would)
+			HB.battle = null; await ready(); for (let i = 0; i < 400 && BT.status.phase !== 'battle'; i++) await sleep(5);
+			r.abandoned = TCG.st.streak.hard === 0 && TCG.st.cpuOpen && TCG.st.cpuOpen.id !== first;
+			// and a match played to the end pays and clears the open one
+			bp0 = TCG.st.bp; const st3 = await playOut(false); await sleep(300);
+			r.played = TCG.st.bp > bp0 && !TCG.st.cpuOpen && st3.matchWinner !== undefined;
+			return r;
+		});
+		ok(ff.lost && ff.forfeitBp === 0 && ff.streakAfter === 0 && ff.bonusKept, `forfeiting vs Claudio gives no Battle Points (not even the first-match bonus) and ends the streak (${JSON.stringify(ff)})`);
+		ok(ff.keptMid && ff.abandoned, 'leaving a Claudio match unfinished ends that level\'s streak when the next one starts');
+		ok(ff.played, 'a match played to the end still pays');
+
 		// match history: Claudio matches show up (labelled), with 💾 Save team
 		const hist = await page.evaluate(() => {
 			const list = loadHistory().filter(m => m.vs === 'claudio');

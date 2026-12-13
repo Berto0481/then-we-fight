@@ -56,7 +56,7 @@ function hbStatus() {
 		names: [S.players[0] ? S.players[0].name : 'Player 1', S.players[1] ? S.players[1].name : 'Player 2'],
 		bans: [0, 1].map(seat => h.bans[seat].map(i => monBrief(seat, i))),
 		banPending: h.banPending ? { ...h.banPending, options: (h.picks[h.banPending.target] || []).filter(i => !h.bans[h.banPending.target].includes(i)).map(i => monBrief(h.banPending.target, i)) } : null,
-		matchWinner: h.matchWinner,
+		matchWinner: h.matchWinner, forfeit: (h.forfeit || [false, false]).slice(),
 		teamSizes: [0, 1].map(seat => draftedTeam(seat).length),
 	};
 }
@@ -136,7 +136,7 @@ function bringCount(seat) { return Math.min(6, draftedTeam(seat).length - hbInit
 // everything needed to rebuild the battle: the teams, the random seed and every choice so far (replayed on restore)
 function hbSnapshot() {
 	const h = HB;
-	return { code: NET.code, teams: h.teams, seed: h.seed, inputLog: h.inputLog, score: h.score, game: h.game, doubles: h.doubles, winner: h.winner, counted: h.counted, picks: h.picks, avatars: h.avatars || [null, null], bans: h.bans, banPending: h.banPending, matchWinner: h.matchWinner, matchId: h.matchId };
+	return { code: NET.code, teams: h.teams, seed: h.seed, inputLog: h.inputLog, score: h.score, game: h.game, doubles: h.doubles, winner: h.winner, counted: h.counted, picks: h.picks, avatars: h.avatars || [null, null], bans: h.bans, banPending: h.banPending, matchWinner: h.matchWinner, matchId: h.matchId, forfeit: h.forfeit || [false, false] };
 }
 function hbSave() {
 	if (MODE === 'cpu' && typeof CPU !== 'undefined') return CPU.save(); // a match vs Claudio saves itself (draft, battle and his memory)
@@ -150,6 +150,8 @@ async function hbStart(replay) {
 	BT.logs = { p1: [], p2: [], spectator: [] }; BT.req = { p1: null, p2: null }; BT.chosen = { p1: false, p2: false };
 	h.lastSent = { p1: 0, p2: 0, spectator: 0 };
 	const names = hbStatus().names;
+	// vs Claudio: note the match as started, so leaving it unfinished ends that level's win streak
+	if (MODE === 'cpu' && typeof TCG !== 'undefined' && TCG.matchStarted) TCG.matchStarted(historyId(h.matchId), CPU.level);
 	h.battle = new DraftBattleEngine.DraftBattle({
 		doubles: h.doubles, seed: h.seed || undefined,
 		p1: { name: names[0], team: JSON.parse(JSON.stringify(h.teams[0])), avatar: (h.avatars || [])[0] || defaultTrainer(0) },
@@ -223,6 +225,7 @@ async function hbAction(seat, action, data = {}) {
 		BT.chosen[side] = false;
 	} else if (action === 'forfeit') {
 		if (!h.battle || h.battle.ended) return null;
+		(h.forfeit = h.forfeit || [false, false])[seat] = true; // a match you forfeited a game in earns no Battle Points if you lose it
 		h.battle.forfeit(side);
 	} else if (action === 'sync') {
 		// guest reconnected or reloaded: resend everything
@@ -256,7 +259,7 @@ async function hbRestore(fromSave) {
 	if (!saved) try { saved = JSON.parse(localStorage.getItem('dr-battle') || 'null'); } catch {}
 	if (!saved || (!fromSave && saved.code !== NET.code) || !S || S.phase !== 'done') return;
 	HB = { teams: saved.teams, battle: null, seed: saved.seed, inputLog: [], score: saved.score || [0, 0], game: saved.game || 1, doubles: !!saved.doubles, winner: saved.winner || null, counted: !!saved.counted,
-		picks: saved.picks || [null, null], avatars: saved.avatars || [null, null], bans: saved.bans || [[], []], banPending: saved.banPending || null, matchWinner: saved.matchWinner ?? null, matchId: saved.matchId || 'm' };
+		picks: saved.picks || [null, null], avatars: saved.avatars || [null, null], bans: saved.bans || [[], []], banPending: saved.banPending || null, matchWinner: saved.matchWinner ?? null, matchId: saved.matchId || 'm', forfeit: saved.forfeit || [false, false] };
 	if (saved.teams[0] && saved.teams[1] && saved.seed) {
 		try { await hbStart(saved.inputLog || []); } catch (e) { console.error(e); } // (a game that already ended was counted before: HB.counted stops a double count)
 	}
@@ -857,7 +860,7 @@ function noteHistory() {
 	// Battle Points for the card collection, once per finished match
 	if (m.winner && !m.rewarded && typeof TCG !== 'undefined') {
 		m.rewarded = true;
-		TCG.reward({ id, won: st.matchWinner === battleSeat(), cpu: MODE === 'cpu', level: MODE === 'cpu' ? CPU.level : null });
+		TCG.reward({ id, won: st.matchWinner === battleSeat(), cpu: MODE === 'cpu', level: MODE === 'cpu' ? CPU.level : null, forfeit: !!(st.forfeit && st.forfeit[battleSeat()]) });
 	}
 	saveHistory(list);
 }
