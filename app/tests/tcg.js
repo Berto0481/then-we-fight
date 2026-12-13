@@ -610,6 +610,27 @@ const MOCK = ([uid, name]) => {
 		ok(/Open free \(3\)/.test(bank.button) && /3 free \+ 100 BP/.test(bank.cost) && bank.bp === 400 && bank.left === 0 && bank.freeUsed === 3 && bank.none === null, 'the button shows how many; 5 packs with 3 saved: 3 free + 100 BP');
 		ok(bank.legacyUsed === 0 && bank.legacyNew === 1, 'existing players start with today\'s free pack (no back-pay)');
 
+		// win streaks: bonus grows each win in a row up to 5, per kind (friends / each Claudio level), a loss resets
+		const sk = await ash.evaluate(async () => {
+			const r = {}; let k = 0;
+			TCG.st.streak = {}; TCG.st.bonusDay = tcgToday(); TCG.st.cpuDay = ''; TCG.st.cpuBP = 0;
+			const win = (cpu, level) => TCG.reward({ id: 'sk' + k++, won: true, cpu, level });
+			r.friends = []; for (let i = 0; i < 6; i++) r.friends.push(await win(false));             // 100,100,125,125,150,150
+			r.reset = await TCG.reward({ id: 'sk' + k++, won: false }); r.after = await win(false);  // 50, then back to 100
+			r.easy = []; for (let i = 0; i < 3; i++) r.easy.push(await win(true, 'easy'));           // 30,30,38
+			r.hard = await win(true, 'hard');                                                          // its own streak: 100
+			r.easyStill = TCG.st.streak.easy;
+			r.streakLed = TCG.st.earnStreak > 0;
+			TCG.st.cpuBP = 480; r.capped = await win(true, 'easy');                                   // 30 + 15 bonus, but only 20 left today
+			r.line = TCG.streakHTML();
+			TCG.st.cpuBP = 0; TCG.st.cpuDay = ''; TCG.st.bonusDay = '';
+			return r;
+		});
+		ok(sk.friends.join() === '100,100,125,125,150,150' && sk.reset === 50 && sk.after === 100, `friend wins in a row: normal for 2, +25 on the 3rd and 4th, +50 from the 5th; a loss resets (${JSON.stringify(sk)})`);
+		ok(sk.easy.join() === '30,30,38' && sk.hard === 100 && sk.easyStill === 3 && sk.streakLed, 'each Claudio level has its own streak and bonus');
+		ok(sk.capped === 20, 'the streak bonus counts toward the Claudio daily limit');
+		ok(/Claudio easy: 4 in a row/.test(sk.line) && /Friends: 1 in a row/.test(sk.line) && /next win \+15/.test(sk.line) && /2 more for a bonus/.test(sk.line), 'the packs page shows your streaks and what the next win adds');
+
 		// earn / spend tracking and the admin's Cards page
 		const led = await ash.evaluate(async () => {
 			const before = { ...TCG.st };

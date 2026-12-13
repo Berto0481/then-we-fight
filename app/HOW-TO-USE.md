@@ -255,7 +255,7 @@ Tap **🃏** at the top to open your collection. Your first visit gives you **50
   top chase cards 500 (like RGB Mew or the Mega Hyper Rares). Prices follow how hard a card is to pull: in each set,
   a kind of card that is rarer to pull never sells for less than a more common one.
 
-**Packs.** Every main set from Base Set to today. A pack costs 50 BP, and you get one free pack a day; up to 5 free packs are saved for you if you miss a few days (the button shows how many, e.g. **Open free (3)**, and Open several uses them first). Packs follow each era's real structure (commons, uncommons, reverse holo, rare slot), so a Base Set pack has 11 cards and a Scarlet & Violet pack has two reverse slots.
+**Packs.** Every main set from Base Set to today. **Win streaks** add bonus BP: your 3rd and 4th win in a row get a bonus, and from the 5th on a bigger one (friend matches +25 / +50, Claudio easy +8 / +15, normal +15 / +30, hard +25 / +50; Claudio streak bonuses count toward the daily Claudio limit). Friend matches and each Claudio level keep separate streaks, and a loss resets that one. A pack costs 50 BP, and you get one free pack a day; up to 5 free packs are saved for you if you miss a few days (the button shows how many, e.g. **Open free (3)**, and Open several uses them first). Packs follow each era's real structure (commons, uncommons, reverse holo, rare slot), so a Base Set pack has 11 cards and a Scarlet & Violet pack has two reverse slots.
 
 **Admin: Cards page.** Group admin → **Cards** shows the card economy: BP everyone holds, packs opened, what all the
 cards are worth, where BP comes from (friend matches, Claudio, the daily bonus, the starter gift, selling) and how much

@@ -6,9 +6,9 @@
 // and 1 2 3 (hits: ex/GX/V-type, ultra/illustration, secret/special illustration).
 //
 // Saved in your account (signed out: in this browser):
-//   members/{uid}/tcg/state   { bp, cards: { id: count }, day, bonusDay, packDay, freeBank, freeDay, cpuDay, cpuBP, starter, awarded: [],
+//   members/{uid}/tcg/state   { bp, cards: { id: count }, day, bonusDay, packDay, freeBank, freeDay, cpuDay, cpuBP, starter, awarded: [], streak: { online, easy, normal, hard },
 //                               opened, best: [card], showcase: [id],
-//                               earnBattle, earnCpu, earnBonus, earnGift, earnSell, spentPacks, freePacks, ledSince }
+//                               earnBattle, earnCpu, earnStreak, earnBonus, earnGift, earnSell, spentPacks, freePacks, ledSince }
 //                               (only you, and the admin for the Cards page in Group admin; the earn/spent totals count from ledSince)
 //   players/{uid}.tcg         { unique, total, sets, best: [card], showcase: [card], own: 'id:n,id:n…' }   (the group sees it)
 //   trades/{id}               { from, fromName, to, toName, give: [card], want: [card], status, created, updated }
@@ -17,6 +17,9 @@
 const TCG = {
 	PACK_PRICE: 50, STARTER: 500, DAILY_BONUS: 100, CPU_DAY_CAP: 500,
 	WIN: 100, LOSS: 50, CPU: { easy: [30, 15], normal: [60, 20], hard: [100, 25] }, // [win, loss]
+	// win streaks, kept apart for friend matches and each Claudio level; a loss there resets it.
+	// Wins 1–2 give the normal amount; wins 3 and 4 in a row add the first bonus; win 5 and on add the bigger one.
+	STREAK: { online: [25, 50], easy: [8, 15], normal: [15, 30], hard: [25, 50] },
 	SELL: { C: 2, U: 3, R: 10, H: 20, 1: 35, 2: 60, 3: 150, 4: 500 },
 	TIER_NAME: { C: 'Common', U: 'Uncommon', R: 'Rare', H: 'Holo rare', 1: 'Hit', 2: 'Ultra rare', 3: 'Secret rare', 4: 'Chase rare' },
 	SHOWCASE_MAX: 3, TRADE_MAX: 6,
@@ -24,7 +27,7 @@ const TCG = {
 };
 const tcgEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const tcgToday = () => new Date().toLocaleDateString('en-CA');
-TCG.fresh = () => ({ bp: 0, cards: {}, day: '', bonusDay: '', packDay: '', cpuDay: '', cpuBP: 0, starter: false, awarded: [], opened: 0, best: [], showcase: [] });
+TCG.fresh = () => ({ bp: 0, cards: {}, day: '', bonusDay: '', packDay: '', cpuDay: '', cpuBP: 0, starter: false, awarded: [], streak: {}, opened: 0, best: [], showcase: [] });
 TCG.big = img => /pokemontcg\.io/.test(img) ? img.replace(/\.png$/, '_hires.png') : /^tcg\/img\//.test(img) ? img.replace(/\.jpg$/, '-l.jpg') : img.replace(/\/small$/, '/large');
 // the same card on the other image server (they mirror each other), for when one is down
 TCG.altSrc = u => {
@@ -104,6 +107,7 @@ TCG.apply = (ch, note) => {
 
 // ---------- earning Battle Points ----------
 // called once per finished match (from noteHistory): online matches and matches vs Claudio
+TCG.streakBonus = (kind, n) => { const b = TCG.STREAK[kind]; return !b || n < 3 ? 0 : n < 5 ? b[0] : b[1]; };
 TCG.reward = async ({ id, won, cpu, level }) => {
 	if (!TCG.st) await TCG.load();
 	const st = TCG.st;
@@ -111,19 +115,35 @@ TCG.reward = async ({ id, won, cpu, level }) => {
 	const today = tcgToday();
 	let bp = 0, why = [], cpuSet = null;
 	const led = {}; // where BP came from, for the admin's Cards page
+	const kind = cpu ? (TCG.CPU[level] ? level : 'normal') : 'online';
+	const streak = { ...(st.streak || {}) }, run = won ? (streak[kind] || 0) + 1 : 0;
+	streak[kind] = run;
+	const extra = won ? TCG.streakBonus(kind, run) : 0;
+	let gotExtra = extra;
 	if (cpu) {
-		const [w, l] = TCG.CPU[level] || TCG.CPU.normal;
+		const [w, l] = TCG.CPU[kind];
 		const used = st.cpuDay === today ? st.cpuBP : 0;
-		const base = Math.max(0, Math.min(won ? w : l, TCG.CPU_DAY_CAP - used));
-		bp += base; why.push(base ? `${won ? 'win' : 'match'} vs Claudio` : 'Claudio daily limit reached');
+		const give = Math.max(0, Math.min((won ? w : l) + extra, TCG.CPU_DAY_CAP - used)); // the streak bonus counts toward the Claudio limit
+		const base = Math.min(give, won ? w : l); gotExtra = give - base;
+		bp += base; why.push(give ? `${won ? 'win' : 'match'} vs Claudio` : 'Claudio daily limit reached');
 		led.earnCpu = base;
-		cpuSet = { cpuDay: today, cpuBP: used + base };
+		cpuSet = { cpuDay: today, cpuBP: used + give };
 	} else { bp += won ? TCG.WIN : TCG.LOSS; why.push(won ? 'win' : 'match played'); led.earnBattle = bp; }
+	if (gotExtra) { bp += gotExtra; why.push(`🔥 ${run}-win streak`); led.earnStreak = gotExtra; }
 	const bonus = st.bonusDay !== today;
 	if (bonus) { bp += TCG.DAILY_BONUS; why.push('first match today'); led.earnBonus = TCG.DAILY_BONUS; }
-	TCG.apply({ inc: { bp, ...led }, set: { awarded: [id, ...st.awarded].slice(0, 100), ...(bonus ? { bonusDay: today } : {}), ...(cpuSet || {}) } },
+	TCG.apply({ inc: { bp, ...led }, set: { streak, awarded: [id, ...st.awarded].slice(0, 100), ...(bonus ? { bonusDay: today } : {}), ...(cpuSet || {}) } },
 		bp ? `🃏 +${bp} Battle Points (${why.join(' + ')})` : null);
 	return bp;
+};
+// the streak line under the packs: what you're on and what the next win adds
+TCG.streakHTML = () => {
+	const sk = (TCG.st && TCG.st.streak) || {}, name = { online: 'Friends', easy: 'Claudio easy', normal: 'Claudio normal', hard: 'Claudio hard' };
+	const on = Object.keys(TCG.STREAK).filter(k => sk[k] > 0);
+	const next = k => TCG.streakBonus(k, (sk[k] || 0) + 1);
+	const amt = k => `+${TCG.STREAK[k][0]} / +${TCG.STREAK[k][1]}`;
+	return `<div class="note tcgstreak">🔥 Win streaks give bonus BP: 3rd and 4th win in a row, then more from the 5th on (friends ${amt('online')}, Claudio easy ${amt('easy')}, normal ${amt('normal')}, hard ${amt('hard')} a win). A loss resets that streak.${
+		on.length ? '<br>' + on.map(k => `<b>${name[k]}: ${sk[k]} in a row</b> ${next(k) ? `(next win +${next(k)})` : `(${3 - sk[k]} more for a bonus)`}`).join(' · ') : ''}</div>`;
 };
 
 // ---------- the header button ----------
@@ -310,13 +330,13 @@ TCG.adminStats = data => {
 			const v = TCG.sellValue(c); value += v * n; spare += v * (n - 1);
 			if (!best || TCG.rank(c.t) > TCG.rank(best.t)) best = c;
 		}
-		const earned = ['earnBattle', 'earnCpu', 'earnBonus', 'earnGift', 'earnSell'].reduce((a, k) => a + (st[k] || 0), 0);
+		const earned = ['earnBattle', 'earnCpu', 'earnStreak', 'earnBonus', 'earnGift', 'earnSell'].reduce((a, k) => a + (st[k] || 0), 0);
 		return { uid: p.uid, name: p.name, st, total, unique, value, spare, best, earned, spent: st.spentPacks || 0 };
 	});
 	const sum = k => rows.reduce((a, r) => a + (typeof k === 'function' ? k(r) : r.st[k] || 0), 0);
 	const g = {
 		players: rows.length, bp: sum('bp'), opened: sum('opened'), free: sum('freePacks'), value: sum(r => r.value), spare: sum(r => r.spare),
-		earn: { battle: sum('earnBattle'), cpu: sum('earnCpu'), bonus: sum('earnBonus'), gift: sum('earnGift'), sell: sum('earnSell') },
+		earn: { battle: sum('earnBattle'), cpu: sum('earnCpu'), streak: sum('earnStreak'), bonus: sum('earnBonus'), gift: sum('earnGift'), sell: sum('earnSell') },
 		spent: sum('spentPacks'),
 		since: rows.map(r => r.st.ledSince).filter(Boolean).sort()[0] || null,
 		trades: { done: data.trades.filter(t => t.status === 'done' || t.status === 'accepted').length, open: data.trades.filter(t => t.status === 'open').length, all: data.trades.length },
@@ -344,7 +364,7 @@ TCG.adminHTML = (data, nameOf) => {
 			<div><b>${g.trades.done}</b><span>trades done${g.trades.open ? ` · ${g.trades.open} open` : ''}</span></div>
 		</div>
 		<h4>Where BP came from</h4>
-		<div class="tcgadmbar">${[['battle', 'Friend matches'], ['cpu', 'Claudio'], ['bonus', 'First match of the day'], ['gift', 'Starter gift'], ['sell', 'Selling cards']].map(([k, l]) => `<div><span>${l}</span><b>${n(g.earn[k])}</b><i style="width:${g.earned ? 100 * g.earn[k] / g.earned : 0}%"></i><em>${pct(g.earn[k], g.earned)}</em></div>`).join('')}</div>
+		<div class="tcgadmbar">${[['battle', 'Friend matches'], ['cpu', 'Claudio'], ['streak', 'Win streaks'], ['bonus', 'First match of the day'], ['gift', 'Starter gift'], ['sell', 'Selling cards']].map(([k, l]) => `<div><span>${l}</span><b>${n(g.earn[k])}</b><i style="width:${g.earned ? 100 * g.earn[k] / g.earned : 0}%"></i><em>${pct(g.earn[k], g.earned)}</em></div>`).join('')}</div>
 		<div class="note">Earned ${n(g.earned)} BP · spent ${n(g.spent)} BP on packs (${pct(g.spent, g.earned)} of what came in).</div>
 		${tip.length ? `<h4>Balance</h4>${tip.map(t => `<div class="note">• ${e(t)}</div>`).join('')}` : ''}
 		<h4>Players</h4>
@@ -355,7 +375,7 @@ TCG.adminHTML = (data, nameOf) => {
 		${denied ? `<div class="note">Couldn't read ${denied} collection${denied === 1 ? '' : 's'} (database rules).</div>` : ''}
 		${best.length ? `<h4>Top pulls</h4><div class="tcgadmbest">${best.map(({ r, c }) => `<figure><img src="${e(c.img)}" alt="${e(c.n)}" loading="lazy"><figcaption>${e(c.n)}<br><span class="note">${e(nameOf(r.name, r.uid))} · ${TCG.sellValue(c)} BP</span></figcaption></figure>`).join('')}</div>` : ''}
 		<h4>Rates now</h4>
-		<div class="note">Pack ${TCG.PACK_PRICE} BP · friend match ${TCG.WIN} win / ${TCG.LOSS} loss · first match of the day +${TCG.DAILY_BONUS} · Claudio ${Object.entries(TCG.CPU).map(([k, [w, l]]) => `${k} ${w}/${l}`).join(', ')} (up to ${TCG.CPU_DAY_CAP} a day) · free pack daily · starter ${TCG.STARTER}.</div>`;
+		<div class="note">Pack ${TCG.PACK_PRICE} BP · friend match ${TCG.WIN} win / ${TCG.LOSS} loss · first match of the day +${TCG.DAILY_BONUS} · Claudio ${Object.entries(TCG.CPU).map(([k, [w, l]]) => `${k} ${w}/${l}`).join(', ')} (up to ${TCG.CPU_DAY_CAP} a day) · streak bonus (wins 3–4 / 5+): ${Object.entries(TCG.STREAK).map(([k, [a, b]]) => `${k} +${a}/+${b}`).join(', ')} · free pack daily · starter ${TCG.STARTER}.</div>`;
 };
 
 // ---------- what the group sees ----------
@@ -421,7 +441,7 @@ TCG.draw = async () => {
 			${free ? '<span class="tcgfree">🎁 Free pack ready: pick any set</span>' : ''}</div>
 		${TCG.test() ? `<div class="tcgtest"><b>Test collection</b> · preview link only, unlimited free packs. Your real collection, BP and the group's Cards tab aren't touched. <button id="tcgReset">Empty test collection</button></div>` : ''}
 		<div class="tcgbody">${body}</div>
-		<div class="note tcgfoot">Win matches for Battle Points: ${TCG.WIN} a win, ${TCG.LOSS} a loss online; vs Claudio ${Object.entries(TCG.CPU).map(([k, [w]]) => `${k} ${w}`).join(', ')} a win (${TCG.CPU_DAY_CAP} a day max), +${TCG.DAILY_BONUS} for your first match each day. A pack is ${TCG.PACK_PRICE} BP, and you get one free a day (up to 5 saved).</div>`;
+		<div class="note tcgfoot">Win matches for Battle Points: ${TCG.WIN} a win, ${TCG.LOSS} a loss online; vs Claudio ${Object.entries(TCG.CPU).map(([k, [w]]) => `${k} ${w}`).join(', ')} a win (${TCG.CPU_DAY_CAP} a day max), +${TCG.DAILY_BONUS} for your first match each day. A pack is ${TCG.PACK_PRICE} BP, and you get one free a day (up to 5 saved).</div>${TCG.streakHTML()}`;
 	card.querySelector('.tcgbody').scrollTop = keepScroll;
 	const q = s => card.querySelectorAll(s);
 	card.querySelector('#tcgClose').onclick = TCG.close;
@@ -772,6 +792,7 @@ if (typeof document !== 'undefined') (function () {
 .tcgfree { margin-left: auto; font-size: 13px; color: #f8d030; }
 .tcgbody { flex: 1; overflow-y: auto; overflow-x: hidden; padding-right: 4px; }
 .tcgfoot { margin-top: 6px; }
+.tcgstreak { margin-top: 4px; }
 .tcgtest { background: rgba(248,208,48,.12); border: 1px solid rgba(248,208,48,.5); border-radius: 10px; padding: 6px 10px; margin-bottom: 8px; font-size: 13px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .tcgtest button { padding: 3px 10px; font-size: 12px; margin-left: auto; }
 .tcgsearch { width: 100%; margin-bottom: 6px; }
