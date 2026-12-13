@@ -266,8 +266,8 @@ balance. Earned and spent are counted from December 12, 2026; balances and cards
 when you open several, they're cut together. If there's a hit inside (ex, V or rarer) the pack glows gold while you cut,
 rainbow for the rarest, and light bursts out when it opens. Cards come face up one at a time with their rarity marks
 (◆ for commons up to ◆◆◆◆, ★ to ★★★ for hits, 👑 for the chase cards) and NEW on cards you didn't have: swipe the card
-away (or tap) for the next. **Peek:** drag the card slowly and the stack tilts to show the edges of the cards
-behind it: silver for ordinary cards, gold for hits, rainbow for secret rares, red-green-blue for the 👑 cards. Let go
+away (or tap) for the next. **Peek:** drag the card slowly and the stack tilts to show the edges of the real cards
+behind it (their actual borders and art), with a foil shine and a soft glow on hits. Let go
 and it springs back; flick it to send the card away. A hit gets its moment: the background turns iridescent, the card spins round, a flash and
 twinkles. The results show your best pulls, then each pack.
 There's music while you open packs (calm on the pack, the full band once it's cut), and each kind of hit has its own

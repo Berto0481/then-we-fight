@@ -369,7 +369,7 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 		const left = order.length - j - 1;
 		clearTimeout(calmTimer); rareBg.className = 'tcgrare';
 		stage.innerHTML = `<div class="tcgreveal">
-			<div class="tcgpile"><div class="tcgstack">${pack.slice(i + 1).slice(0, 14).map((b, m) => `<i class="tcgedge e-${edgeOf(b)}" style="--z:${m + 1}"></i>`).join('')}
+			<div class="tcgpile"><div class="tcgstack">${pack.slice(i + 1).slice(0, 14).map((b, m) => `<i class="tcgedge e-${edgeOf(b)}" style="--z:${m + 1};background-image:url('${tcgEsc(b.img).replace(/'/g, '%27')}')"></i>`).join('')}
 				<div class="tcgflip up t${c.t} ${hit ? 'hit' : ''} ${j === 0 ? 'rise' : 'settle'}" tabindex="0" role="button" aria-label="${tcgEsc(c.n)}: next card">
 					<div class="tcgfront ${holo ? 'holo' : ''}"><img src="${tcgEsc(TCG.big(c.img))}" alt="${tcgEsc(c.n)}" draggable="false"><i class="tcgsheen"></i></div>
 					<div class="tcgback"></div>
@@ -445,9 +445,9 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 				const dx = e.clientX - d.x, dy = e.clientY - d.y, now = performance.now();
 				d.vx = (e.clientX - d.lx) / Math.max(1, now - d.lt); d.lx = e.clientX; d.lt = now;
 				if (Math.abs(dx) > 6) f.dataset.dragged = '1';
-				const peek = Math.max(-42, Math.min(42, dx * 0.32)), peekx = Math.max(-18, Math.min(18, -dy * 0.15));
+				const peek = Math.max(-52, Math.min(52, dx * 0.42)), peekx = Math.max(-18, Math.min(18, -dy * 0.15));
 				stack.style.setProperty('--peek', peek.toFixed(1) + 'deg'); stack.style.setProperty('--peekx', peekx.toFixed(1) + 'deg');
-				f.style.setProperty('--x', (dx * 0.35) + 'px'); f.style.setProperty('--rot', '0deg');
+				f.style.setProperty('--x', '0px'); f.style.setProperty('--rot', '0deg');
 				return;
 			}
 			if (busy || TCG.reduced()) return;
@@ -583,12 +583,15 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 .tcgpile { position: relative; perspective: 1100px; }
 .tcgstack { position: relative; z-index: 1; transform-style: preserve-3d; transform: rotateY(var(--peek, 0deg)) rotateX(var(--peekx, 0deg)); transition: transform .45s cubic-bezier(.2,.9,.3,1.25); }
 .tcgstack.peeking { transition: transform .06s linear; }
-.tcgedge { position: absolute; inset: 0; border-radius: 14px; transform: translateZ(calc(var(--z) * -7px)); border: 1px solid rgba(40,50,90,.22); box-shadow: 0 4px 10px rgba(30,40,90,.18); }
-.tcgedge.e-plain { background: linear-gradient(90deg, #fbfbfd, #d5d8e2 50%, #f2f3f7); }
-.tcgedge.e-holo { background: linear-gradient(180deg, #dfe9ff, #ffe0f5 30%, #dcfff0 60%, #e9e2ff); }
-.tcgedge.e-gold { background: linear-gradient(180deg, #fff6c2, #ffcc2e 25%, #fff3b8 50%, #e8ad12 75%, #fff1a8); box-shadow: 0 0 10px 2px rgba(255,200,40,.75); border-color: rgba(200,140,0,.5); }
-.tcgedge.e-rainbow { background: linear-gradient(180deg, #ff6b8a, #ffd36e 22%, #7cf0a5 44%, #7cc8ff 66%, #c58bff 88%, #ff6b8a); box-shadow: 0 0 12px 3px rgba(255,140,220,.7); border-color: rgba(255,255,255,.6); }
-.tcgedge.e-rgb { background: linear-gradient(180deg, #ff2a40, #ff7a2a 18%, #2aff66 40%, #2a9cff 62%, #3a3aff 80%, #ff2a40); box-shadow: 0 0 16px 5px rgba(255,255,255,.85), 0 0 28px 8px rgba(255,60,80,.5); border-color: #fff; }
+.tcgedge { position: absolute; inset: 0; border-radius: 14px; transform: translateZ(calc(var(--z) * -9px)); background: #e9ebf2 center / 100% 100% no-repeat; box-shadow: 0 0 0 1px rgba(40,50,90,.18), 0 3px 8px rgba(30,40,90,.18); }
+.tcgedge::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+.tcgedge.e-holo::after { background: linear-gradient(115deg, rgba(160,200,255,.35), rgba(255,170,235,.35) 35%, rgba(170,255,215,.35) 65%, rgba(210,180,255,.35)); mix-blend-mode: screen; }
+.tcgedge.e-gold { box-shadow: 0 0 0 1px rgba(200,140,0,.5), 0 0 9px 2px rgba(255,200,40,.6); }
+.tcgedge.e-gold::after { background: linear-gradient(115deg, rgba(255,240,160,.35), rgba(255,200,60,.2) 50%, rgba(255,250,200,.35)); mix-blend-mode: screen; }
+.tcgedge.e-rainbow { box-shadow: 0 0 0 1px rgba(255,255,255,.7), 0 0 11px 3px rgba(255,140,220,.6); }
+.tcgedge.e-rainbow::after { background: linear-gradient(115deg, rgba(255,107,138,.35), rgba(255,211,110,.35) 25%, rgba(124,240,165,.35) 50%, rgba(124,200,255,.35) 75%, rgba(197,139,255,.35)); mix-blend-mode: screen; }
+.tcgedge.e-rgb { box-shadow: 0 0 0 1px #fff, 0 0 14px 4px rgba(255,255,255,.8), 0 0 24px 7px rgba(255,60,80,.45); }
+.tcgedge.e-rgb::after { background: linear-gradient(180deg, rgba(255,42,64,.4), rgba(42,255,102,.4) 50%, rgba(42,156,255,.4)); mix-blend-mode: screen; }
 .tcgpeekhint { opacity: .8; }
 .tcgpile .tcgflip { z-index: 1; transform: translateX(var(--x, 0)) rotate(var(--rot, 0deg)) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .25s ease; touch-action: none; transform-style: preserve-3d; perspective: none; }
 .tcgpile .tcgflip.drag { transition: none; }
