@@ -6,6 +6,7 @@
 'use strict';
 
 const CARE = { BUILD: '__BUILD__', latest: null, errors: [], autoSent: 0, sentKeys: new Set() };
+CARE.NEWS_KEY = /--/.test(location.hostname) ? 'dr-news-seen-preview' : 'dr-news-seen';
 const careEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 // ---------- what's new (newest first; ids are dates, keep them increasing) ----------
@@ -46,8 +47,13 @@ CARE.showUpdate = () => {
 	bar.querySelector('#updGo').onclick = () => location.reload();
 	bar.querySelector('#updLater').onclick = () => { bar.remove(); CARE.snoozed = Date.now(); };
 };
-setInterval(() => { if (!CARE.snoozed || Date.now() - CARE.snoozed > 30 * 60e3) CARE.check(); }, 5 * 60e3);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !CARE.snoozed) CARE.check(); });
+// check every 2 minutes, and whenever the player comes back to the page: a tab switch (visibilitychange) or,
+// for the installed app and side-by-side windows, the window getting focus again (that doesn't change visibility)
+CARE.lastCheck = 0;
+CARE.recheck = () => { if (CARE.snoozed || Date.now() - CARE.lastCheck < 30e3) return; CARE.lastCheck = Date.now(); CARE.check(); };
+setInterval(() => { if (!CARE.snoozed || Date.now() - CARE.snoozed > 30 * 60e3) { CARE.snoozed = 0; CARE.lastCheck = Date.now(); CARE.check(); } }, 2 * 60e3);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') CARE.recheck(); });
+window.addEventListener('focus', CARE.recheck);
 setTimeout(CARE.check, 15e3);
 
 // ---------- 2. errors and problem reports ----------
@@ -116,10 +122,10 @@ CARE.reportDialog = () => {
 
 // ---------- 3. what's new ----------
 CARE.newsDialog = (all = false) => {
-	const seen = localStorage.getItem('dr-news-seen') || '';
+	const seen = localStorage.getItem(CARE.NEWS_KEY) || '';
 	const list = all ? CARE.NEWS : CARE.NEWS.filter(n => n.id > seen);
 	if (!list.length) return;
-	localStorage.setItem('dr-news-seen', CARE.NEWS[0].id);
+	localStorage.setItem(CARE.NEWS_KEY, CARE.NEWS[0].id);
 	const box = document.createElement('div');
 	box.className = 'modal newsm';
 	box.innerHTML = `<div class="panel modal-card" role="dialog" aria-label="What's new"><h2 style="margin:0 0 6px">✨ What's new</h2>
@@ -132,8 +138,8 @@ CARE.newsDialog = (all = false) => {
 };
 // after sign-in: new players don't get a list of changes (everything is new to them)
 CARE.afterSignIn = () => {
-	const seen = localStorage.getItem('dr-news-seen');
+	const seen = localStorage.getItem(CARE.NEWS_KEY);
 	const created = ACCOUNT.profile && ACCOUNT.profile.created;
-	if (!seen && created && Date.now() - created < 3 * 864e5) { localStorage.setItem('dr-news-seen', CARE.NEWS[0].id); return; }
+	if (!seen && created && Date.now() - created < 3 * 864e5) { localStorage.setItem(CARE.NEWS_KEY, CARE.NEWS[0].id); return; }
 	if (!CARE.inGame()) setTimeout(() => CARE.newsDialog(), 1200);
 };

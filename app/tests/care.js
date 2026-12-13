@@ -51,6 +51,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 		ok(/Refresh to get/.test(await page.textContent('#updBar')), 'it says to refresh');
 		await page.click('#updLater');
 		ok(!(await page.$('#updBar')), '"Later" hides it');
+		// coming back to the window (focus, as in the installed app) checks again once it's not snoozed
+		await page.evaluate(() => { CARE.snoozed = 0; CARE.lastCheck = 0; window.dispatchEvent(new Event('focus')); });
+		await page.waitForTimeout(300);
+		ok(!!(await page.$('#updBar')), 'coming back to the window checks for an update');
+		await page.click('#updLater');
+		ok(await page.evaluate(() => CARE.NEWS_KEY) === 'dr-news-seen', 'the live site uses the shared "seen" note (the preview link keeps its own)');
 
 		// 2. reports
 		await page.evaluate(() => { CARE.errors = []; CARE.sentKeys.clear(); CARE.autoSent = 0; });
