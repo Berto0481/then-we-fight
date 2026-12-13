@@ -294,6 +294,13 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			out.poops = card().querySelectorAll('.petpoop').length === 2;
 			card().querySelector('[data-act="bath"]').click(); await new Promise(r => setTimeout(r, 2200));
 			out.bath = PET.st.poops === 0 && PET.st.hyg === 100;
+			// nearly full (97%) still takes a top-up; only a full bar says no
+			PET.st.food = 97; card().querySelector('[data-berry="0"]').click(); await new Promise(r => setTimeout(r, 600));
+			const topped = PET.st.food === 100;
+			card().querySelector('[data-berry="0"]').click(); await new Promise(r => setTimeout(r, 300));
+			const fullNow = /is full/.test(card().querySelector('.petmsg').textContent) && PET.st.food === 100;
+			PET.st.poops = 0; PET.st.hyg = 97; card().querySelector('[data-act="bath"]').click(); await new Promise(r => setTimeout(r, 2200));
+			out.topUp = topped && fullNow && PET.st.hyg === 100;
 			card().querySelector('[data-act="light"]').click();
 			card().querySelector('[data-berry="0"]').click();
 			out.asleep = PET.st.sleeping && /asleep/.test(card().querySelector('.petmsg').textContent);

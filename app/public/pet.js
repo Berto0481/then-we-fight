@@ -18,6 +18,8 @@ const PET = {
 	FRIEND_GAP: 10 * 60e3,                             // how often you can pet the same friend's Pokémon
 	st: null, box: null, game: null, saveTimer: null,
 };
+// a bar counts as full only when it looks full: anything short of it can be topped up
+PET.FULL = 99.5;
 PET.clamp = v => Math.max(0, Math.min(100, v));
 PET.fresh = (s, now = Date.now()) => ({ s, food: 80, joy: 80, energy: 80, hyg: 100, poops: 0, weight: 0, sleeping: false, t: now, poopT: now,
 	bond: 0, bondDay: '', bondToday: 0, berryKnown: false, hi: { ball: 0, react: 0, bag: 0 }, seenHearts: null, petT: 0, saved: 0 });
@@ -244,7 +246,7 @@ PET.caress = ev => {
 PET.feed = (i, btn) => {
 	const st = PET.st;
 	if (!PET.awake()) return;
-	if (st.food >= 95) { PET.anim('shake', 600); PET.say(`${st.n} is full!`); return; }
+	if (st.food >= PET.FULL) { PET.anim('shake', 600); PET.say(`${st.n} is full!`); return; }
 	const fav = PET.favBerry(st.s) === i, b = PET.BERRIES[i];
 	PET.fly(btn);
 	setTimeout(() => {
@@ -262,7 +264,7 @@ PET.feed = (i, btn) => {
 PET.candy = btn => {
 	const st = PET.st;
 	if (!PET.awake()) return;
-	if (st.food >= 95) { PET.anim('shake', 600); PET.say(`${st.n} is full!`); return; }
+	if (st.food >= PET.FULL) { PET.anim('shake', 600); PET.say(`${st.n} is full!`); return; }
 	PET.fly(btn, '🍬');
 	setTimeout(() => {
 		PET.anim('eat', 1200);
@@ -287,7 +289,7 @@ PET.fly = (btn, emoji) => {
 PET.bath = () => {
 	const st = PET.st;
 	if (!PET.awake()) return;
-	if (!st.poops && st.hyg >= 95) { PET.say(`${st.n} is already squeaky clean.`); return; }
+	if (!st.poops && st.hyg >= PET.FULL) { PET.say(`${st.n} is already squeaky clean.`); return; }
 	const layer = PET.box.querySelector('.petlayer');
 	layer.innerHTML = Array.from({ length: 18 }, () => `<i class="bubble" style="left:${20 + Math.random() * 60}%;bottom:${8 + Math.random() * 40}%;animation-delay:${Math.random() * 0.9}s;--sz:${14 + Math.random() * 26}px"></i>`).join('');
 	PET.anim('wiggle', 1800);
