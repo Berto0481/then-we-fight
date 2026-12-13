@@ -1,0 +1,52 @@
+// The home screen (two ways to play, no seats or draft log) and the ⌂ Home button, which leaves a draft or a
+// battle for the home screen and keeps a Claudio match (and a hosted room) resumable from there.
+'use strict';
+const { chromium } = require('playwright');
+const http = require('http'), fs = require('fs'), path = require('path');
+const PUB = path.join(__dirname, '../public'), PORT = 8131;
+let failures = 0;
+const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if (!cond) failures++; };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.gif': 'image/gif' };
+const server = http.createServer((req, res) => { const rel = decodeURIComponent(req.url.split('?')[0]).replace(/^\/+/, '') || 'index.html'; const file = path.join(PUB, rel);
+	if (!file.startsWith(PUB) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end(); }
+	res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' }); fs.createReadStream(file).pipe(res); }).listen(PORT);
+(async () => {
+	const b = await chromium.launch();
+	const errors = [];
+	try {
+		const page = await b.newPage({ viewport: { width: 1400, height: 900 } });
+		await page.addInitScript(() => { window.ATWF_NO_AUTH = true; localStorage.setItem('dr-name', 'Ash'); });
+		await page.route(/gstatic\.com\/firebasejs|pages\.dev|pokemonshowdown|pokemontcg|scrydex|githubusercontent/, r => r.fulfill({ status: 404, body: '' }));
+		page.on('pageerror', e => errors.push(String(e)));
+		page.on('dialog', d => d.accept());
+		await page.goto(`http://localhost:${PORT}/`);
+		await page.waitForFunction(() => typeof MODE !== 'undefined' && MODE === 'menu' && document.querySelector('.homegrid'), null, { timeout: 30000 });
+		const home = await page.evaluate(() => ({
+			cards: [...document.querySelectorAll('.homecard .hometitle')].map(h => h.textContent.trim()),
+			noSeats: getComputedStyle($('team0')).display === 'none' && getComputedStyle($('team1')).display === 'none' && !/Seat/.test(document.querySelector('main').innerText),
+			noLog: document.querySelector('.logwrap').style.display === 'none',
+			noHome: getComputedStyle($('homeBtn')).display === 'none',
+		}));
+		ok(home.cards.join('|') === 'Draft with a friend|Play vs Claudio' && home.noSeats && home.noLog && home.noHome, `home screen: two cards, no seats or draft log, no Home button (${JSON.stringify(home)})`);
+		await page.fill('#menuName', 'Ash');
+		await page.click('[data-homelvl="hard"]');
+		ok(await page.evaluate(() => CPU.level === 'hard' && /calcs/.test(document.querySelector('.homelvlnote').textContent)), 'pick Claudio\'s level on the home screen');
+		await page.click('#cpuBtn');
+		await page.waitForFunction(() => MODE === 'cpu' && S.phase === 'lobby');
+		ok(await page.evaluate(() => getComputedStyle($('homeBtn')).display !== 'none' && getComputedStyle($('team0')).display !== 'none' && !document.querySelector('main').classList.contains('home')), 'in a draft: the seats are back and ⌂ Home shows');
+		await page.evaluate(() => { LOCAL.act('start', {}, 0); localRefresh(); });
+		await page.waitForTimeout(400);
+		await page.click('#homeBtn');
+		await page.waitForFunction(() => MODE === 'menu');
+		await page.waitForTimeout(200);
+		const back = await page.evaluate(() => ({ resume: !!document.querySelector('#cpuResume'), txt: (document.querySelector('.cpuresume') || {}).textContent || '' }));
+		ok(back.resume && /Hard/.test(back.txt) && /draft in progress/.test(back.txt), 'Home from a Claudio draft: back on the home screen, and the match can be resumed');
+		await page.click('#cpuResume');
+		await page.waitForFunction(() => MODE === 'cpu' && S.phase === 'drafting');
+		ok(true, 'Resume picks the draft up again');
+		ok(!errors.length, 'no page errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
+	} catch (e) { ok(false, 'crashed: ' + e.message); }
+	await b.close(); server.close();
+	console.log(failures ? `\n${failures} failed` : '\nall passed');
+	process.exit(failures ? 1 : 0);
+})();

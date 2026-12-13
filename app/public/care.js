@@ -11,6 +11,10 @@ const careEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '
 
 // ---------- what's new (newest first; ids are dates, keep them increasing) ----------
 CARE.NEWS = [
+	{ id: '2026-12-12d', items: [
+		'<b>New home screen</b>: two clear ways to play, with a friend (host, join or pick an open room) or vs Claudio (choose his level right there).',
+		'<b>⌂ Home</b> at the top, during a draft or a battle: back to the home screen any time. A match vs Claudio stays there to resume, and so does a room you host.',
+	] },
 	{ id: '2026-12-12c', items: [
 		'<b>Win streaks</b> 🔥: from your 3rd win in a row you get bonus Battle Points, and more from the 5th on: friend matches +25 / +50, Claudio easy +5 / +15, normal +15 / +30, hard +25 / +50. Friends and each Claudio level keep their own streak; a loss resets it. Your streaks show under the packs.',
 		'<b>Forfeits</b>: losing a match you forfeited a game in gives no Battle Points (not even the first-match bonus) and ends your streak. Leaving a Claudio match unfinished ends that level\'s streak too.',

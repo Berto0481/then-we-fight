@@ -90,6 +90,40 @@ header button { border-color: var(--headerline); box-shadow: 0 3px 0 var(--heade
 main { display: grid; grid-template-columns: 1fr minmax(380px, 1.7fr) 1fr; gap: 14px; padding: 16px 22px; max-width: 1240px; margin: 0 auto; }
 @media (max-width: 1050px) { main { grid-template-columns: 1fr; } .stage { order: -1; } header { flex-wrap: wrap; } }
 
+/* home screen: two ways to play, the scene shows around them */
+main.home { grid-template-columns: 1fr; max-width: 1000px; padding-top: 28px; }
+main.home .team { display: none; }
+main.home #stage { background: none; border: 0; box-shadow: none; padding: 0; }
+.hometop { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 4px 14px; text-align: left; }
+.hometop .sub { color: #fff; text-shadow: 1px 1px 0 rgba(0,0,0,.55); font-weight: 700; }
+.homehi { font-size: 30px; color: #fff; text-shadow: 3px 3px 0 var(--headerline); line-height: 1.15; }
+.homegrid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 16px; align-items: start; }
+.homegrid.joining { grid-template-columns: minmax(0, 560px); justify-content: center; }
+.homecard { text-align: left; display: flex; flex-direction: column; gap: 10px; padding: 20px 22px; }
+.homecard.friend { border-top: 8px solid var(--p1); }
+.homecard.claudio { border-top: 8px solid var(--p2); }
+.hometitle { font-size: 19px; display: flex; align-items: center; gap: 8px; }
+.hdot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--frame); flex: none; }
+.homebig { font-size: 20px; padding: 14px 20px; width: 100%; }
+.homeresume { width: 100%; font-size: 13px; }
+.homeor { display: flex; align-items: center; gap: 10px; color: var(--dim); font: 400 12px 'Silkscreen', Nunito, sans-serif; margin-top: 4px; }
+.homeor::before, .homeor::after { content: ''; flex: 1; border-top: 2px dashed var(--frame-in); }
+.homejoin { display: flex; gap: 8px; }
+.homejoin input { flex: 1; min-width: 0; text-align: center; font-size: 18px; letter-spacing: .2em; text-transform: uppercase; }
+.homecard .openrooms { max-width: none; margin: 6px 0 0; }
+.homecpu { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 10px; }
+.homecpu .cpt { height: 84px; image-rendering: pixelated; }
+.homecpu .cpm { height: 56px; image-rendering: pixelated; align-self: end; }
+.homelvls { display: flex; gap: 8px; }
+.homelvls .chip { flex: 1; font-size: 14px; padding: 8px 6px; }
+.homelvlnote { min-height: 1.5em; }
+.homecard .cpubtn { margin-top: 0; }
+.homecard .cpuresume { margin: 0; max-width: none; }
+.homelink { font-size: 13px; padding: 6px 12px; }
+.homecard .homelink { align-self: center; }
+.homefoot { display: flex; justify-content: center; gap: 8px; margin-top: 14px; }
+@media (max-width: 760px) { .homegrid { grid-template-columns: 1fr; } .homehi { font-size: 24px; } main.home { padding-top: 16px; } }
+
 /* party panels */
 .team h2 { font-size: 20px; display: flex; align-items: center; gap: 8px; }
 .team .dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--frame); }
@@ -547,6 +581,7 @@ header, main, #builder, #battle, .logwrap, .credits, .modal-card, .toast { zoom:
 	<span class="spacer"></span>
 	<span class="pill" id="mePill"></span>
 	<button id="themeBtn" title="Switch between day and night">☾ Night</button>
+	<button id="homeBtn" title="Back to the home screen">⌂ Home</button>
 	<button class="danger" id="resetBtn" title="Clears both teams and puts every Pokémon back in the pool">New draft</button>
 </header>
 <main>
@@ -810,6 +845,10 @@ function render() {
 		: MODE === 'guest' ? `Room <b>${esc(NET.code)}</b>, ${NET.status === 'connected' ? '<span style="color:var(--good)">connected</span>' : esc(NET.status || 'connecting…')}`
 		: seat === null ? 'Spectating' : `You: <b>${esc(S.players[seat].name)}</b>`;
 	$('resetBtn').style.display = seat === null || MODE === 'menu' ? 'none' : '';
+	$('homeBtn').style.display = MODE === 'menu' ? 'none' : '';
+	// the home screen is its own layout: no seats, no draft log
+	document.querySelector('main').classList.toggle('home', MODE === 'menu');
+	document.querySelector('.logwrap').style.display = MODE === 'menu' ? 'none' : '';
 	// on the home screen nothing is set up yet: no mode, pool or room to show
 	for (const id of ['roundPill', 'poolPill', 'mePill']) if (MODE === 'menu') $(id).style.display = 'none'; else if (id !== 'poolPill') $(id).style.display = '';
 
@@ -1205,6 +1244,7 @@ function bindStage(seat) {
 	if ($('toBattle')) $('toBattle').onclick = () => openBattle();
 }
 
+$('homeBtn').onclick = () => goHome();
 $('resetBtn').onclick = () => {
 	if (confirm('Start a new draft? Both teams are cleared and new Pokémon are rolled.')) act('reset');
 };
@@ -1413,12 +1453,24 @@ function connectToHost() {
 		if ((MODE === 'guest' || MODE === 'watch') && !NET.denied) { NET.lost = true; updateNetBanner(); setStatus('Lost the host. Reconnecting…'); setTimeout(connectToHost, 3000); }
 	});
 }
-function leaveOnline() {
+function goHome() {
+	if (MODE === 'menu') return;
+	const msg = MODE === 'host' ? (NET.friend ? 'Go to the home screen? Your friend is disconnected. You can resume the room from the home screen.' : null)
+		: MODE === 'guest' ? 'Leave this room and go to the home screen? You can join again with the code.'
+		: null;
+	if (msg && !confirm(msg)) return;
+	if (typeof BT !== 'undefined' && BT.open) closeBattle();
+	if (typeof BUILD !== 'undefined' && BUILD) closeBuilder();
+	document.querySelectorAll('.modal').forEach(m => m.remove());
+	leaveOnline(true);
+	window.scrollTo(0, 0);
+}
+function leaveOnline(keep = false) {
 	try { NET.conn && NET.conn.close(); } catch {}
 	try { NET.peer && NET.peer.destroy(); } catch {}
-	if (MODE === 'host') { localStorage.removeItem('dr-host'); if (typeof GROUP !== 'undefined') GROUP.leaveRoom(); }
+	if (MODE === 'host') { if (!keep) localStorage.removeItem('dr-host'); if (typeof GROUP !== 'undefined') GROUP.leaveRoom(); }
 	if (MODE === 'guest') localStorage.removeItem('dr-guest');
-	if (MODE === 'cpu' && typeof CPU !== 'undefined') { CPU.stop(); CPU.clearSave(); hbReset(); }
+	if (MODE === 'cpu' && typeof CPU !== 'undefined') { CPU.stop(); if (!keep) CPU.clearSave(); hbReset(); }
 	NET = { peer: null, conn: null, code: '', friend: false, status: '' };
 	history.replaceState(null, '', queryWith());
 	showMenu();
@@ -1473,30 +1525,39 @@ function menuHTML() {
 	let saved = null;
 	try { saved = JSON.parse(localStorage.getItem('dr-host') || 'null'); } catch {}
 	const resumable = saved && saved.state && Date.now() - saved.at < 12 * 3600 * 1000 && saved.state.phase !== 'lobby';
-	return `<h2>${joinCode ? 'Join your friend\'s draft' : 'How do you want to play?'}</h2>
-		<div class="center" style="gap:10px">
-			${ACCOUNT.profile ? `<div class="sub">Playing as <b>${esc(ACCOUNT.profile.name)}</b></div>` : `<input id="menuName" placeholder="Your name" maxlength="20" value="${esc(myName)}" style="width:260px;text-align:center;font-size:17px">`}
+	const cpu = typeof CPU !== 'undefined', lvl = cpu ? CPU.level : 'normal';
+	const name = ACCOUNT.profile ? ACCOUNT.profile.name : '';
+	const hour = new Date().getHours(), hello = hour < 5 ? 'Up late' : hour < 12 ? 'Good morning' : hour < 19 ? 'Good afternoon' : 'Good evening';
+	const LEVEL_NOTE = { easy: 'Loose picks, goes for his hardest hit.', normal: 'Good picks, reads type matchups.', hard: 'Builds for synergy, runs damage calcs, bans smart.' };
+	return `<div class="hometop">
+			<div><h2 class="homehi">${name ? `${hello}, ${esc(name)}` : joinCode ? 'Join your friend\'s draft' : 'Ready to draft?'}</h2>
+			<div class="sub">Roll Pokémon, draft a team, then battle it out.</div></div>
+			${ACCOUNT.profile ? '' : `<input id="menuName" placeholder="Your name" maxlength="20" value="${esc(myName)}" style="width:220px;text-align:center;font-size:17px">`}
 		</div>
-		${joinCode ? '' : `<div class="center" style="padding:6px 0">
-			<button class="primary" id="hostBtn" style="font-size:19px;padding:14px 28px">Host online</button>
-			<div class="sub">Get a room code and send your friend the link.</div>
-			${resumable ? `<button id="resumeBtn">Resume room ${esc(saved.code)} (${saved.state.phase === 'done' ? 'teams and battles' : 'draft in progress'})</button>` : ''}
-		</div>`}
-		<div class="center" style="padding:6px 0">
-			<div class="seat-row"><input id="joinCode" placeholder="Room code" maxlength="5" value="${esc(joinCode.toUpperCase())}" style="width:150px;text-align:center;font-size:17px;letter-spacing:.15em;text-transform:uppercase">
-			<button ${joinCode ? 'class="primary"' : ''} id="joinBtn">Join</button></div>
-			<div class="sub">Your friend hosts, you type their code.</div>
+		<div class="homegrid${joinCode ? ' joining' : ''}">
+			<section class="panel homecard friend">
+				<h3 class="hometitle"><span class="hdot" style="background:var(--p1)"></span>Draft with a friend</h3>
+				${joinCode ? '' : `<button class="primary homebig" id="hostBtn">Host online</button>
+				<div class="note">You get a room code to send your friend.</div>
+				${resumable ? `<button id="resumeBtn" class="homeresume">↻ Resume room ${esc(saved.code)} · ${saved.state.phase === 'done' ? 'teams and battles' : 'draft in progress'}</button>` : ''}
+				<div class="homeor"><span>or join one</span></div>`}
+				<div class="homejoin"><input id="joinCode" placeholder="Room code" maxlength="5" aria-label="Room code" value="${esc(joinCode.toUpperCase())}">
+				<button ${joinCode ? 'class="primary"' : ''} id="joinBtn">Join</button></div>
+				${typeof GROUP !== 'undefined' && GROUP.on() ? `<div class="openrooms-slot">${GROUP.roomsHTML()}</div>` : ''}
+			</section>
+			${joinCode || !cpu ? '' : `<section class="panel homecard claudio">
+				<h3 class="hometitle"><span class="hdot" style="background:var(--p2)"></span>Play vs Claudio</h3>
+				<div class="homecpu"><img class="cpt" src="claudio/trainer@2x.png" alt="Claudio"><img class="cpm" src="claudio/missingno.gif" alt="">
+					<div class="note">No partner around? He drafts and battles on his own, and only sees what a real opponent would.</div></div>
+				${CPU.saved() ? `<div class="cpuresume"><div><b>Unfinished match</b><div class="note">${esc(CPU.savedSummary(CPU.saved()))}</div>
+					<div class="seat-row" style="justify-content:flex-start;margin-top:6px"><button class="primary" id="cpuResume">Resume</button><button id="cpuAbandon">Abandon</button></div></div></div>` : ''}
+				<div class="homelvls" role="radiogroup" aria-label="Claudio's level">${['easy', 'normal', 'hard'].map(l => `<button class="chip ${lvl === l ? 'on primary' : ''}" data-homelvl="${l}" role="radio" aria-checked="${lvl === l}">${l[0].toUpperCase() + l.slice(1)}</button>`).join('')}</div>
+				<div class="note homelvlnote">${LEVEL_NOTE[lvl]}</div>
+				<button id="cpuBtn" class="homebig cpubtn">⚔ Play vs Claudio</button>
+				${CPU.teams().length ? `<button id="cpuTeams" class="homelink">📁 My saved teams (${CPU.teams().length})</button>` : ''}
+			</section>`}
 		</div>
-		${joinCode ? '' : `<div class="center cpumenu" style="padding:6px 0">
-			${typeof CPU !== 'undefined' && CPU.saved() ? `<div class="cpuresume panel">
-				<img src="claudio/trainer@2x.png" alt="" class="cpt"><div><b>Unfinished match vs Claudio</b><div class="note">${esc(CPU.savedSummary(CPU.saved()))}</div>
-				<div class="seat-row" style="justify-content:flex-start;margin-top:6px"><button class="primary" id="cpuResume">Resume</button><button id="cpuAbandon">Abandon</button></div></div></div>` : ''}
-			<button id="cpuBtn" class="cpubtn">⚔ Play vs Claudio</button>
-			${typeof CPU !== 'undefined' && CPU.teams().length ? `<button id="cpuTeams" class="cpubtn" style="margin-left:6px">📁 My saved teams (${CPU.teams().length})</button>` : ''}
-			<div class="sub">No partner around? Draft and battle the computer. Easy, Normal or Hard.</div>
-		</div>`}
-		${typeof GROUP !== 'undefined' && GROUP.on() ? `<div class="openrooms-slot">${GROUP.roomsHTML()}</div>` : ''}
-		<div class="center" style="padding:4px 0">${ACCOUNT.profile ? '' : '<button id="testBtn" style="font-size:13px;padding:6px 12px">Test mode (one screen, you play both seats)</button> '}<button id="histBtn" style="font-size:13px;padding:6px 12px">Match history</button></div>`;
+		<div class="homefoot">${ACCOUNT.profile ? '' : '<button id="testBtn" class="homelink">Test mode (one screen, both seats)</button>'}<button id="histBtn" class="homelink">📜 Match history</button></div>`;
 }
 function roomBoxHTML() {
 	if (MODE === 'cpu') return `<div class="panel cpubox" style="background:var(--panel2);padding:12px 14px;text-align:center">
@@ -1541,6 +1602,7 @@ function bindMenu() {
 		if (CPU.saved() && !confirm('Start a new match vs Claudio? Your unfinished one will be abandoned.')) return;
 		CPU.start(n);
 	};
+	document.querySelectorAll('[data-homelvl]').forEach(b => b.onclick = () => { CPU.setLevel(b.dataset.homelvl); render(); });
 	if ($('cpuResume')) $('cpuResume').onclick = () => CPU.resume();
 	if ($('cpuTeams')) $('cpuTeams').onclick = () => CPU.teamsDialog();
 	if ($('cpuAbandon')) $('cpuAbandon').onclick = () => { CPU.clearSave(true); render(); };

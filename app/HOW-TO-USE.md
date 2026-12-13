@@ -10,6 +10,10 @@ Open **https://berto0481.github.io/then-we-fight/**
 2. Click **Copy invite link** and send it to your friend (or just tell them the code).
 3. Your friend opens the link, types their name and clicks **JOIN**. Done: draft away.
 
+The home screen has two cards: **Draft with a friend** (host, type a code, or pick one of the group's open rooms)
+and **Play vs Claudio** (pick his level and start). During a draft or a battle, **⌂ Home** at the top takes you back
+to the home screen: a match vs Claudio waits there with **Resume**, and so does a room you host (**Resume room**).
+
 - Your browser runs the draft, so **keep your tab open** until the draft ends.
 - Refreshing is fine: your friend rejoins automatically, and if *you* (the host) refresh,
   click **Resume room** and your friend reconnects on their own.
@@ -218,7 +222,7 @@ When both players have pressed it, the battle starts:
 Your server is still there as a backup: copy the paste below and use it in Fusion Showdown as before.
 
 ## Playing vs Claudio (the computer)
-No partner around? On the main menu press **⚔ Play vs Claudio**. Pick the draft mode and rules as usual, choose his
+No partner around? On the home screen, pick his level in the **Play vs Claudio** card and press **⚔ Play vs Claudio**. Pick the draft mode and rules as usual, choose his
 difficulty (**Easy**, **Normal** or **Hard**), then **Start draft**. He drafts at his own pace, builds his team with
 the same ✨ Recommend logic players have, bans in best of 3, and battles.
 - He plays fair: in the draft he only sees his own seat's view (your hidden picks stay hidden from him), and in battle
