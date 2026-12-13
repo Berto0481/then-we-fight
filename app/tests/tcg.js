@@ -370,6 +370,34 @@ const MOCK = ([uid, name]) => {
 			const f = document.querySelector('.tcgreveal .tcgflip');
 			return { n: /4 \/ 4/.test(document.querySelector('.tcgreveal').textContent), face: f.classList.contains('face') };
 		});
+		// peek: drag slowly and the stack tilts to show the edges of the cards behind (a hit's edge glows gold);
+		// letting go springs it back on the same card; a flick still sends the card away
+		await ash.evaluate(async () => {
+			document.querySelectorAll('.tcgopen').forEach(o => o.remove()); TCG.opening = false;
+			const sv = await TCG.loadSet('sv1'), ex = sv.find(c => c.t === '1'), c0 = sv.find(c => c.t === 'C');
+			TCG.makePack = () => [{ ...c0 }, { ...c0 }, { ...ex }];
+			TCG.openPacks('sv1', 1, false);
+			for (let i = 0; i < 40 && !document.querySelector('.tcgmain'); i++) await new Promise(r => setTimeout(r, 50));
+			document.querySelector('.tcgmain').click();
+			for (let i = 0; i < 60 && !document.querySelector('.tcgreveal'); i++) await new Promise(r => setTimeout(r, 50));
+			await new Promise(r => setTimeout(r, 600));
+		});
+		const fb2 = await ash.locator('.tcgreveal .tcgflip').boundingBox();
+		const edges = await ash.evaluate(() => [...document.querySelectorAll('.tcgedge')].map(e => e.className.replace('tcgedge ', '')));
+		await ash.mouse.move(fb2.x + fb2.width / 2, fb2.y + fb2.height / 2); await ash.mouse.down();
+		for (let i = 1; i <= 8; i++) { await ash.mouse.move(fb2.x + fb2.width / 2 + i * 10, fb2.y + fb2.height / 2); await ash.waitForTimeout(40); }
+		const peeking = await ash.evaluate(() => parseFloat(document.querySelector('.tcgstack').style.getPropertyValue('--peek')));
+		await ash.waitForTimeout(80); await ash.mouse.up(); await ash.waitForTimeout(150);
+		const after = await ash.evaluate(() => ({ same: /1 \/ 3/.test(document.querySelector('.tcgpos').textContent), peek: document.querySelector('.tcgstack').style.getPropertyValue('--peek') }));
+		const fb3 = await ash.locator('.tcgreveal .tcgflip').boundingBox();
+		await ash.mouse.move(fb3.x + fb3.width / 2, fb3.y + fb3.height / 2); await ash.mouse.down(); await ash.mouse.move(fb3.x + fb3.width / 2 - 90, fb3.y + fb3.height / 2, { steps: 2 }); await ash.mouse.up();
+		await ash.waitForTimeout(150);
+		const flicked = await ash.evaluate(() => /2 \/ 3/.test(document.querySelector('.tcgpos').textContent));
+		await ash.evaluate(() => { document.querySelector('.tcgskip').click(); document.querySelector('#tDone').click(); TCG.makePack = window.__mk; });
+		ok(edges.join() === 'e-plain,e-gold' && peeking > 15, `drag slowly: the stack tilts and shows the edges behind, the ex glowing gold (${edges.join()}, tilt ${peeking}°)`);
+		ok(after.same && after.peek === '0deg', 'let go: it springs back, still on the same card');
+		ok(flicked, 'a quick flick sends the card away');
+
 		// a real hit: an ex card spins round on its own, with a flash and the rare background
 		const hit2 = await ash.evaluate(async () => {
 			const sleep = ms => new Promise(r => setTimeout(r, ms));

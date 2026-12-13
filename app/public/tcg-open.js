@@ -258,6 +258,7 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 	VOL.bind(ov);
 	const rel = el => { const r = el.getBoundingClientRect(), o = ov.getBoundingClientRect(); return { x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height }; };
 	const top = Math.max(0, ...packs.flat().map(c => TCG.rank(c.t))), aura = top >= 6 ? 'rainbow' : top >= 4 ? 'gold' : '';
+	const edgeOf = c => { const r = TCG.rank(c.t); return r >= 7 ? 'rgb' : r >= 6 ? 'rainbow' : r >= 4 ? 'gold' : (r === 3 || c.rev || set.foil) && !c.energy ? 'holo' : 'plain'; };
 	const order = packs.flatMap((p, k) => p.map((c, i) => ({ c, k, i }))); // every card, pack after pack
 	const auraOf = p => { const t = Math.max(0, ...p.map(c => TCG.rank(c.t))); return t >= 6 ? 'rainbow' : t >= 4 ? 'gold' : ''; };
 
@@ -368,17 +369,17 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 		const left = order.length - j - 1;
 		clearTimeout(calmTimer); rareBg.className = 'tcgrare';
 		stage.innerHTML = `<div class="tcgreveal">
-			<div class="tcgpile">${Array.from({ length: Math.min(3, left) }, (_, m) => `<i style="--o:${m + 1}"></i>`).join('')}
+			<div class="tcgpile"><div class="tcgstack">${pack.slice(i + 1).slice(0, 14).map((b, m) => `<i class="tcgedge e-${edgeOf(b)}" style="--z:${m + 1}"></i>`).join('')}
 				<div class="tcgflip up t${c.t} ${hit ? 'hit' : ''} ${j === 0 ? 'rise' : 'settle'}" tabindex="0" role="button" aria-label="${tcgEsc(c.n)}: next card">
 					<div class="tcgfront ${holo ? 'holo' : ''}"><img src="${tcgEsc(TCG.big(c.img))}" alt="${tcgEsc(c.n)}" draggable="false"><i class="tcgsheen"></i></div>
 					<div class="tcgback"></div>
 					${c.nw ? '<b class="tcgnewtag">NEW</b>' : ''}
-				</div>
+				</div></div>
 				<span class="tcgarrow l" aria-hidden="true">‹</span><span class="tcgarrow r" aria-hidden="true">›</span>
 			</div>
 			<div class="tcgmarks ${hit ? 'gold' : ''}" aria-label="${tcgEsc(c.r)}">${TCG.marks(c).map((m, q) => `<i style="--q:${q}">${m}</i>`).join('')}</div>
 			<div class="tcgcap"><b>${tcgEsc(c.n)}</b> <span class="note">${c.energy ? 'Basic Energy' : tcgEsc(c.r)}${c.rev && !set.foil && !c.energy ? ' · reverse holo' : ''}</span></div>
-			<div class="note tcgpos">${many ? `Pack ${k + 1} of ${packs.length} · ` : ''}${i + 1} / ${pack.length}</div>
+			<div class="note tcgpos">${many ? `Pack ${k + 1} of ${packs.length} · ` : ''}${i + 1} / ${pack.length}${j === 0 && pack.length > 1 ? ' · <span class="tcgpeekhint">drag to peek at the cards behind</span>' : ''}</div>
 			<div class="tcgskips">${many && k + 1 < packs.length ? '<button class="tcgskippack">Next pack</button>' : ''}<button class="tcgskip">${many ? 'Skip to the results' : 'Skip to the end'}</button></div>
 		</div>`;
 		const f = stage.querySelector('.tcgflip'), marks = stage.querySelector('.tcgmarks'), reveal = stage.querySelector('.tcgreveal');
@@ -434,19 +435,31 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 		};
 		f.onclick = () => { if (f.dataset.dragged) { delete f.dataset.dragged; return; } away(-1); };
 		f.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowLeft') { e.preventDefault(); away(-1); } else if (e.key === 'ArrowRight') away(1); };
-		// drag sideways to send it off; moving over it tilts it and moves the shine
+		// drag: the stack tilts so you can peek at the edges of the cards behind (it springs back when you let go);
+		// a flick or a long drag sends the card away. Moving over it (no drag) tilts the card and moves the shine.
+		const stack = stage.querySelector('.tcgstack');
 		let d = null;
-		f.addEventListener('pointerdown', e => { if (busy) return; d = { x: e.clientX }; f.setPointerCapture(e.pointerId); f.classList.add('drag'); });
+		f.addEventListener('pointerdown', e => { if (busy) return; d = { x: e.clientX, y: e.clientY, t: performance.now(), vx: 0, lx: e.clientX, lt: performance.now() }; f.setPointerCapture(e.pointerId); f.classList.add('drag'); stack.classList.add('peeking'); });
 		f.addEventListener('pointermove', e => {
-			if (d) { const dx = e.clientX - d.x; if (Math.abs(dx) > 6) f.dataset.dragged = '1'; f.style.setProperty('--x', dx + 'px'); f.style.setProperty('--rot', (dx / 18) + 'deg'); return; }
+			if (d) {
+				const dx = e.clientX - d.x, dy = e.clientY - d.y, now = performance.now();
+				d.vx = (e.clientX - d.lx) / Math.max(1, now - d.lt); d.lx = e.clientX; d.lt = now;
+				if (Math.abs(dx) > 6) f.dataset.dragged = '1';
+				const peek = Math.max(-42, Math.min(42, dx * 0.32)), peekx = Math.max(-18, Math.min(18, -dy * 0.15));
+				stack.style.setProperty('--peek', peek.toFixed(1) + 'deg'); stack.style.setProperty('--peekx', peekx.toFixed(1) + 'deg');
+				f.style.setProperty('--x', (dx * 0.35) + 'px'); f.style.setProperty('--rot', '0deg');
+				return;
+			}
 			if (busy || TCG.reduced()) return;
 			const r = f.getBoundingClientRect(), px = (e.clientX - r.left) / r.width - 0.5, py = (e.clientY - r.top) / r.height - 0.5;
 			f.style.setProperty('--ry', (px * 18).toFixed(1) + 'deg'); f.style.setProperty('--rx', (-py * 14).toFixed(1) + 'deg'); f.style.setProperty('--sx', ((px + 0.5) * 100).toFixed(0) + '%');
 		});
 		f.addEventListener('pointerleave', () => { if (!d) { f.style.setProperty('--ry', '0deg'); f.style.setProperty('--rx', '0deg'); } });
 		const up = e => {
-			if (!d) return; const dx = e.clientX - d.x; d = null; f.classList.remove('drag');
-			if (Math.abs(dx) > 70) away(Math.sign(dx)); else { f.style.setProperty('--x', '0px'); f.style.setProperty('--rot', '0deg'); }
+			if (!d) return; const dx = e.clientX - d.x, flick = Math.abs(d.vx) > 0.55 && Math.abs(dx) > 30; d = null;
+			f.classList.remove('drag'); stack.classList.remove('peeking');
+			stack.style.setProperty('--peek', '0deg'); stack.style.setProperty('--peekx', '0deg');
+			if (flick || Math.abs(dx) > 150) away(Math.sign(dx)); else { f.style.setProperty('--x', '0px'); f.style.setProperty('--rot', '0deg'); }
 		};
 		f.addEventListener('pointerup', up); f.addEventListener('pointercancel', up);
 		stage.querySelector('.tcgskip').onclick = e => { e.stopPropagation(); done = true; results(); };
@@ -568,7 +581,15 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 @keyframes tcgrainbow { 0% { box-shadow: 0 0 34px 12px #ff6b6b, 0 0 90px 24px rgba(255,107,107,.4); } 25% { box-shadow: 0 0 34px 12px #ffd93d, 0 0 90px 24px rgba(255,217,61,.4); } 50% { box-shadow: 0 0 34px 12px #6bff95, 0 0 90px 24px rgba(107,255,149,.4); } 75% { box-shadow: 0 0 34px 12px #6bd5ff, 0 0 90px 24px rgba(107,213,255,.4); } 100% { box-shadow: 0 0 34px 12px #ff6b6b, 0 0 90px 24px rgba(255,107,107,.4); } }
 .tcgreveal { color: #23314f; gap: 6px; }
 .tcgpile { position: relative; perspective: 1100px; }
-.tcgpile > i { position: absolute; inset: 0; border-radius: 14px; background: #1d3b8f url(tcg/img/back.jpg) center / cover no-repeat; transform: translate(calc(var(--o) * 4px), calc(var(--o) * 5px)); box-shadow: 0 6px 18px rgba(30,40,90,.35); z-index: 0; }
+.tcgstack { position: relative; z-index: 1; transform-style: preserve-3d; transform: rotateY(var(--peek, 0deg)) rotateX(var(--peekx, 0deg)); transition: transform .45s cubic-bezier(.2,.9,.3,1.25); }
+.tcgstack.peeking { transition: transform .06s linear; }
+.tcgedge { position: absolute; inset: 0; border-radius: 14px; transform: translateZ(calc(var(--z) * -7px)); border: 1px solid rgba(40,50,90,.22); box-shadow: 0 4px 10px rgba(30,40,90,.18); }
+.tcgedge.e-plain { background: linear-gradient(90deg, #fbfbfd, #d5d8e2 50%, #f2f3f7); }
+.tcgedge.e-holo { background: linear-gradient(180deg, #dfe9ff, #ffe0f5 30%, #dcfff0 60%, #e9e2ff); }
+.tcgedge.e-gold { background: linear-gradient(180deg, #fff6c2, #ffcc2e 25%, #fff3b8 50%, #e8ad12 75%, #fff1a8); box-shadow: 0 0 10px 2px rgba(255,200,40,.75); border-color: rgba(200,140,0,.5); }
+.tcgedge.e-rainbow { background: linear-gradient(180deg, #ff6b8a, #ffd36e 22%, #7cf0a5 44%, #7cc8ff 66%, #c58bff 88%, #ff6b8a); box-shadow: 0 0 12px 3px rgba(255,140,220,.7); border-color: rgba(255,255,255,.6); }
+.tcgedge.e-rgb { background: linear-gradient(180deg, #ff2a40, #ff7a2a 18%, #2aff66 40%, #2a9cff 62%, #3a3aff 80%, #ff2a40); box-shadow: 0 0 16px 5px rgba(255,255,255,.85), 0 0 28px 8px rgba(255,60,80,.5); border-color: #fff; }
+.tcgpeekhint { opacity: .8; }
 .tcgpile .tcgflip { z-index: 1; transform: translateX(var(--x, 0)) rotate(var(--rot, 0deg)) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .25s ease; touch-action: none; transform-style: preserve-3d; perspective: none; }
 .tcgpile .tcgflip.drag { transition: none; }
 .tcgpile .tcgflip > div { transition: none; }
@@ -623,7 +644,7 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 .tcgpackhold .tcgpack:focus { outline: none; } .tcgpackhold .tcgpack:focus-visible { outline: 3px solid #3d6bff; outline-offset: 4px; }
 .tcgreveal .tcgflip:focus { outline: none; } .tcgreveal .tcgflip:focus-visible .tcgfront { outline: 3px solid #3d6bff; outline-offset: 4px; }
 @media (prefers-reduced-motion: reduce) {
-	.tcgpile::before, .tcgreveal.build .tcgflip, .tcgpackhold, .tcgpackhold .tcgpack, .tcgflip.rise, .tcgflip.settle, .tcgflip.spin, .tcgsum .tcgsumc, .tcgcutdot, .tcgarrow, .tcgrare.on { animation: none !important; }
+	.tcgstack, .tcgpile::before, .tcgreveal.build .tcgflip, .tcgpackhold, .tcgpackhold .tcgpack, .tcgflip.rise, .tcgflip.settle, .tcgflip.spin, .tcgsum .tcgsumc, .tcgcutdot, .tcgarrow, .tcgrare.on { animation: none !important; }
 	.tcgpackhold.cut .tcgpack { animation: none !important; opacity: 0; }
 	.tcgmarks.in i, .tcgflip.newin .tcgnewtag { animation: none; opacity: 1; transform: none; }
 }`;

@@ -11,6 +11,7 @@ const careEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '
 // ---------- what's new (newest first; ids are dates, keep them increasing) ----------
 CARE.NEWS = [
 	{ id: '2026-12-12b', items: [
+		'<b>Peek at the cards behind</b>: while opening, drag the card slowly and the stack tilts to show the edges of what\'s coming (gold, rainbow or 👑 edges mean a hit). Flick to send the card away.',
 		'<b>Volume sliders</b>: tap any 🎵 or 🔊 button (cards, pet, battles) to set the music and sound-effects volume for this site only, without changing your computer\'s volume.',
 		'<b>New pack opening</b>, like TCG Pocket: slide along the top of the pack to cut it (several packs are cut together). Packs with a hit glow and burst with light; hits build up and spin round with a flash, and every rarity has its own fanfare. With music 🎵 and sound effects 🔊 (each can be turned off).',
 		'<b>Open several packs at once</b>: tap <b>Open several</b> on a set, pick how many (1, 5, 10 or as many as you can afford) and open them in one go. Flip through each pack or skip to one summary of everything you pulled.',
