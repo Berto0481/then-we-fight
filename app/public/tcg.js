@@ -782,9 +782,10 @@ if (typeof document !== 'undefined') (function () {
 .tcglast { position: absolute; left: 3px; bottom: 4px; background: rgba(200,60,60,.85); color: #fff; font-size: 10px; padding: 1px 5px; border-radius: 7px; }
 .tcgsetsel { font-size: 12px; margin-left: 8px; max-width: 220px; }
 .tcgpinmark { position: absolute; left: 3px; top: 3px; font-size: 14px; }
-.tcgzoom { position: absolute; inset: 0; background: rgba(8,10,30,.85); display: grid; place-items: center; z-index: 5; padding: 12px; }
-.tcgzoomin { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; justify-content: center; max-height: 100%; overflow: auto; }
-.tcgtilt { position: relative; width: min(320px, 70vw); aspect-ratio: 63 / 88; border-radius: 12px; background: #eef1f8 center / 100% 100% no-repeat; box-shadow: 0 8px 30px rgba(0,0,0,.5);
+.tcgzoom { position: absolute; inset: 0; background: rgba(8,10,30,.85); display: grid; place-items: center; z-index: 5; padding: 12px; overflow: hidden; container-type: size; }
+.tcgzoomin { display: flex; gap: 22px; align-items: center; flex-wrap: wrap; justify-content: center; max-height: 100%; overflow: visible; }
+/* sized to the window's height too (with room for the tilt), so it never needs scrolling */
+.tcgtilt { position: relative; flex: none; width: min(340px, 70vw, calc((100dvh - 120px) * 63 / 88)); width: min(340px, 62cqw, calc((100cqh - 70px) * 63 / 88)); aspect-ratio: 63 / 88; border-radius: 12px; background: #eef1f8 center / 100% 100% no-repeat; box-shadow: 0 8px 30px rgba(0,0,0,.5);
 	transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .5s cubic-bezier(.2,.9,.3,1.2), box-shadow .3s; touch-action: none; cursor: grab; overflow: hidden; }
 .tcgtilt.on { transition: transform .08s linear; box-shadow: calc(var(--ry, 0deg) / 1deg * -0.8px) 16px 40px rgba(0,0,0,.55); }
 .tcgtilt .tcgbig { width: 100%; height: 100%; display: block; border-radius: 12px; object-fit: cover; box-shadow: none; }
@@ -796,6 +797,7 @@ if (typeof document !== 'undefined') (function () {
 	linear-gradient(115deg, transparent 20%, rgba(255,120,200,.55) calc(var(--sx, 50%) - 18%), rgba(120,220,255,.55) var(--sx, 50%), rgba(150,255,170,.5) calc(var(--sx, 50%) + 16%), transparent 80%); }
 .tcgtilt.foil.on .tcgtiltshine { opacity: .75; }
 .tcgopen .tcgzoom { z-index: 20; }
+@media (max-width: 640px) { .tcgtilt { width: min(70vw, calc((100dvh - 300px) * 63 / 88)); width: min(78cqw, calc((100cqh - 250px) * 63 / 88)); } .tcgzoomin { gap: 12px; } .tcgzoominfo { text-align: center; } .tcgzoombtns { justify-content: center; } }
 .tcgzoominfo { max-width: 280px; } .tcgzoominfo h3 { margin: 0 0 4px; }
 .tcgzoombtns { display: flex; flex-wrap: wrap; gap: 6px; }
 .holo { position: relative; }
