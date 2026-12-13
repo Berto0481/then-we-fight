@@ -117,6 +117,7 @@ PET.open = async (fav) => {
 	box.innerHTML = '<div class="panel modal-card petcard" role="dialog" aria-label="Your Pokémon"><div class="sub center" style="padding:30px">Loading…</div></div>';
 	box.onclick = ev => { if (ev.target === box) PET.close(); };
 	document.body.appendChild(box);
+	if (typeof PMDPET !== 'undefined') await PMDPET.ready();
 	let st = await PET.load(fav.s);
 	st = PET.step(st);
 	st.n = fav.n || st.n || fav.s; st.shiny = !!fav.shiny;
@@ -142,6 +143,8 @@ PET.close = () => {
 	PET.save(true);
 	clearInterval(PET.tickTimer);
 	document.removeEventListener('keydown', PET.keys);
+	if (PET.pmd) PET.pmd.stop();
+	PET.pmd = null; clearTimeout(PET.wanderT); cancelAnimationFrame(PET.walkRaf);
 	if (PET.box) PET.box.remove();
 	PET.box = null;
 	PET.refreshButton();
@@ -176,6 +179,7 @@ PET.draw = () => {
 	q('#petClose').onclick = PET.close;
 	VOL.bind(PET.box);
 	q('.petmonbtn').onclick = ev => PET.caress(ev);
+	PET.mountPmd();
 	card.querySelectorAll('[data-berry]').forEach(b => b.onclick = () => PET.feed(Number(b.dataset.berry), b));
 	q('[data-act="candy"]').onclick = ev => PET.candy(ev.currentTarget);
 	q('[data-act="bath"]').onclick = PET.bath;
@@ -196,6 +200,81 @@ PET.drawBars = () => {
 	poops.innerHTML = Array.from({ length: st.poops || 0 }, (_, i) => `<button class="petpoop" style="left:${[14, 76, 26][i]}%" title="Clean it up" aria-label="Clean up">💩</button>`).join('');
 	poops.querySelectorAll('.petpoop').forEach(b => b.onclick = ev => { ev.stopPropagation(); PET.st.poops = Math.max(0, PET.st.poops - 1); PET.st.hyg = PET.clamp(PET.st.hyg + 5); PET.addBond(PET.st, 1); PET.drawBars(); PET.save(); });
 };
+// ---------- animated sprites (pet-pmd.js): it walks around, idles, eats, sleeps, hops… ----------
+PET.mountPmd = () => {
+	PET.pmd = null;
+	clearTimeout(PET.wanderT); cancelAnimationFrame(PET.walkRaf);
+	const st = PET.st, btn = PET.box.querySelector('.petmonbtn');
+	if (typeof PMDPET === 'undefined' || !PMDPET.has(st.s, st.shiny) || !btn) return;
+	const p = PMDPET.make(st.s, st.shiny), stage = PET.box.querySelector('.petstage'), wrap = PET.box.querySelector('.petwrap');
+	// size: whole pixels, about half the stage tall for its idle pose
+	const idle = PMDPET.list[st.s].anims.Idle || { fh: 40 };
+	const S = Math.max(2, Math.floor(stage.clientHeight * 0.62 / idle.fh));
+	p.el.className = 'petmon pmd';
+	p.el.style.width = p.W * S + 'px'; p.el.style.height = p.H * S + 'px';
+	p.el.style.marginBottom = -Math.round(p.footFromBottom * p.H * S) + 'px';
+	btn.innerHTML = ''; btn.appendChild(p.el);
+	wrap.classList.add('pmdwrap');
+	PET.pmd = p; PET.pmdS = S; PET.pmdX = 50; PET.pmdBusy = 0;
+	PET.wander();
+	PET.drawBars();
+};
+// one-off reactions: returns true when it has its own animation for it
+PET.pmdAct = (cls, ms) => {
+	const p = PET.pmd, map = { hop: ['Hop', 'Pose'], eat: ['Eat', 'Nod', 'Charge'], punch: ['Strike', 'Attack'], shake: ['Cringe', 'Hurt'], wiggle: ['Rotate', 'Hop'] };
+	const name = (map[cls] || []).find(n => p.has(n));
+	if (!name) return false;
+	cancelAnimationFrame(PET.walkRaf);
+	const len = Math.max(ms, p.length(name));
+	PET.pmdBusy = Date.now() + len;
+	const loop = () => p.play(name, { once: true, dir: 0, then: () => (Date.now() < PET.pmdBusy - 80 ? loop() : PET.wander(true)) });
+	loop();
+	if (cls === 'shake') { const w = PET.box.querySelector('.petwrap'); w.classList.remove('shake'); void w.offsetWidth; w.classList.add('shake'); setTimeout(() => w.classList.remove('shake'), ms); }
+	return true;
+};
+// daily life: stand around (idle), now and then walk somewhere else, sleep when the lights are out
+PET.wander = (soon = false) => {
+	const p = PET.pmd;
+	clearTimeout(PET.wanderT); cancelAnimationFrame(PET.walkRaf);
+	if (!p || !p.alive || !PET.box) return;
+	const st = PET.st, wrap = PET.box.querySelector('.petwrap');
+	if (Date.now() < PET.pmdBusy) { PET.wanderT = setTimeout(PET.wander, PET.pmdBusy - Date.now()); return; }
+	if (st.sleeping) { p.play('Sleep'); PET.wanderT = setTimeout(PET.wander, 1500); return; }
+	if (PET.game) { // games happen in the middle; it looks at the ball
+		PET.pmdX = 50; wrap.style.left = '50%';
+		p.play('Idle', { dir: wrap.classList.contains('lookright') ? PMDPET.DIR.right : wrap.classList.contains('lookleft') ? PMDPET.DIR.left : 0 });
+		PET.wanderT = setTimeout(PET.wander, 300); return;
+	}
+	const m = PET.mood(st);
+	p.play('Idle', { dir: 0 });
+	const rest = (soon ? 1200 : 2500) + Math.random() * (m && m.k === 'tired' ? 7000 : 4000);
+	PET.wanderT = setTimeout(() => {
+		if (!PET.pmd || PET.st.sleeping || PET.game || Date.now() < PET.pmdBusy) return PET.wander();
+		const mood = PET.mood(PET.st);
+		// happy: sometimes a little hop or pose on the spot
+		if (mood.k === 'happy' && Math.random() < 0.25) { const n = p.has('Pose') ? 'Pose' : 'Hop'; PET.pmdBusy = Date.now() + p.length(n); p.play(n, { once: true, dir: 0, then: () => PET.wander() }); return; }
+		PET.walkTo(18 + Math.random() * 64);
+	}, rest);
+};
+PET.walkTo = target => {
+	const p = PET.pmd, wrap = PET.box && PET.box.querySelector('.petwrap'), stage = PET.box && PET.box.querySelector('.petstage');
+	if (!p || !wrap) return;
+	if (Math.abs(target - PET.pmdX) < 12) target = PET.pmdX < 50 ? PET.pmdX + 25 : PET.pmdX - 25;
+	const right = target > PET.pmdX, slow = ['tired', 'hungry', 'bored'].includes(PET.mood(PET.st).k);
+	p.play('Walk', { dir: right ? PMDPET.DIR.right : PMDPET.DIR.left, speed: slow ? 0.7 : 1 });
+	const pxPerSec = 14 * PET.pmdS * (slow ? 0.7 : 1);
+	let last = 0;
+	const step = now => {
+		if (!PET.pmd || !PET.box || PET.st.sleeping || PET.game || Date.now() < PET.pmdBusy) return PET.wander();
+		const dt = last ? Math.min(0.1, (now - last) / 1000) : 0; last = now;
+		const d = pxPerSec * dt / stage.clientWidth * 100;
+		PET.pmdX = right ? Math.min(target, PET.pmdX + d) : Math.max(target, PET.pmdX - d);
+		wrap.style.left = PET.pmdX + '%';
+		if (PET.pmdX === target) return PET.wander();
+		PET.walkRaf = requestAnimationFrame(step);
+	};
+	PET.walkRaf = requestAnimationFrame(step);
+};
 PET.say = (text, ms = 2200) => {
 	if (!PET.box) return;
 	const m = PET.box.querySelector('.petmsg');
@@ -206,6 +285,7 @@ PET.say = (text, ms = 2200) => {
 PET.anim = (cls, ms = 900) => {
 	const w = PET.box && PET.box.querySelector('.petwrap');
 	if (!w) return;
+	if (PET.pmd && PET.pmdAct(cls, ms)) return; // its own animation (hop, eat, attack…) instead of the bounce
 	w.classList.remove(cls); void w.offsetWidth; w.classList.add(cls);
 	setTimeout(() => w.classList.remove(cls), ms);
 };
@@ -311,6 +391,7 @@ PET.light = () => {
 	const b = PET.box.querySelector('[data-act="light"]');
 	b.textContent = st.sleeping ? '☀️' : '🌙'; b.title = st.sleeping ? 'Wake it up' : 'Lights out: let it sleep';
 	PET.say(st.sleeping ? `Good night, ${st.n}. ${PET.restText(st)}` : `Good morning, ${st.n}!`, 3200);
+	if (PET.pmd) PET.wander(true);
 	PET.after();
 };
 
@@ -549,6 +630,11 @@ if (typeof document !== 'undefined') (function () {
 .petmonbtn { background: none; border: 0; padding: 0; cursor: pointer; height: 100%; display: flex; align-items: flex-end; -webkit-tap-highlight-color: transparent; }
 .petmon { height: 100%; width: auto; max-width: 60vw; object-fit: contain; image-rendering: pixelated; transform-origin: 50% 100%; transform: scaleX(var(--wide, 1)); animation: petidle 2.6s ease-in-out infinite; filter: drop-shadow(0 6px 4px rgba(0,0,0,.25)); }
 .petwrap.lookright .petmon { transform: scaleX(calc(var(--wide, 1) * -1)); }
+/* animated sprites: real frames instead of the bounce, and it turns by itself */
+.petwrap.pmdwrap { height: auto; }
+.petwrap.pmdwrap::before { content: ''; position: absolute; left: 50%; bottom: -6px; width: 46%; height: 12px; transform: translateX(-50%); border-radius: 50%; background: rgba(0,0,0,.25); pointer-events: none; }
+.petmon.pmd { height: auto; max-width: none; animation: none !important; image-rendering: pixelated; }
+.petwrap.lookright .petmon.pmd { transform: scaleX(var(--wide, 1)); }
 .petwrap.sad .petmon { animation-duration: 4.5s; filter: drop-shadow(0 6px 4px rgba(0,0,0,.25)) saturate(.7); }
 .petstage.asleep .petmon { animation: petsleep 3.4s ease-in-out infinite; }
 @keyframes petidle { 0%,100% { translate: 0 0; } 50% { translate: 0 -3%; } }

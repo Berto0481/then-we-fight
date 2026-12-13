@@ -83,6 +83,23 @@ const server = http.createServer((req, res) => { const rel = decodeURIComponent(
 			return { before, after };
 		});
 		ok(pet.before === '10%' && pet.after === '100%', `the partner section picks up the newer copy from another device (${JSON.stringify(pet)})`);
+		// the pet screen: Pokémon with PMD sprites (pet/index.json) walk around with real animations; others keep the game sprite
+		const pmd = await page.evaluate(async () => {
+			localStorage.setItem('dr-vol-fx', '0'); ACCOUNT.db = null; // signed out: the pet keeps to this browser
+			await PET.open({ s: 'zeraora', n: 'Zeraora' });
+			const r = { canvas: !!document.querySelector('.petmon.pmd'), idle: PET.pmd && PET.pmd.anim };
+			PET.walkTo(80); await new Promise(z => setTimeout(z, 400));
+			r.walk = PET.pmd.anim === 'Walk' && PET.pmd.dir === PMDPET.DIR.right && PET.pmdX > 50;
+			PET.anim('hop', 600); r.hop = PET.pmd.anim === 'Hop';
+			await new Promise(z => setTimeout(z, 900));
+			PET.st.sleeping = false; PET.light(); await new Promise(z => setTimeout(z, 200)); r.sleep = PET.pmd.anim === 'Sleep';
+			PET.light(); PET.close();
+			await PET.open({ s: 'pikachu', n: 'Pikachu' });
+			r.other = !document.querySelector('.petmon.pmd') && !!document.querySelector('img.petmon');
+			PET.close();
+			return r;
+		});
+		ok(pmd.canvas && pmd.idle === 'Idle' && pmd.walk && pmd.hop && pmd.sleep && pmd.other, `pet screen: Zeraora walks, hops and sleeps with its animated sprite; others keep the game sprite (${JSON.stringify(pmd)})`);
 		ok(!errors.length, 'no page errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
 	} catch (e) { ok(false, 'crashed: ' + e.message); }
 	await b.close(); server.close();

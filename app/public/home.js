@@ -88,6 +88,7 @@ HOME.draw = () => {
 	el.innerHTML = HOME.dashHTML();
 	el.classList.toggle('empty', !el.children.length);
 	HOME.bind(el);
+	HOME.pmdPartner(el);
 };
 HOME.bind = el => {
 	el.querySelectorAll('[data-hcards]').forEach(b => b.onclick = () => { TCG.view.tab = b.dataset.hcards; TCG.view.set = null; TCG.open(); });
@@ -109,6 +110,30 @@ HOME.syncPet = async () => {
 		const st = await PET.load(fav.s), mine = PET.local(fav.s);
 		if (st && st.saved && (!mine || st.saved > (mine.saved || 0))) { localStorage.setItem('dr-pet:' + fav.s, JSON.stringify(st)); HOME.draw(); }
 	} catch (e) { console.warn('home pet', e.code || e); }
+};
+// the partner with its animated sprite, when it has one (otherwise the game sprite stays)
+HOME.pmdPartner = el => {
+	const img = el.querySelector('.hpetimg'), fav = HOME.fav();
+	if (!img || !fav || typeof PMDPET === 'undefined') return;
+	if (!PMDPET.list) { PMDPET.ready().then(() => { if (PMDPET.has(fav.s, !!fav.shiny)) HOME.draw(); }); return; }
+	if (!PMDPET.has(fav.s, !!fav.shiny)) return;
+	const p = PMDPET.make(fav.s, !!fav.shiny), own = PET.local(fav.s), st = own ? PET.step(own) : null;
+	const idle = PMDPET.list[fav.s].anims.Idle || { fh: 40 }, S = Math.max(2, Math.floor(84 / idle.fh));
+	p.el.className = 'hpetimg pmd';
+	p.el.style.width = p.W * S + 'px'; p.el.style.height = p.H * S + 'px';
+	p.el.style.marginBottom = -Math.round(p.footFromBottom * p.H * S) + 'px';
+	img.replaceWith(p.el);
+	if (st && st.sleeping) { p.play('Sleep'); return; }
+	// stand around, now and then a little pace or hop
+	const life = () => {
+		if (!p.alive || !p.el.isConnected) return;
+		const r = Math.random();
+		if (r < 0.2 && p.has('Hop')) p.play('Hop', { once: true, dir: 0, then: () => p.play('Idle', { dir: 0 }) });
+		else if (r < 0.45) { p.play('Walk', { dir: Math.random() < 0.5 ? 2 : 6 }); setTimeout(() => p.play('Idle', { dir: 0 }), 1600); }
+		else p.play('Idle', { dir: 0 });
+		setTimeout(life, 3000 + Math.random() * 4000);
+	};
+	setTimeout(life, 2500);
 };
 // called when the home screen is drawn: fetch the group's data now and then (it isn't watched live)
 HOME.start = () => {
@@ -151,6 +176,8 @@ setInterval(() => { if (typeof MODE !== 'undefined' && MODE === 'menu' && !docum
 .hpetstage:hover:not(:disabled) { background: radial-gradient(ellipse 55% 16% at 50% 88%, rgba(0,0,0,.22), transparent 70%), linear-gradient(180deg, var(--hover), transparent); }
 .hpetstage:active:not(:disabled) { transform: none; }
 .hpetimg { max-height: 96px; max-width: 120px; image-rendering: pixelated; animation: hpetbob 2.4s ease-in-out infinite; }
+.hpetimg.pmd { max-height: none; max-width: none; animation: none; }
+.hpetstage { overflow: hidden; }
 @keyframes hpetbob { 50% { transform: translateY(-4px); } }
 .hpetmood { position: absolute; top: 6px; right: 8px; font: 700 12px Nunito, sans-serif; background: var(--pillbg); border: 2px solid var(--frame-in); border-radius: 999px; padding: 1px 8px; }
 .hpbars { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; }
