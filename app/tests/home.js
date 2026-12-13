@@ -29,8 +29,8 @@ const server = http.createServer((req, res) => { const rel = decodeURIComponent(
 		}));
 		ok(home.cards.join('|') === 'Draft with a friend|Play vs Claudio' && home.noSeats && home.noLog && home.noHome, `home screen: two cards, no seats or draft log, no Home button (${JSON.stringify(home)})`);
 		await page.fill('#menuName', 'Ash');
-		await page.click('[data-homelvl="hard"]');
-		ok(await page.evaluate(() => CPU.level === 'hard' && /calcs/.test(document.querySelector('.homelvlnote').textContent)), 'pick Claudio\'s level on the home screen');
+		ok(await page.evaluate(() => !document.querySelector('[data-homelvl]') && !!document.querySelector('.homecpu .cpuart')), 'Claudio\'s card: same art as the draft screen, level is picked in the draft');
+		await page.evaluate(() => CPU.setLevel('hard'));
 		await page.click('#cpuBtn');
 		await page.waitForFunction(() => MODE === 'cpu' && S.phase === 'lobby');
 		ok(await page.evaluate(() => getComputedStyle($('homeBtn')).display !== 'none' && getComputedStyle($('team0')).display !== 'none' && !document.querySelector('main').classList.contains('home')), 'in a draft: the seats are back and ⌂ Home shows');

@@ -15,7 +15,7 @@ CARE.NEWS = [
 		'<b>One Open button per set</b>: it asks how many packs you want (1 to start, or 5, 10, Max), instead of separate Open and Open several buttons.',
 	] },
 	{ id: '2026-12-12d', items: [
-		'<b>New home screen</b>: two ways to play, with a friend (host, join or pick an open room) or vs Claudio (choose his level right there), plus your Cards (Battle Points, saved free packs, streaks, best pulls), your partner Pokémon and the group (who\'s around, latest matches). Cards, your partner and the group moved here from the top bar.',
+		'<b>New home screen</b>: two ways to play, with a friend (host, join or pick an open room) or vs Claudio, plus your Cards (Battle Points, saved free packs, streaks, best pulls), your partner Pokémon and the group (who\'s around, latest matches). Cards, your partner and the group moved here from the top bar.',
 		'<b>⌂ Home</b> at the top, during a draft or a battle: back to the home screen any time. A match vs Claudio stays there to resume, and so does a room you host.',
 	] },
 	{ id: '2026-12-12c', items: [
