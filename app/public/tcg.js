@@ -474,8 +474,8 @@ TCG.bind = card => {
 	const q = s => card.querySelectorAll(s), v = TCG.view;
 	const search = card.querySelector('#tcgSearch');
 	if (search) search.oninput = () => { v.q = search.value; const pos = search.selectionStart; TCG.draw().then(() => { const s = TCG.box && TCG.box.querySelector('#tcgSearch'); if (s) { s.focus(); s.setSelectionRange(pos, pos); } }); };
-	q('[data-buy]').forEach(b => b.onclick = () => TCG.openPack(b.dataset.buy, b.dataset.free === '1'));
-	q('[data-several]').forEach(b => b.onclick = () => TCG.chooseCount(b.dataset.several));
+	// one Open button per set: it asks how many (1 by default), or opens straight away when only one is possible
+	q('[data-buy]').forEach(b => b.onclick = () => TCG.chooseCount(b.dataset.buy));
 	q('[data-binder]').forEach(b => b.onclick = () => { v.tab = 'binder'; v.set = b.dataset.binder; TCG.draw(); });
 	const pick = card.querySelector('#tcgSetPick');
 	if (pick) pick.onchange = () => { v.set = pick.value; TCG.draw(); };
@@ -488,7 +488,6 @@ TCG.bind = card => {
 };
 TCG.packsHTML = () => {
 	const st = TCG.st, v = TCG.view, test = TCG.test(), bank = TCG.freeCount(), free = test || bank > 0, q = v.q.trim().toLowerCase();
-	const manyOk = TCG.maxPacks(true) >= 2;
 	const sets = TCG.sets.filter(s => s.shop !== false).filter(s => !q || s.name.toLowerCase().includes(q) || s.series.toLowerCase().includes(q)).slice().reverse();
 	const bySeries = [];
 	for (const s of sets) { let g = bySeries.find(x => x.series === s.series); if (!g) bySeries.push(g = { series: s.series, sets: [] }); g.sets.push(s); }
@@ -500,7 +499,6 @@ TCG.packsHTML = () => {
 				<div class="tcgsetname"><b>${tcgEsc(s.name)}</b><span class="note">${s.date.slice(0, 4)} · ${TCG.packSize(s)} cards a pack · ${own}/${s.cards} (${pct}%)</span></div>
 				<div class="tcgbar"><i style="width:${pct}%"></i></div>
 				<div class="tcgsetbtns">${free ? `<button class="primary" data-buy="${s.id}" data-free="1">${test ? 'Open (test)' : `Open free${bank > 1 ? ` (${bank})` : ''}`}</button>` : `<button class="primary" data-buy="${s.id}" ${st.bp < TCG.PACK_PRICE ? 'disabled' : ''}>Open · ${TCG.PACK_PRICE} BP</button>`}
-				${manyOk ? `<button data-several="${s.id}" title="Open several packs of this set at once">Open several</button>` : ''}
 				<button data-binder="${s.id}" title="See this set in your binder">Binder</button></div>
 			</div>`;
 		}).join('')}</div>`).join('') || '<div class="sub center">No set matches that search.</div>'}`;
@@ -566,11 +564,12 @@ TCG.zoom = async (id, opts = {}) => {
 // ---------- opening a pack ----------
 TCG.openPack = (setId, free) => TCG.openPacks(setId, 1, free);
 // opening packs (cutting, the card stack, sounds): tcg-open.js
-// how many packs? (Open several…)
+// how many packs? (the Open button on each set)
 TCG.chooseCount = setId => {
 	const set = TCG.sets.find(s => s.id === setId), test = TCG.test(), bank = TCG.freeCount(), freeNow = bank > 0, max = TCG.maxPacks(true);
 	if (max < 1) { toast(`A pack costs ${TCG.PACK_PRICE} BP. Win matches to earn more.`); return; }
-	let n = Math.min(max, TCG.view.lastCount || 10);
+	if (max === 1) return TCG.openPacks(setId, 1, freeNow); // nothing to choose
+	let n = Math.min(max, TCG.view.lastCount || 1);
 	const z = document.createElement('div');
 	z.className = 'tcgzoom tcgcount';
 	TCG.box.appendChild(z);

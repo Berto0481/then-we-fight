@@ -11,6 +11,9 @@ const careEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '
 
 // ---------- what's new (newest first; ids are dates, keep them increasing) ----------
 CARE.NEWS = [
+	{ id: '2026-12-13', items: [
+		'<b>One Open button per set</b>: it asks how many packs you want (1 to start, or 5, 10, Max), instead of separate Open and Open several buttons.',
+	] },
 	{ id: '2026-12-12d', items: [
 		'<b>New home screen</b>: two ways to play, with a friend (host, join or pick an open room) or vs Claudio (choose his level right there), plus your Cards (Battle Points, saved free packs, streaks, best pulls), your partner Pokémon and the group (who\'s around, latest matches). Cards, your partner and the group moved here from the top bar.',
 		'<b>⌂ Home</b> at the top, during a draft or a battle: back to the home screen any time. A match vs Claudio stays there to resume, and so does a room you host.',
@@ -21,7 +24,7 @@ CARE.NEWS = [
 		'<b>Sound is on</b>: music and sound effects are back at their normal levels for everyone (some were left muted or very quiet). Tap 🎵 or 🔊 to change them.',
 	] },
 	{ id: '2026-12-12b', items: [
-		'<b>Free packs save up</b>: you get one free pack a day, and up to 5 are kept for you, so you don\'t lose them if you miss a few days. Open several uses them first.',
+		'<b>Free packs save up</b>: you get one free pack a day, and up to 5 are kept for you, so you don\'t lose them if you miss a few days. Opening several packs uses them first.',
 		'<b>Peek at the cards behind</b>: while opening, drag the card slowly and the stack tilts to show the edges of what\'s coming (gold, rainbow or 👑 edges mean a hit). Flick to send the card away.',
 		'<b>Volume sliders</b>: tap any 🎵 or 🔊 button (cards, pet, battles) to set the music and sound-effects volume for this site only, without changing your computer\'s volume.',
 		'<b>New pack opening</b>, like TCG Pocket: slide along the top of the pack to cut it (several packs are cut together). Packs with a hit glow and burst with light; hits build up and spin round with a flash, and every rarity has its own fanfare. With music 🎵 and sound effects 🔊 (each can be turned off).',

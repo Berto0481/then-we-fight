@@ -154,6 +154,10 @@ const MOCK = ([uid, name]) => {
 			out.free = !!document.querySelector('[data-free="1"]');
 			// open the free pack: tear, flip through, summary
 			document.querySelector('[data-buy][data-free="1"]').click();
+			// Open asks how many, starting at 1
+			for (let i = 0; i < 50 && !document.querySelector('.tcgcountin'); i++) await new Promise(r => setTimeout(r, 50));
+			out.askOne = document.querySelector('#cN').value === '1' && !document.querySelector('[data-several]');
+			document.querySelector('#cGo').click();
 			for (let i = 0; i < 50 && !document.querySelector('.tcgpack'); i++) await new Promise(r => setTimeout(r, 50));
 			const pimg = document.querySelector('.tcgpackimg'); await new Promise(r => setTimeout(r, 400));
 			out.packArt = !!pimg && pimg.complete && pimg.naturalWidth > 100;
@@ -208,6 +212,7 @@ const MOCK = ([uid, name]) => {
 		});
 		ok(flow.starter && flow.starterAmt === 500, `the first visit gives the 500 BP starter gift`);
 		ok(flow.free && flow.flipped && flow.second && flow.summary >= 4 && flow.freeUsed, 'open the free pack: tear it, flip the cards one by one, see the summary (no BP spent)');
+		ok(flow.askOne, 'one Open button per set: it asks how many, starting at 1 (no separate Open several)');
 		ok(flow.packArt && flow.back, 'packs show the set\'s real booster art, cards flip from the real card back');
 		ok(flow.paid, 'a paid pack costs 50 BP');
 		ok(flow.binder && flow.sold1 && flow.soldAll, 'binder shows owned and missing cards; selling one duplicate, or all of a set, keeps one of each');
@@ -301,7 +306,7 @@ const MOCK = ([uid, name]) => {
 			(TCG.st.freeBank = 0, TCG.st.freeDay = new Date().toLocaleDateString('en-CA')); // free pack already used today
 			TCG.st.bp = 520; TCG.view.tab = 'packs'; await TCG.open(); await TCG.draw();
 			const before = { bp: TCG.st.bp, opened: TCG.st.opened, cards: Object.values(TCG.st.cards).reduce((a, b) => a + b, 0) };
-			document.querySelector('[data-several="sv1"]').click();
+			TCG.view.lastCount = 0; document.querySelector('[data-buy="sv1"]').click();
 			await wait('.tcgcountin');
 			const max = Number(document.querySelector('#cN').max);
 			document.querySelector('[data-cn="10"]').click();

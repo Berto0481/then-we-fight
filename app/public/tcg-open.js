@@ -513,7 +513,7 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 			<div class="seat-row" style="margin-top:10px">
 				${canMany ? `<button class="primary" id="tAgainMany">Open ${packs.length} more${TCG.test() ? ' (test)' : ` · ${cost(packs.length)} BP`}</button>` : ''}
 				${TCG.test() || freeNow ? `<button class="${canMany ? '' : 'primary'}" id="tAgainFree">Open another (${TCG.test() ? 'test' : 'free'})</button>` : `<button class="${canMany ? '' : 'primary'}" id="tAgain" ${st.bp < TCG.PACK_PRICE ? 'disabled' : ''}>Open another · ${TCG.PACK_PRICE} BP</button>`}
-				<button id="tMore">Open several…</button>
+				<button id="tMore">Choose how many…</button>
 				<button id="tDone">Done</button>
 			</div></div>`;
 		stage.querySelectorAll('[data-zoom]').forEach(b => { b.onclick = () => TCG.zoom(b.dataset.zoom, { over: ov }); }); // up close, like in the binder
