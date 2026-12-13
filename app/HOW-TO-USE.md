@@ -284,7 +284,7 @@ fanfare, bigger for rarer cards (ex/V, ultra, secret, and the 👑 chase cards).
 **Sound effects**, each with a mute button. They set this site's sound only, so other tabs aren't affected, and
 they're the same levels everywhere (saved to your account). On iPhone they play even with the silent switch on (the page asks for media playback).
 
-**Opening packs.** Tap a set's yellow **Open** button and choose how many (it starts at 1 ; or 5, 10, or Max: as many as your BP
+**Opening packs.** Tap a set's yellow **Open** button and choose how many: it starts at 1 (or tap 5, 10, or Max: as many as your BP
 allows, up to 50) and they're bought in one go (today's free pack counts as the first). Tap through each pack, use
 **Next pack** to jump ahead, or **Skip to the summary** to see every card from all of them at once, rarest first.
 
