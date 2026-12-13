@@ -60,7 +60,9 @@ PET.addBond = (st, n) => {
 	const day = new Date().toDateString();
 	if (st.bondDay !== day) { st.bondDay = day; st.bondToday = 0; }
 	const add = Math.max(0, Math.min(n, PET.BOND_DAY - st.bondToday));
+	const before = PET.hearts(st.bond);
 	st.bondToday += add; st.bond += add;
+	if (PET.hearts(st.bond) > before && typeof TCG !== 'undefined' && TCG.petHearts) TCG.petHearts(st.s, PET.hearts(st.bond)); // free packs for a new heart
 	return add;
 };
 
@@ -130,6 +132,7 @@ PET.open = async (fav) => {
 	else if (hearts > st.seenHearts) { gift = hearts - st.seenHearts; st.seenHearts = hearts; st.joy = PET.clamp(st.joy + Math.min(15, gift * 3)); }
 	PET.draw();
 	PET.save(true);
+	if (typeof TCG !== 'undefined' && TCG.petVisit) { TCG.petVisit().then(() => { TCG.petHearts(st.s, PET.hearts(st.bond)); PET.drawBars(); }).catch(e => console.warn('pet rewards', e)); }
 	for (const k of ['ball', 'react', 'bag']) PET.shareBest(k, st.hi[k]); // scores from before the Pets tab existed
 	if (gift) PET.say(`💕 Friends petted ${st.n} ${gift === 1 ? 'once' : gift + ' times'} while you were away.`, 4000);
 	PET.cry(st.s);
@@ -166,6 +169,7 @@ PET.draw = () => {
 			<div class="petmsg"></div>
 		</div>
 		<div class="petbars"></div>
+		<div class="pethappy"></div>
 		<div class="petacts">
 			<div class="petgroup"><span class="petlbl">Feed</span>${PET.BERRIES.map((b, i) => `<button class="petact" data-berry="${i}" title="${b.n}${st.berryKnown && PET.favBerry(st.s) === i ? ' (its favorite!)' : ''}"><span class="iicon" style="background-position:-${(b.i % 16) * 24}px -${Math.floor(b.i / 16) * 24}px"></span>${st.berryKnown && PET.favBerry(st.s) === i ? '<b class="favmark">♥</b>' : ''}</button>`).join('')}<button class="petact" data-act="candy" title="Candy: a treat. Very happy, but it adds weight.">🍬</button></div>
 			<div class="petgroup"><span class="petlbl">Care</span><button class="petact" data-act="bath" title="Bath: cleans it and any poops">🫧</button><button class="petact" data-act="light" title="${st.sleeping ? 'Wake it up' : 'Lights out: let it sleep'}">${st.sleeping ? '☀️' : '🌙'}</button></div>
@@ -192,6 +196,13 @@ PET.drawBars = () => {
 	const st = PET.st, card = PET.box.querySelector('.petcard'), m = PET.mood(st);
 	card.querySelector('.petbars').innerHTML = PET.bar('food', '🍎', 'Food', st.food) + PET.bar('joy', '😊', 'Joy', st.joy) + PET.bar('energy', '⚡', 'Energy', st.energy) + PET.bar('hyg', '🫧', 'Clean', st.hyg);
 	card.querySelector('.petmood').textContent = `${m.e} ${m.t}`;
+	// once a day, a happy partner gives Battle Points (more with more hearts)
+	const hb = card.querySelector('.pethappy');
+	if (hb) {
+		const ready = typeof TCG !== 'undefined' && TCG.petHappyReady && TCG.petHappyReady(), amt = ready ? TCG.petHappyBP(PET.hearts(st.bond)) : 0;
+		const want = !ready ? '' : m.k === 'happy' ? `<button class="chip primary" id="petHappy">😊 Happy bonus · +${amt} BP</button>` : `<span class="note" title="Keep it fed, clean, rested and cheerful">😊 Make it happy for +${amt} BP today</span>`;
+		if (hb.dataset.v !== want) { hb.dataset.v = want; hb.innerHTML = want; const b = hb.querySelector('#petHappy'); if (b) b.onclick = () => { TCG.petHappy(PET.hearts(PET.st.bond)); PET.drawBars(); }; }
+	}
 	const mon = card.querySelector('.petmon');
 	if (mon) mon.style.setProperty('--wide', String(1 + Math.max(0, st.weight - 40) / 300));
 	card.querySelector('.petwrap').classList.toggle('sad', ['hungry', 'dirty', 'bored'].includes(m.k));

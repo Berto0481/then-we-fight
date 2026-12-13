@@ -237,12 +237,12 @@ TCG.marks = c => {
 };
 
 // ---------- opening ----------
-TCG.openPacks = async (setId, n = 1, free = false) => {
+TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 	if (TCG.opening) return;
 	TCG.sfx.unlock(); // still inside the tap: browsers only allow sound that starts here
 	TCG.opening = true;
 	let got = null;
-	try { got = await TCG.buyMany(setId, n, free); } finally { if (!got) TCG.opening = false; }
+	try { got = await TCG.buyMany(setId, n, free, opts); } finally { if (!got) TCG.opening = false; }
 	if (!got) return;
 	const { set, packs } = got, many = packs.length > 1, sfx = TCG.sfx;
 	// start loading the cards now (during the cut): every small image, and the first two sharp ones
@@ -508,14 +508,15 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 		const body = !many ? `<div class="tcgsumgrid">${packs[0].map((c, q) => cardHTML(c, q * 0.07)).join('')}</div>`
 			: `${hitsList.length ? `<h3 class="tcgsumh">Best pulls</h3><div class="tcgsumgrid many best">${hitsList.slice(0, 12).map((c, q) => cardHTML(c, q * 0.05)).join('')}</div>` : ''}
 			${packs.map((p, k) => `<h3 class="tcgsumh">Pack ${k + 1}</h3><div class="tcgsumgrid many">${p.filter(c => !c.energy).map((c, q) => cardHTML(c, Math.min(0.3 + k * 0.05 + q * 0.02, 1))).join('')}</div>`).join('')}`;
-		const freeNow = TCG.freeLeft(), bankNow = TCG.freeCount(), cost = q => Math.max(0, q - bankNow) * TCG.PACK_PRICE;
+		const freeNow = TCG.freeLeft(), cost = q => TCG.packCost(set.id, q, true).cost, one = TCG.packCost(set.id, 1, false).cost;
+		const pityN = packs.flat().filter(c => c.pity).length;
 		const canMany = many && (TCG.test() || st.bp >= cost(packs.length));
 		stage.innerHTML = `<div class="tcgsum"><h2>${tcgEsc(set.name)}${many ? ` · ${packs.length} packs` : ''}</h2>
-			<div class="note">${hitsList.length ? `${hitsList.length} hit${hitsList.length > 1 ? 's' : ''} (ex, V and rarer) · ` : ''}${newN} new for your binder${got.cost ? ` · spent ${got.cost} BP` : ''} · ${TCG.progress(set)}/${set.cards} of this set${many ? ` · ${st.bp} BP left` : ''}</div>
+			<div class="note">${hitsList.length ? `${hitsList.length} hit${hitsList.length > 1 ? 's' : ''} (ex, V and rarer) · ` : ''}${newN} new for your binder${pityN ? ` (${pityN} guaranteed)` : ''}${got.cost ? ` · spent ${got.cost} BP` : ''} · ${TCG.progress(set)}/${set.cards} of this set${many ? ` · ${st.bp} BP left` : ''}</div>
 			${body}
 			<div class="seat-row" style="margin-top:10px">
 				${canMany ? `<button class="primary" id="tAgainMany">Open ${packs.length} more${TCG.test() ? ' (test)' : ` · ${cost(packs.length)} BP`}</button>` : ''}
-				${TCG.test() || freeNow ? `<button class="${canMany ? '' : 'primary'}" id="tAgainFree">Open another (${TCG.test() ? 'test' : 'free'})</button>` : `<button class="${canMany ? '' : 'primary'}" id="tAgain" ${st.bp < TCG.PACK_PRICE ? 'disabled' : ''}>Open another · ${TCG.PACK_PRICE} BP</button>`}
+				${TCG.test() || freeNow ? `<button class="${canMany ? '' : 'primary'}" id="tAgainFree">Open another (${TCG.test() ? 'test' : 'free'})</button>` : `<button class="${canMany ? '' : 'primary'}" id="tAgain" ${st.bp < one ? 'disabled' : ''}>Open another · ${one} BP</button>`}
 				<button id="tMore">Choose how many…</button>
 				<button id="tDone">Done</button>
 			</div></div>`;

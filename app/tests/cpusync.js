@@ -64,7 +64,7 @@ const MOCK = () => {
 		const ctx = await browser.newContext({ userAgent: ua }); // separate browsers: separate localStorage (and device ids)
 		const page = await ctx.newPage();
 		await page.exposeFunction('__db', (f, args) => JSON.stringify(api[f](...JSON.parse(args))));
-		await page.addInitScript(() => { window.ATWF_NO_AUTH = true; });
+		await page.addInitScript(() => { window.ATWF_NO_AUTH = true; window.ATWF_NO_AUTO_REWARDS = true; });
 		await page.route(/gstatic\.com\/firebasejs/, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
 		await page.route(/pages\.dev|pokemonshowdown\.com|pokestats|githubusercontent/, r => r.fulfill({ status: 404, body: '' }));
 		page.on('pageerror', e => { if (!/play\(\) request was interrupted/.test(String(e))) errors.push(`${label}: ${e}`); });

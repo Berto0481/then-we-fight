@@ -726,6 +726,7 @@ function recommendTeam(which) {
 	for (const i of which) {
 		learns[i] = learnSet(team[i]);
 		pools[i] = BD.moves.filter(m => learns[i].has(m.n) && !/^Hidden Power/.test(m.n)); // Hidden Power's type comes from IVs: leave it out
+		if (!pools[i].some(m => m.c !== 'Status')) pools[i] = BD.moves.filter(m => learns[i].has(m.n)); // …unless it's all it has (Unown)
 	}
 	// pick one hazard setter, one hazard remover, one Trick Room setter, one Fake Out user (Doubles), one Tailwind user (Doubles)
 	const roles = {};

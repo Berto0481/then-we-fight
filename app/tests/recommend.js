@@ -51,5 +51,7 @@ ok(most <= 2, `different Tera types across the team (${teras.join(', ')})`);
 const fz = [mon('Garchomp', 'Rough Skin', ['Water', 'Fairy'], ['Azumarill', 'Clefable']), mon('Dragonite'), mon('Scizor', 'Technician'), mon('Toxapex', 'Regenerator'), mon('Rotom-Wash'), mon('Weavile')];
 const rf = build(fz, foes)[0];
 ok(rf.set.moves.some(m => ['Liquidation', 'Play Rough', 'Aqua Tail', 'Waterfall', 'Moonblast'].includes(m)), `fusion: attacks of its new types get same-type power (${rf.set.moves.join(', ')})`);
+const un = build([mon('Unown'), mon('Wobbuffet'), mon('Ditto')]);
+ok(un.every(x => x.set.moves.filter(Boolean).length >= 1), `Pokémon whose only attack is Hidden Power still get a move (${un.map(x => x.set.moves.filter(Boolean).join('/')).join('; ')})`);
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exit(failures ? 1 : 0);

@@ -11,6 +11,12 @@ const careEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '
 
 // ---------- what's new (newest first; ids are dates, keep them increasing) ----------
 CARE.NEWS = [
+	{ id: '2026-12-13c', items: [
+		'<b>Lots more Battle Points and packs</b>: matches pay more, no daily Claudio limit, 3 free packs a day (saved with no limit), a daily check-in streak (day 7: 5 free packs), and your partner Pokémon pays for visits, being happy and new hearts.',
+		'<b>Finishing sets pays</b>: +1,000 BP and 5 free packs per set, +200 BP every 100 different cards. <b>Booster boxes</b> (36 packs for 1,440) and a <b>set of the week</b> at 30 BP a pack.',
+		'<b>No more endless hunting</b>: every 10th pack of a set has a card you\'re missing, long runs without a special card end with one, cards you have lots of are drawn again, and you can <b>craft</b> any missing card with BP (tap it in your binder).',
+		'<b>Back pay</b>: everything you\'d already done counts. Open the site to collect it.',
+	] },
 	{ id: '2026-12-13b', items: [
 		'<b>Smarter ✨ Recommend</b>: abilities shape the moves (Prankster status, Regenerator pivots, Guts Facade…), EVs aim at real Speed numbers against the Pokémon you can see, the team gets priority and switching moves, and Tera is planned for the whole team. Claudio builds with it too.',
 	] },

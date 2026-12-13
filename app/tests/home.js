@@ -15,7 +15,7 @@ const server = http.createServer((req, res) => { const rel = decodeURIComponent(
 	const errors = [];
 	try {
 		const page = await b.newPage({ viewport: { width: 1400, height: 900 } });
-		await page.addInitScript(() => { window.ATWF_NO_AUTH = true; localStorage.setItem('dr-name', 'Ash'); });
+		await page.addInitScript(() => { window.ATWF_NO_AUTH = true; window.ATWF_NO_AUTO_REWARDS = true; localStorage.setItem('dr-name', 'Ash'); });
 		await page.route(/gstatic\.com\/firebasejs|pages\.dev|pokemonshowdown|pokemontcg|scrydex|githubusercontent/, r => r.fulfill({ status: 404, body: '' }));
 		// the pet sprites (normally on Cloudflare Pages): a small copy with Zeraora only
 		await page.route(/atwf-pet\.pages\.dev\//, r => { const f = path.join(__dirname, 'fixtures/pet', new URL(r.request().url()).pathname.slice(1));

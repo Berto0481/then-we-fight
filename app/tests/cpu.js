@@ -23,7 +23,7 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 	}).listen(PORT);
 	const browser = await chromium.launch();
 	const page = await browser.newPage();
-	await page.addInitScript(() => { window.ATWF_NO_AUTH = true; });
+	await page.addInitScript(() => { window.ATWF_NO_AUTH = true; window.ATWF_NO_AUTO_REWARDS = true; });
 	await page.route(/gstatic\.com\/firebasejs/, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
 	await page.route(/pages\.dev|pokemonshowdown\.com|pokestats|githubusercontent/, r => r.fulfill({ status: 404, body: '' }));
 	const errors = [], refused = [];
