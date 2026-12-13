@@ -506,7 +506,7 @@ const MOCK = ([uid, name]) => {
 			fxRow.querySelector('.volmute').click();
 			const back = localStorage.getItem('dr-vol-fx') === '60';
 			const slider = fxRow.querySelector('input'); slider.value = 25; slider.dispatchEvent(new Event('input'));
-			const slid = VOL.get('fx') === 25 && document.querySelector('.tcgfx').textContent === '🔈' && fxRow.querySelector('.volnum').textContent === '25';
+			const slid = VOL.get('fx') === 25 && document.querySelector('.tcgfx').textContent === '🔉' && fxRow.querySelector('.volnum').textContent === '25';
 			slider.value = 60; slider.dispatchEvent(new Event('input'));
 			await new Promise(r => setTimeout(r, 30)); // a real tap comes later than the click that opened it
 			document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
@@ -550,6 +550,18 @@ const MOCK = ([uid, name]) => {
 		ok(hit2.after.rim && hit2.after.flash && hit2.after.sparks > 40 && hit2.after.canvas, `then a flash, a glowing rim and a burst of glints (${JSON.stringify(hit2.after)})`);
 		ok(hit2.musicWas === 'full' && hit2.musicAfter === 'off', `music plays during the opening and stops when you're done (${hit2.musicWas} → ${hit2.musicAfter})`);
 		ok(hit2.panel && hit2.slid && hit2.closed, `🔊 opens a panel with music and effects sliders; sliding changes the level and the icon; tapping outside closes it (${JSON.stringify({ panel: hit2.panel, slid: hit2.slid, closed: hit2.closed })})`);
+		const vr = await ash.evaluate(() => {
+			const r = {};
+			localStorage.removeItem('dr-vol-v2'); VOL.set('fx', 0); VOL.set('music', 12);
+			r.first = VOL.resetOnce(); r.levels = [VOL.get('music'), VOL.get('fx')];
+			VOL.set('fx', 30); r.second = VOL.resetOnce(); r.kept = VOL.get('fx');
+			r.icons = [0, 10, 49, 50, 100].map(v => { VOL.set('fx', v); return VOL.icon('fx'); }).join('');
+			r.synced = SYNC_PREFS.includes('dr-vol-v2');
+			VOL.set('fx', VOL.DEFAULT.fx);
+			return r;
+		});
+		ok(vr.first && vr.levels.join() === '40,60' && vr.second === false && vr.kept === 30 && vr.synced, `sound is switched on once per account (music 40, effects 60), then left as players set it (${JSON.stringify(vr)})`);
+		ok(vr.icons === '🔇🔉🔉🔊🔊', 'the effects icon only shows muted at 0');
 		ok(hit2.sum && hit2.muted && hit2.soundBack && hit2.audio !== 'none', `then the results; the sound button mutes and unmutes; audio started (${hit2.audio})`);
 
 		// every card in every set opens up close (sub-sets like the 30th Celebration's Classic Collection included),

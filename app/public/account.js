@@ -175,6 +175,7 @@ async function afterSignIn(user) {
 	showAccountChip();
 	await SYNC.pull().catch(e => console.error('sync', e));
 	SYNC.start();
+	if (typeof VOL !== 'undefined' && VOL.resetOnce) VOL.resetOnce();
 	if (typeof GROUP !== 'undefined') GROUP.start();
 	if (typeof CARE !== 'undefined') CARE.afterSignIn();
 	if (readyResolve) { const r = readyResolve; readyResolve = null; r(true); }
@@ -324,7 +325,7 @@ ACCOUNT.renameDialog = () => {
 // Each kind of data merges so nothing is lost when two devices change things:
 //   builds: per Pokémon, the newest change wins; history: per match, games are combined (replays kept);
 //   settings: the newest change wins.
-const SYNC_PREFS = ['dr-news-seen', 'dr-trainer', 'dr-vol-music', 'dr-vol-fx', 'dr-hints', 'dr-theme', 'dr-sprites', 'dr-saved-teams'];
+const SYNC_PREFS = ['dr-news-seen', 'dr-vol-v2', 'dr-trainer', 'dr-vol-music', 'dr-vol-fx', 'dr-hints', 'dr-theme', 'dr-sprites', 'dr-saved-teams'];
 const SYNC = {
 	state: 'Not synced yet.', started: false, quiet: false, timers: {}, pushed: new Map(),
 	ref(path) { return ACCOUNT.db.doc(`members/${ACCOUNT.profile.uid}/${path}`); },

@@ -22,7 +22,17 @@ const VOL = {
 	rel(kind) { return VOL.gain(kind) / VOL.gain(kind, VOL.DEFAULT[kind]); },
 	muted(kind) { return VOL.get(kind) === 0; },
 	toggleMute(kind) { if (VOL.muted(kind)) VOL.set(kind, Number(localStorage.getItem(VOL.KEYS[kind] + '-last')) || VOL.DEFAULT[kind]); else VOL.set(kind, 0); },
-	icon(kind) { const v = VOL.get(kind); return kind === 'music' ? (v ? '🎵' : '<s>🎵</s>') : (v === 0 ? '🔇' : v < 40 ? '🔈' : v < 75 ? '🔉' : '🔊'); },
+	// 🔈 (no waves) reads as "off", so any level above 0 shows waves
+	icon(kind) { const v = VOL.get(kind); return kind === 'music' ? (v ? '🎵' : '<s>🎵</s>') : (v === 0 ? '🔇' : v < 50 ? '🔉' : '🔊'); },
+	// once per account: sound on for everyone. Levels carried over from the old battle sliders left some players
+	// muted or nearly silent in the new pack opening; this puts both back to the defaults (the setting syncs, so
+	// it happens once, not on every device). Runs after the account's settings are pulled.
+	resetOnce() {
+		if (localStorage.getItem('dr-vol-v2') === '1') return false;
+		localStorage.setItem('dr-vol-v2', '1');
+		VOL.set('music', VOL.DEFAULT.music); VOL.set('fx', VOL.DEFAULT.fx);
+		return true;
+	},
 	LABEL: { music: 'Music', fx: 'Sound effects' },
 	// a button that shows the level's icon and opens the panel
 	button(kind, kinds = ['music', 'fx'], cls = '') { return `<button class="volbtn ${cls}" data-vol="${kind}" data-volkinds="${kinds.join(',')}" aria-haspopup="dialog" aria-label="${VOL.LABEL[kind]} volume" title="${VOL.LABEL[kind]} volume">${VOL.icon(kind)}</button>`; },
