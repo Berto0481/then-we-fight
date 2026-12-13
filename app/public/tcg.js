@@ -441,7 +441,7 @@ TCG.open = async (tab) => {
 	TCG.draw();
 };
 TCG.close = () => { if (TCG.box) TCG.box.remove(); TCG.box = null; };
-TCG.refresh = () => { TCG.button(); if (TCG.box && !TCG.opening && !TCG.box.querySelector('.tcgzoom')) TCG.draw(); };
+TCG.refresh = () => { TCG.button(); if (typeof HOME !== 'undefined' && typeof MODE !== 'undefined' && MODE === 'menu') HOME.draw(); if (TCG.box && !TCG.opening && !TCG.box.querySelector('.tcgzoom')) TCG.draw(); };
 TCG.draw = async () => {
 	const box = TCG.box;
 	if (!box) return;
@@ -795,7 +795,7 @@ TCG.groupHTML = (people, names, me) => {
 TCG.start = () => {
 	if (TCG.started || typeof document === 'undefined') return;
 	TCG.started = true;
-	TCG.load().then(() => { TCG.startTrades(); TCG.summarySoon(); });
+	TCG.load().then(() => { TCG.startTrades(); TCG.summarySoon(); TCG.refresh(); });
 };
 
 // ---------- looks ----------

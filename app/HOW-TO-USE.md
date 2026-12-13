@@ -13,6 +13,9 @@ Open **https://berto0481.github.io/then-we-fight/**
 The home screen has two cards: **Draft with a friend** (host, type a code, or pick one of the group's open rooms)
 and **Play vs Claudio** (pick his level and start). During a draft or a battle, **⌂ Home** at the top takes you back
 to the home screen: a match vs Claudio waits there with **Resume**, and so does a room you host (**Resume room**).
+Below them: **🃏 Cards** (your Battle Points, saved free packs, win streaks and best pulls, with Packs / Binder /
+Trades), **🐾 your partner** (your favorite Pokémon's mood and needs; Play opens it) and **👥 Group** (who's around,
+the latest matches, and the full leaderboard). These are only on the home screen, not in the top bar.
 
 - Your browser runs the draft, so **keep your tab open** until the draft ends.
 - Refreshing is fine: your friend rejoins automatically, and if *you* (the host) refresh,

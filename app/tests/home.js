@@ -22,7 +22,7 @@ const server = http.createServer((req, res) => { const rel = decodeURIComponent(
 		await page.goto(`http://localhost:${PORT}/`);
 		await page.waitForFunction(() => typeof MODE !== 'undefined' && MODE === 'menu' && document.querySelector('.homegrid'), null, { timeout: 30000 });
 		const home = await page.evaluate(() => ({
-			cards: [...document.querySelectorAll('.homecard .hometitle')].map(h => h.textContent.trim()),
+			cards: [...document.querySelectorAll('.homegrid .hometitle')].map(h => h.textContent.trim()),
 			noSeats: getComputedStyle($('team0')).display === 'none' && getComputedStyle($('team1')).display === 'none' && !/Seat/.test(document.querySelector('main').innerText),
 			noLog: document.querySelector('.logwrap').style.display === 'none',
 			noHome: getComputedStyle($('homeBtn')).display === 'none',
@@ -44,6 +44,29 @@ const server = http.createServer((req, res) => { const rel = decodeURIComponent(
 		await page.click('#cpuResume');
 		await page.waitForFunction(() => MODE === 'cpu' && S.phase === 'drafting');
 		ok(true, 'Resume picks the draft up again');
+		// the lower row: Cards, your partner and the group (the 🃏 🐾 👥 header buttons moved here)
+		await page.click('#homeBtn').catch(() => {});
+		await page.evaluate(() => { if (MODE !== 'menu') goHome(); });
+		await page.waitForFunction(() => MODE === 'menu');
+		const dash = await page.evaluate(async () => {
+			if (!TCG.st) await TCG.load();
+			ACCOUNT.profile = { uid: 'u1', name: 'Berto' }; ACCOUNT.db = {}; ACCOUNT.bypass = () => false;
+			GROUP.load = async () => {}; GROUP.loaded = true; GROUP.rooms = [];
+			GROUP.players = [{ uid: 'u1', name: 'Berto', fav: { s: 'pikachu', n: 'Pikachu' } }, { uid: 'u2', name: 'Blasthero', lastSeen: Date.now() - 60000 }, { uid: 'u3', name: 'Old', lastSeen: Date.now() - 3600e3 }];
+			GROUP.results = [{ players: ['u1', 'u2'], names: ['Berto', 'Blasthero'], score: [2, 1], winner: 0, status: 'done', updated: Date.now() - 3600e3 }];
+			TCG.st.bp = 1240; TCG.st.streak = { hard: 3 };
+			render(); await new Promise(r => setTimeout(r, 300));
+			const t = s => [...document.querySelectorAll('#homeDash .hometitle')].map(h => h.textContent.trim()).join('|');
+			const r = { titles: t(), bp: /1,240/.test(document.querySelector('.hcards').textContent), streak: /Hard 3/.test(document.querySelector('.hcards').textContent),
+				online: [...document.querySelectorAll('.hgp')].map(b => b.textContent.trim()).join(','), result: /Berto\s*2–1\s*Blasthero/.test(document.querySelector('.hgres').textContent),
+				headerGone: ['tcgBtn', 'petBtn', 'groupBtn'].every(id => !document.getElementById(id) || getComputedStyle(document.getElementById(id)).display === 'none') };
+			document.querySelector('[data-hcards="binder"]').click(); await new Promise(r => setTimeout(r, 600));
+			r.binder = !!TCG.box && TCG.view.tab === 'binder'; TCG.close();
+			return r;
+		});
+		ok(/Cards/.test(dash.titles) && /Pikachu/.test(dash.titles) && /Group/.test(dash.titles) && dash.bp && dash.streak, `home: Cards (BP, streaks), your partner and the group as sections (${JSON.stringify(dash)})`);
+		ok(dash.online === 'Blasthero' && dash.result, 'the group section shows who is around and the latest results');
+		ok(dash.headerGone && dash.binder, 'the 🃏 🐾 👥 header buttons are gone; Binder opens the binder');
 		ok(!errors.length, 'no page errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
 	} catch (e) { ok(false, 'crashed: ' + e.message); }
 	await b.close(); server.close();

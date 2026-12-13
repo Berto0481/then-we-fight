@@ -485,6 +485,7 @@ PET.refreshButton = () => {
 	const own = PET.local(fav.s), m = own ? PET.mood(PET.step(own)) : null;
 	b.innerHTML = `${sprite({ s: fav.s, shiny: !!fav.shiny }, 'petbtnimg')}${m && m.k !== 'happy' && m.k !== 'ok' ? `<span class="petbtnmood">${m.e}</span>` : ''}`;
 	b.title = `${fav.n || 'Your Pokémon'}${m ? `: ${m.t}` : ''}. Tap to play.`;
+	if (typeof HOME !== 'undefined' && typeof MODE !== 'undefined' && MODE === 'menu') HOME.draw();
 };
 PET.start = async () => {
 	if (typeof GROUP === 'undefined' || !GROUP.on() || PET.started) return;
