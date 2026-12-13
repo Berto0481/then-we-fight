@@ -552,6 +552,42 @@ const MOCK = ([uid, name]) => {
 		ok(hit2.panel && hit2.slid && hit2.closed, `🔊 opens a panel with music and effects sliders; sliding changes the level and the icon; tapping outside closes it (${JSON.stringify({ panel: hit2.panel, slid: hit2.slid, closed: hit2.closed })})`);
 		ok(hit2.sum && hit2.muted && hit2.soundBack && hit2.audio !== 'none', `then the results; the sound button mutes and unmutes; audio started (${hit2.audio})`);
 
+		// every card in every set opens up close (sub-sets like the 30th Celebration's Classic Collection included),
+		// and counts toward its set; result cards open up close too, and the close-up tilts with the mouse
+		const zoomAll = await ash.evaluate(async () => {
+			const sets = await TCG.loadSets(), wrong = [];
+			for (const s of sets) for (const c of await TCG.loadSet(s.id)) if (TCG.setIdOf(c.i) !== s.id) wrong.push(c.i);
+			const pika = (await TCG.loadSet('me55')).find(c => c.i.startsWith('me55c-'));
+			TCG.apply({ cards: { [pika.i]: 1 } });
+			const prog = TCG.progress(sets.find(s => s.id === 'me55'));
+			TCG.view.tab = 'binder'; TCG.view.set = 'me55'; await TCG.draw();
+			document.querySelector(`[data-card="${pika.i}"]`).click(); await new Promise(r => setTimeout(r, 300));
+			const z = document.querySelector('.tcgzoom'), opened = !!z && z.textContent.includes(pika.n);
+			const tilt = z && z.querySelector('.tcgtilt'), r = tilt.getBoundingClientRect();
+			tilt.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: r.left + r.width * 0.9, clientY: r.top + r.height * 0.2 }));
+			const tilted = { ry: tilt.style.getPropertyValue('--ry'), rx: tilt.style.getPropertyValue('--rx'), on: tilt.classList.contains('on') };
+			z.querySelector('#zClose').click();
+			return { wrong: wrong.length, sample: wrong.slice(0, 3), opened, prog, tilted };
+		});
+		ok(zoomAll.wrong === 0, `every card of every set belongs to its set, sub-sets included (${zoomAll.wrong} wrong ${zoomAll.sample.join(',')})`);
+		ok(zoomAll.opened && zoomAll.prog >= 1, 'a 30th Celebration Classic Collection card opens up close and counts toward the set');
+		ok(parseFloat(zoomAll.tilted.ry) > 5 && parseFloat(zoomAll.tilted.rx) > 3 && zoomAll.tilted.on, `the close-up tilts toward the mouse and the shine follows (${JSON.stringify(zoomAll.tilted)})`);
+		const resZoom = await ash.evaluate(async () => {
+			const sleep = ms => new Promise(r => setTimeout(r, ms));
+			TCG.st.bp = 500; TCG.opening = false; TCG.openPacks('sv1', 1, false);
+			for (let i = 0; i < 40 && !document.querySelector('.tcgskip, .tcgmain'); i++) await sleep(50);
+			document.querySelector('.tcgmain').click();
+			for (let i = 0; i < 60 && !document.querySelector('.tcgskip'); i++) await sleep(50);
+			document.querySelector('.tcgskip').click(); await sleep(200);
+			const first = document.querySelector('.tcgsum [data-zoom]'); first.click(); await sleep(300);
+			const z = document.querySelector('.tcgopen .tcgzoom'), shown = !!z && getComputedStyle(z).zIndex === '20';
+			z.querySelector('#zClose').click(); await sleep(100);
+			const back = !!document.querySelector('.tcgsum') && !document.querySelector('.tcgzoom');
+			document.querySelector('#tDone').click();
+			return { shown, back };
+		});
+		ok(resZoom.shown && resZoom.back, `on the results, a card opens up close over them, and closing goes back to the results (${JSON.stringify(resZoom)})`);
+
 		// earn / spend tracking and the admin's Cards page
 		const led = await ash.evaluate(async () => {
 			const before = { ...TCG.st };

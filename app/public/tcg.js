@@ -153,11 +153,20 @@ TCG.loadSet = async id => {
 	if (!TCG.cards[id]) TCG.cards[id] = await (await fetch(`tcg/cards/${id}.json?v=${TCG.V}`)).json();
 	return TCG.cards[id];
 };
-TCG.setOf = cardId => { const sid = cardId.slice(0, cardId.lastIndexOf('-')); return (TCG.sets || []).find(s => s.id === sid); };
+// which set a card belongs to: by its id prefix, including sub-sets filed under a set (sets.json "also": the
+// Classic Collection, Trainer Galleries, Shiny Vaults, Galarian Gallery…)
+TCG.setIdOf = cardId => {
+	const pre = cardId.slice(0, cardId.lastIndexOf('-'));
+	if (!TCG._setIdx || TCG._setIdx.src !== TCG.sets) {
+		const m = new Map(); for (const s of TCG.sets || []) { m.set(s.id, s.id); for (const a of s.also || []) m.set(a, s.id); }
+		TCG._setIdx = { src: TCG.sets, m };
+	}
+	return TCG._setIdx.m.get(pre) || pre;
+};
+TCG.setOf = cardId => { const sid = TCG.setIdOf(cardId); return (TCG.sets || []).find(s => s.id === sid); };
 TCG.progress = set => {
-	const prefix = set.id + '-';
 	let own = 0;
-	for (const id in TCG.st.cards) if (id.startsWith(prefix)) own++;
+	for (const id in TCG.st.cards) if (TCG.setIdOf(id) === set.id) own++;
 	return own;
 };
 
@@ -268,7 +277,7 @@ TCG.adminLoad = async (db, members) => {
 	}));
 	// card values: load the sets these collections use
 	const setIds = new Set();
-	for (const p of players) for (const id of Object.keys((p.st && p.st.cards) || {})) setIds.add(id.slice(0, id.lastIndexOf('-')));
+	for (const p of players) for (const id of Object.keys((p.st && p.st.cards) || {})) setIds.add(TCG.setIdOf(id));
 	const byId = {};
 	await Promise.all([...setIds].filter(id => TCG.sets.some(s => s.id === id)).map(async id => { for (const c of await TCG.loadSet(id)) byId[c.i] = c; }));
 	let trades = [];
@@ -458,13 +467,18 @@ TCG.binderHTML = async () => {
 			<img src="${tcgEsc(c.img)}" alt="${tcgEsc(c.n)}" loading="lazy">${n > 1 ? `<b class="tcgcount">×${n}</b>` : ''}${(st.showcase || []).includes(c.i) ? '<b class="tcgpinmark">📌</b>' : ''}</button>`; }).join('') || '<div class="sub center">None yet: open a pack of this set.</div>'}</div>`;
 };
 // a card up close: rarity, how many you have, sell / pin / trade
-TCG.zoom = async id => {
-	const set = TCG.setOf(id), cards = await TCG.loadSet(set.id), c = cards.find(x => x.i === id);
+// (over the pack results too: opts.over = the opening screen; closing goes back to it without redrawing)
+TCG.zoom = async (id, opts = {}) => {
+	const set = TCG.setOf(id);
+	if (!set) return;
+	const cards = await TCG.loadSet(set.id), c = cards.find(x => x.i === id);
+	if (!c) return;
 	const n = TCG.st.cards[id] || 0, pinned = (TCG.st.showcase || []).includes(id);
 	const z = document.createElement('div');
 	z.className = 'tcgzoom';
+	const foil = TCG.rank(c.t) >= 3 || (opts.rev && n);
 	z.innerHTML = `<div class="tcgzoomin">
-		<img class="tcgbig ${n ? '' : 'miss'} ${TCG.rank(c.t) >= 3 ? 'holo' : ''}" src="${tcgEsc(TCG.big(c.img))}" alt="${tcgEsc(c.n)}">
+		<div class="tcgtilt ${n ? '' : 'miss'} ${foil ? 'foil' : ''}" style="background-image:url('${tcgEsc(c.img).replace(/'/g, '%27')}')"><img class="tcgbig" src="${tcgEsc(TCG.big(c.img))}" alt="${tcgEsc(c.n)}" draggable="false"><i class="tcgtiltshine"></i></div>
 		<div class="tcgzoominfo"><h3>${tcgEsc(c.n)}</h3>
 			<div class="note">${tcgEsc(set.name)} · #${tcgEsc(c.no)} · ${tcgEsc(c.r)}</div>
 			<div style="margin:8px 0">${n ? `You have <b>${n}</b>` : 'Not in your binder yet'}</div>
@@ -474,8 +488,20 @@ TCG.zoom = async id => {
 				<button id="zClose" class="primary">Close</button>
 			</div></div></div>`;
 	z.onclick = ev => { if (ev.target === z) close(); };
-	const close = () => { z.remove(); TCG.draw(); };
-	TCG.box.appendChild(z);
+	const close = () => { z.remove(); if (!opts.over) TCG.draw(); };
+	(opts.over || TCG.box).appendChild(z);
+	// the card follows the mouse (or a finger): it tilts in 3D and the shine moves across it
+	const tilt = z.querySelector('.tcgtilt');
+	const move = e => {
+		const r = tilt.getBoundingClientRect(), px = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), py = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
+		tilt.style.setProperty('--ry', ((px - 0.5) * 24).toFixed(1) + 'deg'); tilt.style.setProperty('--rx', ((0.5 - py) * 20).toFixed(1) + 'deg');
+		tilt.style.setProperty('--sx', (px * 100).toFixed(0) + '%'); tilt.style.setProperty('--sy', (py * 100).toFixed(0) + '%'); tilt.classList.add('on');
+	};
+	const rest = () => { tilt.style.setProperty('--ry', '0deg'); tilt.style.setProperty('--rx', '0deg'); tilt.classList.remove('on'); };
+	if (!(typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+		tilt.addEventListener('pointermove', move); tilt.addEventListener('pointerdown', move);
+		tilt.addEventListener('pointerleave', rest); tilt.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') rest(); });
+	}
 	z.querySelector('#zClose').onclick = close;
 	if (z.querySelector('#zSell')) z.querySelector('#zSell').onclick = () => { TCG.sell(c, 1); close(); };
 	if (z.querySelector('#zPin')) z.querySelector('#zPin').onclick = () => { pinned ? TCG.unpin(c) : TCG.pin(c); close(); };
@@ -626,7 +652,7 @@ TCG.cardsOf = async (counts, setId) => {
 	const out = [], ids = Object.keys(counts);
 	for (const s of TCG.sets) {
 		if (setId && s.id !== setId) continue;
-		if (!ids.some(id => id.startsWith(s.id + '-'))) continue;
+		if (!ids.some(id => TCG.setIdOf(id) === s.id)) continue;
 		for (const c of await TCG.loadSet(s.id)) if (counts[c.i]) out.push({ ...c, x: counts[c.i] });
 	}
 	return out.sort((a, b) => TCG.rank(b.t) - TCG.rank(a.t) || (b.x - a.x));
@@ -638,7 +664,7 @@ TCG.newTradeHTML = async () => {
 	if (!tr.friend) return `<h3 class="tcgseries">Trade with…</h3><div class="tcgfriends">${friends.map(p => { const n = Object.keys(TCG.ownOf(p)).length; return `<button data-tfriend="${tcgEsc(p.uid)}" ${n ? '' : 'disabled'}>${GROUP.favHTML ? GROUP.favHTML(p.uid) : ''}${tcgEsc(p.name || 'Player')} <span class="note">${n ? `${n} different cards` : 'no cards yet'}</span></button>`; }).join('') || '<div class="note">Nobody else in the group yet.</div>'}</div>
 		<button id="tBack">Back</button>`;
 	const friend = friends.find(p => p.uid === tr.friend), theirCounts = TCG.ownOf(friend);
-	const setOpts = counts => { const ids = Object.keys(counts); return TCG.sets.filter(s => ids.some(id => id.startsWith(s.id + '-'))).reverse(); };
+	const setOpts = counts => { const ids = Object.keys(counts); return TCG.sets.filter(s => ids.some(id => TCG.setIdOf(id) === s.id)).reverse(); };
 	const mine = await TCG.cardsOf(TCG.st.cards, tr.mySet), theirs = await TCG.cardsOf(theirCounts, tr.theirSet);
 	const q = (TCG.view.tq || '').toLowerCase();
 	const pickRow = (list, side) => `<div class="tcggrid small">${list.filter(c => !q || c.n.toLowerCase().includes(q)).slice(0, 150).map(c => {
@@ -758,8 +784,18 @@ if (typeof document !== 'undefined') (function () {
 .tcgpinmark { position: absolute; left: 3px; top: 3px; font-size: 14px; }
 .tcgzoom { position: absolute; inset: 0; background: rgba(8,10,30,.85); display: grid; place-items: center; z-index: 5; padding: 12px; }
 .tcgzoomin { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; justify-content: center; max-height: 100%; overflow: auto; }
-.tcgbig { width: min(320px, 70vw); border-radius: 12px; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
-.tcgbig.miss { filter: grayscale(1); opacity: .5; }
+.tcgtilt { position: relative; width: min(320px, 70vw); aspect-ratio: 63 / 88; border-radius: 12px; background: #eef1f8 center / 100% 100% no-repeat; box-shadow: 0 8px 30px rgba(0,0,0,.5);
+	transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .5s cubic-bezier(.2,.9,.3,1.2), box-shadow .3s; touch-action: none; cursor: grab; overflow: hidden; }
+.tcgtilt.on { transition: transform .08s linear; box-shadow: calc(var(--ry, 0deg) / 1deg * -0.8px) 16px 40px rgba(0,0,0,.55); }
+.tcgtilt .tcgbig { width: 100%; height: 100%; display: block; border-radius: 12px; object-fit: cover; box-shadow: none; }
+.tcgtilt.miss { filter: grayscale(1); opacity: .5; }
+.tcgtiltshine { position: absolute; inset: 0; pointer-events: none; border-radius: inherit; opacity: 0; transition: opacity .3s; mix-blend-mode: soft-light;
+	background: radial-gradient(circle at var(--sx, 50%) var(--sy, 30%), rgba(255,255,255,.85), rgba(255,255,255,0) 45%); }
+.tcgtilt.on .tcgtiltshine { opacity: 1; }
+.tcgtilt.foil .tcgtiltshine { mix-blend-mode: color-dodge; opacity: .35; background: radial-gradient(circle at var(--sx, 50%) var(--sy, 30%), rgba(255,255,255,.9), transparent 40%),
+	linear-gradient(115deg, transparent 20%, rgba(255,120,200,.55) calc(var(--sx, 50%) - 18%), rgba(120,220,255,.55) var(--sx, 50%), rgba(150,255,170,.5) calc(var(--sx, 50%) + 16%), transparent 80%); }
+.tcgtilt.foil.on .tcgtiltshine { opacity: .75; }
+.tcgopen .tcgzoom { z-index: 20; }
 .tcgzoominfo { max-width: 280px; } .tcgzoominfo h3 { margin: 0 0 4px; }
 .tcgzoombtns { display: flex; flex-wrap: wrap; gap: 6px; }
 .holo { position: relative; }

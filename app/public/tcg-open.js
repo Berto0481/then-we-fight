@@ -499,7 +499,7 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 	const results = () => {
 		clearTimeout(calmTimer); rareBg.className = 'tcgrare'; dim.classList.remove('on');
 		const st = TCG.st, holo = c => set.foil || c.rev || TCG.rank(c.t) >= 3;
-		const cardHTML = (c, d) => `<div class="tcgsumc t${c.t} ${holo(c) ? 'holo' : ''}" style="--d:${d}s"><img src="${tcgEsc(c.img)}" alt="${tcgEsc(c.n)}" loading="lazy">${c.nw ? '<b class="tcgnew">NEW</b>' : ''}</div>`;
+		const cardHTML = (c, d) => `<button class="tcgsumc t${c.t} ${holo(c) ? 'holo' : ''}" style="--d:${d}s" data-zoom="${tcgEsc(c.i)}" title="${tcgEsc(c.n)}: see it up close"><img src="${tcgEsc(c.img)}" alt="${tcgEsc(c.n)}" loading="lazy">${c.nw ? '<b class="tcgnew">NEW</b>' : ''}</button>`;
 		const hitsList = packs.flat().filter(c => TCG.rank(c.t) >= 4).sort((a, b) => TCG.rank(b.t) - TCG.rank(a.t));
 		const newN = packs.flat().filter(c => c.nw).length;
 		const body = !many ? `<div class="tcgsumgrid">${packs[0].map((c, q) => cardHTML(c, q * 0.07)).join('')}</div>`
@@ -516,6 +516,7 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 				<button id="tMore">Open several…</button>
 				<button id="tDone">Done</button>
 			</div></div>`;
+		stage.querySelectorAll('[data-zoom]').forEach(b => { b.onclick = () => TCG.zoom(b.dataset.zoom, { over: ov }); }); // up close, like in the binder
 		const pops = Math.min(stage.querySelectorAll('.tcgsumc').length, 12);
 		for (let q = 0; q < pops; q++) setTimeout(() => sfx.pop(q), q * 60);
 		const close = () => { fx.destroy(); ov.remove(); TCG.opening = false; mus.stop(); document.querySelectorAll('.volpop').forEach(p => p.__close && p.__close()); };
@@ -672,6 +673,8 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 @keyframes tcgflash { 0% { opacity: 0; } 12% { opacity: 1; } 100% { opacity: 0; } }
 .tcgsum { color: #23314f; }
 .tcgsumh { margin: 12px auto 4px; max-width: 900px; text-align: left; font-size: 14px; color: #4b5d86; }
+button.tcgsumc { padding: 0; border: 0; background: none; font: inherit; cursor: zoom-in; display: block; width: 100%; }
+button.tcgsumc:hover { translate: 0 -3px; } button.tcgsumc:focus-visible { outline: 3px solid #3d6bff; outline-offset: 3px; }
 .tcgsum .tcgsumc { animation: tcgpopin .35s cubic-bezier(.2,.9,.3,1.3) both; animation-delay: var(--d, 0s); box-shadow: 0 3px 8px rgba(30,40,90,.2); }
 .tcgsumgrid.best .tcgsumc { box-shadow: 0 0 0 2px #f8d030, 0 0 14px rgba(248,208,48,.7); }
 @keyframes tcgpopin { 0% { transform: scale(.6) translateY(12px); opacity: 0; } 100% { transform: none; opacity: 1; } }

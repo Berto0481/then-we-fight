@@ -241,6 +241,9 @@ for sid, cards in pool.items():
 	counts = {}
 	for r in rows: counts[r['t']] = counts.get(r['t'], 0) + 1
 	entry['tiers'] = counts
+	# cards filed under a sub-set (Classic Collection, Trainer Gallery, Shiny Vault…) have that sub-set's id prefix
+	also = sorted({r['i'][:r['i'].rindex('-')] for r in rows} - {sid})
+	if also: entry['also'] = also
 	json.dump(rows, open(os.path.join(OUT, 'cards', f'{sid}.json'), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 	out_sets.append(entry)
 # cards whose images live on the site itself (tcg/img/<id>.jpg small, <id>-l.jpg large): fetched once by
