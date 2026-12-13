@@ -14,15 +14,18 @@ OUT = os.path.join(os.path.dirname(__file__), '..', 'app', 'public', 'tcg')
 TIER = {
 	'Common': 'C', None: 'C', 'Uncommon': 'U', 'Rare': 'R', 'Rare Holo': 'H',
 	'Double Rare': '1', 'Rare Holo EX': '1', 'Rare Holo ex': '1', 'Rare Holo GX': '1', 'Rare Holo V': '1', 'Holo Rare V': '1',
-	'Rare Holo LV.X': '1', 'Rare BREAK': '1', 'Rare Prime': '1', 'Rare Prism Star': '1', 'Radiant Rare': '1', 'Amazing Rare': '1',
-	'ACE SPEC Rare': '1', 'Rare ACE': '1', 'LEGEND': '1', 'Rare Shining': '1', 'Pikachu Rare': '1', 'Classic Collection': '1',
+	'Rare Holo LV.X': '1', 'Rare BREAK': '1', 'Rare Prime': '1', 'Rare Prism Star': '1', 'Radiant Rare': '1',
+	'ACE SPEC Rare': '1', 'Rare ACE': '1', 'Pikachu Rare': '1', 'Classic Collection': 'H',
 	'Trainer Gallery Rare Holo': '1',
 	'Rare Ultra': '2', 'Ultra Rare': '2', 'Illustration Rare': '2', 'Rare Holo VMAX': '2', 'Holo Rare VMAX': '2',
-	'Rare Holo VSTAR': '2', 'Holo Rare VSTAR': '2', 'Rare Shiny': '2', 'Shiny Rare': '2', 'Rare Holo Star': '2',
+	'Rare Holo VSTAR': '2', 'Holo Rare VSTAR': '2', 'Rare Shiny': '2', 'Shiny Rare': '2',
+	'Amazing Rare': '2', 'LEGEND': '2', 'Rare Shining': '2', 'Rare Shiny GX': '2', 'Shiny Ultra Rare': '2',
 	'MEGA_ATTACK_RARE': '2', 'Black White Rare': '2', 'Futuristic Rare': '2',
-	'Rare Secret': '3', 'Rare Rainbow': '3', 'Special Illustration Rare': '3', 'Hyper Rare': '3', 'Rare Shiny GX': '3',
-	'Shiny Ultra Rare': '3', 'Mega Hyper Rare': '3',
+	'Rare Secret': '3', 'Rare Rainbow': '3', 'Special Illustration Rare': '3', 'Hyper Rare': '3', 'Mega Hyper Rare': '3',
+	'Rare Holo Star': '3',  # the EX era's gold stars: each set's top chase, rarer than its secret rares
 }
+# a rarity whose tier depends on the set (Dec 2026 rarity check)
+TIER_SET = {('neo3', 'Rare Shining'): '3', ('neo4', 'Rare Shining'): '3'}  # Neo's Shining Pokémon: about 1 in 70 packs, the set's secret chase
 NICE = {'MEGA_ATTACK_RARE': 'Mega Attack Rare'}
 # sub-sets that came in another set's packs
 PARENT = {'sma': 'sm115', 'swsh45sv': 'swsh45', 'cel25c': 'cel25', 'swsh9tg': 'swsh9', 'swsh10tg': 'swsh10', 'swsh11tg': 'swsh11',
@@ -64,7 +67,7 @@ def slot_class(c, sub, era):
 	if r == 'Rare ACE': return 'X'
 	return MAIN.get(r, 'X')
 # sell value tier per slot class where it differs from the printed rarity (common pulls shouldn't sell like hits)
-TIER_OF = {'RGB': '4', 'SH': 'H', 'TG': '1', 'GG': 'H', 'CC': '1', 'PIKA': 'R', 'RCC': 'U', 'RCU': 'R', 'RCX': '2', 'E': 'C', 'RAD': '1'}
+TIER_OF = {'RGB': '4', 'SH': 'H', 'TG': '1', 'GG': 'H', 'CC': 'H', 'PIKA': 'R', 'RCC': 'U', 'RCU': 'R', 'RCX': '2', 'E': 'C', 'RAD': '1'}
 
 def era(series, sid):
 	if sid == 'base6': return 'lc'
@@ -217,7 +220,7 @@ for sid, cards in pool.items():
 		r = c.get('rarity')
 		if r not in TIER: unknown.add(r)
 		k = 'E' if (sid == 'sve' or (energy_slot and is_basic_energy(c))) else slot_class(c, sub, e)
-		rows.append({'i': c['id'], 'n': c['name'], 'no': c['number'], 't': FIX[c['id']][1] if c['id'] in FIX else TIER_OF.get(k, TIER.get(r, 'R')), 'r': FIX[c['id']][2] if c['id'] in FIX else 'RGB Rare' if k == 'RGB' else NICE.get(r, r or 'Common'),
+		rows.append({'i': c['id'], 'n': c['name'], 'no': c['number'], 't': FIX[c['id']][1] if c['id'] in FIX else TIER_SET.get((sid, r)) or TIER_OF.get(k, TIER.get(r, 'R')), 'r': FIX[c['id']][2] if c['id'] in FIX else 'RGB Rare' if k == 'RGB' else NICE.get(r, r or 'Common'),
 			'img': c['images']['small'], 'k': c['supertype'][0], 's': k})
 	classes = {}
 	for r in rows: classes[r['s']] = classes.get(r['s'], 0) + 1
