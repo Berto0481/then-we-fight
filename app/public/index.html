@@ -81,17 +81,30 @@ header h1 { font-size: 26px; text-shadow: 2px 2px 0 #8f1f17; }
 header h1 { white-space: nowrap; }
 @media (max-width: 1200px) { header h1 { font-size: 21px; } header .leds, #poolPill { display: none; } }
 @media (max-width: 900px) { #mePill { display: none; } header { gap: 10px; padding: 8px 14px; } }
-@media (max-width: 700px) { header { position: static; } } /* on phones the header scrolls away, leaving the screen for the battle */
+@media (max-width: 700px) { header { position: static; } }
+/* phones: the title on its own line, then one row of compact buttons (Home and Day/Night as icons) */
+@media (max-width: 700px) {
+	header { flex-wrap: wrap; row-gap: 8px; }
+	header h1 { font-size: 18px; flex: 1 0 calc(100% - 60px); }
+	header .spacer { display: none; }
+	header #roundPill, header #poolPill, header #mePill { display: none !important; }
+	header button { font-size: 12px; padding: 5px 10px; }
+	header .hlabel { display: none; }
+	#homeBtn, #themeBtn { min-width: 40px; font-size: 16px; padding: 3px 10px; }
+	#homeBtn { margin-left: 0; }
+	#themeBtn { margin-left: auto; }
+} /* on phones the header scrolls away, leaving the screen for the battle */
 .pill { white-space: nowrap; background: var(--pillbg); color: var(--dim); border-radius: 999px; padding: 4px 12px; font-size: 13px; border: 2px solid #8f1f17; }
 .pill b { color: var(--ink); }
 header button { border-color: var(--headerline); box-shadow: 0 3px 0 var(--headerline); }
 .spacer { flex: 1; }
 
 main { display: grid; grid-template-columns: 1fr minmax(380px, 1.7fr) 1fr; gap: 14px; padding: 16px 22px; max-width: 1240px; margin: 0 auto; }
-@media (max-width: 1050px) { main { grid-template-columns: 1fr; } .stage { order: -1; } header { flex-wrap: wrap; } }
+@media (max-width: 1050px) { main { grid-template-columns: minmax(0, 1fr); } main > * { min-width: 0; } .stage { order: -1; } header { flex-wrap: wrap; } }
 
 /* home screen: two ways to play, the scene shows around them */
-main.home { grid-template-columns: 1fr; max-width: 1240px; padding-top: 22px; }
+main.home { grid-template-columns: minmax(0, 1fr); max-width: 1240px; padding-top: 22px; }
+main.home > *, .homegrid > *, .homedash > * { min-width: 0; }
 main.home .team { display: none; }
 main.home #stage { background: none; border: 0; box-shadow: none; padding: 0; }
 .hometop { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 4px 14px; text-align: left; }
@@ -124,7 +137,7 @@ main.home #stage { background: none; border: 0; box-shadow: none; padding: 0; }
 .homelink { font-size: 13px; padding: 6px 12px; }
 .homecard .homelink { align-self: center; }
 .homefoot { display: flex; justify-content: center; gap: 8px; margin-top: 14px; }
-@media (max-width: 760px) { .homegrid { grid-template-columns: 1fr; } .homehi { font-size: 24px; } main.home { padding-top: 16px; } }
+@media (max-width: 760px) { html[data-theme="night"] .hometop { padding-left: 62px; } /* clear of the moon */ .homegrid { grid-template-columns: minmax(0, 1fr); } .homehi { font-size: 24px; } main.home { padding-top: 16px; } }
 
 /* party panels */
 .team h2 { font-size: 20px; display: flex; align-items: center; gap: 8px; }
@@ -585,7 +598,7 @@ header, main, #builder, #battle, .logwrap, .credits, .modal-card, .toast { zoom:
 	<span class="pill" id="poolPill"></span>
 	<span class="spacer"></span>
 	<span class="pill" id="mePill"></span>
-	<button id="homeBtn" title="Back to the home screen">⌂ Home</button>
+	<button id="homeBtn" title="Back to the home screen" aria-label="Home">⌂<span class="hlabel"> Home</span></button>
 	<button class="danger" id="resetBtn" title="Clears both teams and puts every Pokémon back in the pool">New draft</button>
 	<button id="themeBtn" title="Switch between day and night">☾ Night</button>
 </header>
@@ -1681,7 +1694,7 @@ document.addEventListener('click', e => { const b = e.target.closest && e.target
 	let night = saved ? saved === 'night' : (hour < 7 || hour >= 19);
 	const apply = () => {
 		document.documentElement.dataset.theme = night ? 'night' : 'day';
-		document.getElementById('themeBtn').textContent = night ? '☀ Day' : '☾ Night';
+		document.getElementById('themeBtn').innerHTML = night ? '☀<span class="hlabel"> Day</span>' : '☾<span class="hlabel"> Night</span>';
 		if (window.Scene) Scene.setNight(night);
 	};
 	document.getElementById('themeBtn').onclick = () => { night = !night; localStorage.setItem('dr-theme', night ? 'night' : 'day'); apply(); };

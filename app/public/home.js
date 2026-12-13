@@ -162,6 +162,6 @@ setInterval(() => { if (typeof MODE !== 'undefined' && MODE === 'menu' && !docum
 .hgres .note { margin-left: auto; }
 .hgroup > button { margin-top: auto; font-size: 14px; padding: 8px; }
 @media (max-width: 1100px) { .homedash { grid-template-columns: 1fr 1fr; } .hcards { grid-column: 1 / -1; } }
-@media (max-width: 640px) { .homedash { grid-template-columns: 1fr; } .hcrow { flex-direction: column; } .hcshow { align-self: center; } .hccard { width: 84px; } }`;
+@media (max-width: 640px) { .homedash { grid-template-columns: minmax(0, 1fr); } .hcrow { flex-direction: column; } .hcshow { align-self: center; } .hccard { width: 84px; } }`;
 	document.head.appendChild(css);
 })();
