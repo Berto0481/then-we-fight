@@ -234,6 +234,9 @@ textarea { width: 100%; min-height: 160px; background: var(--field); color: var(
 .googlebtn { width: 100%; }
 .authhelp { font-size: 12px; text-align: center; }
 .acctbtn { font-size: 13px; padding: 6px 10px; }
+/* every header button the same size, matching the profile chip */
+header button { font-size: 13px; padding: 6px 12px; line-height: 1.5; white-space: nowrap; }
+header .spacer + .pill { margin-left: 0; }
 .modal .modal-card.groupcard { width: min(820px, calc(94vw / var(--ui, 1))); max-width: none; max-height: calc(90vh / var(--ui, 1)); display: flex; flex-direction: column; gap: 6px; }
 .groupcard .gbody { overflow: auto; min-height: 120px; }
 .gtabs, .gtools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0; }
@@ -582,9 +585,9 @@ header, main, #builder, #battle, .logwrap, .credits, .modal-card, .toast { zoom:
 	<span class="pill" id="poolPill"></span>
 	<span class="spacer"></span>
 	<span class="pill" id="mePill"></span>
-	<button id="themeBtn" title="Switch between day and night">☾ Night</button>
 	<button id="homeBtn" title="Back to the home screen">⌂ Home</button>
 	<button class="danger" id="resetBtn" title="Clears both teams and puts every Pokémon back in the pool">New draft</button>
+	<button id="themeBtn" title="Switch between day and night">☾ Night</button>
 </header>
 <main>
 	<section class="panel team" id="team0"></section>

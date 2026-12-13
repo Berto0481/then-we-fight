@@ -203,7 +203,7 @@ function showAccountChip() {
 		chip = document.createElement('button');
 		chip.id = 'acctBtn'; chip.className = 'acctbtn';
 		const theme = document.getElementById('themeBtn');
-		theme.parentNode.insertBefore(chip, theme);
+		theme.after(chip); // the account sits at the far right
 	}
 	chip.textContent = `👤 ${ACCOUNT.profile.name}`;
 	chip.onclick = openAccountMenu;
