@@ -933,7 +933,7 @@ if (typeof document !== 'undefined') (function () {
 .tcgtest button { padding: 3px 10px; font-size: 12px; margin-left: auto; }
 .tcgsearch { width: 100%; margin-bottom: 6px; }
 .tcgseries { margin: 14px 0 6px; font-size: 15px; }
-.tcgsets { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.tcgsets { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: 10px; }
 .tcgset { background: var(--panel2); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 6px; min-width: 0; overflow: hidden; }
 .tcglogo { height: 56px; display: flex; align-items: center; justify-content: center; }
 .tcglogo img { max-height: 56px; max-width: 100%; object-fit: contain; }
