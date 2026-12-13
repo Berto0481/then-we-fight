@@ -255,7 +255,7 @@ Tap **🃏** at the top to open your collection. Your first visit gives you **50
   top chase cards 500 (like RGB Mew or the Mega Hyper Rares). Prices follow how hard a card is to pull: in each set,
   a kind of card that is rarer to pull never sells for less than a more common one.
 
-**Packs.** Every main set from Base Set to today. A pack costs 50 BP, and one pack a day is free. Packs follow each era's real structure (commons, uncommons, reverse holo, rare slot), so a Base Set pack has 11 cards and a Scarlet & Violet pack has two reverse slots.
+**Packs.** Every main set from Base Set to today. A pack costs 50 BP, and you get one free pack a day; up to 5 free packs are saved for you if you miss a few days (the button shows how many, e.g. **Open free (3)**, and Open several uses them first). Packs follow each era's real structure (commons, uncommons, reverse holo, rare slot), so a Base Set pack has 11 cards and a Scarlet & Violet pack has two reverse slots.
 
 **Admin: Cards page.** Group admin → **Cards** shows the card economy: BP everyone holds, packs opened, what all the
 cards are worth, where BP comes from (friend matches, Claudio, the daily bonus, the starter gift, selling) and how much

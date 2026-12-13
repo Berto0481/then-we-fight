@@ -165,7 +165,7 @@ const MOCK = ([uid, name]) => {
 			out.second = /2 \//.test(document.querySelector('.tcgreveal').textContent);
 			document.querySelector('.tcgskip').click(); await new Promise(r => setTimeout(r, 100));
 			out.summary = document.querySelectorAll('.tcgsumc').length;
-			out.freeUsed = TCG.st.packDay === new Date().toLocaleDateString('en-CA') && TCG.st.bp === TCG.STARTER;
+			out.freeUsed = TCG.st.freeBank === 0 && TCG.st.bp === TCG.STARTER;
 			out.cards = Object.values(TCG.st.cards).reduce((a, b) => a + b, 0);
 			// a paid one
 			document.querySelector('#tAgain').click();
@@ -298,7 +298,7 @@ const MOCK = ([uid, name]) => {
 		// open several packs at once: choose how many, one purchase, skip to one summary
 		const multi = await ash.evaluate(async () => {
 			const wait = async (sel, ms = 3000) => { for (let t = 0; t < ms / 50 && !document.querySelector(sel); t++) await new Promise(r => setTimeout(r, 50)); return document.querySelector(sel); };
-			TCG.st.packDay = new Date().toLocaleDateString('en-CA'); // free pack already used today
+			(TCG.st.freeBank = 0, TCG.st.freeDay = new Date().toLocaleDateString('en-CA')); // free pack already used today
 			TCG.st.bp = 520; TCG.view.tab = 'packs'; await TCG.open(); await TCG.draw();
 			const before = { bp: TCG.st.bp, opened: TCG.st.opened, cards: Object.values(TCG.st.cards).reduce((a, b) => a + b, 0) };
 			document.querySelector('[data-several="sv1"]').click();
@@ -345,7 +345,7 @@ const MOCK = ([uid, name]) => {
 		await ash.evaluate(async () => {
 			const cards = await TCG.loadSet('base1'), pick = t => cards.find(c => c.t === t);
 			window.__mk = TCG.makePack; TCG.makePack = () => [pick('C'), pick('U'), pick('R'), { ...cards.find(c => c.i === 'base1-4') }];
-			TCG.st.bp = 500; TCG.st.packDay = new Date().toLocaleDateString('en-CA'); localStorage.setItem('dr-vol-fx', '60');
+			TCG.st.bp = 500; (TCG.st.freeBank = 0, TCG.st.freeDay = new Date().toLocaleDateString('en-CA')); localStorage.setItem('dr-vol-fx', '60');
 			TCG.opening = false; document.querySelectorAll('.tcgopen').forEach(o => o.remove());
 			TCG.openPacks('base1', 1, false);
 		});
@@ -455,7 +455,7 @@ const MOCK = ([uid, name]) => {
 		await slow.goto(BASE); await slow.waitForFunction(() => typeof TCG !== 'undefined');
 		const seen = await slow.evaluate(async () => {
 			const sleep = ms => new Promise(r => setTimeout(r, ms));
-			await TCG.load(); TCG.st.starter = TCG.st.starter2 = true; TCG.st.bp = 500; TCG.st.packDay = new Date().toLocaleDateString('en-CA'); await TCG.open('packs');
+			await TCG.load(); TCG.st.starter = TCG.st.starter2 = true; TCG.st.bp = 500; (TCG.st.freeBank = 0, TCG.st.freeDay = new Date().toLocaleDateString('en-CA')); await TCG.open('packs');
 			const sv = await TCG.loadSet('sv1'), cs = sv.filter(c => c.t === 'C').slice(0, 4);
 			TCG.makePack = () => cs.map(c => ({ ...c }));
 			TCG.openPacks('sv1', 1, false);
@@ -587,6 +587,28 @@ const MOCK = ([uid, name]) => {
 			return { shown, back };
 		});
 		ok(resZoom.shown && resZoom.back, `on the results, a card opens up close over them, and closing goes back to the results (${JSON.stringify(resZoom)})`);
+
+		// free packs bank up: one a day, up to 5; several packs use the saved free ones first
+		const bank = await ash.evaluate(async () => {
+			const day = n => { const d = new Date(); d.setDate(d.getDate() - n); return d.toLocaleDateString('en-CA'); };
+			const r = {};
+			TCG.st.freeBank = 1; TCG.st.freeDay = day(2); r.after2 = TCG.freeCount();          // 1 saved + 2 days = 3
+			TCG.st.freeBank = 2; TCG.st.freeDay = day(30); r.capped = TCG.freeCount();         // never more than 5
+			r.sameDay = TCG.freeCount();                                                        // no double top-up today
+			TCG.st.freeBank = 3; TCG.st.bp = 500; TCG.view.tab = 'packs'; await TCG.draw();
+			r.button = (document.querySelector('[data-buy][data-free="1"]') || {}).textContent;
+			TCG.opening = false;
+			TCG.chooseCount('sv1'); await new Promise(z => setTimeout(z, 100));
+			document.querySelector('[data-cn="5"]').click(); r.cost = document.querySelector('.tcgcost').textContent; document.querySelector('#cCancel').click();
+			const got = await TCG.buyMany('sv1', 5, true); r.bp = TCG.st.bp; r.left = TCG.st.freeBank; r.freeUsed = got.freeN;
+			r.none = await TCG.buyMany('sv1', 1, true);
+			delete TCG.st.freeDay; TCG.st.packDay = day(0); r.legacyUsed = (TCG.freeTopUp(), TCG.st.freeBank);   // an old account that opened today's: 0
+			delete TCG.st.freeDay; TCG.st.packDay = day(1); r.legacyNew = (TCG.freeTopUp(), TCG.st.freeBank);    // hasn't yet: 1 (no back-pay)
+			return r;
+		});
+		ok(bank.after2 === 3 && bank.capped === 5 && bank.sameDay === 5, `free packs save up, one a day, at most 5 (${JSON.stringify(bank)})`);
+		ok(/Open free \(3\)/.test(bank.button) && /3 free \+ 100 BP/.test(bank.cost) && bank.bp === 400 && bank.left === 0 && bank.freeUsed === 3 && bank.none === null, 'the button shows how many; 5 packs with 3 saved: 3 free + 100 BP');
+		ok(bank.legacyUsed === 0 && bank.legacyNew === 1, 'existing players start with today\'s free pack (no back-pay)');
 
 		// earn / spend tracking and the admin's Cards page
 		const led = await ash.evaluate(async () => {

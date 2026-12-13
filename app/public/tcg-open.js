@@ -505,7 +505,7 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 		const body = !many ? `<div class="tcgsumgrid">${packs[0].map((c, q) => cardHTML(c, q * 0.07)).join('')}</div>`
 			: `${hitsList.length ? `<h3 class="tcgsumh">Best pulls</h3><div class="tcgsumgrid many best">${hitsList.slice(0, 12).map((c, q) => cardHTML(c, q * 0.05)).join('')}</div>` : ''}
 			${packs.map((p, k) => `<h3 class="tcgsumh">Pack ${k + 1}</h3><div class="tcgsumgrid many">${p.filter(c => !c.energy).map((c, q) => cardHTML(c, Math.min(0.3 + k * 0.05 + q * 0.02, 1))).join('')}</div>`).join('')}`;
-		const freeNow = TCG.freeLeft(), cost = q => Math.max(0, q - (freeNow ? 1 : 0)) * TCG.PACK_PRICE;
+		const freeNow = TCG.freeLeft(), bankNow = TCG.freeCount(), cost = q => Math.max(0, q - bankNow) * TCG.PACK_PRICE;
 		const canMany = many && (TCG.test() || st.bp >= cost(packs.length));
 		stage.innerHTML = `<div class="tcgsum"><h2>${tcgEsc(set.name)}${many ? ` · ${packs.length} packs` : ''}</h2>
 			<div class="note">${hitsList.length ? `${hitsList.length} hit${hitsList.length > 1 ? 's' : ''} (ex, V and rarer) · ` : ''}${newN} new for your binder${got.cost ? ` · spent ${got.cost} BP` : ''} · ${TCG.progress(set)}/${set.cards} of this set${many ? ` · ${st.bp} BP left` : ''}</div>
