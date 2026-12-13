@@ -435,20 +435,20 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 		};
 		// click / tap: next card. Press and hold, or drag slowly: peek (the stack tilts to show the edges behind; letting
 		// go always springs back). A quick swipe: next card too.
-		const stack = stage.querySelector('.tcgstack');
+		const stack = stage.querySelector('.tcgstack'), pile = stage.querySelector('.tcgpile'); // the whole card area takes clicks and drags
 		const HOLD = 200, MOVE = 12;
 		let d = null, pointerDone = false;
 		f.onclick = () => { if (pointerDone) { pointerDone = false; return; } away(-1); }; // keyboard / programmatic clicks
 		f.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowLeft') { e.preventDefault(); away(-1); } else if (e.key === 'ArrowRight') away(1); };
 		const startPeek = () => { if (!d || d.mode !== 'press') return; d.mode = 'peek'; f.classList.add('drag'); stack.classList.add('peeking', 'held'); };
-		f.addEventListener('pointerdown', e => {
+		pile.addEventListener('pointerdown', e => {
 			if (busy || e.button > 0) return;
 			const mouse = e.pointerType === 'mouse';
 			d = { x: e.clientX, y: e.clientY, t: performance.now(), mode: 'press', mouse, vx: 0, lx: e.clientX, lt: performance.now() };
-			try { f.setPointerCapture(e.pointerId); } catch { /* fine */ }
+			try { pile.setPointerCapture(e.pointerId); } catch { /* fine */ }
 			if (mouse) d.timer = setTimeout(startPeek, HOLD);
 		});
-		f.addEventListener('pointermove', e => {
+		pile.addEventListener('pointermove', e => {
 			if (d) {
 				const dx = e.clientX - d.x, dy = e.clientY - d.y, now = performance.now();
 				d.vx = (e.clientX - d.lx) / Math.max(1, now - d.lt); d.lx = e.clientX; d.lt = now;
@@ -467,9 +467,9 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 			}
 			if (busy || TCG.reduced()) return;
 			const r = f.getBoundingClientRect(), px = (e.clientX - r.left) / r.width - 0.5, py = (e.clientY - r.top) / r.height - 0.5;
-			f.style.setProperty('--ry', (px * 18).toFixed(1) + 'deg'); f.style.setProperty('--rx', (-py * 14).toFixed(1) + 'deg'); f.style.setProperty('--sx', ((px + 0.5) * 100).toFixed(0) + '%');
+			stack.style.setProperty('--hy', (px * 10).toFixed(1) + 'deg'); stack.style.setProperty('--hx', (-py * 8).toFixed(1) + 'deg'); f.style.setProperty('--sx', ((px + 0.5) * 100).toFixed(0) + '%');
 		});
-		f.addEventListener('pointerleave', () => { if (!d) { f.style.setProperty('--ry', '0deg'); f.style.setProperty('--rx', '0deg'); } });
+		pile.addEventListener('pointerleave', () => { if (!d) { stack.style.setProperty('--hy', '0deg'); stack.style.setProperty('--hx', '0deg'); } });
 		const up = e => {
 			if (!d) return;
 			const g = d, dx = e.clientX - g.x; d = null; clearTimeout(g.timer);
@@ -483,7 +483,8 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 			else if (!g.mouse && g.mode === 'peek' && ((Math.abs(g.vx) > 0.55 && Math.abs(dx) > 30) || Math.abs(dx) > 150)) away(Math.sign(dx)); // touch: a flick or a long drag
 			// otherwise a peek: just springs back
 		};
-		f.addEventListener('pointerup', up); f.addEventListener('pointercancel', up);
+		pile.addEventListener('pointerup', up); pile.addEventListener('pointercancel', up);
+		pile.onclick = e => { if (e.target !== f && !f.contains(e.target)) f.onclick(); }; // a click that landed beside the face (edges, arrows)
 		stage.querySelector('.tcgskip').onclick = e => { e.stopPropagation(); done = true; results(); };
 		const sp = stage.querySelector('.tcgskippack');
 		if (sp) sp.onclick = e => { e.stopPropagation(); done = true; card(order.findIndex(o => o.k === k + 1)); };
@@ -603,11 +604,12 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 @keyframes tcgrainbow { 0% { box-shadow: 0 0 34px 12px #ff6b6b, 0 0 90px 24px rgba(255,107,107,.4); } 25% { box-shadow: 0 0 34px 12px #ffd93d, 0 0 90px 24px rgba(255,217,61,.4); } 50% { box-shadow: 0 0 34px 12px #6bff95, 0 0 90px 24px rgba(107,255,149,.4); } 75% { box-shadow: 0 0 34px 12px #6bd5ff, 0 0 90px 24px rgba(107,213,255,.4); } 100% { box-shadow: 0 0 34px 12px #ff6b6b, 0 0 90px 24px rgba(255,107,107,.4); } }
 .tcgreveal { color: #23314f; gap: 6px; }
 .tcgpile { position: relative; perspective: 1100px; }
-.tcgstack { position: relative; z-index: 1; transform-style: preserve-3d; transform: rotateY(var(--peek, 0deg)) rotateX(var(--peekx, 0deg)); transition: transform .45s cubic-bezier(.2,.9,.3,1.25); }
+.tcgstack { position: relative; z-index: 1; transform-style: preserve-3d; transform: rotateY(calc(var(--peek, 0deg) + var(--hy, 0deg))) rotateX(calc(var(--peekx, 0deg) + var(--hx, 0deg))); transition: transform .45s cubic-bezier(.2,.9,.3,1.25); }
 .tcgstack.peeking { transition: transform .06s linear; }
 .tcgstack.held { scale: 1.03; } .tcgstack { transition: transform .45s cubic-bezier(.2,.9,.3,1.25), scale .15s ease-out; }
 .tcgreveal .tcgflip { cursor: pointer; } .tcgstack.held .tcgflip { cursor: grabbing; }
-.tcgedge { position: absolute; inset: 0; border-radius: 14px; transform: translateZ(calc(var(--z) * -9px)); background: #e9ebf2 center / 100% 100% no-repeat; box-shadow: 0 0 0 1px rgba(40,50,90,.18), 0 3px 8px rgba(30,40,90,.18); }
+.tcgreveal.hitting .tcgedge, .tcgreveal.build .tcgedge { visibility: hidden; }
+.tcgedge { pointer-events: none; position: absolute; inset: 0; border-radius: 14px; transform: translateZ(calc(var(--z) * -9px)); background: #e9ebf2 center / 100% 100% no-repeat; box-shadow: 0 0 0 1px rgba(40,50,90,.18), 0 3px 8px rgba(30,40,90,.18); }
 .tcgedge::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
 .tcgedge.e-holo::after { background: linear-gradient(115deg, rgba(160,200,255,.35), rgba(255,170,235,.35) 35%, rgba(170,255,215,.35) 65%, rgba(210,180,255,.35)); mix-blend-mode: screen; }
 .tcgedge.e-gold { box-shadow: 0 0 0 1px rgba(200,140,0,.5), 0 0 9px 2px rgba(255,200,40,.6); }
@@ -617,7 +619,7 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 .tcgedge.e-rgb { box-shadow: 0 0 0 1px #fff, 0 0 14px 4px rgba(255,255,255,.8), 0 0 24px 7px rgba(255,60,80,.45); }
 .tcgedge.e-rgb::after { background: linear-gradient(180deg, rgba(255,42,64,.4), rgba(42,255,102,.4) 50%, rgba(42,156,255,.4)); mix-blend-mode: screen; }
 .tcgpeekhint { opacity: .8; }
-.tcgpile .tcgflip { z-index: 1; transform: translateX(var(--x, 0)) rotate(var(--rot, 0deg)) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .25s ease; touch-action: none; transform-style: preserve-3d; perspective: none; }
+.tcgpile .tcgflip { z-index: 1; transform: translateX(var(--x, 0)) rotate(var(--rot, 0deg)); transition: transform .25s ease; touch-action: none; transform-style: preserve-3d; perspective: none; }
 .tcgpile .tcgflip.drag { transition: none; }
 .tcgpile .tcgflip > div { transition: none; }
 .tcgflip.rise { animation: tcgrise .5s cubic-bezier(.2,.8,.3,1.15); }

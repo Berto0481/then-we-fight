@@ -410,6 +410,7 @@ const MOCK = ([uid, name]) => {
 			await sleep(400);
 		});
 		const pos = () => ash.evaluate(() => document.querySelector('.tcgpos').textContent.match(/(\d) \//)[1]);
+		const pos2 = () => ash.evaluate(() => document.querySelector('.tcgpos').textContent.match(/(\d+) \//)[1]);
 		let fb4 = await ash.locator('.tcgreveal .tcgflip').boundingBox();
 		await ash.mouse.move(fb4.x + 100, fb4.y + 150); await ash.mouse.down(); await ash.mouse.move(fb4.x + 104, fb4.y + 152); await ash.waitForTimeout(80); await ash.mouse.up(); await ash.waitForTimeout(150);
 		const afterWobble = await pos();
@@ -419,6 +420,31 @@ const MOCK = ([uid, name]) => {
 		await ash.mouse.move(fb4.x + 160, fb4.y + 150, { steps: 3 }); await ash.waitForTimeout(100); await ash.mouse.move(fb4.x + 260, fb4.y + 150, { steps: 2 }); await ash.mouse.up(); await ash.waitForTimeout(200);
 		const afterHold = await pos();
 		await ash.evaluate(() => { document.querySelector('.tcgskip').click(); document.querySelector('#tDone').click(); TCG.makePack = window.__mk; });
+		// every part of the card takes a click, wherever the mouse has been (hovering tilts the whole stack, never just the top card)
+		await ash.evaluate(async () => {
+			const sleep = ms => new Promise(r => setTimeout(r, ms));
+			document.querySelectorAll('.tcgopen').forEach(o => o.remove()); TCG.opening = false;
+			const sv = await TCG.loadSet('sv1'), c0 = sv.find(c => c.t === 'C');
+			TCG.makePack = () => Array.from({ length: 11 }, () => ({ ...c0 }));
+			TCG.openPacks('sv1', 1, false);
+			for (let i = 0; i < 40 && !document.querySelector('.tcgmain'); i++) await sleep(50);
+			document.querySelector('.tcgmain').click();
+			for (let i = 0; i < 60 && !document.querySelector('.tcgreveal'); i++) await sleep(50);
+			await sleep(500);
+		});
+		const spots = [[0.06, 0.05], [0.94, 0.05], [0.5, 0.5], [0.06, 0.95], [0.94, 0.95], [0.5, 0.03], [0.97, 0.5], [0.03, 0.5], [0.5, 0.97]];
+		const got = [];
+		for (const [sx, sy] of spots) {
+			const fb5 = await ash.locator('.tcgreveal .tcgflip').boundingBox();
+			await ash.mouse.move(fb5.x + fb5.width * 0.92, fb5.y + fb5.height * 0.9, { steps: 3 }); await ash.waitForTimeout(120); // hover a corner first
+			const before = await pos2();
+			await ash.mouse.move(fb5.x + fb5.width * sx, fb5.y + fb5.height * sy); await ash.mouse.down(); await ash.waitForTimeout(60); await ash.mouse.up(); await ash.waitForTimeout(160);
+			got.push(Number(await pos2()) - Number(before));
+		}
+		const faceTilt = await ash.evaluate(() => getComputedStyle(document.querySelector('.tcgreveal .tcgflip')).transform);
+		await ash.evaluate(() => { document.querySelector('.tcgskip').click(); document.querySelector('#tDone').click(); TCG.makePack = window.__mk; });
+		ok(got.every(g => g === 1), `a click anywhere on the card collects it, even after hovering a corner (${got.join(',')})`);
+		ok(!/matrix3d/.test(faceTilt), `hovering never tilts the top card on its own, so nothing pokes through it (${faceTilt.slice(0, 30)})`);
 		ok(afterWobble === '2', `a click with a little mouse wobble collects the card (now on card ${afterWobble})`);
 		ok(held && afterHold === '2', `press and hold peeks (the stack lifts); letting go never throws the card, even after a big drag (still on card ${afterHold})`);
 
