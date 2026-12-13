@@ -510,12 +510,13 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 			${packs.map((p, k) => `<h3 class="tcgsumh">Pack ${k + 1}</h3><div class="tcgsumgrid many">${p.filter(c => !c.energy).map((c, q) => cardHTML(c, Math.min(0.3 + k * 0.05 + q * 0.02, 1))).join('')}</div>`).join('')}`;
 		const freeNow = TCG.freeLeft(), cost = q => TCG.packCost(set.id, q, true).cost, one = TCG.packCost(set.id, 1, false).cost;
 		const pityN = packs.flat().filter(c => c.pity).length;
-		const canMany = many && (TCG.test() || st.bp >= cost(packs.length));
+		const boxAgain = got.box, manyCost = boxAgain ? TCG.BOX.price : cost(packs.length);
+		const canMany = many && (TCG.test() || st.bp >= manyCost);
 		stage.innerHTML = `<div class="tcgsum"><h2>${tcgEsc(set.name)}${many ? ` · ${packs.length} packs` : ''}</h2>
 			<div class="note">${hitsList.length ? `${hitsList.length} hit${hitsList.length > 1 ? 's' : ''} (ex, V and rarer) · ` : ''}${newN} new for your binder${pityN ? ` (${pityN} guaranteed)` : ''}${got.cost ? ` · spent ${got.cost} BP` : ''} · ${TCG.progress(set)}/${set.cards} of this set${many ? ` · ${st.bp} BP left` : ''}</div>
 			${body}
 			<div class="seat-row" style="margin-top:10px">
-				${canMany ? `<button class="primary" id="tAgainMany">Open ${packs.length} more${TCG.test() ? ' (test)' : ` · ${cost(packs.length)} BP`}</button>` : ''}
+				${canMany ? `<button class="primary" id="tAgainMany">${boxAgain ? 'Open another box' : `Open ${packs.length} more`}${TCG.test() ? ' (test)' : ` · ${manyCost.toLocaleString()} BP`}</button>` : ''}
 				${TCG.test() || freeNow ? `<button class="${canMany ? '' : 'primary'}" id="tAgainFree">Open another (${TCG.test() ? 'test' : 'free'})</button>` : `<button class="${canMany ? '' : 'primary'}" id="tAgain" ${st.bp < one ? 'disabled' : ''}>Open another · ${one} BP</button>`}
 				<button id="tMore">Choose how many…</button>
 				<button id="tDone">Done</button>
@@ -528,7 +529,7 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 		const again = stage.querySelector('#tAgain') || stage.querySelector('#tAgainFree');
 		again.onclick = () => { close(); TCG.openPacks(set.id, 1, again.id === 'tAgainFree'); };
 		const againMany = stage.querySelector('#tAgainMany');
-		if (againMany) againMany.onclick = () => { close(); TCG.openPacks(set.id, packs.length, freeNow); };
+		if (againMany) againMany.onclick = () => { close(); TCG.openPacks(set.id, packs.length, !boxAgain && freeNow, boxAgain ? { box: true } : {}); };
 		stage.querySelector('#tMore').onclick = () => { close(); TCG.draw(); TCG.chooseCount(set.id); };
 	};
 	packScreen();

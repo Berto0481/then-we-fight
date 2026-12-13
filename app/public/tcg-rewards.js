@@ -5,10 +5,10 @@
 // setsDone: [set ids paid], milestone: hundreds of cards paid, backpay1: the day the back pay was paid (and backpayInfo: what it was).
 'use strict';
 Object.assign(TCG, {
-	CHECK: [50, 75, 100, 125, 150, 175], CHECK_PACKS: 5,   // check-in days 1–6 in BP; day 7: free packs, then it starts over
-	PET_VISIT: 50, PET_HAPPY: [50, 25], PET_HEART_PACKS: 3, // daily visit; happy bonus = 50 + 25 a heart; free packs for each new heart
-	SET_DONE: { bp: 1000, packs: 5 }, MILESTONE: { every: 100, bp: 200 },
-	GIFT: { bp: 500, packs: 10 },                           // everyone, once, with the back pay
+	CHECK: [100, 150, 200, 250, 300, 350], CHECK_PACKS: 5,  // check-in days 1–6 in BP; day 7: free packs, then it starts over
+	PET_VISIT: 100, PET_HAPPY: [100, 50], PET_HEART_PACKS: 3, // daily visit; happy bonus = 100 + 50 a heart; free packs for each new heart
+	SET_DONE: { bp: 2000, packs: 5 }, MILESTONE: { every: 100, bp: 400 },
+	GIFT: { bp: 1000, packs: 10 },                           // everyone, once, with the back pay
 });
 TCG.yesterday = () => { const d = new Date(); d.setDate(d.getDate() - 1); return d.toLocaleDateString('en-CA'); };
 TCG.heartsOf = bond => typeof PET !== 'undefined' ? PET.hearts(bond || 0) : [0, 10, 40, 100, 200, 400].filter(x => (bond || 0) >= x).length - 1;
@@ -126,6 +126,8 @@ TCG.backPayData = async uid => {
 TCG.backPayCompute = async (st, data, uid, myName) => {
 	const lines = [], add = (label, bp, packs) => { if (bp || packs) lines.push({ label, bp: bp || 0, packs: packs || 0 }); };
 	const set = {};
+	// prices and rewards doubled: so does what you had saved
+	if (st.bp > 0) add(`Prices doubled, so your ${st.bp.toLocaleString()} BP doubled too`, st.bp, 0);
 	// finished sets and every 100 cards
 	const { fresh, hundreds, newMs, done } = await TCG.collectionDue(st);
 	if (fresh.length) add(`${fresh.length} finished set${fresh.length > 1 ? 's' : ''} (${fresh.map(s => s.name).join(', ')})`, fresh.length * TCG.SET_DONE.bp, fresh.length * TCG.SET_DONE.packs);
@@ -192,6 +194,7 @@ TCG.welcome = (r, preview) => {
 		<table class="tcgwelt"><tbody>${r.lines.map(x => `<tr><td>${e(x.label)}</td><td>${x.bp ? `+${n(x.bp)} BP` : ''}</td><td>${x.packs ? `+${x.packs} pack${x.packs > 1 ? 's' : ''}` : ''}</td></tr>`).join('')}</tbody>
 			<tfoot><tr><td>Total</td><td>+${n(r.bp)} BP</td><td>+${r.packs} free packs</td></tr></tfoot></table>
 		<details class="tcgwelnew"><summary>What's new</summary><ul>
+			<li>Every price and reward doubled (a pack is now ${TCG.PACK_PRICE} BP and the cheapest card sells for 5), and so did your saved BP.</li>
 			<li>Matches pay more (friends ${TCG.WIN}/${TCG.LOSS}, Claudio up to ${TCG.CPU.hard[0]}) and there's no daily Claudio limit. A Hard win adds a free pack.</li>
 			<li>${TCG.FREE_DAY} free packs a day, saved up with no limit.</li>
 			<li>Daily check-in: ${TCG.CHECK[0]}–${TCG.CHECK[5]} BP, and day 7 gives ${TCG.CHECK_PACKS} free packs.</li>

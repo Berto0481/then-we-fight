@@ -123,7 +123,7 @@ const MOCK = ([uid, name]) => {
 			const mew = cards.find(c => c.i === 'me55-R');
 			return { hits, N, sell: TCG.sellValue(mew), want: Math.round(500 * TCG.sellMult('me55')), pika: TCG.sellValue(cards.find(c => c.s === 'PIKA')), r: mew.r };
 		});
-		ok(rgb.hits >= 2 && rgb.hits <= 30 && rgb.sell === rgb.want && rgb.want < 500 && rgb.sell > rgb.pika * 10 && rgb.r === 'RGB Rare',
+		ok(rgb.hits >= 2 && rgb.hits <= 30 && rgb.sell === 1000 && rgb.sell > rgb.pika * 10 && rgb.r === 'RGB Rare',
 			`30th Celebration RGB Mew: ${rgb.hits} in ${rgb.N} packs (about 1 in 4,000), sells for ${rgb.sell} BP (Pikachu ${rgb.pika})`);
 		const fixes = await page.evaluate(async () => {
 			const get = async (sid, id) => (await TCG.loadSet(sid)).find(c => c.i === id);
@@ -211,16 +211,16 @@ const MOCK = ([uid, name]) => {
 			TCG.close();
 			return out;
 		});
-		ok(flow.starter && flow.starterAmt === 500, `the first visit gives the 500 BP starter gift`);
+		ok(flow.starter && flow.starterAmt === 1000, `the first visit gives the 1,000 BP starter gift`);
 		ok(flow.free && flow.flipped && flow.second && flow.summary >= 4 && flow.freeUsed, 'open the free pack: tear it, flip the cards one by one, see the summary (no BP spent)');
 		ok(flow.askOne, 'one Open button per set: it asks how many, starting at 1 (no separate Open several)');
 		ok(flow.packArt && flow.back, 'packs show the set\'s real booster art, cards flip from the real card back');
-		ok(flow.paid, 'a paid pack costs 50 BP');
+		ok(flow.paid, 'a paid pack costs 100 BP');
 		ok(flow.binder && flow.sold1 && flow.soldAll, 'binder shows owned and missing cards; selling one duplicate, or all of a set, keeps one of each');
-		ok(flow.topUp === 200 && flow.topUpOnce === 200, 'players who got the old 300 starter get the extra 200 once');
+		ok(flow.topUp === 400 && flow.topUpOnce === 400, 'players who got the very first starter get the difference once');
 		ok(flow.pinned && flow.profile && flow.group, 'pin a card to your profile; the profile and the Group "Cards" tab show collections');
-		ok(flow.bp.a === 400 && flow.bp.b === 0 && flow.bp.c === 100 && flow.bp.easy === 50 && flow.bp.hard === 150 && flow.bp.capTotal === 2100,
-			`Battle Points: win 200 + 200 first today, never twice, loss 100, Claudio Easy 50 / Hard 150, no daily Claudio limit (${JSON.stringify(flow.bp)})`);
+		ok(flow.bp.a === 800 && flow.bp.b === 0 && flow.bp.c === 200 && flow.bp.easy === 100 && flow.bp.hard === 300 && flow.bp.capTotal === 4200,
+			`Battle Points: win 400 + 400 first today, never twice, loss 200, Claudio Easy 100 / Hard 300, no daily Claudio limit (${JSON.stringify(flow.bp)})`);
 
 		// ---------- the admin's test collection (preview link only) ----------
 		const test = await page.evaluate(async () => {
@@ -305,7 +305,7 @@ const MOCK = ([uid, name]) => {
 		const multi = await ash.evaluate(async () => {
 			const wait = async (sel, ms = 3000) => { for (let t = 0; t < ms / 50 && !document.querySelector(sel); t++) await new Promise(r => setTimeout(r, 50)); return document.querySelector(sel); };
 			(TCG.st.freeBank = 0, TCG.st.freeDay = new Date().toLocaleDateString('en-CA')); // free pack already used today
-			TCG.st.bp = 520; TCG.view.tab = 'packs'; await TCG.open(); await TCG.draw();
+			TCG.st.bp = 1020; TCG.view.tab = 'packs'; await TCG.open(); await TCG.draw();
 			const before = { bp: TCG.st.bp, opened: TCG.st.opened, cards: Object.values(TCG.st.cards).reduce((a, b) => a + b, 0) };
 			TCG.view.lastCount = 0; document.querySelector('[data-buy="sv1"]').click();
 			await wait('.tcgcountin');
@@ -334,18 +334,18 @@ const MOCK = ([uid, name]) => {
 				again: (sum.querySelector('#tAgainMany') || {}).disabled === undefined ? 'none' : 'shown' };
 			// not enough BP: the chooser stops at what you can afford
 			sum.querySelector('#tDone').click(); await new Promise(r => setTimeout(r, 100));
-			TCG.st.bp = 120; TCG.chooseCount('sv1'); await wait('.tcgcountin');
+			TCG.st.bp = 220; TCG.chooseCount('sv1'); await wait('.tcgcountin');
 			r.max2 = Number(document.querySelector('#cN').max);
 			document.querySelector('#cCancel').click();
 			r.tooMany = await TCG.buyMany('sv1', 5, false);
 			return r;
 		});
-		ok(multi.max === 10 && /10 packs · 500 BP/.test(multi.cost) && /10 packs/.test(multi.hint) && multi.stacked === 6, `choose how many packs: up to what you can afford, total cost shown (${JSON.stringify(multi)})`);
-		ok(multi.bp === 20 && multi.opened === 10 && multi.got >= 90 && multi.title.includes('10 packs'), 'one purchase: 500 BP, 10 packs into the binder');
+		ok(multi.max === 10 && /10 packs · 1000 BP/.test(multi.cost) && /10 packs/.test(multi.hint) && multi.stacked === 6, `choose how many packs: up to what you can afford, total cost shown (${JSON.stringify(multi)})`);
+		ok(multi.bp === 20 && multi.opened === 10 && multi.got >= 90 && multi.title.includes('10 packs'), 'one purchase: 1,000 BP, 10 packs into the binder');
 		ok(multi.popping > 0 && multi.fewer, `after your cut, the packs open one after another, each popping its own top, and the stack shrinks (${multi.popping} popping, stack ${multi.popsBefore} → fewer)`);
 		ok(multi.nextPack && multi.second, 'all 10 packs are cut at once; the cards run through them, "Next pack" jumps to the next one');
 		ok(multi.packsShown === 10 && multi.shown >= 90 && multi.shown <= multi.got, 'the results show every card, pack by pack (Energy left out)');
-		ok(multi.max2 === 2 && multi.tooMany === null, "with 120 BP: at most 2 packs, and buying 5 is refused");
+		ok(multi.max2 === 2 && multi.tooMany === null, "with 220 BP: at most 2 packs, and buying 5 is refused");
 
 		// TCG Pocket-style opening: swipe across the top to cut, cards in a stack, hits face down until tapped
 		await ash.evaluate(async () => {
@@ -654,7 +654,7 @@ const MOCK = ([uid, name]) => {
 			return r;
 		});
 		ok(bank.after2 === 7 && bank.capped === 92 && bank.sameDay === 92, `free packs save up, three a day, no limit (${JSON.stringify(bank)})`);
-		ok(/Open free \(3\)/.test(bank.button) && /3 free \+ 100 BP/.test(bank.cost) && bank.bp === 400 && bank.left === 0 && bank.freeUsed === 3 && bank.none === null, 'the button shows how many; 5 packs with 3 saved: 3 free + 100 BP');
+		ok(/Open free \(3\)/.test(bank.button) && /3 free \+ 200 BP/.test(bank.cost) && bank.bp === 300 && bank.left === 0 && bank.freeUsed === 3 && bank.none === null, 'the button shows how many; 5 packs with 3 saved: 3 free + 200 BP');
 		ok(bank.legacyUsed === 2 && bank.legacyNew === 3, 'existing players start with today\'s free packs');
 
 		// win streaks: bonus grows each win in a row up to 5, per kind (friends / each Claudio level), a loss resets
@@ -673,10 +673,10 @@ const MOCK = ([uid, name]) => {
 			TCG.st.cpuBP = 0; TCG.st.cpuDay = ''; TCG.st.bonusDay = '';
 			return r;
 		});
-		ok(sk.friends.join() === '200,200,225,225,250,250' && sk.reset === 100 && sk.after === 200, `friend wins in a row: normal for 2, +25 on the 3rd and 4th, +50 from the 5th; a loss resets (${JSON.stringify(sk)})`);
-		ok(sk.easy.join() === '50,50,55' && sk.hard === 150 && sk.easyStill === 3 && sk.streakLed, 'each Claudio level has its own streak and bonus');
-		ok(sk.capped === 55, 'no daily limit on Claudio\'s Battle Points');
-		ok(/Claudio easy: 4 in a row/.test(sk.line) && /Friends: 1 in a row/.test(sk.line) && /next win \+15/.test(sk.line) && /2 more for a bonus/.test(sk.line), 'the packs page shows your streaks and what the next win adds');
+		ok(sk.friends.join() === '400,400,450,450,500,500' && sk.reset === 200 && sk.after === 400, `friend wins in a row: normal for 2, +50 on the 3rd and 4th, +100 from the 5th; a loss resets (${JSON.stringify(sk)})`);
+		ok(sk.easy.join() === '100,100,110' && sk.hard === 300 && sk.easyStill === 3 && sk.streakLed, 'each Claudio level has its own streak and bonus');
+		ok(sk.capped === 110, 'no daily limit on Claudio\'s Battle Points');
+		ok(/Claudio easy: 4 in a row/.test(sk.line) && /Friends: 1 in a row/.test(sk.line) && /next win \+30/.test(sk.line) && /2 more for a bonus/.test(sk.line), 'the packs page shows your streaks and what the next win adds');
 
 		// earn / spend tracking and the admin's Cards page
 		const led = await ash.evaluate(async () => {
@@ -688,7 +688,7 @@ const MOCK = ([uid, name]) => {
 			const d = k => (TCG.st[k] || 0) - (before[k] || 0);
 			return { battle: d('earnBattle'), cpu: d('earnCpu'), bonus: d('earnBonus'), spent: d('spentPacks'), free: d('freePacks'), paid, since: !!TCG.st.ledSince || TCG.uid() === null };
 		});
-		ok(led.battle === 200 && led.cpu === 60 && (led.paid ? led.spent === 50 : led.free === 1), `BP earned and spent are counted by kind (${JSON.stringify(led)})`);
+		ok(led.battle === 400 && led.cpu === 120 && (led.paid ? led.spent === 100 : led.free === 1), `BP earned and spent are counted by kind (${JSON.stringify(led)})`);
 		const adm = await ash.evaluate(async () => {
 			const base1 = await TCG.loadSet('base1'), byId = Object.fromEntries(base1.map(c => [c.i, c]));
 			const data = { byId, trades: [{ status: 'done' }, { status: 'open' }], players: [

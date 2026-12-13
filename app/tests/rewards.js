@@ -45,12 +45,16 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			}
 			return { bad, worst: Math.round(worst * 10) / 10, n: sets.length };
 		});
-		ok(!farm.bad.length, `opening and selling can't make BP: the best set's pack sells for about ${farm.worst} BP, under ${1440 / 36} (${farm.n} sets)${farm.bad.length ? ': ' + farm.bad.slice(0, 5).join(', ') : ''}`);
+		ok(!farm.bad.length, `opening and selling can't make BP: the best set's pack sells for about ${farm.worst} BP, under ${2880 / 36} (${farm.n} sets)${farm.bad.length ? ': ' + farm.bad.slice(0, 5).join(', ') : ''}`);
 
 		const r = await page.evaluate(async () => {
 			const out = {}, today = tcgToday();
 			await TCG.load();
 			TCG.st = { ...TCG.fresh(), starter: true, starter2: true, backpay1: today, freeDay: today, freeBank: 0, bp: 0 };
+			// ---------- prices end in 0 or 5 (10 and up); chase cards keep their full price ----------
+			const bad = [];
+			for (const sid of ['me55', 'sv1', 'swsh7', 'base1', 'ex13']) for (const c of await TCG.loadSet(sid)) { const v = TCG.sellValue(c), k = TCG.craftPrice(c); if (v % 5 || v < 5 || k % 5) bad.push(`${c.i} ${v}/${k}`); }
+			out.prices = { bad: bad.slice(0, 5), mew: TCG.sellValue((await TCG.loadSet('me55')).find(c => c.i === 'me55-R')), next: Math.max(...(await TCG.loadSet('me55')).filter(c => String(c.t) !== '4').map(c => TCG.sellValue(c))), min: Math.min(...(await TCG.loadSet('base1')).map(c => TCG.sellValue(c))) };
 			// ---------- the new-card pity: every 10th pack of a set has a card you don't have ----------
 			TCG.st.bp = 100000;
 			let newOk = 0;
@@ -83,22 +87,22 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			// ---------- crafting ----------
 			const miss = svCards.find(c => !TCG.st.cards[c.i] && c.t === 'C');
 			TCG.st.bp = 1000;
-			out.craft = TCG.craft(miss) && TCG.st.bp === 1000 - TCG.craftPrice(miss) && TCG.st.cards[miss.i] === 1 && TCG.craftPrice(miss) === 16;
+			out.craft = TCG.craft(miss) && TCG.st.bp === 1000 - TCG.craftPrice(miss) && TCG.st.cards[miss.i] === 1 && TCG.craftPrice(miss) === 40;
 			out.craftOwned = TCG.craft(miss) === false;
 			TCG.st.bp = 10;
 			const pricey = svCards.find(c => !TCG.st.cards[c.i] && TCG.rank(c.t) >= 5);
 			out.craftPoor = TCG.craft(pricey) === false && !TCG.st.cards[pricey.i];
 			// ---------- booster box and the set of the week ----------
-			TCG.st.bp = 2000;
+			TCG.st.bp = 3000;
 			const box = await TCG.buyMany('sv1', 1, true, { box: true });
-			out.box = box.packs.length === 36 && TCG.st.bp === 2000 - 1440;
+			out.box = box.packs.length === 36 && TCG.st.bp === 3000 - 2880;
 			const ws = TCG.weekSet();
 			out.week = !!ws && TCG.weekLeft(ws.id) === 20;
 			TCG.st.bp = 1000;
 			const other = sets.find(s => s.slots && s.slots.length && s.id !== ws.id && s.shop !== false);
-			out.weekCost = TCG.packCost(ws.id, 25, false).cost === 20 * 30 + 5 * 50 && TCG.packCost(other.id, 2, false).cost === 100;
+			out.weekCost = TCG.packCost(ws.id, 25, false).cost === 20 * 60 + 5 * 100 && TCG.packCost(other.id, 2, false).cost === 200;
 			await TCG.buyMany(ws.id, 3, false);
-			out.weekBuy = TCG.st.bp === 1000 - 90 && TCG.weekLeft(ws.id) === 17;
+			out.weekBuy = TCG.st.bp === 1000 - 180 && TCG.weekLeft(ws.id) === 17;
 			// ---------- daily check-in ----------
 			const ck = [];
 			TCG.st.bp = 0; TCG.st.freeBank = 0; TCG.st.freeDay = today;
@@ -137,6 +141,8 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 				{ id: 'm4', rewarded: false, uids: ['u1', 'x'], names: ['Ash', 'Brock'], winner: 'Ash' }] };
 			const bp = await TCG.backPayCompute(st, data, 'u1', 'Ash');
 			out.back = { bp: bp.bp, packs: bp.packs, lines: bp.lines.length, set: bp.set };
+			const dbl = await TCG.backPayCompute({ ...st, bp: 1234 }, { pets: [], cpu: {}, matches: [] }, 'u1', 'Ash');
+			out.dbl = dbl.bp === bp.bp - 100 - 300 - 300 + 1234 && /doubled/.test(dbl.lines[0].label);
 			// ---------- back pay: paid once, with the welcome screen ----------
 			TCG.st.backpay1 = null; TCG.st.bp = 0; TCG.st.freeBank = 0;
 			await TCG.backPay();
@@ -148,7 +154,7 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			await TCG.open('packs');
 			out.bar = document.querySelectorAll('.tcgdays span.on').length === 3 && !!document.querySelector('.tcgweek');
 			TCG.chooseCount('sv1'); await new Promise(z => setTimeout(z, 100));
-			out.boxBtn = /Booster box · 36 packs · 1,440 BP/.test((document.querySelector('#cBox') || {}).textContent || '');
+			out.boxBtn = /Booster box · 36 packs · 2,880 BP/.test((document.querySelector('#cBox') || {}).textContent || '');
 			document.querySelector('#cCancel').click();
 			TCG.view.tab = 'binder'; TCG.view.set = 'sv1'; await TCG.draw();
 			const missEl = [...document.querySelectorAll('.tcgslot.miss')][0];
@@ -157,20 +163,21 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			TCG.close();
 			return out;
 		});
+		ok(r.prices.bad.length === 0 && r.prices.mew === 1000 && r.prices.min === 5, `every sell and craft price ends in 0 or 5, the cheapest is 5; chase cards (RGB Mew) keep 1,000 (${JSON.stringify(r.prices)})`);
 		ok(r.newEvery10, 'every 10th pack of a set has one card you don\'t have yet (marked NEW), and only then');
 		ok(r.lastOne, 'with one card missing, the 10th pack brings exactly that one');
 		ok(r.special && r.specialNew && r.pityAt > 4, `after ${r.pityAt} Scarlet & Violet packs without a special card, the next has one (one you don't have)`);
 		ok(r.dupe.better, `a card you already have 3+ of is drawn again once, so missing ones come up more (${JSON.stringify(r.dupe)})`);
 		ok(r.craft && r.craftOwned && r.craftPoor, 'craft a missing card for 8× its sell price; not one you have, not without the BP');
 		ok(r.box && r.week && r.weekCost && r.weekBuy, 'booster box: 36 packs for 1,440 BP; set of the week: 20 packs at 30 BP, then the full price');
-		ok(r.check === '6,175,175,7,5,1,1', `daily check-in: 50 → 175 BP, day 7 gives 5 free packs, then it starts over; a missed day resets (${r.check})`);
-		ok(r.pet.visit === 50 && r.pet.happy === 100 && r.pet.packs === 9 && r.pet.paid.Zeraora === 3 && r.pet.paid.Pikachu === 1,
-			`partner: +50 a day for visiting, happy bonus 50 + 25 a heart once a day, 3 free packs per new heart (${JSON.stringify(r.pet)})`);
-		ok(r.setDone.done && r.setDone.bp >= 1000 && r.setDone.packs === 5 && r.setDone.modal && r.setOnce, `finishing a set: +1,000 BP and 5 free packs, a celebration, only once (${JSON.stringify(r.setDone)})`);
-		// sets 1000/5 · 200+ cards → 2×200 · hearts 2 (Zeraora) → 6 packs · Easy 2×20+1×10 · Hard 3×50 + 3 packs · friends +100 win +50 loss · gift 500/10
-		ok(r.back.bp === 1000 + 400 + 50 + 150 + 150 + 500 && r.back.packs === 5 + 6 + 3 + 10 && r.back.set.petHearts.Zeraora === 2 && r.back.set.milestone === 2,
+		ok(r.check === '6,350,350,7,5,1,1', `daily check-in: 100 → 350 BP, day 7 gives 5 free packs, then it starts over; a missed day resets (${r.check})`);
+		ok(r.pet.visit === 100 && r.pet.happy === 200 && r.pet.packs === 9 && r.pet.paid.Zeraora === 3 && r.pet.paid.Pikachu === 1,
+			`partner: +100 a day for visiting, happy bonus 100 + 50 a heart once a day, 3 free packs per new heart (${JSON.stringify(r.pet)})`);
+		ok(r.setDone.done && r.setDone.bp >= 2000 && r.setDone.packs === 5 && r.setDone.modal && r.setOnce, `finishing a set: +2,000 BP and 5 free packs, a celebration, only once (${JSON.stringify(r.setDone)})`);
+		// sets 2000/5 · 200+ cards → 2×400 · hearts 2 (Zeraora) → 6 packs · Easy 2×40+1×20 · Hard 3×100 + 3 packs · friends +200 win +100 loss · gift 1000/10
+		ok(r.back.bp === 2000 + 800 + 100 + 300 + 300 + 1000 && r.dbl && r.back.packs === 5 + 6 + 3 + 10 && r.back.set.petHearts.Zeraora === 2 && r.back.set.milestone === 2,
 			`back pay adds up finished sets, every 100 cards, hearts, Claudio and friend matches, and the gift (${JSON.stringify(r.back)})`);
-		ok(r.paid.flag && r.paid.bp >= 500 && r.paid.packs >= 10 && r.paid.modal && r.paidOnce, `back pay is paid once, with the welcome screen (${JSON.stringify(r.paid)})`);
+		ok(r.paid.flag && r.paid.bp >= 1000 && r.paid.packs >= 10 && r.paid.modal && r.paidOnce, `back pay is paid once, with the welcome screen (${JSON.stringify(r.paid)})`);
 		ok(r.bar && r.boxBtn && r.craftBtn, 'the Packs tab shows the check-in days and the set of the week; the Open window has the booster box; a missing card can be crafted');
 		ok(!errors.length, 'no page errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
 	} catch (e) { ok(false, 'crashed: ' + e.message); }

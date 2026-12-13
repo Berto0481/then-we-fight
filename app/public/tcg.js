@@ -15,13 +15,14 @@
 // A trade holds the offered cards (they leave your binder when you send it); see the trading section for the steps.
 'use strict';
 const TCG = {
-	PACK_PRICE: 50, STARTER: 500, DAILY_BONUS: 200, CPU_DAY_CAP: Infinity, // no daily limit on Claudio
-	WIN: 200, LOSS: 100, CPU: { easy: [50, 25], normal: [100, 40], hard: [150, 60] }, // [win, loss]
-	OLD_PAY: { online: [100, 50], easy: [30, 15], normal: [60, 20], hard: [100, 25] }, // before Dec 2026 (for the back pay)
+	// Dec 2026: every price and reward doubled (so the cheapest card sells for 5 BP); balances were doubled in the back pay
+	PACK_PRICE: 100, STARTER: 1000, DAILY_BONUS: 400, CPU_DAY_CAP: Infinity, // no daily limit on Claudio
+	WIN: 400, LOSS: 200, CPU: { easy: [100, 50], normal: [200, 80], hard: [300, 120] }, // [win, loss]
+	OLD_PAY: { online: [200, 100], easy: [60, 30], normal: [120, 40], hard: [200, 50] }, // the old pay in today's BP (doubled), for the back pay
 	// win streaks, kept apart for friend matches and each Claudio level; a loss there resets it.
 	// Wins 1–2 give the normal amount; wins 3 and 4 in a row add the first bonus; win 5 and on add the bigger one.
-	STREAK: { online: [25, 50], easy: [5, 15], normal: [15, 30], hard: [25, 50] },
-	SELL: { C: 2, U: 3, R: 10, H: 20, 1: 35, 2: 60, 3: 150, 4: 500 },
+	STREAK: { online: [50, 100], easy: [10, 30], normal: [30, 60], hard: [50, 100] },
+	SELL: { C: 5, U: 10, R: 20, H: 40, 1: 70, 2: 120, 3: 300, 4: 1000 },
 	TIER_NAME: { C: 'Common', U: 'Uncommon', R: 'Rare', H: 'Holo rare', 1: 'Hit', 2: 'Ultra rare', 3: 'Secret rare', 4: 'Chase rare' },
 	SHOWCASE_MAX: 3, TRADE_MAX: 6,
 	st: null, sets: null, cards: {}, box: null, ready: false,
@@ -250,18 +251,23 @@ TCG.packInfo = (set, cards) => {
 		for (const [k, v] of opts) ex[k] = (ex[k] || 0) + n * v / tot;
 	}
 	const pSpecial = 1 - [...special].reduce((a, k) => a * Math.exp(-(ex[k] || 0)), 1);
-	const avg = k => byClass[k].reduce((a, c) => a + (TCG.SELL[c.t] || 1), 0) / byClass[k].length;
-	const perPack = Object.keys(ex).reduce((a, k) => a + ex[k] * avg(k), 0);
-	return (TCG._info[set.id] = { special, pity: pSpecial > 0 ? Math.max(4, Math.ceil(1.25 / pSpecial)) : Infinity, perPack, byClass });
+	// what an average pack's cards sell for, in three parts: commons and uncommons (fixed prices), chase cards (about
+	// 1 in 4,000 packs: fixed, they add almost nothing to an average pack) and everything else (scaled by TCG.sellMult)
+	const part = test => Object.keys(ex).reduce((a, k) => a + ex[k] * byClass[k].reduce((b, c) => b + (test(String(c.t)) ? TCG.SELL[c.t] || 0 : 0), 0) / byClass[k].length, 0);
+	const plainPart = part(t => t === 'C' || t === 'U'), chasePart = part(t => t === '4'), perPack = part(t => t !== 'C' && t !== 'U' && t !== '4');
+	return (TCG._info[set.id] = { special, pity: pSpecial > 0 ? Math.max(4, Math.ceil(1.25 / pSpecial)) : Infinity, perPack, plainPart, chasePart, byClass });
 };
-// Sell prices: in sets whose average pack sold for more than ~36 BP (more than a booster-box pack costs), every card
-// sells for a bit less, so opening and selling can't make BP out of nothing.
-TCG.SELL_CAP = 36;
+// Sell prices: in sets whose average pack would sell for more than ~72 BP (close to what a booster-box pack costs), the
+// rares and hits sell for a bit less, so opening and selling can't make BP out of nothing.
+TCG.SELL_CAP = 72;
 TCG.sellMult = setId => {
 	const set = (TCG.sets || []).find(s => s.id === setId), cards = TCG.cards[setId];
 	if (!set || !cards || !set.slots) return 1;
-	return Math.min(1, TCG.SELL_CAP / (TCG.packInfo(set, cards).perPack || 1));
+	const info = TCG.packInfo(set, cards);
+	return Math.max(0, Math.min(1, (TCG.SELL_CAP - info.chasePart - info.plainPart) / (info.perPack || 1)));
 };
+// every price ends in 0 or 5, and nothing sells for less than 5
+TCG.round5 = v => Math.max(5, Math.round(v / 5) * 5);
 TCG.makePack = (set, cards, energyCards, ctx = null) => {
 	const byClass = {};
 	for (const c of cards) (byClass[c.s] = byClass[c.s] || []).push(c);
@@ -339,8 +345,8 @@ TCG.freeTopUp = () => {
 TCG.freeCount = () => { if (TCG.test()) return TCG.MAX_PACKS; TCG.freeTopUp(); return TCG.st ? TCG.st.freeBank || 0 : 0; };
 TCG.freeLeft = () => TCG.freeCount() > 0;
 // ---------- prices: the set of the week and the booster box ----------
-TCG.WEEK_PRICE = 30; TCG.WEEK_MAX = 20;          // the set of the week: its first 20 packs each week cost 30
-TCG.BOX = { packs: 36, price: 1440 };            // a booster box: 36 packs of one set (40 BP each)
+TCG.WEEK_PRICE = 60; TCG.WEEK_MAX = 20;          // the set of the week: its first 20 packs each week cost 60
+TCG.BOX = { packs: 36, price: 2880 };            // a booster box: 36 packs of one set (80 BP each)
 TCG.weekKey = (d = new Date()) => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day); const y = t.getUTCFullYear(); return `${y}-w${Math.ceil(((t - Date.UTC(y, 0, 1)) / 864e5 + 1) / 7)}`; };
 TCG.weekSet = () => {
 	if (typeof window !== 'undefined' && window.ATWF_NO_WEEK) return null; // (tests)
@@ -356,9 +362,10 @@ TCG.packCost = (setId, n, useFree) => {
 	const freeN = useFree ? Math.min(TCG.freeCount(), n) : 0, weekN = Math.min(TCG.weekLeft(setId), n - freeN);
 	return { freeN, weekN, cost: weekN * TCG.WEEK_PRICE + (n - freeN - weekN) * TCG.PACK_PRICE };
 };
+TCG.PICK_MAX = 10; // the how-many window goes up to 10; more than that is what the booster box is for
 TCG.maxPacks = (free, setId) => {
-	if (TCG.test()) return TCG.MAX_PACKS;
-	let n = 0; while (n < TCG.MAX_PACKS && TCG.packCost(setId, n + 1, free).cost <= TCG.st.bp) n++;
+	if (TCG.test()) return TCG.PICK_MAX;
+	let n = 0; while (n < TCG.PICK_MAX && TCG.packCost(setId, n + 1, free).cost <= TCG.st.bp) n++;
 	return n;
 };
 TCG.buyMany = async (setId, n = 1, free = false, opts = {}) => {
@@ -395,10 +402,10 @@ TCG.buyMany = async (setId, n = 1, free = false, opts = {}) => {
 TCG.buy = async (setId, free) => { const got = await TCG.buyMany(setId, 1, free); return got && { set: got.set, pack: got.packs[0] }; };
 
 // ---------- selling duplicates ----------
-TCG.sellValue = c => Math.max(1, Math.round((TCG.SELL[c.t] || 1) * TCG.sellMult(TCG.setIdOf(c.i))));
+TCG.sellValue = c => { const t = String(c.t); return t === '4' || t === 'C' || t === 'U' ? TCG.SELL[t] : TCG.round5((TCG.SELL[t] || 5) * TCG.sellMult(TCG.setIdOf(c.i))); };
 // crafting: buy a card you don't have for 8 × its base sell price
 TCG.CRAFT_X = 8;
-TCG.craftPrice = c => (TCG.SELL[c.t] || 1) * TCG.CRAFT_X;
+TCG.craftPrice = c => TCG.round5((TCG.SELL[c.t] || 5) * TCG.CRAFT_X);
 TCG.craft = c => {
 	const cost = TCG.craftPrice(c);
 	if ((TCG.st.cards[c.i] || 0) > 0) return false;
@@ -474,7 +481,7 @@ TCG.adminHTML = (data, nameOf) => {
 	const tip = [];
 	if (g.perPack > TCG.PACK_PRICE) tip.push(`Packs are worth more than they cost: the cards from an average pack sell for about ${g.perPack} BP vs ${TCG.PACK_PRICE} BP to buy, so selling makes BP grow. If BP piles up, lower sell prices or raise the pack price.`);
 	else if (g.opened >= 20) tip.push(`An average pack's cards sell for about ${g.perPack} BP vs ${TCG.PACK_PRICE} BP to buy: selling can't make BP out of nothing.`);
-	if (g.players && g.bp / g.players > 1500) tip.push(`Players are saving up BP (about ${n(g.bp / g.players)} each): rewards may be more than people spend. Fine if they're saving for something.`);
+	if (g.players && g.bp / g.players > 3000) tip.push(`Players are saving up BP (about ${n(g.bp / g.players)} each): rewards may be more than people spend. Fine if they're saving for something.`);
 	if (g.earned && g.earn.cpu / g.earned > 0.6) tip.push('Most BP comes from Claudio matches.');
 	const best = rows.map(r => r.best && { r, c: r.best }).filter(Boolean).sort((a, b) => TCG.rank(b.c.t) - TCG.rank(a.c.t) || TCG.sellValue(b.c) - TCG.sellValue(a.c)).slice(0, 6);
 	return `<div class="note">Everyone's card collection, from their saved data. Earned and spent count from ${g.since ? e(new Date(g.since + 'T12:00').toLocaleDateString()) : 'when players next open the site'} (when tracking started); balances, packs and cards are all-time.</div>
@@ -530,7 +537,7 @@ TCG.view = { tab: 'packs', set: null, q: '' };
 TCG.open = async (tab) => {
 	if (!TCG.st) await TCG.load();
 	// the starter gift went up from 300 to 500: top up anyone who got the old one
-	if (TCG.st.starter && !TCG.st.starter2 && !TCG.test()) TCG.apply({ inc: { bp: TCG.STARTER - 300, earnGift: TCG.STARTER - 300 }, set: { starter2: true } }, `🎁 Packs got cheaper and battles pay more! Here are ${TCG.STARTER - 300} extra BP.`);
+	if (TCG.st.starter && !TCG.st.starter2 && !TCG.test()) TCG.apply({ inc: { bp: TCG.STARTER - 600, earnGift: TCG.STARTER - 600 }, set: { starter2: true } }, `🎁 Packs got cheaper and battles pay more! Here are ${TCG.STARTER - 600} extra BP.`); // the very first starter was 300 (600 today)
 	if (!TCG.st.starter && !TCG.test()) TCG.apply({ inc: { bp: TCG.STARTER, earnGift: TCG.STARTER }, set: { starter: true, starter2: true } }, `🎉 Welcome to the card collection! Here are ${TCG.STARTER} BP to get you started.`);
 	await TCG.loadSets();
 	if (tab) TCG.view.tab = tab;
