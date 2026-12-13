@@ -19,7 +19,7 @@ const TCG = {
 	WIN: 100, LOSS: 50, CPU: { easy: [30, 15], normal: [60, 20], hard: [100, 25] }, // [win, loss]
 	// win streaks, kept apart for friend matches and each Claudio level; a loss there resets it.
 	// Wins 1–2 give the normal amount; wins 3 and 4 in a row add the first bonus; win 5 and on add the bigger one.
-	STREAK: { online: [25, 50], easy: [8, 15], normal: [15, 30], hard: [25, 50] },
+	STREAK: { online: [25, 50], easy: [5, 15], normal: [15, 30], hard: [25, 50] },
 	SELL: { C: 2, U: 3, R: 10, H: 20, 1: 35, 2: 60, 3: 150, 4: 500 },
 	TIER_NAME: { C: 'Common', U: 'Uncommon', R: 'Rare', H: 'Holo rare', 1: 'Hit', 2: 'Ultra rare', 3: 'Secret rare', 4: 'Chase rare' },
 	SHOWCASE_MAX: 3, TRADE_MAX: 6,

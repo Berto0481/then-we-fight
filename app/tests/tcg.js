@@ -617,7 +617,7 @@ const MOCK = ([uid, name]) => {
 			const win = (cpu, level) => TCG.reward({ id: 'sk' + k++, won: true, cpu, level });
 			r.friends = []; for (let i = 0; i < 6; i++) r.friends.push(await win(false));             // 100,100,125,125,150,150
 			r.reset = await TCG.reward({ id: 'sk' + k++, won: false }); r.after = await win(false);  // 50, then back to 100
-			r.easy = []; for (let i = 0; i < 3; i++) r.easy.push(await win(true, 'easy'));           // 30,30,38
+			r.easy = []; for (let i = 0; i < 3; i++) r.easy.push(await win(true, 'easy'));           // 30,30,35
 			r.hard = await win(true, 'hard');                                                          // its own streak: 100
 			r.easyStill = TCG.st.streak.easy;
 			r.streakLed = TCG.st.earnStreak > 0;
@@ -627,7 +627,7 @@ const MOCK = ([uid, name]) => {
 			return r;
 		});
 		ok(sk.friends.join() === '100,100,125,125,150,150' && sk.reset === 50 && sk.after === 100, `friend wins in a row: normal for 2, +25 on the 3rd and 4th, +50 from the 5th; a loss resets (${JSON.stringify(sk)})`);
-		ok(sk.easy.join() === '30,30,38' && sk.hard === 100 && sk.easyStill === 3 && sk.streakLed, 'each Claudio level has its own streak and bonus');
+		ok(sk.easy.join() === '30,30,35' && sk.hard === 100 && sk.easyStill === 3 && sk.streakLed, 'each Claudio level has its own streak and bonus');
 		ok(sk.capped === 20, 'the streak bonus counts toward the Claudio daily limit');
 		ok(/Claudio easy: 4 in a row/.test(sk.line) && /Friends: 1 in a row/.test(sk.line) && /next win \+15/.test(sk.line) && /2 more for a bonus/.test(sk.line), 'the packs page shows your streaks and what the next win adds');
 
