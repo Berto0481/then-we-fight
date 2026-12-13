@@ -178,7 +178,7 @@ PET.draw = () => {
 	const q = s => card.querySelector(s);
 	q('#petClose').onclick = PET.close;
 	VOL.bind(PET.box);
-	q('.petmonbtn').onclick = ev => PET.caress(ev);
+	q('.petmonbtn').onclick = ev => { if (!PET.pmd || PET.pmdHit(ev)) PET.caress(ev); };
 	PET.mountPmd();
 	card.querySelectorAll('[data-berry]').forEach(b => b.onclick = () => PET.feed(Number(b.dataset.berry), b));
 	q('[data-act="candy"]').onclick = ev => PET.candy(ev.currentTarget);
@@ -209,7 +209,7 @@ PET.mountPmd = () => {
 	const p = PMDPET.make(st.s, st.shiny), stage = PET.box.querySelector('.petstage'), wrap = PET.box.querySelector('.petwrap');
 	// size: whole pixels, about half the stage tall for its idle pose
 	const idle = PMDPET.list[st.s].anims.Idle || { fh: 40 };
-	const S = Math.max(2, Math.floor(stage.clientHeight * 0.62 / idle.fh));
+	const S = Math.max(2, Math.floor(stage.clientHeight * 0.85 / idle.fh));
 	p.el.className = 'petmon pmd';
 	p.el.style.width = p.W * S + 'px'; p.el.style.height = p.H * S + 'px';
 	p.el.style.marginBottom = -Math.round(p.footFromBottom * p.H * S) + 'px';
@@ -218,6 +218,17 @@ PET.mountPmd = () => {
 	PET.pmd = p; PET.pmdS = S; PET.pmdX = 50; PET.pmdBusy = 0;
 	PET.wander();
 	PET.drawBars();
+};
+// a tap counts only on the Pokémon itself, not on the empty space around it in its (large) frame
+PET.pmdHit = ev => {
+	const c = PET.pmd.el, r = c.getBoundingClientRect();
+	const x = Math.floor((ev.clientX - r.left) / r.width * c.width), y = Math.floor((ev.clientY - r.top) / r.height * c.height);
+	if (!ev.clientX && !ev.clientY) return true; // keyboard
+	try {
+		const pad = 3, d = c.getContext('2d').getImageData(Math.max(0, x - pad), Math.max(0, y - pad), pad * 2 + 1, pad * 2 + 1).data;
+		for (let i = 3; i < d.length; i += 4) if (d[i] > 40) return true;
+	} catch { return true; }
+	return false;
 };
 // one-off reactions: returns true when it has its own animation for it
 PET.pmdAct = (cls, ms) => {
@@ -655,7 +666,8 @@ if (typeof document !== 'undefined') (function () {
 .petzz span:nth-child(1) { animation-delay: .5s; font-size: 26px; } .petzz span:nth-child(2) { animation-delay: 1s; font-size: 32px; }
 .petstage.asleep .petzz { display: block; }
 @keyframes zz { 0% { opacity: 0; transform: translate(0,0); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(10px,-18px); } }
-.petpoops { position: absolute; inset: auto 0 6% 0; height: 30%; z-index: 2; }
+.petpoops { position: absolute; inset: auto 0 6% 0; height: 30%; z-index: 2; pointer-events: none; } /* only the poops themselves take taps */
+.petpoops .petpoop { pointer-events: auto; }
 .petpoop { position: absolute; bottom: 0; font-size: 34px; background: none; border: 0; padding: 4px; cursor: pointer; animation: poopin .4s ease both; }
 @keyframes poopin { from { transform: scale(0); } to { transform: scale(1); } }
 .petlayer { position: absolute; inset: 0; z-index: 3; }
