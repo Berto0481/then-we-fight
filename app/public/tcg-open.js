@@ -137,6 +137,7 @@ if (typeof document !== 'undefined') {
 	document.addEventListener('pointerdown', () => { TCG.kbd = false; }, true);
 }
 TCG.focus = el => { if (TCG.kbd && el && el.isConnected) el.focus({ preventScroll: true }); };
+TCG.pressedAt = 0; // when the last press on a card collected it (its follow-up click is ignored)
 TCG.reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 // ---- sparkles: a small particle system on a canvas (glowing four-point glints, additive light, gravity, drag,
 // twinkle), so bursts look like light rather than flat dots. One canvas per opening screen.
@@ -441,8 +442,10 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 		// go always springs back). A quick swipe: next card too.
 		const stack = stage.querySelector('.tcgstack'), pile = stage.querySelector('.tcgpile'); // the whole card area takes clicks and drags
 		const HOLD = 200, MOVE = 12;
-		let d = null, pointerDone = false;
-		f.onclick = () => { if (pointerDone) { pointerDone = false; return; } away(-1); }; // keyboard / programmatic clicks
+		let d = null;
+		// the click that follows a tap/press is that same press: ignore it, even when it lands on the next card's
+		// elements (phones send it after the next card is already up, which collected two cards per tap)
+		f.onclick = e => { if (e && e.isTrusted && performance.now() - TCG.pressedAt < 450) return; away(-1); }; // keyboard / programmatic clicks
 		f.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowLeft') { e.preventDefault(); away(-1); } else if (e.key === 'ArrowRight') away(1); };
 		const startPeek = () => { if (!d || d.mode !== 'press') return; d.mode = 'peek'; f.classList.add('drag'); stack.classList.add('peeking', 'held'); };
 		pile.addEventListener('pointerdown', e => {
@@ -481,14 +484,14 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 			stack.style.setProperty('--peek', '0deg'); stack.style.setProperty('--peekx', '0deg');
 			f.style.setProperty('--x', '0px'); f.style.setProperty('--rot', '0deg');
 			if (e.type === 'pointercancel') return;
-			pointerDone = true; setTimeout(() => { pointerDone = false; }, 400); // the click that follows is this same press
+			TCG.pressedAt = performance.now(); // the click that follows is this same press
 			if (g.mode === 'press') away(-1); // a click / tap
 			else if (g.mode === 'swipe' && Math.abs(dx) > 50) away(Math.sign(dx)); // mouse: a quick swipe
 			else if (!g.mouse && g.mode === 'peek' && ((Math.abs(g.vx) > 0.55 && Math.abs(dx) > 30) || Math.abs(dx) > 150)) away(Math.sign(dx)); // touch: a flick or a long drag
 			// otherwise a peek: just springs back
 		};
 		pile.addEventListener('pointerup', up); pile.addEventListener('pointercancel', up);
-		pile.onclick = e => { if (e.target !== f && !f.contains(e.target)) f.onclick(); }; // a click that landed beside the face (edges, arrows)
+		pile.onclick = e => { if (e.target !== f && !f.contains(e.target)) f.onclick(e); }; // a click that landed beside the face (edges, arrows)
 		stage.querySelector('.tcgskip').onclick = e => { e.stopPropagation(); done = true; results(); };
 		const sp = stage.querySelector('.tcgskippack');
 		if (sp) sp.onclick = e => { e.stopPropagation(); done = true; card(order.findIndex(o => o.k === k + 1)); };

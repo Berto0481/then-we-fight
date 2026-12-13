@@ -103,6 +103,8 @@ const server = http.createServer((req, res) => { const rel = decodeURIComponent(
 			return r;
 		});
 		ok(pmd.canvas && pmd.idle === 'Idle' && pmd.walk && pmd.hop && pmd.sleep && pmd.other, `pet screen: Zeraora walks, hops and sleeps with its animated sprite; others keep the game sprite (${JSON.stringify(pmd)})`);
+		const fr = await page.evaluate(async () => { for (let i = 0; i < 100 && !(window.BD && BD.moveByName && BD.moveByName.size); i++) await new Promise(z => setTimeout(z, 100)); return { f: moveInfo('Frustration', null, false), r: moveInfo('Return', null, false) }; });
+		ok(/1 power here: use Return/.test(fr.f) && !/1 power/.test(fr.r), 'team builder: Frustration warns that it has 1 power here (use Return)');
 		ok(!errors.length, 'no page errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
 	} catch (e) { ok(false, 'crashed: ' + e.message); }
 	await b.close(); server.close();

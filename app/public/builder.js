@@ -278,8 +278,10 @@ function moveInfo(name, learnable, fusionSlot) {
 	const m = BD.moveByName.get(name.trim().toLowerCase());
 	if (!m) return '<span style="color:var(--accent2)">Unknown move</span>';
 	const warn = learnable && !learnable.includes(m) ? (fusionSlot ? ' <span class="tag" style="background:var(--hi);color:#fff">wrong Pokémon</span>' : ' <span class="tag" title="This Pokémon can\'t normally learn it. Your Fusions format still allows it.">not learnable</span>') : '';
+	// our Pokémon always have full friendship: Frustration is at its weakest (Return is at its strongest)
+	const weak = m.n === 'Frustration' ? ' <span class="tag" style="background:var(--hi);color:#fff" title="Your Pokémon always have full friendship, so Frustration has only 1 power here. Return is the full-power version.">1 power here: use Return</span>' : '';
 	return `<span class="type" style="background:${TYPE_COLORS[m.t] || '#777'}">${m.t}</span> ${m.c}` +
-		`${m.p ? `, ${m.p} BP` : ''}${m.a ? `, ${m.a}%` : ''}${warn} <span class="muted" title="${esc(m.d)}">ⓘ</span>`;
+		`${m.p && !weak ? `, ${m.p} BP` : ''}${m.a ? `, ${m.a}%` : ''}${warn}${weak} <span class="muted" title="${esc(m.d)}">ⓘ</span>`;
 }
 function natureLabel(n) {
 	const nat = NATURES[n];

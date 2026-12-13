@@ -450,6 +450,35 @@ const MOCK = ([uid, name]) => {
 		await ash.evaluate(() => { document.querySelector('.tcgskip').click(); document.querySelector('#tDone').click(); TCG.makePack = window.__mk; });
 		ok(got.every(g => g === 1), `a click anywhere on the card collects it, even after hovering a corner (${got.join(',')})`);
 		ok(!/matrix3d/.test(faceTilt), `hovering never tilts the top card on its own, so nothing pokes through it (${faceTilt.slice(0, 30)})`);
+		// phones: one tap collects one card (the tap's follow-up click used to land on the next card and take it too)
+		{
+			const tctx = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 400, height: 800 } });
+			const tp = await tctx.newPage();
+			await tp.addInitScript(() => { window.ATWF_NO_AUTH = true; localStorage.setItem('dr-vol-fx', '0'); localStorage.setItem('dr-vol-music', '0'); });
+			await tp.route(/gstatic\.com\/firebasejs/, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
+			await tp.route(/pages\.dev|pokemonshowdown|pokestats|githubusercontent|pokemontcg\.io|scrydex/, r => r.fulfill({ status: 404, body: '' }));
+			await tp.goto(BASE); await tp.waitForFunction(() => typeof TCG !== 'undefined');
+			await tp.evaluate(async () => {
+				const sleep = ms => new Promise(r => setTimeout(r, ms));
+				await TCG.load(); TCG.st.starter = TCG.st.starter2 = true; TCG.st.bp = 500; await TCG.open('packs');
+				const sv = await TCG.loadSet('sv1'), cs = sv.filter(c => c.t === 'C').slice(0, 5);
+				TCG.makePack = () => cs.map(c => ({ ...c }));
+				TCG.openPacks('sv1', 1, false);
+				for (let i = 0; i < 40 && !document.querySelector('.tcgmain'); i++) await sleep(50);
+				document.querySelector('.tcgmain').click();
+				for (let i = 0; i < 60 && !document.querySelector('.tcgreveal .tcgflip:not(.ghost)'); i++) await sleep(50);
+				await sleep(400);
+			});
+			const at = () => tp.evaluate(() => (document.querySelector('.tcgreveal').textContent.match(/(\d+) \/ 5/) || [])[1]);
+			const before = await at();
+			const fb2 = await tp.locator('.tcgreveal .tcgflip:not(.ghost)').boundingBox();
+			await tp.touchscreen.tap(fb2.x + fb2.width / 2, fb2.y + fb2.height / 2); await tp.waitForTimeout(600);
+			const one = await at();
+			await tp.touchscreen.tap(fb2.x + fb2.width / 2, fb2.y + fb2.height / 2); await tp.waitForTimeout(600);
+			const two = await at();
+			ok(before === '1' && one === '2' && two === '3', `on a phone, each tap collects one card (${before} → ${one} → ${two})`);
+			await tctx.close();
+		}
 		// slow sharp images: the top card still shows itself at once (its small image), never the card behind it
 		const slow = await browser.newPage({ viewport: { width: 420, height: 760 } });
 		await slow.addInitScript(() => { window.ATWF_NO_AUTH = true; localStorage.setItem('dr-vol-fx', '0'); localStorage.setItem('dr-vol-music', '0'); });

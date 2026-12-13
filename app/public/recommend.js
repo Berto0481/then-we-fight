@@ -96,7 +96,8 @@ function movePower(m, P) {
 	if (tagged(m, 'B') || bp <= 1) {
 		bp = ({ Eruption: 150, 'Water Spout': 150, 'Dragon Energy': 150, 'Low Kick': 70, 'Grass Knot': 70, 'Heavy Slam': 70, 'Heat Crash': 70,
 			'Gyro Ball': P.spe < 50 ? 120 : 40, 'Electro Ball': P.spe > 100 ? 100 : 60, Facade: P.ab === 'Guts' ? 140 : 70, Acrobatics: 80,
-			'Stored Power': 60, Reversal: 50, Flail: 50, 'Foul Play': 95, 'Body Press': 80 })[m.n] || bp || 0;
+			'Stored Power': 60, Reversal: 50, Flail: 50, 'Foul Play': 95, 'Body Press': 80,
+			Return: 102, Frustration: 1 })[m.n] || bp || 0;
 	}
 	if (m.n === 'Facade' && ['Guts', 'Toxic Boost', 'Flare Boost', 'Quick Feet', 'Marvel Scale', 'Poison Heal'].includes(P.ab)) bp = 140; // always statused
 	if (meta.mh) {
@@ -529,7 +530,9 @@ function recommendTeam(which) {
 		const sm = smog[i];
 		if (sm) {
 			const picked = [], used = new Set();
-			for (const opts of sm.m) {
+			for (const raw of sm.m) {
+				// Frustration is at 1 power here (full friendship): Smogon's Frustration sets get Return instead
+				const opts = raw.map(n => n === 'Frustration' ? 'Return' : n);
 				const choice = opts.find(n => learns[i].has(n) && !used.has(n) && !(n === 'Stealth Rock' && (ctx.hazardTaken || ctx.rocker !== undefined && ctx.rocker !== i)));
 				const m = choice && BD.moveByName.get(choice.toLowerCase());
 				if (m) { picked.push(m); used.add(m.n); if (m.n === 'Stealth Rock') ctx.rocker = i; }
