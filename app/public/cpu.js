@@ -535,8 +535,29 @@ CPU.build = async () => {
 		const r = recommendTeam();
 		CPU.sets = BUILD.team.map((e, i) => r.sets[i] || BUILD.sets[i]);
 	});
+	CPU.sets = CPU.plainer(CPU.sets, LOCAL.state.players[CPU.seat].team);
 	CPU.built = LOCAL.state.players[CPU.seat].team.map(e => e.final && e.final.n).join(',');
 	if (LOCAL.state.settings.mode !== 'innate') CPU.say('built');
+};
+// Hard keeps the full ✨ Recommend builds (EVs tuned to your team, a team Tera plan). Normal builds the simple way:
+// max attack and Speed, Tera in its own type. Easy does that too and also leaves some items off.
+CPU.plainer = (sets, team) => {
+	const lv = CPU.lv();
+	if (lv >= 2) return sets;
+	return sets.map((set, i) => {
+		const e = team[i];
+		if (!set || !e || !e.final) return set;
+		const st = e.final.st || [50, 50, 50, 50, 50, 50];
+		const phys = (set.moves || []).filter(Boolean).length && typeof BD !== 'undefined' && BD && BD.moveByName
+			? set.moves.filter(Boolean).reduce((n, m) => { const mv = BD.moveByName.get(m.toLowerCase()); return n + (mv ? (mv.c === 'Physical' ? 1 : mv.c === 'Special' ? -1 : 0) : 0); }, 0) >= 0 && st[1] >= st[3] * 0.8
+			: st[1] >= st[3];
+		const out = { ...set,
+			evs: { hp: 4, atk: phys ? 252 : 0, def: 0, spa: phys ? 0 : 252, spd: 0, spe: 252 },
+			ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 },
+			nature: phys ? 'Jolly' : 'Timid', tera: e.final.t[0] };
+		if (lv === 0 && i % 2 === 1) out.item = '';
+		return out;
+	});
 };
 CPU.teamFor = picks => {
 	const team = LOCAL.view(CPU.seat).players[CPU.seat].team;
@@ -624,6 +645,11 @@ CPU.readLog = () => {
 		if (a[1] === '-ability' && a[2] && a[2].startsWith('p1')) { const sp = CPU.speciesOf(a[2]); if (sp) CPU.seen.abilities[sp] = a[3]; }
 		const from = line.match(/\[from\] ability: ([^|]+)\|\[of\] (p1[ab]?: [^|]+)/);
 		if (from) { const sp = CPU.speciesOf(from[2]); if (sp) CPU.seen.abilities[sp] = from[1]; }
+		// the moves your Pokémon have used (Hard plans around them)
+		if (a[1] === 'move' && a[2] && a[2].startsWith('p1') && a[3]) {
+			const sp = CPU.speciesOf(a[2]);
+			if (sp) { const ms = (CPU.seen.moves = CPU.seen.moves || {})[sp] = CPU.seen.moves[sp] || []; if (!ms.includes(a[3])) ms.push(a[3]); }
+		}
 	}
 	CPU.logAt = BT.logs.p2.length;
 };
@@ -640,7 +666,7 @@ CPU.damage = (att, attSet, move, def, board) => {
 	if (!mv || mv.category === 'Status' || !mv.basePower && !['seismictoss', 'nightshade', 'superfang', 'finalgambit'].includes(mv.id)) return 0;
 	if (['seismictoss', 'nightshade'].includes(mv.id)) return CPU.eff(mv.type, def.types) === 0 ? 0 : 50 / CPU.hpOf(def.st[0]);
 	// the real damage calc when it's loaded (it knows items, abilities, weather...), else the formula
-	if (window.DraftCalc && CPU.lv() >= 1) {
+	if (window.DraftCalc && CPU.lv() >= 2) { // Hard: the real damage calc; Normal estimates with the basic formula
 		const r = DraftCalc.damage(
 			{ species: att.species.name, opts: { level: att.level, ability: att.ability ? D.abilities.get(att.ability).name : undefined, item: att.item ? D.items.get(att.item).name : undefined,
 				nature: attSet.nature, evs: attSet.evs, ivs: attSet.ivs, boosts: { ...att.boosts }, status: att.status || undefined, teraType: att.terastallized || undefined,
@@ -662,20 +688,42 @@ CPU.damage = (att, attSet, move, def, board) => {
 	return dmg / hp * ((mv.accuracy === true ? 100 : mv.accuracy) / 100) * (mv.multihit ? (Array.isArray(mv.multihit) ? 3 : mv.multihit) : 1);
 };
 // how hard a foe can probably hit one of his Pokémon: a strong STAB move of each of its types (he can't see its moves)
-CPU.threat = (foe, mon) => {
+CPU.threat = (foe, mon, board) => {
 	if (!foe || foe.fainted) return 0;
 	const myTypes = mon.getTypes ? mon.getTypes() : mon.types;
+	// Hard: the moves it has already shown, through the real damage calc (assuming full investment); its
+	// abilities' immunities (Levitate, Flash Fire…) count too
+	let seenBest = 0;
+	const shown = CPU.lv() >= 2 && CPU.seen.moves && CPU.seen.moves[foe.species] || [];
+	// moves it has shown, plus (until it has shown four) the ones it most likely has: its strongest same-type attacks and coverage
+	const seen = CPU.lv() >= 2 ? shown : null;
+	if (seen && seen.length && window.DraftCalc && mon.set && mon.species && typeof mon.getAbility === 'function') {
+		const D = cpuDex(), set = CPU.setFor(mon);
+		for (const name of seen) {
+			const mv = D.moves.get(name);
+			if (!mv || mv.category === 'Status') continue;
+			const phys = mv.category === 'Physical';
+			const r = DraftCalc.damage({ species: foe.species, opts: { level: foe.level, ability: foe.ability || undefined, evs: { [phys ? 'atk' : 'spa']: 252 }, nature: phys ? 'Adamant' : 'Modest',
+				boosts: { ...foe.boosts }, status: foe.status || undefined, teraType: foe.tera || undefined, overrides: foe.tera ? undefined : { types: foe.types } } },
+				{ species: mon.species.name, opts: { level: mon.level, ability: mon.getAbility().name, item: mon.getItem().name || undefined, nature: set.nature, evs: set.evs, ivs: set.ivs,
+					boosts: { ...mon.boosts }, teraType: mon.terastallized || undefined, overrides: { types: mon.getTypes(true, true) } } },
+				mv.name, board ? { weather: CALC_WEATHER[board.weather] || undefined } : {});
+			if (r && r.hp) seenBest = Math.max(seenBest, (r.min + r.max) / 2 / r.hp);
+		}
+		if (shown.length >= 4) return seenBest; // it has shown all its moves
+	}
+	const ab = CPU.lv() >= 2 && mon.getAbility ? mon.getAbility().name : null;
 	const phys = foe.st[1] >= foe.st[3];
 	const A = CPU.stat(foe.st[phys ? 1 : 3], 0, 252, 1.1) * CPU.boost(foe.boosts[phys ? 'atk' : 'spa']);
 	const Dd = (mon.storedStats ? mon.storedStats[phys ? 'def' : 'spd'] : 100) * CPU.boost((mon.boosts || {})[phys ? 'def' : 'spd'] || 0);
 	const hp = mon.maxhp || 150;
 	let best = 0;
 	for (const t of foe.types) {
-		const eff = CPU.eff(t, myTypes);
+		const eff = ab && typeof takes === 'function' ? takes(t, myTypes, ab) : CPU.eff(t, myTypes);
 		const dmg = (Math.floor(Math.floor(22 * 85 * A / Dd) / 50) + 2) * 1.5 * eff * 0.925;
 		best = Math.max(best, dmg / hp);
 	}
-	return best;
+	return Math.max(best, seenBest);
 };
 CPU.speedOf = (mon, board) => {
 	const s = (mon.storedStats ? mon.storedStats.spe : 100) * CPU.boost((mon.boosts || {}).spe || 0) * (mon.status === 'par' ? 0.5 : 1);
@@ -696,7 +744,7 @@ CPU.options = (req, slot, board, used) => {
 	const out = [];
 	if (!me || !act) return [{ choice: 'pass', s: 0 }];
 	const myHp = me.hp / me.maxhp;
-	const threat = Math.max(0, ...foes.map(x => CPU.threat(x.f, me)));
+	const threat = Math.max(0, ...foes.map(x => CPU.threat(x.f, me, board)));
 	const mySpe = CPU.speedOf(me, board);
 	const faster = foes.every(x => (board.trickRoom ? mySpe < CPU.foeSpeed(x.f, false) : mySpe > CPU.foeSpeed(x.f, true)));
 	const canTera = act.canTerastallize && CPU.lv() >= 1;
@@ -713,7 +761,7 @@ CPU.options = (req, slot, board, used) => {
 				s = Math.min(d, left) * 100;
 				// Hard: if the foe is in a bad spot it will probably switch, so the move should also hurt whoever comes in
 				if (CPU.lv() >= 2 && !board.doubles) {
-					const bad = d >= left || CPU.threat(f, me) < 0.25;
+					const bad = d >= left || CPU.threat(f, me, board) < 0.25;
 					const bench = board.foeTeam.filter(p => p && !p.fainted && p.species !== f.species);
 					if (bad && bench.length) {
 						const sw = bench.map(p => Math.min(CPU.damage(me, set, m.id, p, board), p.hp) * 100);
@@ -801,7 +849,7 @@ CPU.matchup = (mon, foes, board) => {
 	for (const f of foes) {
 		if (!f) continue;
 		const mine = Math.max(0, ...mon.moveSlots.map(ms => CPU.damage(mon, set, ms.id, f, board)));
-		const theirs = CPU.threat(f, mon);
+		const theirs = CPU.threat(f, mon, board);
 		const left = mon.hp / mon.maxhp;
 		s += Math.min(mine, f.hp) * 100 - Math.min(theirs, left) * 90 + (CPU.speedOf(mon, board) > CPU.foeSpeed(f, false) ? 10 : 0) + left * 15;
 	}
