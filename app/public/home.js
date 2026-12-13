@@ -118,7 +118,7 @@ HOME.pmdPartner = el => {
 	if (!PMDPET.list) { PMDPET.ready().then(() => { if (PMDPET.has(fav.s, !!fav.shiny)) HOME.draw(); }); return; }
 	if (!PMDPET.has(fav.s, !!fav.shiny)) return;
 	const p = PMDPET.make(fav.s, !!fav.shiny), own = PET.local(fav.s), st = own ? PET.step(own) : null;
-	const idle = PMDPET.list[fav.s].anims.Idle || { fh: 40 }, S = Math.max(2, Math.floor(84 / idle.fh));
+	const idle = PMDPET.list[fav.s].anims.Idle || { fh: 40 }, S = Math.max(2, Math.ceil(120 / idle.fh));
 	p.el.className = 'hpetimg pmd';
 	p.el.style.width = p.W * S + 'px'; p.el.style.height = p.H * S + 'px';
 	p.el.style.marginBottom = -Math.round(p.footFromBottom * p.H * S) + 'px';
@@ -171,7 +171,7 @@ setInterval(() => { if (typeof MODE !== 'undefined' && MODE === 'menu' && !docum
 .hcbtns button { flex: 1; font-size: 14px; padding: 8px 10px; }
 .hcbtns button.primary { font-size: 14px; flex: 1.6; }
 .hpet { align-items: stretch; }
-.hpetstage { position: relative; display: flex; align-items: flex-end; justify-content: center; height: 112px; padding: 0 0 6px; border: 0; box-shadow: none; border-radius: 10px;
+.hpetstage { position: relative; display: flex; align-items: flex-end; justify-content: center; height: 132px; padding: 0 0 6px; border: 0; box-shadow: none; border-radius: 10px;
 	background: radial-gradient(ellipse 55% 16% at 50% 88%, rgba(0,0,0,.22), transparent 70%), linear-gradient(180deg, var(--box2), transparent); }
 .hpetstage:hover:not(:disabled) { background: radial-gradient(ellipse 55% 16% at 50% 88%, rgba(0,0,0,.22), transparent 70%), linear-gradient(180deg, var(--hover), transparent); }
 .hpetstage:active:not(:disabled) { transform: none; }
