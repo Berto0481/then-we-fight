@@ -433,21 +433,36 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 			card(j + 1);
 			ov.appendChild(ghost); setTimeout(() => ghost.remove(), 500);
 		};
-		f.onclick = () => { if (f.dataset.dragged) { delete f.dataset.dragged; return; } away(-1); };
-		f.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowLeft') { e.preventDefault(); away(-1); } else if (e.key === 'ArrowRight') away(1); };
-		// drag: the stack tilts so you can peek at the edges of the cards behind (it springs back when you let go);
-		// a flick or a long drag sends the card away. Moving over it (no drag) tilts the card and moves the shine.
+		// click / tap: next card. Press and hold, or drag slowly: peek (the stack tilts to show the edges behind; letting
+		// go always springs back). A quick swipe: next card too.
 		const stack = stage.querySelector('.tcgstack');
-		let d = null;
-		f.addEventListener('pointerdown', e => { if (busy) return; d = { x: e.clientX, y: e.clientY, t: performance.now(), vx: 0, lx: e.clientX, lt: performance.now() }; f.setPointerCapture(e.pointerId); f.classList.add('drag'); stack.classList.add('peeking'); });
+		const HOLD = 200, MOVE = 12;
+		let d = null, pointerDone = false;
+		f.onclick = () => { if (pointerDone) { pointerDone = false; return; } away(-1); }; // keyboard / programmatic clicks
+		f.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowLeft') { e.preventDefault(); away(-1); } else if (e.key === 'ArrowRight') away(1); };
+		const startPeek = () => { if (!d || d.mode !== 'press') return; d.mode = 'peek'; f.classList.add('drag'); stack.classList.add('peeking', 'held'); };
+		f.addEventListener('pointerdown', e => {
+			if (busy || e.button > 0) return;
+			const mouse = e.pointerType === 'mouse';
+			d = { x: e.clientX, y: e.clientY, t: performance.now(), mode: 'press', mouse, vx: 0, lx: e.clientX, lt: performance.now() };
+			try { f.setPointerCapture(e.pointerId); } catch { /* fine */ }
+			if (mouse) d.timer = setTimeout(startPeek, HOLD);
+		});
 		f.addEventListener('pointermove', e => {
 			if (d) {
 				const dx = e.clientX - d.x, dy = e.clientY - d.y, now = performance.now();
 				d.vx = (e.clientX - d.lx) / Math.max(1, now - d.lt); d.lx = e.clientX; d.lt = now;
-				if (Math.abs(dx) > 6) f.dataset.dragged = '1';
-				const peek = Math.max(-52, Math.min(52, dx * 0.42)), peekx = Math.max(-18, Math.min(18, -dy * 0.15));
-				stack.style.setProperty('--peek', peek.toFixed(1) + 'deg'); stack.style.setProperty('--peekx', peekx.toFixed(1) + 'deg');
-				f.style.setProperty('--x', '0px'); f.style.setProperty('--rot', '0deg');
+				if (!d.mouse && d.mode === 'press' && Math.abs(dx) > 6) startPeek(); // touch: drag = peek straight away
+				if (d.mouse && d.mode === 'press' && Math.hypot(dx, dy) > MOVE) {
+					// moving off: fast = a swipe (next card), slow = a peek
+					clearTimeout(d.timer);
+					const speed = Math.hypot(dx, dy) / Math.max(1, performance.now() - d.t);
+					if (speed > 0.6) d.mode = 'swipe'; else startPeek();
+				}
+				if (d.mode === 'peek') {
+					const peek = Math.max(-52, Math.min(52, dx * 0.42)), peekx = Math.max(-18, Math.min(18, -dy * 0.15));
+					stack.style.setProperty('--peek', peek.toFixed(1) + 'deg'); stack.style.setProperty('--peekx', peekx.toFixed(1) + 'deg');
+				} else if (d.mode === 'swipe') { f.classList.add('drag'); f.style.setProperty('--x', dx + 'px'); f.style.setProperty('--rot', (dx / 18) + 'deg'); }
 				return;
 			}
 			if (busy || TCG.reduced()) return;
@@ -456,10 +471,17 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 		});
 		f.addEventListener('pointerleave', () => { if (!d) { f.style.setProperty('--ry', '0deg'); f.style.setProperty('--rx', '0deg'); } });
 		const up = e => {
-			if (!d) return; const dx = e.clientX - d.x, flick = Math.abs(d.vx) > 0.55 && Math.abs(dx) > 30; d = null;
-			f.classList.remove('drag'); stack.classList.remove('peeking');
+			if (!d) return;
+			const g = d, dx = e.clientX - g.x; d = null; clearTimeout(g.timer);
+			f.classList.remove('drag'); stack.classList.remove('peeking', 'held');
 			stack.style.setProperty('--peek', '0deg'); stack.style.setProperty('--peekx', '0deg');
-			if (flick || Math.abs(dx) > 150) away(Math.sign(dx)); else { f.style.setProperty('--x', '0px'); f.style.setProperty('--rot', '0deg'); }
+			f.style.setProperty('--x', '0px'); f.style.setProperty('--rot', '0deg');
+			if (e.type === 'pointercancel') return;
+			pointerDone = true; setTimeout(() => { pointerDone = false; }, 400); // the click that follows is this same press
+			if (g.mode === 'press') away(-1); // a click / tap
+			else if (g.mode === 'swipe' && Math.abs(dx) > 50) away(Math.sign(dx)); // mouse: a quick swipe
+			else if (!g.mouse && g.mode === 'peek' && ((Math.abs(g.vx) > 0.55 && Math.abs(dx) > 30) || Math.abs(dx) > 150)) away(Math.sign(dx)); // touch: a flick or a long drag
+			// otherwise a peek: just springs back
 		};
 		f.addEventListener('pointerup', up); f.addEventListener('pointercancel', up);
 		stage.querySelector('.tcgskip').onclick = e => { e.stopPropagation(); done = true; results(); };
@@ -583,6 +605,8 @@ TCG.openPacks = async (setId, n = 1, free = false) => {
 .tcgpile { position: relative; perspective: 1100px; }
 .tcgstack { position: relative; z-index: 1; transform-style: preserve-3d; transform: rotateY(var(--peek, 0deg)) rotateX(var(--peekx, 0deg)); transition: transform .45s cubic-bezier(.2,.9,.3,1.25); }
 .tcgstack.peeking { transition: transform .06s linear; }
+.tcgstack.held { scale: 1.03; } .tcgstack { transition: transform .45s cubic-bezier(.2,.9,.3,1.25), scale .15s ease-out; }
+.tcgreveal .tcgflip { cursor: pointer; } .tcgstack.held .tcgflip { cursor: grabbing; }
 .tcgedge { position: absolute; inset: 0; border-radius: 14px; transform: translateZ(calc(var(--z) * -9px)); background: #e9ebf2 center / 100% 100% no-repeat; box-shadow: 0 0 0 1px rgba(40,50,90,.18), 0 3px 8px rgba(30,40,90,.18); }
 .tcgedge::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
 .tcgedge.e-holo::after { background: linear-gradient(115deg, rgba(160,200,255,.35), rgba(255,170,235,.35) 35%, rgba(170,255,215,.35) 65%, rgba(210,180,255,.35)); mix-blend-mode: screen; }

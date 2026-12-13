@@ -396,7 +396,31 @@ const MOCK = ([uid, name]) => {
 		await ash.evaluate(() => { document.querySelector('.tcgskip').click(); document.querySelector('#tDone').click(); TCG.makePack = window.__mk; });
 		ok(edges.join() === 'e-plain,e-gold' && peeking > 15, `drag slowly: the stack tilts and shows the edges behind, the ex glowing gold (${edges.join()}, tilt ${peeking}°)`);
 		ok(after.same && after.peek === '0deg', 'let go: it springs back, still on the same card');
-		ok(flicked, 'a quick flick sends the card away');
+		ok(flicked, 'a quick swipe sends the card away');
+		// on a PC: a click with a little wobble still collects the card; a long hold that doesn't move peeks and doesn't
+		const clicks = await ash.evaluate(async () => {
+			const sleep = ms => new Promise(r => setTimeout(r, ms));
+			document.querySelectorAll('.tcgopen').forEach(o => o.remove()); TCG.opening = false;
+			const sv = await TCG.loadSet('sv1'), c0 = sv.find(c => c.t === 'C');
+			TCG.makePack = () => [{ ...c0 }, { ...c0 }, { ...c0 }, { ...c0 }];
+			TCG.openPacks('sv1', 1, false);
+			for (let i = 0; i < 40 && !document.querySelector('.tcgmain'); i++) await sleep(50);
+			document.querySelector('.tcgmain').click();
+			for (let i = 0; i < 60 && !document.querySelector('.tcgreveal'); i++) await sleep(50);
+			await sleep(400);
+		});
+		const pos = () => ash.evaluate(() => document.querySelector('.tcgpos').textContent.match(/(\d) \//)[1]);
+		let fb4 = await ash.locator('.tcgreveal .tcgflip').boundingBox();
+		await ash.mouse.move(fb4.x + 100, fb4.y + 150); await ash.mouse.down(); await ash.mouse.move(fb4.x + 104, fb4.y + 152); await ash.waitForTimeout(80); await ash.mouse.up(); await ash.waitForTimeout(150);
+		const afterWobble = await pos();
+		fb4 = await ash.locator('.tcgreveal .tcgflip').boundingBox();
+		await ash.mouse.move(fb4.x + 100, fb4.y + 150); await ash.mouse.down(); await ash.waitForTimeout(450);
+		const held = await ash.evaluate(() => document.querySelector('.tcgstack').classList.contains('held'));
+		await ash.mouse.move(fb4.x + 160, fb4.y + 150, { steps: 3 }); await ash.waitForTimeout(100); await ash.mouse.move(fb4.x + 260, fb4.y + 150, { steps: 2 }); await ash.mouse.up(); await ash.waitForTimeout(200);
+		const afterHold = await pos();
+		await ash.evaluate(() => { document.querySelector('.tcgskip').click(); document.querySelector('#tDone').click(); TCG.makePack = window.__mk; });
+		ok(afterWobble === '2', `a click with a little mouse wobble collects the card (now on card ${afterWobble})`);
+		ok(held && afterHold === '2', `press and hold peeks (the stack lifts); letting go never throws the card, even after a big drag (still on card ${afterHold})`);
 
 		// a real hit: an ex card spins round on its own, with a flash and the rare background
 		const hit2 = await ash.evaluate(async () => {
