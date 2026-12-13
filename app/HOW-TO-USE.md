@@ -160,6 +160,16 @@ device.
   team is slow, weather teams use their weather, and Doubles gets Protect, Fake Out, Tailwind and spread moves.
   Your opponent's visible Pokémon count extra when it picks coverage moves.
 - Fusion Draft follows the slot rules (each move from the right fused Pokémon).
+- Abilities shape more than damage: Prankster gets status moves that go first, Regenerator and Intimidate get a
+  switching move, Multiscale gets recovery, Moxie/Beast Boost stay all-out attackers, Protean/Libero count every attack
+  as same-type, Swift Swim/Chlorophyll count double Speed on a rain/sun team, and absorbing/immunity abilities
+  (Levitate, Flash Fire, Water Absorb…) change what it's really weak to.
+- EVs come from real level-50 numbers: just enough Speed to outspeed the opposing Pokémon it can (the ones you can
+  see), the rest into HP and the defense that matters more; 0 Speed IVs for Trick Room, 0 Attack IVs with no
+  physical moves.
+- The team gets 1–2 priority moves and 1–2 switching moves (U-turn, Volt Switch, Flip Turn…) on the Pokémon that
+  suit them, and Tera is planned for the whole team: attackers take an attacking Tera, Tera Blast gets the type it
+  covers best, everyone else a type that fixes its own weaknesses and the team's, with different types across the team.
 - **✨ Recommend 6** (in the "Choose your 6" window, when you drafted more than 6): picks the best group from your
   builds, judging stats and how finished each build is, shared weaknesses, coverage against the opponent's visible
   Pokémon (minus any you banned), answers to each of their Pokémon, and roles (hazards, hazard removal, speed control,

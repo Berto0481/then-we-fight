@@ -55,6 +55,29 @@ const AB_DEPENDENT = new Set(['Guts', 'Poison Heal', 'Magic Guard', 'Technician'
 const WEATHER_AB = { Drought: 'sun', 'Orichalcum Pulse': 'sun', 'Desolate Land': 'sun', Drizzle: 'rain', 'Primordial Sea': 'rain', 'Sand Stream': 'sand', 'Snow Warning': 'snow' };
 const TERRAIN_AB = { 'Electric Surge': 'Electric', 'Hadron Engine': 'Electric', 'Grassy Surge': 'Grass', 'Psychic Surge': 'Psychic', 'Misty Surge': 'Fairy' };
 const ATE = { Aerilate: 'Flying', Pixilate: 'Fairy', Refrigerate: 'Ice', Galvanize: 'Electric' };
+// abilities that make every attack same-type, or turn some moves into another type
+const ALL_STAB = new Set(['Protean', 'Libero']);
+// speed abilities that need the team's weather / terrain
+const WEATHER_SPEED = { 'Swift Swim': 'rain', Chlorophyll: 'sun', 'Sand Rush': 'sand', 'Slush Rush': 'snow' };
+// attack-minded abilities: KOs (or hits) power it up, so it wants attacks over status moves
+const SNOWBALL = new Set(['Moxie', 'Beast Boost', 'Chilling Neigh', 'Grim Neigh', 'As One (Glastrier)', 'As One (Spectrier)', 'Soul-Heart', 'Supreme Overlord']);
+const FLINCH = new Set(['Air Slash', 'Iron Head', 'Rock Slide', 'Zen Headbutt', 'Headbutt', 'Bite', 'Waterfall', 'Dark Pulse', 'Icicle Crash', 'Extrasensory', 'Fake Out', 'Stomp', 'Astonish', 'Twister', 'Needle Arm', 'Upper Hand', 'Fiery Wrath']);
+// how an ability changes the damage it takes from a type (immunities, halving, …)
+const DEF_AB = {
+	Levitate: { Ground: 0 }, 'Earth Eater': { Ground: 0 }, 'Flash Fire': { Fire: 0 }, 'Well-Baked Body': { Fire: 0 }, 'Water Absorb': { Water: 0 }, 'Storm Drain': { Water: 0 },
+	'Dry Skin': { Water: 0, Fire: 1.25 }, 'Volt Absorb': { Electric: 0 }, 'Lightning Rod': { Electric: 0 }, 'Motor Drive': { Electric: 0 }, 'Sap Sipper': { Grass: 0 },
+	'Thick Fat': { Fire: 0.5, Ice: 0.5 }, Heatproof: { Fire: 0.5 }, 'Water Bubble': { Fire: 0.5 }, 'Purifying Salt': { Ghost: 0.5 }, Fluffy: { Fire: 2 },
+	'Wind Rider': {}, 'Good as Gold': {},
+};
+// damage multiplier from type `t` against types `types` with ability `ab` (Wonder Guard: only super effective hits land)
+function takes(t, types, ab) {
+	let e = effOf(t, types);
+	const d = DEF_AB[ab];
+	if (d && d[t] !== undefined) e = d[t] === 0 ? 0 : e * d[t];
+	if (ab === 'Wonder Guard' && e < 2) e = 0;
+	if (['Filter', 'Solid Rock', 'Prism Armor'].includes(ab) && e >= 2) e *= 0.75;
+	return e;
+}
 const TYPE_BOOST_AB = { Steelworker: 'Steel', 'Steely Spirit': 'Steel', Transistor: 'Electric', "Dragon's Maw": 'Dragon', 'Rocky Payload': 'Rock', 'Water Bubble': 'Water' };
 
 function statMul(ab) { // how the ability scales Attack / Sp. Atk for choosing physical vs special
@@ -81,12 +104,23 @@ function profile(entry) {
 	return { entry, st, ab, atk, spa, bulk, off, role, spe: st[5], types: entry.final.t.slice(0, 2), nfe: REC.nfe.has(entry.final.n) };
 }
 
+// once the team's weather/terrain is known: speed abilities that need it double its speed (and may make it a sweeper)
+function retune(P, ctx) {
+	if (WEATHER_SPEED[P.ab] && WEATHER_SPEED[P.ab] === ctx.weather || P.ab === 'Surge Surfer' && ctx.terrain === 'Electric') {
+		P.spe = P.st[5] * 2; P.weatherSpeed = true;
+		if (P.off >= 95) P.role = 'sweeper';
+	}
+	if (P.ab === 'Unburden' || P.ab === 'Speed Boost') P.boostsSpeed = true;
+	return P;
+}
+
 // ---------- move value ----------
 const mm = name => (REC.meta[name] || {});
 const tagged = (m, ch) => (mm(m.n).t || '').includes(ch);
 function moveType(m, P) {
 	if (m.f && m.f.includes('N') && ATE[P.ab]) return ATE[P.ab];
 	if (P.ab === 'Normalize') return 'Normal';
+	if (P.ab === 'Liquid Voice' && tagged(m, 's')) return 'Water';
 	return m.t;
 }
 function movePower(m, P) {
@@ -120,7 +154,7 @@ function attackValue(m, P, ctx) {
 	if (ctx.weather === 'snow' && m.n === 'Blizzard') acc = 1;
 	v *= acc;
 	const teraT = P.types;
-	if (teraT.includes(t)) v *= P.ab === 'Adaptability' ? 2 : 1.5;
+	if (teraT.includes(t) || ALL_STAB.has(P.ab)) v *= P.ab === 'Adaptability' ? 2 : 1.5;
 	// the stat it hits with
 	const stat = tagged(m, 'U') ? P.st[2] : tagged(m, 'Y') ? 100 : tagged(m, 'Z') ? 100 : m.c === 'Physical' ? P.atk : P.spa;
 	v *= stat / 100;
@@ -140,7 +174,11 @@ function attackValue(m, P, ctx) {
 	if (ab === 'Water Bubble' && t === 'Water') v *= 1.33; // (×2 total with the line above)
 	if (['Blaze', 'Torrent', 'Overgrow', 'Swarm'].includes(ab) && t === { Blaze: 'Fire', Torrent: 'Water', Overgrow: 'Grass', Swarm: 'Bug' }[ab]) v *= 1.1;
 	if (ab === 'Sniper' || ab === 'Super Luck') { if (tagged(m, 'k')) v *= 1.2; }
-	if (ab === 'Serene Grace' && tagged(m, 'e')) v *= 1.2;
+	if (ab === 'Serene Grace' && tagged(m, 'e')) v *= FLINCH.has(m.n) ? 1.35 : 1.2;
+	if (ab === 'Sheer Force' && tagged(m, 'N') && tagged(m, 'e')) v *= 1.05;
+	if ((ab === 'Rock Head' || ab === 'Magic Guard') && tagged(m, 'r')) v *= 1.08; // recoil without the cost
+	if (ab === 'Scrappy' && ['Normal', 'Fighting'].includes(t)) v *= 1.05; // hits Ghosts too (see coverage)
+	if (ab === 'Simple' && tagged(m, 'N')) v *= 0.85; // its drops are doubled too
 	if (ab === 'Gale Wings' && t === 'Flying') v *= 1.15;
 	if (ab === 'Triage' && tagged(m, 'D')) v *= 1.3;
 	// drawbacks
@@ -190,10 +228,13 @@ function toSlots(moves, slotLists) {
 // how well a set of attacks covers the 18 types (and the opponent's visible Pokémon, which count extra)
 function coverage(attacks, P, ctx) {
 	let total = 0;
-	for (const [defTypes, w] of ctx.targets) {
+	const breaker = ['Mold Breaker', 'Teravolt', 'Turboblaze'].includes(P.ab);
+	for (const [defTypes, w, defAb] of ctx.targets) {
 		let best = 0;
 		for (const a of attacks) {
-			let e = effOf(a.type, defTypes);
+			let e = breaker ? effOf(a.type, defTypes) : takes(a.type, defTypes, defAb);
+			if (P.ab === 'Scrappy' && e === 0 && ['Normal', 'Fighting'].includes(a.type) && defTypes.includes('Ghost')) e = effOf(a.type, defTypes.filter(t => t !== 'Ghost'));
+			if (P.ab === 'Tinted Lens' && e > 0 && e < 1) e *= 2;
 			if (a.m.n === 'Freeze-Dry' && defTypes.includes('Water')) e *= 4;
 			if (a.m.n === 'Thousand Arrows' && defTypes.includes('Flying')) e = Math.max(e, 1);
 			best = Math.max(best, a.v * e);
@@ -243,7 +284,7 @@ function chooseMoves(P, pool, slotLists, ctx, opts) {
 		for (const n of prefs) { const m = byName(n); if (m) return m; }
 		return null;
 	};
-	const pivot = pool.filter(m => tagged(m, 'V')).sort((a, b) => (b.c !== 'Status' ? attackValue(b, P, ctx) : 30) - (a.c !== 'Status' ? attackValue(a, P, ctx) : 30))[0];
+	const pivot = pool.filter(m => tagged(m, 'V') && !['Baton Pass', 'Shed Tail'].includes(m.n)).sort((a, b) => (b.c !== 'Status' ? attackValue(b, P, ctx) : 30) - (a.c !== 'Status' ? attackValue(a, P, ctx) : 30))[0];
 
 	if (!opts.allAttacks) {
 		const s0 = setupFor();
@@ -265,9 +306,21 @@ function chooseMoves(P, pool, slotLists, ctx, opts) {
 		}
 		if (P.role === 'bulkyattacker' && recovery && P.bulk >= 100) extras.push([recovery, `${recovery.n}: bulky and can heal`]);
 		if (P.role === 'bulkyattacker' && pivot && pivot.c !== 'Status' && P.spe >= 60) extras.push([pivot, `${pivot.n}: hits and switches`]);
+		// what its ability is good at
+		if (P.ab === 'Prankster') {
+			const sm = statusMove(); if (sm) extras.unshift([sm, `${sm.n}: goes first with Prankster`]);
+			for (const n of ['Taunt', 'Encore', 'Thunder Wave', 'Will-O-Wisp', 'Parting Shot']) { const m = byName(n); if (m && m !== sm) { extras.push([m, `${m.n}: goes first with Prankster`]); break; } }
+		}
+		if (['Guts', 'Toxic Boost', 'Flare Boost', 'Quick Feet', 'Marvel Scale', 'Poison Heal'].includes(P.ab) && byName('Facade') && (P.atk >= P.spa || P.ab === 'Guts' || P.ab === 'Toxic Boost'))
+			extras.unshift([byName('Facade'), `Facade: 140 power while it's ${P.ab === 'Toxic Boost' || P.ab === 'Poison Heal' ? 'poisoned' : 'burned'} for ${P.ab}`]);
+		if (P.ab === 'Regenerator' && pivot && P.role !== 'wall') extras.unshift([pivot, `${pivot.n}: switch out and heal with Regenerator`]);
+		if (P.ab === 'Intimidate' && pivot && P.role !== 'sweeper') extras.push([pivot, `${pivot.n}: switch out and come back for another Intimidate`]);
+		if (['Multiscale', 'Shadow Shield'].includes(P.ab) && recovery) extras.unshift([recovery, `${recovery.n}: back to full HP keeps ${P.ab} working`]);
+		if (['Simple', 'Unaware'].includes(P.ab) && P.role !== 'sweeper') { const su = setupFor(); if (su && P.ab === 'Simple') extras.unshift([su, `${su.n}: Simple doubles the boost`]); }
+		if (P.ab === 'Magic Bounce' && P.role !== 'sweeper') { const t = byName('Taunt'); if (t && !extras.some(x => x[0] === t)) extras.push([t, 'Taunt: stops their setup']); }
 	}
 	// attackers keep at least two attacks; walls at least one
-	const minAttacks = opts.allAttacks ? 4 : P.role === 'wall' || P.role === 'support' ? 1 : 2;
+	const minAttacks = opts.allAttacks ? 4 : SNOWBALL.has(P.ab) ? 3 : P.ab === 'Prankster' ? 1 : P.role === 'wall' || P.role === 'support' ? 1 : 2;
 	for (const [m, reason] of extras) {
 		if (!m || picked.includes(m)) continue;
 		if (picked.length >= 4 - minAttacks) break;
@@ -307,43 +360,99 @@ function chooseMoves(P, pool, slotLists, ctx, opts) {
 }
 
 // ---------- spread ----------
-function spreadFor(P, picked, ctx) {
+// Real level-50 numbers: just enough Speed to outspeed the opposing Pokémon that matter (the ones you can see, else
+// common speed tiers), the rest into HP and the defense that matters more; the nature follows from that.
+const L50 = (base, ev, iv = 31, nat = 1) => Math.floor((Math.floor((2 * base + iv + Math.floor(ev / 4)) * 50 / 100) + 5) * nat);
+const HP50 = (base, ev, iv = 31) => Math.floor((2 * base + iv + Math.floor(ev / 4)) * 50 / 100) + 60;
+const NAT_OF = { 'spe+spa': 'Jolly', 'spe+atk': 'Timid', 'atk+spa': 'Adamant', 'spa+atk': 'Modest', 'def+atk': 'Bold', 'def+spa': 'Impish', 'spd+atk': 'Calm', 'spd+spa': 'Careful', 'atk+spe': 'Brave', 'spa+spe': 'Quiet', 'def+spe': 'Relaxed', 'spd+spe': 'Sassy' }; // '+stat+-stat'
+// the speeds to beat: visible foes at full Speed (with a Speed nature if they're fast), else common tiers
+function speedTargets(ctx) {
+	const foes = (ctx.oppMons || []).filter(f => f.st);
+	// fast foes usually run a Speed nature too; slower ones max Speed at most
+	if (foes.length) return foes.map(f => ({ v: L50(f.st[5], 252, 31, f.st[5] >= 70 ? 1.1 : 1), who: f.n })).sort((a, b) => a.v - b.v);
+	return [70, 80, 90, 100, 110, 120].map(b => ({ v: L50(b, 252), who: `base ${b}` }));
+}
+// physical or special: which hits it can expect more of (the visible foes' better attacking stat), else its weaker side
+function bulkSide(P, ctx) {
+	const foes = (ctx.oppMons || []).filter(f => f.st);
+	if (foes.length) {
+		const phys = foes.filter(f => f.st[1] > f.st[3]).length, spec = foes.length - phys;
+		if (phys !== spec) return phys > spec ? 'def' : 'spd';
+	}
+	return P.st[2] <= P.st[4] ? 'def' : 'spd';
+}
+function spreadFor(P, picked, ctx, item) {
 	const phys = picked.filter(m => m.c === 'Physical' && !tagged(m, 'U') && !tagged(m, 'Y') && !tagged(m, 'Z')).length;
 	const spec = picked.filter(m => m.c === 'Special' && !tagged(m, 'Z')).length;
 	const bodyPress = picked.some(m => tagged(m, 'U'));
 	const cat = phys > spec ? 'atk' : spec > phys ? 'spa' : P.atk >= P.spa ? 'atk' : 'spa';
-	const evs = { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 }, ivs = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 };
-	let nature, label;
-	const slowTR = ctx.trickRoom && P.spe <= 60;
-	const attacker = phys + spec >= 2 && !bodyPress;
 	const minus = cat === 'atk' ? 'spa' : 'atk';
-	const NAT = { 'spe+spa': 'Jolly', 'spe+atk': 'Timid', 'atk+spa': 'Adamant', 'spa+atk': 'Modest', 'def+atk': 'Bold', 'def+spa': 'Impish', 'spd+atk': 'Calm', 'spd+spa': 'Careful' }; // '+stat+-stat'
-	if (slowTR && attacker) {
-		evs.hp = 252; evs[cat] = 252; evs[P.st[2] < P.st[4] ? 'def' : 'spd'] = 6; ivs.spe = 0;
-		nature = cat === 'atk' ? 'Brave' : 'Quiet'; label = `Trick Room attacker: HP/${cat === 'atk' ? 'Atk' : 'SpA'} 252, ${nature}, 0 Speed IVs`;
-	} else if (attacker && (P.role === 'sweeper' || picked.some(m => m.c === 'Status' && ((mm(m.n).b || {}).spe || 0) > 0))) {
-		evs[cat] = 252; evs.spe = 252; evs.hp = 6;
-		const speedNature = P.spe < 115 || ctx.doubles;
-		nature = speedNature ? NAT[`spe+${minus}`] : NAT[`${cat}+${minus}`];
-		label = `Fast attacker: ${cat === 'atk' ? 'Atk' : 'SpA'}/Spe 252, ${nature}${speedNature ? ' (outspeeds more)' : ' (already fast, so more power)'}`;
-	} else if (attacker) {
-		evs.hp = 252; evs[cat] = 252; evs[P.st[2] < P.st[4] ? 'def' : 'spd'] = 6;
-		nature = NAT[`${cat}+${minus}`];
-		label = `Bulky attacker: HP/${cat === 'atk' ? 'Atk' : 'SpA'} 252, ${nature}`;
-	} else if (P.role === 'support' && P.spe >= 90) {
-		evs.hp = 252; evs.spe = 252; evs[P.st[2] < P.st[4] ? 'def' : 'spd'] = 6;
-		nature = NAT[`spe+${minus}`];
-		label = `Fast support: HP/Spe 252, ${nature}`;
+	const evs = { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 }, ivs = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 };
+	const attacker = phys + spec >= 2 && !bodyPress;
+	const trick = ctx.trickRoom && P.st[5] <= 60, gyro = picked.some(m => m.n === 'Gyro Ball');
+	const speedSetup = picked.some(m => m.c === 'Status' && ((mm(m.n).b || {}).spe || 0) > 0) || picked.some(m => m.n === 'Shell Smash');
+	const mul = (item === 'Choice Scarf' ? 1.5 : 1) * (P.weatherSpeed ? 2 : 1);
+	const parts = [];
+	let nature, plus = null, label;
+	const bulkTo = (left, side) => { // the rest: HP first (it counts for both sides), then the chosen defense
+		const hp = Math.min(252, left); evs.hp += hp; left -= hp;
+		const d = Math.min(252, left); evs[side] += d; left -= d;
+		const o = side === 'def' ? 'spd' : 'def'; evs[o] += Math.min(252, left);
+	};
+	if (trick || gyro) {
+		// slow on purpose: no Speed at all
+		ivs.spe = 0;
+		if (attacker) { evs[cat] = 252; bulkTo(256, bulkSide(P, ctx)); plus = cat; nature = cat === 'atk' ? 'Brave' : 'Quiet'; }
+		else { const d = bodyPress ? 'def' : bulkSide(P, ctx); bulkTo(508, d); plus = d; nature = d === 'def' ? 'Relaxed' : 'Sassy'; }
+		label = `${attacker ? 'Trick Room attacker' : 'Slow wall'}: no Speed (0 IVs, ${nature}), ${attacker ? `${cat === 'atk' ? 'Atk' : 'SpA'} 252, ` : ''}the rest into bulk`;
 	} else {
-		const d = bodyPress ? 'def' : P.st[2] <= P.st[4] ? 'def' : 'spd';
-		evs.hp = 252; evs[d] = 252; evs[d === 'def' ? 'spd' : 'def'] = 6;
-		nature = bodyPress ? 'Bold' : NAT[`${d}+${phys > spec ? 'spa' : 'atk'}`];
-		label = `Wall: HP/${d === 'def' ? 'Def' : 'SpD'} 252, ${nature}${bodyPress ? ' (Body Press uses Defense)' : ''}`;
+		// how much Speed is worth it: outspeed the most foes it can reach with at most 252 EVs and a Speed nature
+		const targets = speedTargets(ctx), fast = attacker && (P.role === 'sweeper' || speedSetup || P.role === 'support' || P.st[5] >= 80);
+		let pick = null;
+		if (fast || P.role === 'support') {
+			for (const natUp of [false, true]) {
+				for (let ev = 0; ev <= 252; ev += 4) {
+					const sp = Math.floor(L50(P.st[5], ev, 31, natUp ? 1.1 : 1) * mul);
+					const beats = targets.filter(t => sp > t.v);
+					if (!pick || beats.length > pick.beats.length) pick = { ev, natUp, beats, sp };
+				}
+			}
+			// cheapest way to beat that many: least EVs, neutral nature first
+			if (pick && pick.beats.length) {
+				const need = pick.beats.length;
+				let cheap = null;
+				for (const natUp of [false, true]) for (let ev = 0; ev <= 252; ev += 4) {
+					const sp = Math.floor(L50(P.st[5], ev, 31, natUp ? 1.1 : 1) * mul);
+					if (targets.filter(t => sp > t.v).length >= need) { if (!cheap || ev + (natUp ? 60 : 0) < cheap.ev + (cheap.natUp ? 60 : 0)) cheap = { ev, natUp, sp }; break; }
+				}
+				pick = { ...pick, ...cheap };
+			}
+		}
+		const useful = pick && pick.beats.length && (pick.ev > 0 || pick.natUp || fast);
+		if (useful) {
+			evs.spe = pick.ev;
+			const top = pick.beats[pick.beats.length - 1];
+			parts.push(`Spe ${pick.ev}${pick.natUp ? '+' : ''}: outspeeds ${pick.beats.length >= targets.length ? 'everything you can see' : `up to ${top.who}`}${item === 'Choice Scarf' ? ' with Scarf' : ''}${P.weatherSpeed ? ` in ${ctx.weather}` : ''}`);
+		}
+		if (attacker) {
+			evs[cat] = 252;
+			plus = useful && pick.natUp ? 'spe' : cat;
+			bulkTo(508 - 252 - evs.spe, bulkSide(P, ctx));
+			nature = NAT_OF[`${plus}+${minus}`];
+			label = `${P.role === 'sweeper' || useful ? 'Fast attacker' : 'Bulky attacker'}: ${cat === 'atk' ? 'Atk' : 'SpA'} 252${parts.length ? ', ' + parts.join(', ') : ''}, the rest HP/${bulkSide(P, ctx) === 'def' ? 'Def' : 'SpD'}; ${nature}`;
+		} else {
+			const d = bodyPress ? 'def' : bulkSide(P, ctx);
+			bulkTo(508 - evs.spe, d);
+			plus = useful && pick.natUp ? 'spe' : d;
+			const lose = phys > spec ? 'spa' : 'atk';
+			nature = NAT_OF[`${plus}+${plus === lose ? (lose === 'atk' ? 'spa' : 'atk') : lose}`];
+			label = `${P.role === 'support' ? 'Support' : 'Wall'}: HP/${d === 'def' ? 'Def' : 'SpD'}${parts.length ? ', ' + parts.join(', ') : ''}; ${nature}${bodyPress ? ' (Body Press uses Defense)' : ''}`;
+		}
 	}
 	// no physical attacks: 0 Attack IVs (weaker Foul Play and confusion hits against it)
 	if (!phys && !picked.some(m => m.n === 'Foul Play')) ivs.atk = 0;
-	if (ctx.trickRoom && P.spe <= 60) ivs.spe = 0;
-	if (picked.some(m => m.n === 'Gyro Ball')) { ivs.spe = 0; evs.spe = 0; }
+	// EVs come in steps of 4, at most 252 each and 508 in all
+	for (const k of B_STATS) evs[k] = Math.min(252, Math.floor(evs[k] / 4) * 4);
 	return { evs, ivs, nature, label, cat };
 }
 
@@ -387,9 +496,9 @@ function itemCandidates(P, plan, ctx) {
 		add(P.types.includes('Poison') ? 'Black Sludge' : 'Leftovers', 60, P.types.includes('Poison') ? 'Black Sludge: recovers HP each turn (Poison type)' : 'Leftovers: recovers HP each turn');
 		if (P.st[2] >= P.st[4] && P.role === 'wall') add('Rocky Helmet', 50, 'Rocky Helmet: punishes contact moves');
 	}
-	if (effOf('Rock', P.types) >= 2 && !ctx.doubles) add('Heavy-Duty Boots', P.role === 'wall' || P.role === 'support' || picked.some(m => tagged(m, 'V')) ? 58 : 44, 'Heavy-Duty Boots: weak to Stealth Rock');
+	if (takes('Rock', P.types, P.ab) >= 2 && !ctx.doubles) add('Heavy-Duty Boots', P.role === 'wall' || P.role === 'support' || picked.some(m => tagged(m, 'V')) ? 58 : 44, 'Heavy-Duty Boots: weak to Stealth Rock');
 	if (picked.some(m => tagged(m, 'K')) && P.bulk < 85) add('Focus Sash', 50, 'Focus Sash: lead that gets hazards up');
-	if (effOf('Ground', P.types) >= 2 && P.ab !== 'Levitate') add('Air Balloon', 30, 'Air Balloon: dodges Ground moves until popped');
+	if (takes('Ground', P.types, P.ab) >= 2) add('Air Balloon', 30, 'Air Balloon: dodges Ground moves until popped');
 	if (ctx.doubles) { add('Sitrus Berry', 46, 'Sitrus Berry: a quick heal in Doubles'); add('Clear Amulet', 34, 'Clear Amulet: blocks Intimidate and stat drops'); add('Covert Cloak', 33, 'Covert Cloak: blocks Fake Out flinches and side effects'); }
 	const main = plan.attacks.slice().sort((a, b) => b.v - a.v)[0];
 	if (main) add(TYPE_ITEM[main.type], 36, `${TYPE_ITEM[main.type]}: boosts ${main.m.n}`);
@@ -403,23 +512,79 @@ function itemCandidates(P, plan, ctx) {
 }
 
 // ---------- Tera ----------
-function teraFor(P, plan, taken) {
-	const atkTypes = R_TYPES;
-	const weakScore = types => atkTypes.reduce((a, t) => { const e = effOf(t, types); return a + (e >= 4 ? 3 : e >= 2 ? 1 : e === 0 ? -0.6 : e <= 0.5 ? -0.4 : 0); }, 0);
-	const now = weakScore(P.types);
+// Team-level: sweepers and Tera Blast users take an attacking Tera; everyone else picks the type that best fixes its own
+// weaknesses, covers what the whole team is weak to and resists the visible foes' attacks, with different types
+// across the team.
+const weakPts = (types, ab) => R_TYPES.reduce((a, t) => { const e = takes(t, types, ab); return a + (e >= 4 ? 3 : e >= 2 ? 1 : e === 0 ? -0.7 : e <= 0.25 ? -0.6 : e <= 0.5 ? -0.4 : 0); }, 0);
+function teraOffense(P, plan) {
+	const tb = plan.picked.find(m => m.n === 'Tera Blast');
 	const main = plan.attacks.slice().sort((a, b) => b.v - a.v)[0];
-	const offensive = main && (P.role === 'sweeper' || plan.picked.some(m => m.c === 'Status' && mm(m.n).b)) && !atkTypes.some(t => effOf(t, P.types) >= 4);
-	if (offensive) {
-		const t = main.type;
-		return { tera: t, why: P.types.includes(t) ? `Tera ${t}: even stronger ${main.m.n}` : `Tera ${t}: ${main.m.n} gets same-type power` };
+	const setup = plan.picked.some(m => m.c === 'Status' && mm(m.n).b);
+	const fragile = R_TYPES.some(t => takes(t, P.types, P.ab) >= 4);
+	if (tb) { // Tera Blast: the Tera type is the move's type; the best type for coverage it doesn't have yet
+		return null; // decided in teraTeam (needs the team's coverage)
 	}
-	let best = null;
-	for (const t of atkTypes) {
-		const s = now - weakScore([t]) - (taken.has(t) ? 0.8 : 0) + (plan.attacks.some(a => a.type === t) ? 0.5 : 0);
-		if (!best || s > best.s) best = { t, s };
+	if (main && (P.role === 'sweeper' || setup || P.off >= 115) && !fragile && main.v >= 60) return main;
+	return null;
+}
+function teraTeam(plans, which, ctx, keepTera) {
+	const res = {};
+	const taken = new Map(); // type -> how many already chose it
+	for (const t of keepTera) taken.set(t, (taken.get(t) || 0) + 1);
+	// what the team is weak to (each Pokémon's real weaknesses, abilities included)
+	const teamWeak = {};
+	for (const i of which) for (const t of R_TYPES) if (takes(t, plans[i].P.types, plans[i].P.ab) >= 2) teamWeak[t] = (teamWeak[t] || 0) + 1;
+	const foeTypes = [...new Set((ctx.oppMons || []).flatMap(f => f.t || []))];
+	const order = which.slice().sort((a, b) => (teraOffense(plans[b].P, plans[b]) ? 1 : 0) - (teraOffense(plans[a].P, plans[a]) ? 1 : 0));
+	for (const i of order) {
+		const plan = plans[i], P = plan.P;
+		if (plan.smogon && plan.smogon.t && plan.smogon.t.length) {
+			// Smogon's Tera, unless a teammate already has it (then its other listed options, then the team's own choice)
+			const opts = plan.smogon.t.filter(x => TERA_TYPES.includes(x));
+			const t = opts.find(x => !taken.get(x));
+			if (t || opts.length === 1 && !plan.smogon.t.some(x => x === 'Steel' || x === 'Fairy')) {
+				const tt = t || opts[0];
+				res[i] = { tera: tt, why: `Tera ${tt}: from the Smogon set` }; taken.set(tt, (taken.get(tt) || 0) + 1); continue;
+			}
+		}
+		const tb = plan.picked.find(m => m.n === 'Tera Blast');
+		if (tb) {
+			const have = new Set(plan.attacks.map(a => a.type));
+			let best = null;
+			for (const t of R_TYPES) {
+				if (have.has(t)) continue;
+				const asAtk = { m: { ...tb, t }, type: t, v: attackValue({ ...tb, t }, P, ctx) * 1.5 };
+				const gain = coverage([...plan.attacks.filter(a => a.m !== tb), asAtk], P, ctx);
+				if (!best || gain > best.g) best = { t, g: gain };
+			}
+			if (best) { res[i] = { tera: best.t, why: `Tera ${best.t}: Tera Blast becomes a ${best.t} attack with same-type power` }; taken.set(best.t, (taken.get(best.t) || 0) + 1); continue; }
+		}
+		const off = teraOffense(P, plan);
+		if (off) {
+			const t = off.type;
+			res[i] = { tera: t, why: P.types.includes(t) ? `Tera ${t}: ${off.m.n} gets double same-type power` : `Tera ${t}: ${off.m.n} gets same-type power` };
+			taken.set(t, (taken.get(t) || 0) + 1); continue;
+		}
+		// defensive: its own weaknesses, the team's, the visible foes' attacking types; a bonus if it also powers up one of its attacks
+		const now = weakPts(P.types, P.ab);
+		let best = null;
+		for (const t of R_TYPES) {
+			const after = weakPts([t], P.ab);
+			let sc = now - after;
+			for (const [w, n] of Object.entries(teamWeak)) if (n >= 2 && takes(w, [t], P.ab) < 1) sc += 0.35 * (n - 1);
+			for (const f of foeTypes) { const e = takes(f, [t], P.ab); sc += e < 1 ? 0.3 : e > 1 ? -0.4 : 0; }
+			if (plan.attacks.some(a => a.type === t)) sc += P.types.includes(t) ? 0.8 : 0.5;
+			sc -= 2.2 * (taken.get(t) || 0) ** 1.3; // different types across the team
+			if (!best || sc > best.sc) best = { t, sc };
+		}
+		const t = best.t;
+		const fixed = R_TYPES.filter(x => takes(x, P.types, P.ab) >= 2 && takes(x, [t], P.ab) < 2);
+		const teamFix = Object.entries(teamWeak).filter(([w, n]) => n >= 2 && takes(w, [t], P.ab) < 1).map(([w]) => w);
+		const powered = plan.attacks.find(a => a.type === t);
+		res[i] = { tera: t, why: `Tera ${t}: ${fixed.length ? `removes its ${fixed.slice(0, 3).join('/')} weakness${fixed.length > 1 ? 'es' : ''}` : 'a safer type when it needs one'}${teamFix.length ? `, and resists ${teamFix.slice(0, 3).join('/')} that the team is weak to` : ''}${powered ? `; ${powered.m.n} gets same-type power too` : ''}` };
+		taken.set(t, (taken.get(t) || 0) + 1);
 	}
-	const fixed = atkTypes.filter(t => effOf(t, P.types) >= 2 && effOf(t, [best.t]) < 2);
-	return { tera: best.t, why: `Tera ${best.t}: ${fixed.length ? `removes its ${fixed.slice(0, 3).join('/')} weakness${fixed.length > 1 ? 'es' : ''}` : 'safer typing'}` };
+	return res;
 }
 
 // ---------- Smogon sets ----------
@@ -451,6 +616,75 @@ function smogonFor(P, ctx, learn) {
 	return scored.length && scored[0].score > -4 ? scored[0].s : null;
 }
 
+// ---------- team roles: priority and switching ----------
+// moves that go first: priority attacks (not Fake Out in Singles), Gale Wings Flying moves, Prankster status, Triage healing
+const isPriority = (m, P, doubles) => (mm(m.n).p || 0) > 0 && m.c !== 'Status' && (doubles || m.n !== 'Fake Out') && !['Protect', 'Detect', 'Endure'].includes(m.n)
+	|| P.ab === 'Gale Wings' && m.t === 'Flying' && m.c !== 'Status' || P.ab === 'Prankster' && m.c === 'Status' && (mm(m.n).st || ['Taunt', 'Encore'].includes(m.n))
+	|| P.ab === 'Triage' && tagged(m, 'D');
+const isPivot = m => tagged(m, 'V') && !['Baton Pass', 'Shed Tail'].includes(m.n);
+// swap the least useful attack (keeping its best same-type attack) for `m`; returns true if it fit the move slots
+function swapIn(plan, m, ctx, slotLists, reason) {
+	const P = plan.P;
+	if (plan.picked.includes(m)) return false;
+	const atk = plan.picked.filter(x => x.c !== 'Status');
+	const stabBest = atk.filter(x => P.types.includes(moveType(x, P))).sort((a, b) => attackValue(b, P, ctx) - attackValue(a, P, ctx))[0];
+	const asAtk = x => ({ m: x, type: moveType(x, P), v: attackValue(x, P, ctx) });
+	const base = coverage(atk.map(asAtk), P, ctx);
+	let out = null;
+	for (const x of atk) {
+		if (x === stabBest || isPriority(x, P, ctx.doubles) || isPivot(x)) continue;
+		const rest = plan.picked.filter(y => y !== x).concat([m]);
+		if (!assignable(rest, slotLists)) continue;
+		const loss = base - coverage(rest.filter(y => y.c !== 'Status').map(asAtk), P, ctx);
+		if (!out || loss < out.loss) out = { x, loss, rest };
+	}
+	if (!out && plan.picked.length < 4 && assignable([...plan.picked, m], slotLists)) out = { x: null, loss: 0, rest: [...plan.picked, m] };
+	if (!out || out.loss > base * 0.25) return false; // it would cost too much coverage
+	plan.picked = out.rest;
+	plan.attacks = out.rest.filter(y => y.c !== 'Status').map(asAtk);
+	plan.moves = toSlots(out.rest, slotLists);
+	plan.why = [...(plan.why || []), `${reason}${out.x ? ` (instead of ${out.x.n})` : ''}`];
+	return true;
+}
+// the team needs 1-2 Pokémon that go first (priority) and 1-2 that switch out with momentum (U-turn and friends)
+function teamRoles(plans, which, pools, team, ctx, keepIdx) {
+	const P = i => plans[i] ? plans[i].P : null;
+	const has = (i, f) => (plans[i] ? plans[i].picked : (BUILD.sets[i].moves || []).map(n => BD.moveByName.get(String(n).toLowerCase())).filter(Boolean)).some(m => f(m, P(i) || profile(team[i])));
+	const all = [...which, ...keepIdx];
+	const want = (f, max) => all.filter(i => has(i, f)).length < max;
+	// priority: slow or frail hard hitters first
+	for (let k = 0; k < 2 && want((m, p) => isPriority(m, p, ctx.doubles), k === 0 ? 1 : 2); k++) {
+		let best = null;
+		for (const i of which) {
+			const pl = plans[i]; if (!pl || pl.smogon || has(i, (m, p) => isPriority(m, p, ctx.doubles))) continue;
+			const p = pl.P, topV = Math.max(1, ...pl.attacks.map(a => a.v));
+			for (const m of pools[i]) {
+				if (!isPriority(m, p, ctx.doubles)) continue;
+				if (m.c === 'Physical' && p.atk < 0.85 * p.spa || m.c === 'Special' && p.spa < 0.85 * p.atk) continue; // its weaker attacking side
+				const v = m.c === 'Status' ? 60 : attackValue(m, p, ctx);
+				if (m.c !== 'Status' && v < 0.3 * topV) continue;
+				const score = v / topV * 100 + (p.off >= 100 ? 30 : 0) + (p.spe < 80 ? 30 : 0) + (p.bulk < 85 ? 15 : 0) - (k ? 25 : 0);
+				if (!best || score > best.score) best = { i, m, score };
+			}
+		}
+		if (!best || !swapIn(plans[best.i], best.m, ctx, slotListsFor(team[best.i]), `${best.m.n}: the team's ${k ? 'second ' : ''}priority move, to finish off faster foes`)) break;
+	}
+	// switching moves: Regenerator, bulky and support Pokémon first
+	for (let k = 0; k < 2 && want(m => isPivot(m), k === 0 ? 1 : 2); k++) {
+		let best = null;
+		for (const i of which) {
+			const pl = plans[i]; if (!pl || pl.smogon || has(i, m => isPivot(m))) continue;
+			const p = pl.P;
+			for (const m of pools[i]) {
+				if (!isPivot(m)) continue;
+				const score = (m.c !== 'Status' ? attackValue(m, p, ctx) / 2 : 20) + (p.ab === 'Regenerator' ? 60 : 0) + (p.ab === 'Intimidate' ? 30 : 0) + (p.role === 'support' || p.role === 'wall' ? 25 : 0) + (p.spe >= 90 ? 15 : 0) - (p.role === 'sweeper' ? 30 : 0) - (k ? 20 : 0);
+				if (!best || score > best.score) best = { i, m, score };
+			}
+		}
+		if (!best || !swapIn(plans[best.i], best.m, ctx, slotListsFor(team[best.i]), `${best.m.n}: switches out and keeps the team's momentum`)) break;
+	}
+}
+
 // ---------- team plan ----------
 function teamContext(profiles, doubles) {
 	const ctx = { doubles, weather: null, terrain: null, trickRoom: false, targets: [] };
@@ -460,7 +694,8 @@ function teamContext(profiles, doubles) {
 	for (const t of R_TYPES) ctx.targets.push([[t], 1]);
 	// the opponent's Pokémon you can see count extra
 	const opp = typeof S !== 'undefined' && S.players[1 - BUILD.seat];
-	if (opp) for (const e of opp.team || []) if (e.final && e.final.t) ctx.targets.push([e.final.t.slice(0, 2), 3]);
+	if (opp) for (const e of opp.team || []) if (e.final && e.final.t) ctx.targets.push([e.final.t.slice(0, 2), 3, e.ability && e.ability.n]);
+	ctx.oppMons = opp ? (opp.team || []).filter(e => e.final && e.final.st).map(e => ({ n: e.final.n, st: e.final.st, t: e.final.t, ab: e.ability && e.ability.n })) : [];
 	return ctx;
 }
 const learnSet = entry => {
@@ -480,6 +715,7 @@ function recommendTeam(which) {
 	const doubles = S.settings.format === 'doubles';
 	const profiles = team.map(profile);
 	const ctx = teamContext(profiles, doubles);
+	for (const P of profiles) retune(P, ctx);
 	const out = { sets: {}, why: {} };
 	const keepIdx = all.filter(i => !which.includes(i));
 	// hazards & roles already covered by the Pokémon we're keeping as they are
@@ -489,7 +725,7 @@ function recommendTeam(which) {
 	const pools = {}, learns = {};
 	for (const i of which) {
 		learns[i] = learnSet(team[i]);
-		pools[i] = BD.moves.filter(m => learns[i].has(m.n));
+		pools[i] = BD.moves.filter(m => learns[i].has(m.n) && !/^Hidden Power/.test(m.n)); // Hidden Power's type comes from IVs: leave it out
 	}
 	// pick one hazard setter, one hazard remover, one Trick Room setter, one Fake Out user (Doubles), one Tailwind user (Doubles)
 	const roles = {};
@@ -543,6 +779,7 @@ function recommendTeam(which) {
 				if (picked.length < 4) { const more = chooseMoves(P, pools[i].filter(m => !used.has(m.n)), null, ctx, {}); for (const m of more.picked) { if (picked.length >= 4) break; picked.push(m); if (m.c !== 'Status') attacks.push({ m, type: moveType(m, P), v: attackValue(m, P, ctx) }); } }
 				const evs = { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0, ...(sm.e || {}) };
 				const ivs = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31, ...(sm.iv || {}) };
+				if (!picked.some(m => m.c === 'Physical' || m.n === 'Foul Play')) ivs.atk = 0; // no physical attacks: weaker Foul Play / confusion against it
 				const nature = (sm.na || []).find(n => NATURES[n]) || spreadFor(P, picked, ctx).nature;
 				plans[i] = { P, picked, attacks, moves: picked.map(m => m.n).concat(['', '', '', '']).slice(0, 4), smogon: sm,
 					spread: { evs, ivs, nature, label: `Smogon's ${formatName(sm.k)} "${sm.n}" set${sm.a && sm.a.includes(P.ab) ? '' : ` (its ${(sm.a || ['ability']).join('/')} isn't needed, so ${P.ab} works too)`}`, cat: P.atk >= P.spa ? 'atk' : 'spa' },
@@ -556,6 +793,8 @@ function recommendTeam(which) {
 		plan.spread = spreadFor(P, plan.picked, ctx);
 		plans[i] = plan;
 	}
+
+	teamRoles(plans, which, pools, team, ctx, keepIdx);
 
 	// items: one of each per team; best overall matches first
 	const taken = new Set(keepIdx.map(i => BUILD.sets[i].item).filter(Boolean));
@@ -583,14 +822,13 @@ function recommendTeam(which) {
 		}
 	}
 
-	// Tera: spread out the defensive picks
-	const teraTaken = new Set();
+	// EVs again now that the item is known (a Choice Scarf needs less Speed investment)
+	for (const i of which) if (!plans[i].smogon && itemOf[i] && itemOf[i].n === 'Choice Scarf') plans[i].spread = spreadFor(plans[i].P, plans[i].picked, ctx, 'Choice Scarf');
+	// Tera: planned for the whole team
+	const teras = teraTeam(plans, which, ctx, keepIdx.map(i => BUILD.sets[i].tera).filter(Boolean));
 	for (const i of which) {
-		const plan = plans[i], P = plan.P;
-		let tera, twhy;
-		if (plan.smogon && plan.smogon.t && plan.smogon.t.length) { tera = plan.smogon.t.find(t => TERA_TYPES.includes(t)) || P.types[0]; twhy = `Tera ${tera}: from the Smogon set`; }
-		else ({ tera, why: twhy } = teraFor(P, plan, teraTaken));
-		teraTaken.add(tera);
+		const plan = plans[i];
+		const { tera, why: twhy } = teras[i];
 		const old = BUILD.sets[i];
 		const it = itemOf[i];
 		out.sets[i] = { ...old, item: it ? it.n : '', moves: plan.moves, evs: plan.spread.evs, ivs: plan.spread.ivs, nature: plan.spread.nature, tera, level: old.level || 50 };

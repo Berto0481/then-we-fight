@@ -11,6 +11,9 @@ const careEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '
 
 // ---------- what's new (newest first; ids are dates, keep them increasing) ----------
 CARE.NEWS = [
+	{ id: '2026-12-13b', items: [
+		'<b>Smarter ✨ Recommend</b>: abilities shape the moves (Prankster status, Regenerator pivots, Guts Facade…), EVs aim at real Speed numbers against the Pokémon you can see, the team gets priority and switching moves, and Tera is planned for the whole team. Claudio builds with it too.',
+	] },
 	{ id: '2026-12-13', items: [
 		'<b>One Open button per set</b>: it asks how many packs you want (1 to start, or 5, 10, Max), instead of separate Open and Open several buttons.',
 	] },
