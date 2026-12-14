@@ -16,7 +16,7 @@ otherwise from raw.githubusercontent.com.
     python3 pet-sprites/build.py               # everything in map.json
     python3 pet-sprites/build.py zeraora eevee # just these
 """
-import io, json, os, sys, urllib.request
+import io, json, os, sys, time, urllib.request
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
@@ -32,12 +32,13 @@ WANT = [('Idle', [0, 2, 6]), ('Walk', [2, 6]), ('Sleep', [0]), ('Eat', [0]), ('H
 def read(rel):
     if LOCAL:
         with open(os.path.join(LOCAL, rel), 'rb') as f: return f.read()
-    for attempt in range(4):
+    for attempt in range(8):  # GitHub's raw files rate-limit now and then: back off and try again
         try:
             with urllib.request.urlopen(f'{RAW}/{rel}', timeout=60) as r: return r.read()
         except urllib.error.HTTPError as e:
             if e.code == 404: raise FileNotFoundError(rel)
         except Exception: pass
+        time.sleep(min(60, 2 ** attempt))
     raise IOError(rel)
 
 def atlas(folder):

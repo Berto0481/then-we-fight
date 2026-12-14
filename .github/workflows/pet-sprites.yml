@@ -20,7 +20,7 @@ jobs:
         run: python3 pet-sprites/mapping.py
       - name: Download and pack
         env:
-          WORKERS: '12'
+          WORKERS: '8'
         run: python3 pet-sprites/build.py
       - name: Size
         run: du -sh pet-sprites/dist && ls pet-sprites/dist | wc -l

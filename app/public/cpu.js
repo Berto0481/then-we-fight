@@ -986,9 +986,40 @@ CPU.say = (event, vars = {}, force) => {
 	CPU.said.add(line);
 	CPU.lastSay = now;
 	const text = line.replace(/\{(\w+)\}/g, (_, k) => vars[k] || '');
-	CPU.bubble(text, ['ko', 'koed', 'winMatch', 'loseMatch', 'loseGame', 'winGame'].includes(event));
+	CPU.bubble(text, ['ko', 'koed', 'winMatch', 'loseMatch', 'loseGame', 'winGame'].includes(event), CPU.FACE[event]);
 };
-CPU.bubble = (text, glitch) => {
+// in battle, MissingNo pulls a face to go with what he says (PMD portraits, like the players' emotes)
+CPU.FACE = { battleStart: 'Determined', superEffective: 'Joyous', ko: 'Joyous', koed: 'Crying', critMine: 'Happy', critTheirs: 'Angry', missMine: 'Sigh',
+	missTheirs: 'Joyous', badSwitch: 'Happy', lastMon: 'Determined', winGame: 'Inspired', loseGame: 'Sad', winMatch: 'Joyous', loseMatch: 'Teary-Eyed', ban: 'Determined' };
+CPU.MISSINGNO = { s: 'missingno', shiny: false };
+// your emotes: he answers (sometimes with one of his own), in character for his difficulty
+CPU.EMOTE_REPLY = {
+	gl: { easy: ['Thanks! Good luck to you too!', 'Let\'s both have fun!'], normal: ['Good luck. May the best drafter win.', 'You too.'], hard: ['Luck won\'t be the problem.', 'I don\'t need luck. But thanks.'], f: 'Happy' },
+	gg: { easy: ['GG! That was fun!', 'GG! You played great.'], normal: ['GG. Good game.', 'GG! Rematch sometime?'], hard: ['GG. Same time next week?', 'Good game. Mostly mine.'], f: 'Inspired' },
+	nice: { easy: ['Thanks! You\'re doing great too.', 'Hehe, thanks!'], normal: ['Thanks. I\'ll take it.', 'Appreciate it.'], hard: ['I know.', 'Nice of you to notice.'], f: 'Happy' },
+	lucky: { easy: ['Sorry! The dice like me today.', 'Hehe, a little lucky, yes.'], normal: ['Luck? That was skill.', 'Lucky? I prefer "well positioned".'], hard: ['Luck is just preparation you didn\'t see.', 'Keep telling yourself that.'], f: 'Joyous' },
+	crit: { easy: ['Oops, sorry about that!', 'That one surprised me too!'], normal: ['Hey, I don\'t control the crits.', 'Crits happen. Mostly to you, apparently.'], hard: ['The game rewards the deserving.', 'Yes. Really.'], f: 'Joyous' },
+	calc: { easy: ['Wow, nice plan!', 'Ooh, sneaky!'], normal: ['Calculated, or lucky?', 'We\'ll see about that.'], hard: ['Cute. I calculated that you\'d say that.', 'My calculator is bigger.'], f: 'Surprised' },
+	move: { easy: ['Okay, okay! Thinking...', 'My turn? Let me see...'], normal: ['Patience. I\'m thinking.', 'Working on it.'], hard: ['Already decided. Three turns ago.', 'Rushing me won\'t help you.'], f: 'Determined' },
+	se: { easy: ['Ouch! Good hit!', 'That one hurt!'], normal: ['Okay, that hurt.', 'Type chart strikes again.'], hard: ['Enjoy it while it lasts.', 'One good hit. Noted.'], f: 'Sad' },
+	nve: { easy: ['Aw, so close!', 'Maybe try something else?'], normal: ['Resisted. Tough luck.', 'Should\'ve checked the type chart.'], hard: ['Did you check the type chart?', 'Resisted. As planned.'], f: 'Happy' },
+	oops: { easy: ['It happens! Shake it off.', 'Don\'t worry, it\'s just a game!'], normal: ['Oops indeed.', 'I\'ll take that.'], hard: ['Thank you for your donation.', 'Mistakes were made. By you.'], f: 'Joyous' },
+	lol: { easy: ['Haha!', 'Hehe, this is fun!'], normal: ['Glad someone\'s having fun.', 'Haha. Okay.'], hard: ['Laugh now.', 'Enjoy the moment.'], f: 'Joyous' },
+	wow: { easy: ['I know, right?!', 'Surprised me too!'], normal: ['Didn\'t see that coming?', 'Wild, huh?'], hard: ['Surprised? I wasn\'t.', 'Should have seen it coming.'], f: 'Surprised' },
+	grr: { easy: ['Sorry! Deep breaths.', 'Don\'t be mad, we\'re having fun!'], normal: ['Frustrated already?', 'Stay calm. It\'s just a battle.'], hard: ['Tilted already?', 'Anger is a weakness. Water type, probably.'], f: 'Happy' },
+	fire: { easy: ['Ooh, you\'re fired up!', 'Let\'s go!'], normal: ['Bring it.', 'Fired up? Good.'], hard: ['Fire is weak to many things. So are you.', 'Bring the heat. I brought water.'], f: 'Determined' },
+	dead: { easy: ['Oh no! You okay?', 'Hang in there!'], normal: ['Rest in peace.', 'That bad, huh?'], hard: ['Yes. That\'s what losing feels like.', 'Expected.'], f: 'Joyous' },
+	clap: { easy: ['Thank you, thank you!', 'Aww, thanks!'], normal: ['Thanks. Bowing now.', 'Appreciated.'], hard: ['I accept your applause.', 'Save some for the end of the match.'], f: 'Inspired' },
+};
+CPU.onEmote = id => {
+	const r = CPU.EMOTE_REPLY[id];
+	if (!r || !CPU.on() || !CPU.talks()) return;
+	if (Date.now() - (CPU.lastEmoteReply || 0) < 5000) return; // he doesn't answer every single one
+	CPU.lastEmoteReply = Date.now();
+	const pool = r[CPU.level] || r.normal, line = pool[cpuRand(pool.length)];
+	setTimeout(() => { if (typeof EMOTE !== 'undefined' && EMOTE.muted()) return; CPU.lastSay = Date.now(); CPU.bubble(line, false, r.f); }, 900 + cpuRand(900));
+};
+CPU.bubble = (text, glitch, face) => {
 	let b = document.getElementById('cpuSay');
 	if (!b) {
 		b = document.createElement('div');
@@ -997,8 +1028,9 @@ CPU.bubble = (text, glitch) => {
 	}
 	const W = Math.min(300, innerWidth - 16);
 	b.style.width = W + 'px';
-	const txt = `<div class="cpusaytxt"><b>Claudio</b><span>${esc(text)}</span></div>`;
 	const view = BT.open && document.getElementById('bview');
+	const faceHTML = view && face && typeof EMOTE !== 'undefined' && EMOTE.faces ? EMOTE.faceHTML(CPU.MISSINGNO, face) : '';
+	const txt = faceHTML ? `<div class="cpusaytxt emtxt">${faceHTML}<div><b>Claudio</b><span>${esc(text)}</span></div></div>` : `<div class="cpusaytxt"><b>Claudio</b><span>${esc(text)}</span></div>`;
 	let spr = null;
 	try { spr = view && view.contentDocument && view.contentDocument.querySelector('.trainer-far .trainersprite'); } catch (e) {}
 	const sr = spr && spr.getBoundingClientRect();

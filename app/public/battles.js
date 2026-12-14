@@ -485,6 +485,7 @@ function renderBattle(forceFrame) {
 	VOL.bind($('battleHead'));
 	if ($('btSwap')) $('btSwap').onclick = () => { testSeat = 1 - testSeat; BT.plan = []; BT.order = []; BT.pendingTarget = null; renderBattle(); };
 	$('bviewwrap').style.display = st && st.phase !== 'waiting' ? '' : 'none';
+	if (typeof EMOTE !== 'undefined') EMOTE.mount();
 	syncViewer();
 	renderControls();
 }

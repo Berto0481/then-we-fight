@@ -1395,6 +1395,7 @@ function hostHandle(conn, msg) {
 		if (HB) { if (HB.lastSent) HB.lastSent.p2 = 0; hbBroadcast(); }
 		return;
 	}
+	if (msg.type === 'emote' && conn === NET.conn) { EMOTE.got(1, msg); sendWatchers({ type: 'emote', seat: 1, e: msg.e, fav: EMOTE.cleanFav(msg.fav) }); return; } // the guest's emote (to spectators too)
 	if (msg.type === 'battle-act' && NET.watchers && NET.watchers.has(conn)) { if (msg.action === 'sync') hbWatchSync(conn); return; }
 	if (msg.type === 'battle-act' && conn === NET.conn) {
 		hbAction(1, msg.action, msg.data || {}).then(err => { if (msg.id) conn.send({ type: 'battle-result', id: msg.id, error: err || null }); });
@@ -1470,6 +1471,7 @@ function connectToHost() {
 		if (msg.type === 'state') { S = { version: (S ? S.version : 0) + 1, ...msg.state }; render(); }
 		else if (msg.type === 'battle') guestBattle(msg);
 		else if (msg.type === 'battle-result') guestBattleResult(msg);
+		else if (msg.type === 'emote') EMOTE.got(msg.seat, msg);
 		else if (msg.type === 'result') { const r = pending.get(msg.id); if (r) { pending.delete(msg.id); if (msg.error) toast(msg.error); r(msg.error ? null : msg); } }
 		else if (msg.type === 'denied') { toast(msg.error); localStorage.removeItem('dr-guest'); NET.denied = true; setStatus(msg.error); }
 	});
@@ -1680,6 +1682,7 @@ boot();
 <script src="typehelp.js?v=__BUILD__"></script>
 <script src="battles.js?v=__BUILD__"></script>
 <script src="cpu.js?v=__BUILD__"></script>
+<script src="emotes.js?v=__BUILD__"></script>
 <script src="tcg.js?v=__BUILD__"></script>
 <script src="tcg-music.js?v=__BUILD__"></script>
 <script src="tcg-open.js?v=__BUILD__"></script>

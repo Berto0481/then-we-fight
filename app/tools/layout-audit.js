@@ -146,6 +146,8 @@ const AUDIT = () => {
 		await page.evaluate(() => { const b = document.querySelector('#bBattle'); if (b) b.click(); }).catch(() => {});
 		await page.waitForTimeout(6000);
 		await check('battle', w, h);
+		await page.evaluate(() => { const b = document.querySelector('#emBtn'); if (b) b.click(); }).catch(() => {});
+		await check('battle: emote panel', w, h);
 		await page.evaluate(() => { document.getElementById('builder').style.display = 'none'; document.querySelector('main').style.display = ''; }).catch(() => {});
 		// cards
 		await page.evaluate(async () => { await TCG.load(); Object.assign(TCG.st, { bp: 123456, starter: true, starter2: true, backpay1: tcgToday(), checkRun: 4, checkDay: tcgToday(), freeBank: 12, freeDay: tcgToday() }); await TCG.open('packs'); });
