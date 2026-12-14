@@ -240,7 +240,7 @@ TCG.marks = c => {
 TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 	if (TCG.opening) return;
 	TCG.sfx.unlock(); // still inside the tap: browsers only allow sound that starts here
-	TCG.opening = true;
+	TCG.opening = true; TCG.atResults = false;
 	let got = null;
 	try { got = await TCG.buyMany(setId, n, free, opts); } finally { if (!got) TCG.opening = false; }
 	if (!got) return;
@@ -524,7 +524,8 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 		stage.querySelectorAll('[data-zoom]').forEach(b => { b.onclick = () => TCG.zoom(b.dataset.zoom, { over: ov }); }); // up close, like in the binder
 		const pops = Math.min(stage.querySelectorAll('.tcgsumc').length, 12);
 		for (let q = 0; q < pops; q++) setTimeout(() => sfx.pop(q), q * 60);
-		const close = () => { fx.destroy(); ov.remove(); TCG.opening = false; mus.stop(); document.querySelectorAll('.volpop').forEach(p => p.__close && p.__close()); };
+		TCG.atResults = true; if (TCG.revealed) TCG.revealed(); // now a finished set (or 100 more cards) can be celebrated
+		const close = () => { fx.destroy(); ov.remove(); TCG.opening = false; TCG.atResults = false; if (TCG.revealed) TCG.revealed(); mus.stop(); document.querySelectorAll('.volpop').forEach(p => p.__close && p.__close()); };
 		stage.querySelector('#tDone').onclick = () => { close(); TCG.draw(); };
 		const again = stage.querySelector('#tAgain') || stage.querySelector('#tAgainFree');
 		again.onclick = () => { close(); TCG.openPacks(set.id, 1, again.id === 'tAgainFree'); };

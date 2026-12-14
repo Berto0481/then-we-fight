@@ -118,6 +118,19 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		// a Pokémon without portraits: the emote still shows, without a face
 		const noFace = await page.evaluate(async () => { EMOTE.got(1, { e: 'gg', fav: { s: 'notapokemon' } }); await new Promise(r => setTimeout(r, 300)); const b = document.getElementById('emSayF'); return /GG/.test(b.textContent) && !b.querySelector('.emface'); });
 		ok(noFace, 'a partner without portraits: the emote shows without a face');
+		// in battle he waits for the animation: a line about something the screen hasn't shown yet waits
+		const wait = await page.evaluate(async () => {
+			const sleep = ms => new Promise(r => setTimeout(r, ms));
+			localStorage.setItem('dr-emote-mute', '0');
+			const b = document.getElementById('cpuSay'); b.classList.remove('on');
+			BT.view.idle = false; BT.view.plain = false; CPU.lastSay = 0; CPU.said.clear(); CPU.spokeAt = 0;
+			CPU.say('critMine', {}, true);
+			await sleep(800); const early = b.classList.contains('on');
+			BT.view.sent = (BT.logs[viewSide()] || []).length; BT.view.idle = true; // the animation caught up
+			await sleep(700); const after = b.classList.contains('on');
+			return { early, after };
+		});
+		ok(!wait.early && wait.after, `in battle Claudio waits until the animation has shown what he's talking about (${JSON.stringify(wait)})`);
 		// the bubbles stay on screen
 		const inView = await page.evaluate(() => ['emSayN', 'emSayF', 'cpuSay'].map(id => document.getElementById(id)).filter(Boolean).every(b => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1; }));
 		ok(inView, 'the bubbles stay inside the screen');

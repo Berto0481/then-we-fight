@@ -986,7 +986,28 @@ CPU.say = (event, vars = {}, force) => {
 	CPU.said.add(line);
 	CPU.lastSay = now;
 	const text = line.replace(/\{(\w+)\}/g, (_, k) => vars[k] || '');
-	CPU.bubble(text, ['ko', 'koed', 'winMatch', 'loseMatch', 'loseGame', 'winGame'].includes(event), CPU.FACE[event]);
+	CPU.speak(text, ['ko', 'koed', 'winMatch', 'loseMatch', 'loseGame', 'winGame'].includes(event), CPU.FACE[event]);
+};
+// In a battle the engine knows a turn's result before your screen has played it, so he waits: a line is said once the
+// battle animation has caught up with everything in the log at the time (a KO, a crit, the win), never before.
+// Several lines from one turn come one after another.
+CPU.queue = [];
+CPU.speak = (text, glitch, face) => {
+	const inBattle = typeof BT !== 'undefined' && BT.open && BT.view && BT.status && BT.status.phase !== 'waiting' && typeof viewSide === 'function';
+	if (!inBattle) return CPU.bubble(text, glitch, face);
+	const side = viewSide();
+	CPU.queue.push({ text, glitch, face, upTo: ((BT.logs && BT.logs[side]) || []).length, at: Date.now() });
+	if (!CPU.queueTimer) CPU.queueTimer = setInterval(CPU.drain, 250);
+};
+CPU.drain = () => {
+	const q = CPU.queue[0];
+	if (!q) { clearInterval(CPU.queueTimer); CPU.queueTimer = null; return; }
+	if (!BT.open) { CPU.queue.length = 0; return; }
+	const caughtUp = BT.view.plain || (BT.view.sent >= q.upTo && BT.view.idle);
+	if (!caughtUp && Date.now() - q.at < 30000) return; // (never wait forever)
+	if (Date.now() - (CPU.spokeAt || 0) < 2200) return;   // a moment between lines
+	CPU.queue.shift(); CPU.spokeAt = Date.now();
+	CPU.bubble(q.text, q.glitch, q.face);
 };
 // in battle, MissingNo pulls a face to go with what he says (PMD portraits, like the players' emotes)
 CPU.FACE = { battleStart: 'Determined', superEffective: 'Joyous', ko: 'Joyous', koed: 'Crying', critMine: 'Happy', critTheirs: 'Angry', missMine: 'Sigh',

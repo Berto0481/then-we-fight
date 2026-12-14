@@ -133,8 +133,12 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			const pop = sets.find(s => s.id === 'pop8'), popCards = await TCG.loadSet('pop8');
 			TCG.st.bp = 0; TCG.st.freeBank = 0; TCG.st.setsDone = ['base1']; TCG.st.milestone = Math.floor(Object.keys(TCG.st.cards).length / 100);
 			const add = {}; for (const c of popCards) add[c.i] = 1;
+			TCG.opening = true; TCG.atResults = false; // packs being opened: the news waits for the results screen
 			TCG.apply({ cards: add });
-			await new Promise(z => setTimeout(z, 900));
+			await new Promise(z => setTimeout(z, 1200));
+			out.heldDuring = !document.querySelector('.tcgwel');
+			TCG.atResults = true; TCG.revealed(); TCG.opening = false;
+			await new Promise(z => setTimeout(z, 1300));
 			out.setDone = { bp: TCG.st.bp, packs: TCG.st.freeBank, done: (TCG.st.setsDone || []).includes('pop8'), modal: !!document.querySelector('.tcgwel'), cards: pop.cards };
 			document.querySelectorAll('.modal.tcgwelm').forEach(m => m.remove());
 			await TCG.checkCollection(); out.setOnce = TCG.st.bp === out.setDone.bp;
@@ -182,6 +186,7 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		ok(r.check === '6,350,350,7,5,1,1', `daily check-in: 100 → 350 BP, day 7 gives 5 free packs, then it starts over; a missed day resets (${r.check})`);
 		ok(r.pet.visit === 100 && r.pet.happy === 200 && r.pet.packs === 9 && r.pet.paid.Zeraora === 3 && r.pet.paid.Pikachu === 1,
 			`partner: +100 a day for visiting, happy bonus 100 + 50 a heart once a day, 3 free packs per new heart (${JSON.stringify(r.pet)})`);
+		ok(r.heldDuring, 'a finished set is celebrated on the results screen, not while the packs are still being opened');
 		ok(r.setDone.done && r.setDone.bp >= 2000 && r.setDone.packs === 5 && r.setDone.modal && r.setOnce, `finishing a set: +2,000 BP and 5 free packs, a celebration, only once (${JSON.stringify(r.setDone)})`);
 		// sets 2000/5 · 200+ cards → 2×400 · hearts 2 (Zeraora) → 6 packs · Easy 2×40+1×20 · Hard 3×100 + 3 packs · friends +200 win +100 loss · gift 1000/10
 		ok(r.back.bp === 2000 + 800 + 100 + 300 + 300 + 1000 && r.dbl && r.back.packs === 5 + 6 + 3 + 10 && r.back.set.petHearts.Zeraora === 2 && r.back.set.milestone === 2,

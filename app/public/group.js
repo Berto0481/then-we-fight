@@ -80,7 +80,7 @@ GROUP.touch = () => {
 GROUP.roomKey = '';
 GROUP.listed = () => localStorage.getItem('dr-room-private') !== '1';
 GROUP.syncRoom = (force) => {
-	if (!GROUP.on()) return;
+	if (!GROUP.on() || !ACCOUNT.db) return;
 	const ref = ACCOUNT.db.doc(`rooms/${ACCOUNT.profile.uid}`);
 	const hosting = typeof MODE !== 'undefined' && MODE === 'host' && NET && NET.code && S;
 	if (!hosting || !GROUP.listed()) {

@@ -83,10 +83,14 @@ TCG.checkCollection = async () => {
 	const { fresh, hundreds, newMs, done } = await TCG.collectionDue(st);
 	if (!fresh.length && !newMs) return;
 	const bp = fresh.length * TCG.SET_DONE.bp + newMs * TCG.MILESTONE.bp, packs = fresh.length * TCG.SET_DONE.packs;
-	TCG.apply({ inc: { bp, earnSets: bp, ...TCG.packsInc(packs), ...(packs ? { packsSets: packs } : {}) }, set: { setsDone: [...done, ...fresh.map(s => s.id)], milestone: Math.max(hundreds, st.milestone || 0) } },
-		fresh.length ? null : `🎉 ${hundreds * TCG.MILESTONE.every} different cards: +${bp} BP`);
-	if (fresh.length) TCG.celebrate(fresh, bp, packs, newMs ? hundreds * TCG.MILESTONE.every : 0);
+	TCG.apply({ inc: { bp, earnSets: bp, ...TCG.packsInc(packs), ...(packs ? { packsSets: packs } : {}) }, set: { setsDone: [...done, ...fresh.map(s => s.id)], milestone: Math.max(hundreds, st.milestone || 0) } });
+	TCG.whenRevealed(() => { if (fresh.length) TCG.celebrate(fresh, bp, packs, newMs ? hundreds * TCG.MILESTONE.every : 0); else toast(`🎉 ${hundreds * TCG.MILESTONE.every} different cards: +${bp} BP`); });
 };
+// while packs are being opened, the cards are already known: hold the news until the results screen, so it never
+// spoils the reveal (tcg-open.js calls TCG.revealed() when the results show, and when the opening closes)
+TCG.held = [];
+TCG.whenRevealed = fn => { if (TCG.opening && !TCG.atResults) TCG.held.push(fn); else fn(); };
+TCG.revealed = () => { const list = TCG.held.splice(0); list.forEach((fn, k) => setTimeout(fn, 900 + k * 400)); };
 TCG.celebrate = (sets, bp, packs, ms) => {
 	const e = tcgEsc, m = document.createElement('div');
 	m.className = 'modal tcgwelm';
