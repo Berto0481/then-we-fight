@@ -200,7 +200,7 @@ PET.drawBars = () => {
 	const hb = card.querySelector('.pethappy');
 	if (hb) {
 		const ready = typeof TCG !== 'undefined' && TCG.petHappyReady && TCG.petHappyReady(), amt = ready ? TCG.petHappyBP(PET.hearts(st.bond)) : 0;
-		const want = !ready ? '' : m.k === 'happy' ? `<button class="chip primary" id="petHappy">😊 Happy bonus · +${amt} BP</button>` : `<span class="note" title="Keep it fed, clean, rested and cheerful">😊 Make it happy for +${amt} BP today</span>`;
+		const want = !ready ? '' : m.k === 'happy' ? `<button class="chip primary" id="petHappy">😊 Happy bonus: +${amt} BP</button>` : `<span class="note" title="Keep it fed, clean, rested and cheerful">😊 Make it happy for +${amt} BP today</span>`;
 		if (hb.dataset.v !== want) { hb.dataset.v = want; hb.innerHTML = want; const b = hb.querySelector('#petHappy'); if (b) b.onclick = () => { TCG.petHappy(PET.hearts(PET.st.bond)); PET.drawBars(); }; }
 	}
 	const mon = card.querySelector('.petmon');

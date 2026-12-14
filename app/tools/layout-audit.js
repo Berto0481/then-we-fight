@@ -9,7 +9,7 @@ const path = require('path');
 
 const PUB = path.join(__dirname, '../public'), PORT = 8191, BASE = `http://localhost:${PORT}/`;
 const SHOTS = process.argv[2] || null;
-const SIZES = [[360, 740], [390, 844], [768, 1024], [1280, 800], [1920, 1080]];
+const SIZES = [[280, 640], [360, 740], [390, 844], [768, 1024], [1280, 800], [1920, 1080]]; // 280: a phone with large text
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.gif': 'image/gif', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.css': 'text/css', '.svg': 'image/svg+xml' };
 
 // runs in the page: what's wrong on screen right now
@@ -115,6 +115,14 @@ const AUDIT = () => {
 		// a draft in test mode, then the builder with long names and Recommend, then the cards
 		await page.click('#testBtn').catch(() => {});
 		await page.waitForFunction(() => typeof LOCAL !== 'undefined' && LOCAL, null, { timeout: 15000 }).catch(() => {});
+		await check('draft setup (names)', w, h);
+		await page.click('#localSeatBtn').catch(() => {});
+		await page.waitForTimeout(300);
+		// the draft setup, in every mode
+		for (const mode of ['innate', 'standard', 'legendary', 'mega', 'generations', 'fusion']) {
+			await page.evaluate(m => { try { LOCAL.act('join', { name: 'Ash', seat: 0 }, 0); } catch (e) {} LOCAL.act('settings', { settings: { mode: m } }, 0); localRefresh(); }, mode).catch(e => console.log('setup', e.message));
+			await check(`draft setup (${mode})`, w, h);
+		}
 		await page.evaluate(() => {
 			LOCAL.act('join', { name: 'Ash', seat: 0 }, 0); LOCAL.act('join', { name: 'Gary', seat: 1 }, 1);
 			LOCAL.act('settings', { settings: { mode: 'standard', rounds: 6, shinyOdds: 0 } }, 0); LOCAL.act('start', {}, 0);

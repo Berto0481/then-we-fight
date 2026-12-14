@@ -132,7 +132,7 @@ main.home #stage { background: none; border: 0; box-shadow: none; padding: 0; }
 .homecpu { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 14px; }
 .homecpu .cpuart { margin: 0; }
 .homelvls { display: flex; gap: 8px; }
-.homelvls .chip { flex: 1; font-size: 14px; padding: 8px 6px; }
+.homelvls .chip { flex: 1 1 0; min-width: 0; font-size: 14px; padding: 8px 4px; }
 .homelvlnote { min-height: 1.5em; }
 .homecard .cpubtn { margin-top: 0; }
 .homecard .cpuresume { margin: 0; max-width: none; }
@@ -204,7 +204,15 @@ main.home #stage { background: none; border: 0; box-shadow: none; padding: 0; }
 
 /* forms */
 .center { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 20px 0; }
-.form-grid { display: grid; grid-template-columns: 1fr auto; gap: 10px 14px; align-items: center; }
+.form-grid { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(55%); gap: 10px 14px; align-items: center; }
+.form-grid > input, .form-grid > select { min-width: 0; max-width: 100%; } /* (a long option or a big phone font never pushes them past the panel) */
+.form-grid .hint, .form-grid label { min-width: 0; }
+@media (max-width: 480px) { /* phones: each setting's name above its box, so nothing gets squeezed or cut mid-word */
+	.form-grid { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+	.form-grid > label { margin-top: 10px; }
+	.form-grid > input, .form-grid > select { justify-self: start; }
+	.form-grid .hint { margin-top: 0; }
+}
 .form-grid label { color: var(--ink); font-weight: 700; }
 .form-grid .hint { grid-column: 1 / -1; font-size: 12px; color: var(--dim); margin-top: -6px; }
 .checks { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
@@ -586,6 +594,7 @@ button.nogo { opacity: .6; }
 .bstats th { color: var(--dim); font-weight: 700; text-align: left; font-size: 12px; }
 .bstats td { padding: 2px 4px; font-weight: 700; }
 .bstats input { width: 64px; padding: 4px 6px; }
+@media (max-width: 340px) { .bstats input { width: 50px; padding: 4px; } .bstats td { padding: 2px; } }
 .bstats td[data-stat] { font: 400 15px 'Silkscreen'; text-align: right; }
 .bstats .plus { color: var(--good); } .bstats .minus { color: var(--hi); }
 .evfoot { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
@@ -921,12 +930,12 @@ function lobbyHTML(seat) {
 	if ((MODE === 'host' || MODE === 'guest') && seat === null) return html + `<div class="center"><div class="sub"><span class="spin">◐</span> ${esc(NET.status || 'Connecting…')}</div></div>`;
 	if (MODE === 'test' && seat === null) {
 		return html + `<div class="center"><div class="sub">Test mode runs entirely in this browser. You play both seats.<br>To draft with a friend on another PC, use Host online.</div>
-			<input id="name0" placeholder="Player 1 name" maxlength="20" value="${esc(localStorage.getItem('dr-local0') || 'Player 1')}" style="width:240px;text-align:center">
-			<input id="name1" placeholder="Player 2 name" maxlength="20" value="${esc(localStorage.getItem('dr-local1') || 'Player 2')}" style="width:240px;text-align:center">
+			<input id="name0" placeholder="Player 1 name" maxlength="20" value="${esc(localStorage.getItem('dr-local0') || 'Player 1')}" style="width:min(240px,100%);text-align:center">
+			<input id="name1" placeholder="Player 2 name" maxlength="20" value="${esc(localStorage.getItem('dr-local1') || 'Player 2')}" style="width:min(240px,100%);text-align:center">
 			<button class="primary" id="localSeatBtn">Continue</button></div>`;
 	}
 	if (seat === null) {
-		return html + `<div class="center"><input id="nameIn" placeholder="Your name" maxlength="20" value="${esc(myName)}" style="width:240px;text-align:center;font-size:17px">
+		return html + `<div class="center"><input id="nameIn" placeholder="Your name" maxlength="20" value="${esc(myName)}" style="width:min(240px,100%);text-align:center;font-size:17px">
 			<div class="seat-row">${[0, 1].map(i => {
 				const p = S.players[i];
 				return `<button data-seat="${i}">${p ? `Seat ${i + 1}: ${esc(p.name)} (rejoin)` : `Sit in seat ${i + 1}`}</button>`;
@@ -1559,7 +1568,7 @@ function menuHTML() {
 	return `<div class="hometop">
 			<div><h2 class="homehi">${name ? `${hello}, ${esc(name)}` : joinCode ? 'Join your friend\'s draft' : 'Ready to draft?'}</h2>
 			<div class="sub">Roll Pokémon, draft a team, then battle it out.</div></div>
-			${ACCOUNT.profile ? '' : `<input id="menuName" placeholder="Your name" maxlength="20" value="${esc(myName)}" style="width:220px;text-align:center;font-size:17px">`}
+			${ACCOUNT.profile ? '' : `<input id="menuName" placeholder="Your name" maxlength="20" value="${esc(myName)}" style="width:min(220px,100%);text-align:center;font-size:17px">`}
 		</div>
 		<div class="homegrid${joinCode ? ' joining' : ''}">
 			<section class="panel homecard friend">

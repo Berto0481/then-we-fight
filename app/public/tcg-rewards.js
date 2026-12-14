@@ -220,7 +220,8 @@ if (typeof document !== 'undefined') (function () {
 .tcgweek { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; background: rgba(248,208,48,.1); border: 1px solid rgba(248,208,48,.45); border-radius: 10px; padding: 7px 10px; margin-bottom: 8px; font-size: 14px; }
 .tcgweek button { margin-left: auto; padding: 4px 14px; }
 .tcgboxrow { display: flex; flex-direction: column; gap: 4px; align-items: center; border-top: 1px solid rgba(255,255,255,.1); padding-top: 10px; }
-.pethappy { min-height: 30px; display: flex; justify-content: center; align-items: center; margin: 6px 0 2px; }
+.pethappy { flex: none; min-height: 30px; display: flex; justify-content: center; align-items: center; margin: 6px 0 2px; } /* (flex: none: the pet window never squeezes it) */
+.pethappy .chip { max-width: 100%; white-space: normal; }
 .modal .modal-card.tcgwel { width: min(560px, 94vw); text-align: left; display: flex; flex-direction: column; gap: 10px; max-height: 88vh; overflow: auto; }
 .tcgwel h2 { margin: 0; }
 .tcgwel p { margin: 0; }
