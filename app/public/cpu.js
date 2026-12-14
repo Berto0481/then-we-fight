@@ -991,7 +991,6 @@ CPU.say = (event, vars = {}, force) => {
 // in battle, MissingNo pulls a face to go with what he says (PMD portraits, like the players' emotes)
 CPU.FACE = { battleStart: 'Determined', superEffective: 'Joyous', ko: 'Joyous', koed: 'Crying', critMine: 'Happy', critTheirs: 'Angry', missMine: 'Sigh',
 	missTheirs: 'Joyous', badSwitch: 'Happy', lastMon: 'Determined', winGame: 'Inspired', loseGame: 'Sad', winMatch: 'Joyous', loseMatch: 'Teary-Eyed', ban: 'Determined' };
-CPU.MISSINGNO = { s: 'missingno', shiny: false };
 // your emotes: he answers (sometimes with one of his own), in character for his difficulty
 CPU.EMOTE_REPLY = {
 	gl: { easy: ['Thanks! Good luck to you too!', 'Let\'s both have fun!'], normal: ['Good luck. May the best drafter win.', 'You too.'], hard: ['Luck won\'t be the problem.', 'I don\'t need luck. But thanks.'], f: 'Happy' },
@@ -1029,7 +1028,9 @@ CPU.bubble = (text, glitch, face) => {
 	const W = Math.min(300, innerWidth - 16);
 	b.style.width = W + 'px';
 	const view = BT.open && document.getElementById('bview');
-	const faceHTML = view && face && typeof EMOTE !== 'undefined' && EMOTE.faces ? EMOTE.faceHTML(CPU.MISSINGNO, face) : '';
+	// in battle, MissingNo shows up with what he says (SpriteCollab's MissingNo "portraits" are placeholders with the
+	// emotion's name written on them, so it's his own sprite, glitching when things go badly)
+	const faceHTML = view && face ? `<img class="emface emmissing${['Crying', 'Sad', 'Teary-Eyed', 'Angry', 'Surprised', 'Sigh'].includes(face) ? ' emglitch' : ''}" src="claudio/missingno@3x.gif" alt="">` : '';
 	const txt = faceHTML ? `<div class="cpusaytxt emtxt">${faceHTML}<div><b>Claudio</b><span>${esc(text)}</span></div></div>` : `<div class="cpusaytxt"><b>Claudio</b><span>${esc(text)}</span></div>`;
 	let spr = null;
 	try { spr = view && view.contentDocument && view.contentDocument.querySelector('.trainer-far .trainersprite'); } catch (e) {}

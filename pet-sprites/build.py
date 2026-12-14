@@ -8,7 +8,7 @@ For every Pokémon/form in map.json (mapping.py: Showdown id -> SpriteCollab pat
     dist/<id>.json         { "a": { "Idle": { "fw", "fh", "d": [ticks at 60/s], "f": frames, "y": top in the atlas, "r": [facings] } } }
     dist/index.json        { "<id>": 1 | 2 }   (2: shiny too)
     dist/face/<id>.png     its PMD emotion portraits for battle emotes: 40×40 each, one per FACES emotion in a row
-                           (row 2: shiny, when SpriteCollab has shiny portraits); also MissingNo (Claudio's partner)
+                           (row 2: shiny, when SpriteCollab has shiny portraits)
     dist/faces.json        { "<id>": [mask of the emotions it has (bit i = FACES[i]), 1 if shiny row] }
     dist/CREDITS.md, dist/_headers
 Reads SpriteCollab from a local checkout when SPRITECOLLAB=<dir> is set (the GitHub workflow does a sparse clone),
@@ -141,7 +141,6 @@ if __name__ == '__main__':
     except Exception: names = {}
     idx_path = os.path.join(DIST, 'index.json')
     idx = json.load(open(idx_path)) if only and os.path.exists(idx_path) else {}
-    if not only or 'missingno' in only: todo['missingno'] = {'name': 'MissingNo.', 'p': '0000', 'faceOnly': True}  # Claudio's partner
     fpath = os.path.join(DIST, 'faces.json')
     fidx = json.load(open(fpath)) if only and os.path.exists(fpath) else {}
     cred = {}

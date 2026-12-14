@@ -82,8 +82,8 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		ok(await page.evaluate(() => /GG/.test(document.getElementById('emSayN').textContent)), 'a second emote within a few seconds is ignored (cooldown)');
 		// Claudio answers, in character for Normal, with MissingNo pulling a face
 		await page.waitForTimeout(2200);
-		const his = await page.evaluate(() => { const b = document.getElementById('cpuSay'); const f = b && b.querySelector('.emface'); return { text: b && b.textContent, on: b && b.classList.contains('on'), face: f && f.style.backgroundImage, lines: CPU.EMOTE_REPLY.gg.normal }; });
-		ok(his.on && his.lines.some(l => his.text.includes(l)) && /missingno/.test(his.face || ''), `Claudio answers GG in character with MissingNo's face ("${(his.text || '').replace('Claudio', '')}")`);
+		const his = await page.evaluate(() => { const b = document.getElementById('cpuSay'); const f = b && b.querySelector('.emface'); return { text: b && b.textContent, on: b && b.classList.contains('on'), face: f && f.getAttribute('src'), lines: CPU.EMOTE_REPLY.gg.normal }; });
+		ok(his.on && his.lines.some(l => his.text.includes(l)) && /missingno/.test(his.face || ''), `Claudio answers GG in character, with his MissingNo ("${(his.text || '').replace('Claudio', '')}")`);
 		// his Hard replies are different
 		const hard = await page.evaluate(() => CPU.EMOTE_REPLY.lucky.hard.join() !== CPU.EMOTE_REPLY.lucky.easy.join());
 		ok(hard, 'his answers depend on his difficulty');
