@@ -138,6 +138,11 @@ if (typeof document !== 'undefined') (function () {
 .emgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(92px, 100%), 1fr)); gap: 5px; }
 .emgrid button { padding: 6px 4px; font-size: 13px; min-height: 34px; white-space: normal; line-height: 1.15; text-transform: none; letter-spacing: 0; font-family: Nunito, sans-serif; font-weight: 700; }
 .emgrid button.emicon { font-size: 20px; padding: 2px; }
+@media (max-width: 600px) { /* phones: a sheet along the bottom of the screen, 4 across */
+	.empanel { position: fixed; left: 8px; right: 8px; bottom: 8px; width: auto; z-index: 70; }
+	.emgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+	.emgrid button { font-size: 12px; }
+}
 .emmute { display: flex; gap: 6px; align-items: center; font-size: 12px; margin-top: 7px; opacity: .85; }
 .cpusaytxt.emtxt { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; }
 .emsay.mine .cpusaytxt { border-color: #3a6fd8; } .emsay.mine .cpusaytxt b { color: #3a6fd8; }

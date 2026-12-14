@@ -11,6 +11,11 @@ const careEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '
 
 // ---------- what's new (newest first; ids are dates, keep them increasing) ----------
 CARE.NEWS = [
+	{ id: '2026-12-14a', items: [
+		'<b>Battle emotes</b>: tap 💬 in a battle for quick reactions. Your <b>partner Pokémon</b> pulls the matching face (happy, angry, surprised, crying…) in your bubble, and your opponent sees it too. 🔇 hides theirs.',
+		'<b>Claudio answers your emotes</b>: friendly on Easy, banter on Normal, smug on Hard. Be nice. Or don\'t.',
+		'"Favorite Pokémon" is now called your <b>partner Pokémon</b> everywhere.',
+	] },
 	{ id: '2026-12-13c', items: [
 		'<b>Every price and reward doubled</b>: a pack is 100 BP and the cheapest card sells for 5, and your saved Battle Points doubled too.',
 		'<b>Lots more Battle Points and packs</b>: matches pay more, no daily Claudio limit, 3 free packs a day (saved with no limit), a daily check-in streak (day 7: 5 free packs), and your partner Pokémon pays for visits, being happy and new hearts.',
