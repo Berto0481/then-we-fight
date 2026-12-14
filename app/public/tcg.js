@@ -640,6 +640,9 @@ TCG.zoom = async (id, opts = {}) => {
 	const cards = await TCG.loadSet(set.id), c = cards.find(x => x.i === id);
 	if (!c) return;
 	const n = TCG.st.cards[id] || 0, pinned = (TCG.st.showcase || []).includes(id);
+	// a card you're missing: which friends have it (spares first), with a button to ask for it
+	const holders = !n && !opts.over && TCG.uid() && !TCG.test() && typeof GROUP !== 'undefined' && GROUP.players
+		? GROUP.players.filter(p => p.uid !== TCG.uid()).map(p => ({ p, x: TCG.ownOf(p)[id] || 0 })).filter(h => h.x).sort((a, b) => b.x - a.x) : [];
 	const z = document.createElement('div');
 	z.className = 'tcgzoom';
 	const foil = TCG.rank(c.t) >= 3 || (opts.rev && n);
@@ -648,6 +651,7 @@ TCG.zoom = async (id, opts = {}) => {
 		<div class="tcgzoominfo"><h3>${tcgEsc(c.n)}</h3>
 			<div class="note">${tcgEsc(set.name)} · #${tcgEsc(c.no)} · ${tcgEsc(c.r)}</div>
 			<div style="margin:8px 0">${n ? `You have <b>${n}</b>` : 'Not in your binder yet'}</div>
+			${holders.length ? `<div class="tcgholders"><div class="note">Friends who have it:</div>${holders.map(h => `<button data-zask="${tcgEsc(h.p.uid)}">🤝 ${tcgEsc(h.p.name || 'Player')} <span class="note">${h.x > 1 ? `${h.x} (spare)` : 'their only copy'}</span></button>`).join('')}</div>` : ''}
 			<div class="tcgzoombtns">
 				${n > 1 ? `<button id="zSell">Sell 1 · +${TCG.sellValue(c)} BP</button>` : ''}
 				${!n && !opts.over ? `<button id="zCraft" ${TCG.test() || TCG.st.bp >= TCG.craftPrice(c) ? '' : 'disabled'} title="Make this card with Battle Points">🔨 Craft · ${TCG.test() ? 'free (test)' : `${TCG.craftPrice(c).toLocaleString()} BP`}</button>` : ''}
@@ -670,6 +674,8 @@ TCG.zoom = async (id, opts = {}) => {
 		tilt.addEventListener('pointerleave', rest); tilt.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') rest(); });
 	}
 	z.querySelector('#zClose').onclick = close;
+	// ask a friend for it: a new trade with this card already in "you ask for"
+	z.querySelectorAll('[data-zask]').forEach(b => b.onclick = () => { z.remove(); TCG.view.tab = 'trades'; TCG.view.trade = { friend: b.dataset.zask, give: [], want: [TCG.brief(c)], myFilter: 'need', theirFilter: 'need' }; TCG.view.tq = ''; TCG.draw(); });
 	if (z.querySelector('#zSell')) z.querySelector('#zSell').onclick = () => { TCG.sell(c, 1); close(); };
 	if (z.querySelector('#zCraft')) z.querySelector('#zCraft').onclick = () => { if (!confirm(`Craft ${c.n} for ${TCG.test() ? 'free (test)' : `${TCG.craftPrice(c)} BP`}?`)) return; if (TCG.craft(c)) close(); };
 	if (z.querySelector('#zPin')) z.querySelector('#zPin').onclick = () => { pinned ? TCG.unpin(c) : TCG.pin(c); close(); };
@@ -829,26 +835,58 @@ TCG.cardsOf = async (counts, setId) => {
 	}
 	return out.sort((a, b) => TCG.rank(b.t) - TCG.rank(a.t) || (b.x - a.x));
 };
+// trading matches with a friend (from their shared collection): what they have that you're missing, and the reverse
+TCG.matches = own => {
+	const mine = TCG.st.cards;
+	let theyHave = 0, theySpare = 0, youHave = 0, youSpare = 0;
+	for (const id in own) if (!mine[id]) { theyHave++; if (own[id] >= 2) theySpare++; }
+	for (const id in mine) if (!own[id]) { youHave++; if (mine[id] >= 2) youSpare++; }
+	return { theyHave, theySpare, youHave, youSpare };
+};
+// ⚡ a fair swap: your spares they're missing for their spares you're missing, rarest first, paired by rarity tier
+TCG.quickSwap = theirs => {
+	const brief = id => { const sid = TCG.setIdOf(id), c = (TCG.cards[sid] || []).find(x => x.i === id); return c && TCG.brief(c); };
+	const pool = (have, other) => Object.keys(have).filter(id => have[id] >= 2 && !other[id]).map(brief).filter(Boolean).sort((a, b) => TCG.rank(b.t) - TCG.rank(a.t));
+	const give = pool(TCG.st.cards, theirs), want = pool(theirs, TCG.st.cards), out = { give: [], want: [] }, used = new Set();
+	for (const w of want) {
+		if (out.want.length >= TCG.TRADE_MAX) break;
+		let best = -1;
+		give.forEach((g, k) => { if (!used.has(k) && (best < 0 || Math.abs(TCG.rank(g.t) - TCG.rank(w.t)) < Math.abs(TCG.rank(give[best].t) - TCG.rank(w.t)))) best = k; });
+		if (best < 0 || Math.abs(TCG.rank(give[best].t) - TCG.rank(w.t)) > 1) continue; // nothing close enough in rarity
+		used.add(best); out.give.push(give[best]); out.want.push(w);
+	}
+	return out;
+};
+// cards load per set: make sure both collections' sets are in memory (for the quick swap and the counts)
+TCG.loadSetsOf = async (...counts) => { const sids = new Set(); for (const c of counts) for (const id in c) sids.add(TCG.setIdOf(id)); await Promise.all([...sids].map(sid => TCG.loadSet(sid).catch(() => null))); };
 // a new offer: friend → your cards → any of their cards (nothing moves until they accept)
 TCG.newTradeHTML = async () => {
 	const tr = TCG.view.trade, me = TCG.uid();
 	const friends = GROUP.players.filter(p => p.uid !== me);
-	if (!tr.friend) return `<h3 class="tcgseries">Trade with…</h3><div class="tcgfriends">${friends.map(p => { const n = Object.keys(TCG.ownOf(p)).length; return `<button data-tfriend="${tcgEsc(p.uid)}" ${n ? '' : 'disabled'}>${GROUP.favHTML ? GROUP.favHTML(p.uid) : ''}${tcgEsc(p.name || 'Player')} <span class="note">${n ? `${n} different cards` : 'no cards yet'}</span></button>`; }).join('') || '<div class="note">Nobody else in the group yet.</div>'}</div>
+	if (!tr.friend) return `<h3 class="tcgseries">Trade with…</h3><div class="tcgfriends">${friends.map(p => { const own = TCG.ownOf(p), n = Object.keys(own).length, m = TCG.matches(own); return `<button data-tfriend="${tcgEsc(p.uid)}" ${n ? '' : 'disabled'}>${GROUP.favHTML ? GROUP.favHTML(p.uid) : ''}${tcgEsc(p.name || 'Player')} <span class="note">${n ? `🎯 has <b>${m.theyHave}</b> you need${m.theySpare ? ` (${m.theySpare} spare)` : ''} · needs <b>${m.youHave}</b> of yours${m.youSpare ? ` (${m.youSpare} spare)` : ''}` : 'no cards yet'}</span></button>`; }).join('') || '<div class="note">Nobody else in the group yet.</div>'}</div>
 		<button id="tBack">Back</button>`;
 	const friend = friends.find(p => p.uid === tr.friend), theirCounts = TCG.ownOf(friend);
+	await TCG.loadSetsOf(theirCounts, TCG.st.cards);
 	const setOpts = counts => { const ids = Object.keys(counts); return TCG.sets.filter(s => ids.some(id => TCG.setIdOf(id) === s.id)).reverse(); };
-	const mine = await TCG.cardsOf(TCG.st.cards, tr.mySet), theirs = await TCG.cardsOf(theirCounts, tr.theirSet);
+	const mineAll = await TCG.cardsOf(TCG.st.cards, tr.mySet), theirsAll = await TCG.cardsOf(theirCounts, tr.theirSet);
+	// what's worth trading: cards the other one doesn't have (and of those, spares: copies past the first)
+	const mf = tr.myFilter || 'need', tf = tr.theirFilter || 'need';
+	const keep = (list, other, f) => f === 'all' ? list : list.filter(c => !other[c.i] && (f === 'need' || c.x >= 2));
+	const mine = keep(mineAll, theirCounts, mf), theirs = keep(theirsAll, TCG.st.cards, tf);
+	const chips = (side, list, other, cur) => `<span class="tcgfilt">${[['need', side === 'mine' ? 'They need' : 'You need'], ['spare', 'Spares'], ['all', 'All']].map(([k, n]) => `<button class="chip ${cur === k ? 'on primary' : ''}" data-tfilt="${side}|${k}">${n} (${keep(list, other, k).length})</button>`).join('')}</span>`;
 	const q = (TCG.view.tq || '').toLowerCase();
 	const pickRow = (list, side) => `<div class="tcggrid small">${list.filter(c => !q || c.n.toLowerCase().includes(q)).slice(0, 150).map(c => {
 		const k = tr[side].filter(x => x.i === c.i).length;
 		return `<button class="tcgslot own t${c.t} ${k ? 'picked' : ''}" data-tpick="${side}|${c.i}" title="${tcgEsc(c.n)} · ${tcgEsc(c.r)}${c.x === 1 ? ' · only copy' : ''}"><img src="${tcgEsc(c.img)}" alt="${tcgEsc(c.n)}" loading="lazy"><b class="tcgcount">${k ? `${k}/` : ''}${c.x}</b>${c.x === 1 ? '<b class="tcglast">only 1</b>' : ''}</button>`;
-	}).join('') || '<div class="note">No cards match.</div>'}</div>`;
+	}).join('') || `<div class="note">${side === 'give' ? `Nothing of yours here that ${tcgEsc(friend.name)} is missing.` : `${tcgEsc(friend.name)} has nothing here that you're missing.`} Try another filter or set.</div>`}</div>`;
 	const setPick = (id, counts, cur) => `<select id="${id}" class="tcgsetsel"><option value="">All sets</option>${setOpts(counts).map(s => `<option value="${s.id}" ${s.id === cur ? 'selected' : ''}>${tcgEsc(s.name)}</option>`).join('')}</select>`;
-	TCG.tradeLists = { mine, theirs };
+	TCG.tradeLists = { mine: mineAll, theirs: theirsAll };
+	const sw = TCG.quickSwap(theirCounts);
 	return `<div class="tcgtradehead"><b>Trade with ${tcgEsc(friend.name)}</b> <button id="tBack">Back</button></div>
+		<div class="tcgquick"><button class="primary" id="tQuick" ${sw.give.length ? '' : 'disabled'}>⚡ Quick swap</button><span class="note">${sw.give.length ? `Fills in a fair trade: ${sw.give.length} of your spares ${tcgEsc(friend.name)} is missing for ${sw.give.length} of theirs you're missing, same rarity where possible. Change anything before sending.` : `No spares to swap both ways right now. Pick cards below: the filters show only what each of you is missing.`}</span></div>
 		<input id="tSearch" class="tcgsearch" placeholder="Search cards by name" value="${tcgEsc(TCG.view.tq || '')}">
-		<h3 class="tcgseries">You give (${tr.give.length}/${TCG.TRADE_MAX}) ${setPick('tMySet', TCG.st.cards, tr.mySet)}</h3>${pickRow(mine, 'give')}
-		<h3 class="tcgseries">You ask for, from ${tcgEsc(friend.name)}'s cards (${tr.want.length}/${TCG.TRADE_MAX}) ${setPick('tTheirSet', theirCounts, tr.theirSet)}</h3>${pickRow(theirs, 'want')}
+		<h3 class="tcgseries">You give (${tr.give.length}/${TCG.TRADE_MAX}) ${setPick('tMySet', TCG.st.cards, tr.mySet)}</h3>${chips('mine', mineAll, theirCounts, mf)}${pickRow(mine, 'give')}
+		<h3 class="tcgseries">You ask for, from ${tcgEsc(friend.name)}'s cards (${tr.want.length}/${TCG.TRADE_MAX}) ${setPick('tTheirSet', theirCounts, tr.theirSet)}</h3>${chips('theirs', theirsAll, TCG.st.cards, tf)}${pickRow(theirs, 'want')}
 		<div class="tcgtradesum">${TCG.cardsRow(tr.give)}<span>⇄</span>${TCG.cardsRow(tr.want)}</div>
 		<button class="primary" id="tSend" ${tr.give.length && tr.want.length ? '' : 'disabled'}>Send offer</button>
 		<span class="note">You can offer or ask for any card, even someone's only copy: nothing changes hands unless ${tcgEsc(friend.name)} accepts. Your cards are held in the offer until they answer; cancel anytime before that.</span>`;
@@ -867,6 +905,9 @@ TCG.bindTrades = card => {
 	const back = card.querySelector('#tBack');
 	if (back) back.onclick = () => { if (v.trade && v.trade.friend) v.trade = { friend: null, give: [], want: [] }; else v.trade = null; TCG.draw(); };
 	q('[data-tfriend]').forEach(b => b.onclick = () => { v.trade.friend = b.dataset.tfriend; TCG.draw(); });
+	q('[data-tfilt]').forEach(b => b.onclick = () => { const [side, f] = b.dataset.tfilt.split('|'); v.trade[side === 'mine' ? 'myFilter' : 'theirFilter'] = f; TCG.draw(); });
+	const qs = card.querySelector('#tQuick');
+	if (qs) qs.onclick = () => { const f = GROUP.players.find(p => p.uid === v.trade.friend), sw = TCG.quickSwap(TCG.ownOf(f)); v.trade.give = sw.give; v.trade.want = sw.want; TCG.draw(); };
 	const ts = card.querySelector('#tSearch');
 	if (ts) ts.oninput = () => { v.tq = ts.value; const pos = ts.selectionStart; TCG.draw().then(() => { const s = TCG.box && TCG.box.querySelector('#tSearch'); if (s) { s.focus(); s.setSelectionRange(pos, pos); } }); };
 	q('[data-tpick]').forEach(b => b.onclick = () => {
@@ -1026,6 +1067,13 @@ if (typeof document !== 'undefined') (function () {
 .tcgrow img { width: 64px; border-radius: 4px; }
 .tcgfriends { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
 .tcgfriends button { text-align: left; display: flex; align-items: center; gap: 8px; }
+.tcgholders { display: flex; flex-direction: column; gap: 5px; margin: 0 0 10px; }
+.tcgholders button { display: flex; justify-content: space-between; gap: 8px; text-align: left; }
+.tcgfilt { display: flex; gap: 6px; flex-wrap: wrap; margin: -2px 0 8px; }
+.tcgfilt .chip { font-size: 12px; padding: 4px 10px; }
+.tcgquick { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 4px 0 10px; padding: 8px 10px; background: var(--panel2); border-radius: 12px; }
+.tcgquick .note { flex: 1 1 200px; }
+.tcgfriends button .note b { color: inherit; }
 .tcgtradehead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
 .tcgtradesum { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 12px 0 8px; padding: 8px; background: var(--panel2); border-radius: 12px; }
 .tcgtradesum > span { font-size: 22px; }

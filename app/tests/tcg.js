@@ -268,6 +268,34 @@ const MOCK = ([uid, name]) => {
 		await sleep(700);
 		const done = await ash.evaluate(() => ({ blastoise: TCG.st.cards['base1-2'], pika: TCG.st.cards['base1-58'] }));
 		ok(done.blastoise === 1 && done.pika === 1 && Object.values(store.trades).every(t => t.status === 'done'), 'Ash\'s side finishes it: Blastoise added, trade done');
+		// finding trades: who has what you're missing, ⚡ quick swap, and "friends who have it" on a missing card
+		await ash.evaluate(async () => { TCG.apply({ cards: { 'base1-60': 2 } }); await TCG.shareSummary(); });   // Ash: a spare Ponyta
+		await brock.evaluate(async () => { TCG.apply({ cards: { 'base1-61': 2 } }); await TCG.shareSummary(); }); // Brock: a spare Rattata
+		const find = await ash.evaluate(async () => {
+			const sleep = ms => new Promise(r => setTimeout(r, ms));
+			await window.__players();
+			const brock = GROUP.players.find(p => p.uid === 'U2'), m = TCG.matches(TCG.ownOf(brock));
+			await TCG.loadSetsOf(TCG.ownOf(brock), TCG.st.cards);
+			const sw = TCG.quickSwap(TCG.ownOf(brock));
+			TCG.view.tab = 'trades'; TCG.view.trade = { friend: null, give: [], want: [] }; await TCG.draw();
+			const friendLine = document.querySelector('[data-tfriend="U2"]').textContent;
+			document.querySelector('[data-tfriend="U2"]').click(); await sleep(400);
+			const before = [...document.querySelectorAll('[data-tpick^="want|"]')].map(b => b.dataset.tpick.split('|')[1]);
+			document.querySelector('#tQuick').click(); await sleep(300);
+			const filled = { give: TCG.view.trade.give.map(c => c.i), want: TCG.view.trade.want.map(c => c.i) };
+			TCG.view.trade = null; TCG.close && TCG.close();
+			await TCG.open('binder'); TCG.view.set = 'base1'; await TCG.draw();
+			await TCG.zoom('base1-61'); await sleep(300);
+			const ask = document.querySelector('[data-zask="U2"]'), askText = ask && ask.textContent;
+			if (ask) ask.click(); await sleep(400);
+			const preset = TCG.view.trade && TCG.view.trade.friend === 'U2' && TCG.view.trade.want.map(c => c.i).join();
+			TCG.view.trade = null;
+			return { m, sw: { give: sw.give.map(c => c.i), want: sw.want.map(c => c.i) }, friendLine, before, filled, askText, preset };
+		});
+		ok(find.m.theyHave >= 2 && find.m.theySpare >= 1 && find.m.youSpare >= 1 && /has \d+ you need/.test(find.friendLine), `the friend list shows how many cards each of you has that the other needs (${find.friendLine.trim()})`);
+		ok(find.before.includes('base1-61') && !find.before.includes('base1-58'), 'their side lists only cards you\'re missing (not the Pikachu you already have)');
+		ok(find.sw.give.join() === 'base1-60' && find.sw.want.join() === 'base1-61' && find.filled.want.join() === 'base1-61', `⚡ quick swap: your spare Ponyta for their spare Rattata (${JSON.stringify(find.filled)})`);
+		ok(/Brock/.test(find.askText || '') && /spare/.test(find.askText) && find.preset === 'base1-61', 'a missing card shows which friends have it; "ask" starts a trade with it already picked');
 		// any card, even someone's only copy, when both agree
 		const only = await ash.evaluate(async () => {
 			await window.__players();
