@@ -16,11 +16,17 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install pillow==11.3.0
+      - name: Get SpriteCollab (sprites and portraits; one clone instead of thousands of downloads)
+        run: |
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/PMDCollab/SpriteCollab.git /tmp/sc
+          cd /tmp/sc && git sparse-checkout set --no-cone '/sprite/' '/portrait/' '/credit_names.txt' '/tracker.json'
+          du -sh /tmp/sc
       - name: Which Pokémon have animated sprites
         run: python3 pet-sprites/mapping.py
       - name: Download and pack
         env:
           WORKERS: '8'
+          SPRITECOLLAB: /tmp/sc
         run: python3 pet-sprites/build.py
       - name: Size
         run: du -sh pet-sprites/dist && ls pet-sprites/dist | wc -l
