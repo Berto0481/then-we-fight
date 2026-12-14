@@ -298,7 +298,7 @@ GROUP.petsHTML = (people, names, me) => {
 		<tbody>${rows.map((r, i) => `<tr class="${r.uid === me ? 'me' : ''}"><td>${i + 1}</td><td><button class="linkish gname" data-gplayer="${e(r.uid)}">${e(names[r.uid] || 'Player')}</button></td>
 			<td>${r.fav && r.fav.s ? `<span class="ppoke">${sprite({ s: r.fav.s, shiny: !!r.fav.shiny }, 'gfav')}<span>${e(r.fav.n || '')}${r.mood ? ` <span class="note" title="${e(r.mood.t)}">${r.mood.e}</span>` : ''}</span></span>` : '<span class="note">none</span>'}</td>
 			${GROUP.PET_GAMES.map(([k]) => score(r, k)).join('')}<td>${hearts(r.bond)}</td></tr>`).join('')}</tbody></table>`
-		: '<div class="sub center" style="padding:16px">No pets yet. Pick a favorite Pokémon on your profile, then play with it from the button at the top.</div>'}
+		: '<div class="sub center" style="padding:16px">No pets yet. Pick a partner Pokémon on your profile, then play with it from the home screen.</div>'}
 		<div class="note">Best score in each minigame, from any of their Pokémon (a small icon shows when a different Pokémon set it). 👑 marks the group's best.</div>`;
 };
 // ---------- the header button ----------
@@ -339,7 +339,7 @@ GROUP.saveLook = async patch => {
 	if (!p) GROUP.players.push(p = { uid, name: ACCOUNT.profile.name });
 	Object.assign(p, patch);
 };
-// every Pokémon in the game (base forms, evolutions, regional forms, Megas), for the favorite picker
+// every Pokémon in the game (base forms, evolutions, regional forms, Megas), for the partner picker
 GROUP.allMons = async () => {
 	if (GROUP._mons) return GROUP._mons;
 	const data = await loadData(), mons = data.allMons || data.mons, seen = new Map(); // every form, even ones the draft leaves out
@@ -380,7 +380,7 @@ GROUP.drawProfile = (box, uid) => {
 		</div>
 		${mine ? `<div class="psection">
 			<div class="pfrow"><span>Trainer</span><span>${trainer ? e(trainerName(trainer)) : '<span class="note">Default (changes each game)</span>'}</span><button id="pTrainer">Change</button></div>
-			<div class="pfrow"><span>Favorite Pokémon</span><span>${look.fav && look.fav.s ? `${look.fav.shiny ? '✨ ' : ''}${e(look.fav.n)}` : '<span class="note">None yet</span>'}</span><button id="pFav">Change</button></div>
+			<div class="pfrow"><span>Partner Pokémon</span><span>${look.fav && look.fav.s ? `${look.fav.shiny ? '✨ ' : ''}${e(look.fav.n)}` : '<span class="note">None yet</span>'}</span><button id="pFav">Change</button></div>
 			<div class="pfrow"><span>Sprites</span><span class="note">${GROUP.spriteMode() === 'classic' ? 'Classic: Pokémon Showdown\'s small sprites. Lighter on phone data.' : '3D models: smooth animated 3D. Bigger downloads the first time.'}</span>
 				<span class="pspr"><button class="chip ${GROUP.spriteMode() === '3d' ? 'on' : ''}" data-spr="3d">3D</button><button class="chip ${GROUP.spriteMode() === 'classic' ? 'on' : ''}" data-spr="classic">Classic</button></span></div>
 			<div class="pfrow"><span>Motto</span><input id="pMotto" maxlength="${GROUP.MOTTO_MAX}" placeholder="A short line others see on your profile" value="${e(look.motto || '')}"><button id="pMottoSave">Save</button></div>
@@ -428,9 +428,9 @@ GROUP.openFavPicker = async (cur, onPick) => {
 	let pick = cur && cur.s ? { ...cur } : null, query = '', types = [], kind = '', shown = [], drawn = 0, pin = true;
 	const box = document.createElement('div');
 	box.className = 'modal';
-	box.innerHTML = `<div class="panel modal-card party favpick" role="dialog" aria-label="Choose your favorite Pokémon">
+	box.innerHTML = `<div class="panel modal-card party favpick" role="dialog" aria-label="Choose your partner Pokémon">
 		<button class="dicebtn" id="favDice" title="Random Pokémon (press again for another)" aria-label="Random Pokémon">🎲</button>
-		<h2 style="margin:0 0 4px">Favorite Pokémon</h2><div class="sub">Shown next to your name around the group, and it's your pet.</div>
+		<h2 style="margin:0 0 4px">Partner Pokémon</h2><div class="sub">Shown next to your name around the group, and it's your pet.</div>
 		<div class="trtools"><input type="search" id="favSearch" placeholder="Search (Pikachu, Garchomp, Mega…)" autocomplete="off">
 			<label class="note favshiny"><input type="checkbox" id="favShiny" ${pick && pick.shiny ? 'checked' : ''}> ✨ Shiny</label></div>
 		<div class="favfilters">
@@ -438,7 +438,7 @@ GROUP.openFavPicker = async (cur, onPick) => {
 			<div class="favkinds">${GROUP.FAV_KINDS.map(([k, n]) => `<button class="chip ${k === '' ? 'on primary' : ''}" data-fkind="${k}">${n}</button>`).join('')}<span class="note favcount"></span></div>
 		</div>
 		<div class="favgrid"></div>
-		<div class="center trbtns"><button class="primary" id="favDone">Done</button><button id="favNone">No favorite</button></div></div>`;
+		<div class="center trbtns"><button class="primary" id="favDone">Done</button><button id="favNone">No partner</button></div></div>`;
 	const grid = box.querySelector('.favgrid'), shiny = () => box.querySelector('#favShiny').checked;
 	const card = m => `<button class="trainer ${pick && pick.s === m.s ? 'on' : ''}" data-fav="${e(m.s)}" title="${e(m.n)} · ${e(m.t.join('/'))}">${sprite({ s: m.s, shiny: shiny() })}<span>${e(m.n)}</span></button>`;
 	const more = () => { // the next batch, as you scroll near the end

@@ -445,7 +445,7 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			return [...new Set(ids)].sort().join(','); });
 		ok(arc === 'arceus,silvally', `Arceus / Silvally type forms can't be drafted (${arc})`);
 		const favArc = await page.evaluate(async () => (await GROUP.allMons()).filter(m => /^arceus-/.test(m.s)).length);
-		ok(favArc === 17, `…but they're still in the favorite Pokémon picker (${favArc})`);
+		ok(favArc === 17, `…but they're still in the partner Pokémon picker (${favArc})`);
 		ok(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
 	} catch (e) {
 		ok(false, String(e && e.stack || e));

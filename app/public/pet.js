@@ -1,8 +1,8 @@
-// And Then We Fight: your favorite Pokémon as a pet (care ideas from TamaPoke: needs, berries, candy, poops, bath,
+// And Then We Fight: your partner Pokémon as a pet (care ideas from TamaPoke: needs, berries, candy, poops, bath,
 // sleep, the ball rally, the reaction test and the punching bag; no eggs, levels or evolution).
 //
 // Needs drop gently in real time and never below PET.FLOOR, so a pet left alone for days is a bit sad, never miserable.
-// Each Pokémon you've had as favorite keeps its own record (bond, favorite berry, best scores).
+// Each Pokémon you've had as partner keeps its own record (bond, favorite berry, best scores).
 //   private:  members/{uid}/pets/{s}       the full record, only you can read it (also cached in localStorage 'dr-pet:<s>')
 //   shared:   players/{uid}.pet            a snapshot friends use to show its mood (they work out the drop since then)
 //             players/{uid}.hearts         friends' pets: +1 each, at most one every 30 s per player (see firestore.rules)
@@ -112,7 +112,7 @@ PET.cry = s => {
 PET.isNight = () => { const h = new Date().getHours(); return h >= 19 || h < 6; };
 PET.open = async (fav) => {
 	fav = fav || (typeof GROUP !== 'undefined' && PET.me() ? GROUP.lookOf(PET.me()).fav : null);
-	if (!fav || !fav.s) { toast('Choose a favorite Pokémon on your profile first.'); return; }
+	if (!fav || !fav.s) { toast('Choose a partner Pokémon on your profile first.'); return; }
 	document.querySelectorAll('.modal.petm').forEach(m => m.remove());
 	const box = PET.box = document.createElement('div');
 	box.className = 'modal petm';

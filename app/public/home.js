@@ -45,7 +45,7 @@ HOME.petHTML = () => {
 	if (typeof PET === 'undefined' || !HOME.signedIn()) return '';
 	const fav = HOME.fav();
 	if (!fav) return `<section class="panel homecard hpet"><h3 class="hometitle">🐾 Your partner</h3>
-		<div class="hpetnone"><div class="note">Pick a favorite Pokémon on your profile and it lives here: feed it, play minigames and earn its trust.</div>
+		<div class="hpetnone"><div class="note">Pick a partner Pokémon on your profile and it lives here: feed it, play minigames and earn its trust.</div>
 		<button data-hpet="pick">Choose a Pokémon</button></div></section>`;
 	const own = PET.local(fav.s), st = own ? PET.step(own) : null, m = st ? PET.mood(st) : null;
 	const bar = (k, label) => `<div class="hpbar" title="${label}"><span>${label}</span><i><b style="width:${Math.round(st[k])}%" class="${st[k] < 45 ? 'low' : ''}"></b></i></div>`;
