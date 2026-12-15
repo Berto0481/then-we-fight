@@ -375,7 +375,8 @@ GROUP.drawProfile = (box, uid) => {
 		<div class="pfhead">
 			<div class="ptrainer">${trainer ? `<img src="${trainerImg(trainer)}" alt="">` : '<div class="pnotrainer">?</div>'}</div>
 			<div class="pwho"><h2>${e(name)}</h2>${motto ? `<div class="pmotto">"${e(motto)}"</div>` : mine ? '<div class="note">No motto yet.</div>' : ''}
-				<div class="pstats"><span><b>${season.mw}–${season.ml}</b> this season${place >= 0 ? ` · #${place + 1}` : ''}</span><span><b>${all.mw}–${all.ml}</b> all-time</span><span class="note">${all.gw}–${all.gl} in games</span></div></div>
+				<div class="pstats"><span><b>${season.mw}–${season.ml}</b> this season${place >= 0 ? ` · #${place + 1}` : ''}</span><span><b>${all.mw}–${all.ml}</b> all-time</span><span class="note">${all.gw}–${all.gl} in games</span></div>
+				${!mine && typeof CHAT !== 'undefined' && CHAT.on() ? `<button class="pmsg" id="pMsg">💬 Message</button>` : ''}</div>
 			<div class="pfav">${look.fav && look.fav.s ? `${mine ? `<button class="pfavbtn" id="pPet" title="Play with ${e(look.fav.n || 'your Pokémon')}">${sprite({ s: look.fav.s, shiny: !!look.fav.shiny })}</button>` : sprite({ s: look.fav.s, shiny: !!look.fav.shiny })}<div class="note">${look.fav.shiny ? '✨ ' : ''}${e(look.fav.n || '')}</div>${mine ? '<div class="pfplay">🐾 Tap to play</div>' : typeof PET !== 'undefined' ? PET.friendHTML(look, name) : ''}` : ''}</div>
 		</div>
 		${mine ? `<div class="psection">
@@ -397,6 +398,7 @@ GROUP.drawProfile = (box, uid) => {
 	const q = s => box.querySelector(s), close = () => box.remove(), redraw = () => GROUP.drawProfile(box, uid);
 	q('#pClose').onclick = close;
 	if (q('.ppet')) q('.ppet').onclick = ev => PET.petFriend(uid, ev.currentTarget);
+	if (q('#pMsg')) q('#pMsg').onclick = () => { close(); CHAT.openWith(uid, name); };
 	if (!mine) return;
 	if (q('#pPet')) q('#pPet').onclick = () => PET.open(look.fav);
 	bindAccountSection(box, close);
@@ -492,6 +494,13 @@ GROUP.openFavPicker = async (cur, onPick) => {
 
 // ---------- admin tools (only work for the admin: the database rules check it) ----------
 GROUP.admin = { tab: 'members', data: null };
+// a reported conversation (💬 Report in Messages): its messages, readable
+GROUP.dmReportHTML = r => {
+	let dm = null; try { dm = JSON.parse(r.ctx).dm; } catch { /* not a conversation */ }
+	if (!dm || !Array.isArray(dm.msgs)) return '';
+	const e = GROUP.esc;
+	return `<div class="admdm">${dm.msgs.map(m => `<div><span class="note">${e(new Date(m.at).toLocaleString())}</span> <b>${e(m.who)}:</b> ${e(m.text)}</div>`).join('')}</div>`;
+};
 GROUP.adminLoad = async () => {
 	const db = ACCOUNT.db;
 	const [mem, inv, res, pl, rooms] = await Promise.all([
@@ -563,7 +572,7 @@ GROUP.drawAdmin = box => {
 		body = `<div class="note">Problems players reported, and errors their pages hit (sent on their own). Newest first.</div>
 		<div class="gplist">${D.reports.map(r => `<div class="gres arep ${r.done ? 'done' : ''}"><b>${r.kind === 'error' ? '⚠️ Error' : '📝 Report'}</b> · <b>${e(GROUP.currentName(r.name, r.uid))}</b> <span class="note">${e(when(r.at))} · version ${e(r.v)}</span>
 			<div>${e(r.text)}</div>
-			<details><summary class="note">What was on screen${r.errors && r.errors !== '[]' ? ' + recent errors' : ''}</summary><pre>${e(pretty(r.ctx))}</pre>${r.errors && r.errors !== '[]' ? `<pre>${e(pretty(r.errors))}</pre>` : ''}</details>
+			${GROUP.dmReportHTML(r)}<details><summary class="note">What was on screen${r.errors && r.errors !== '[]' ? ' + recent errors' : ''}</summary><pre>${e(pretty(r.ctx))}</pre>${r.errors && r.errors !== '[]' ? `<pre>${e(pretty(r.errors))}</pre>` : ''}</details>
 			<div style="margin-top:6px">${r.done ? '' : `<button class="asmall" data-arepdone="${e(r.id)}">Mark handled</button> `}<button class="asmall danger" data-arepdel="${e(r.id)}">Delete</button></div></div>`).join('') || '<div class="note">Nothing reported. 🎉</div>'}</div>`;
 	} else {
 		const live = D.rooms.filter(r => now - (r.updated || 0) < GROUP.STALE_ROOM);
@@ -619,6 +628,7 @@ GROUP.start = () => {
 	if (typeof PET !== 'undefined') PET.start();
 	if (typeof CPU !== 'undefined') CPU.cloudStart();
 	if (typeof TCG !== 'undefined') TCG.start();
+	if (typeof CHAT !== 'undefined') CHAT.start();
 	// a room left behind when the host closed the tab without leaving: clear it (unless this tab is hosting again)
 	setTimeout(() => { if (typeof MODE === 'undefined' || MODE !== 'host') ACCOUNT.db.doc(`rooms/${ACCOUNT.profile.uid}`).delete().catch(() => {}); }, 5000);
 };

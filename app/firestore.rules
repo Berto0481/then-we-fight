@@ -117,6 +117,27 @@ service cloud.firestore {
       allow update: if admin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done']);
     }
 
+    // Direct messages between two players (💬 Messages). The id is their two account ids, sorted, joined by '_'.
+    // Only those two can read or write it; messages are kept (no edits, no deletes). Reports go through /reports.
+    match /dms/{pair} {
+      function pairUsers() { return pair.split('_'); }
+      allow read: if member() && request.auth.uid in resource.data.users;
+      allow create, update: if member() && pairUsers().size() == 2 && pairUsers()[0] < pairUsers()[1]
+        && request.auth.uid in pairUsers()
+        && request.resource.data.users == pairUsers()
+        && request.resource.data.keys().hasOnly(['users', 'names', 'last', 'updated', 'read'])
+        && request.resource.data.names is map && request.resource.data.read is map
+        && request.resource.data.last is map && request.resource.data.updated is int;
+      match /msgs/{id} {
+        allow read: if member() && request.auth.uid in pair.split('_');
+        allow create: if member() && request.auth.uid in pair.split('_') && pair.split('_').size() == 2
+          && request.resource.data.keys().hasOnly(['from', 'text', 'at'])
+          && request.resource.data.from == request.auth.uid
+          && request.resource.data.text is string && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 1000
+          && request.resource.data.at == request.time;
+      }
+    }
+
     // Usernames (lowercase): claimed once, at sign-up, together with the player's account.
     match /usernames/{name} {
       allow get: if signedIn();
