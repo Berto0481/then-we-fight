@@ -99,7 +99,7 @@ EMOTE.got = (seat, msg) => {
 	EMOTE.show(seat, msg.e, EMOTE.cleanFav(msg.fav));
 };
 
-// ---------- the 💬 button and the emote panel (over the battle's bottom-left corner) ----------
+// ---------- the 💬 button and the emote panel (over the battle's bottom-right corner) ----------
 EMOTE.cool = () => {
 	const btn = document.getElementById('emBtn');
 	if (!btn) return;
@@ -131,10 +131,10 @@ if (typeof document !== 'undefined') (function () {
 	const css = document.createElement('style');
 	css.textContent = `
 #bviewwrap { position: relative; }
-.embox { position: absolute; left: 10px; bottom: 10px; z-index: 5; }
+.embox { position: absolute; right: 10px; bottom: 10px; z-index: 5; } /* bottom right: the corner with nothing in it */
 .embtn { width: 44px; height: 44px; border-radius: 50%; padding: 0; font-size: 20px; line-height: 1; display: grid; place-items: center; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
 .embtn.cool { opacity: .5; }
-.empanel { position: absolute; left: 0; bottom: 52px; width: min(420px, calc(100vw - 40px)); background: var(--panel, #fff); color: inherit; border: 2px solid rgba(128,128,160,.5); border-radius: 12px; padding: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.35); }
+.empanel { position: absolute; right: 0; bottom: 52px; width: min(420px, calc(100vw - 40px)); background: var(--panel, #fff); color: inherit; border: 2px solid rgba(128,128,160,.5); border-radius: 12px; padding: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.35); }
 .emgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(92px, 100%), 1fr)); gap: 5px; }
 .emgrid button { padding: 6px 4px; font-size: 13px; min-height: 34px; white-space: normal; line-height: 1.15; text-transform: none; letter-spacing: 0; font-family: Nunito, sans-serif; font-weight: 700; }
 .emgrid button.emicon { font-size: 20px; padding: 2px; }
