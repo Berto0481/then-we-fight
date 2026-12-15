@@ -135,13 +135,18 @@ EMOTE.place = () => {
 	const box = document.getElementById('emBox'), wrap = document.getElementById('bviewwrap'), view = document.getElementById('bview');
 	if (!box || !wrap || !view) return;
 	let field = null;
-	try { field = view.contentDocument && view.contentDocument.querySelector('.battle'); } catch (e) {}
+	try { const d = view.contentDocument; field = d && (d.querySelector('.stage') || d.querySelector('.battle')); } catch (e) {}
 	const fr = field && field.getBoundingClientRect();
 	if (!fr || fr.width < 200) { box.style.left = ''; box.style.top = ''; box.style.right = '10px'; box.style.bottom = '10px'; return; }
-	const vr = view.getBoundingClientRect(), wr = wrap.getBoundingClientRect(), sc = vr.width / (view.offsetWidth || vr.width);
-	const right = vr.left + fr.right * sc - wr.left, bottom = vr.top + fr.bottom * sc - wr.top;
+	// where the field's bottom-right corner is on the page (the viewer can be scaled; it has a border)
+	const vr = view.getBoundingClientRect(), sc = vr.width / (view.offsetWidth || vr.width);
+	const tx = vr.left + (view.clientLeft + fr.right) * sc - 8, ty = vr.top + (view.clientTop + fr.bottom) * sc - 8;
+	// move the button so its own bottom-right corner lands there (measured, so borders and padding can't throw it off)
 	box.style.right = 'auto'; box.style.bottom = 'auto';
-	box.style.left = Math.max(0, right - 44 - 8) + 'px'; box.style.top = Math.max(0, bottom - 44 - 8) + 'px';
+	if (!box.style.left) { box.style.left = '0px'; box.style.top = '0px'; }
+	const br = box.getBoundingClientRect();
+	box.style.left = (parseFloat(box.style.left) + tx - br.right) + 'px';
+	box.style.top = (parseFloat(box.style.top) + ty - br.bottom) + 'px';
 };
 if (typeof window !== 'undefined') window.addEventListener('resize', () => EMOTE.place && EMOTE.place());
 if (typeof document !== 'undefined') (function () {
