@@ -135,7 +135,7 @@ EMOTE.place = () => {
 	const box = document.getElementById('emBox'), wrap = document.getElementById('bviewwrap'), view = document.getElementById('bview');
 	if (!box || !wrap || !view) return;
 	let field = null;
-	try { const d = view.contentDocument; field = d && (d.querySelector('.stage') || d.querySelector('.battle')); } catch (e) {}
+	try { const d = view.contentDocument; field = d && d.querySelector('.battle'); // (the field as drawn: .stage is scaled twice on phones) } catch (e) {}
 	const fr = field && field.getBoundingClientRect();
 	if (!fr || fr.width < 200) { box.style.left = ''; box.style.top = ''; box.style.right = '10px'; box.style.bottom = '10px'; return; }
 	// where the field's bottom-right corner is on the page (the viewer can be scaled; it has a border)
