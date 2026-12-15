@@ -502,18 +502,22 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 	const results = () => {
 		clearTimeout(calmTimer); rareBg.className = 'tcgrare'; dim.classList.remove('on');
 		const st = TCG.st, holo = c => set.foil || c.rev || TCG.rank(c.t) >= 3;
-		const cardHTML = (c, d) => `<button class="tcgsumc t${c.t} ${holo(c) ? 'holo' : ''}" style="--d:${d}s" data-zoom="${tcgEsc(c.i)}" title="${tcgEsc(c.n)}: see it up close"><img src="${tcgEsc(c.img)}" alt="${tcgEsc(c.n)}" loading="lazy">${c.nw ? '<b class="tcgnew">NEW</b>' : ''}</button>`;
-		const hitsList = packs.flat().filter(c => TCG.rank(c.t) >= 4).sort((a, b) => TCG.rank(b.t) - TCG.rank(a.t));
+		const cardHTML = (c, d) => `<button class="tcgsumc t${c.t} ${holo(c) ? 'holo' : ''}" style="--d:${d}s" data-zoom="${tcgEsc(c.i)}" title="${tcgEsc(c.n)}: see it up close"><img src="${tcgEsc(c.img)}" alt="${tcgEsc(c.n)}" loading="lazy">${c.nw ? '<b class="tcgnew">NEW</b>' : ''}${c.x > 1 ? `<b class="tcgx">×${c.x}</b>` : ''}</button>`;
+		// every hit, once per card: copies pulled in this opening show ×N (NEW if any copy was new)
+		const hitsList = [...packs.flat().filter(c => TCG.rank(c.t) >= 4).reduce((m, c) => {
+			const h = m.get(c.i); if (h) { h.x++; h.nw = h.nw || c.nw; } else m.set(c.i, { ...c, x: 1 }); return m;
+		}, new Map()).values()].sort((a, b) => TCG.rank(b.t) - TCG.rank(a.t));
+		const hitsN = hitsList.reduce((n, c) => n + c.x, 0);
 		const newN = packs.flat().filter(c => c.nw).length;
 		const body = !many ? `<div class="tcgsumgrid">${packs[0].map((c, q) => cardHTML(c, q * 0.07)).join('')}</div>`
-			: `${hitsList.length ? `<h3 class="tcgsumh">Best pulls</h3><div class="tcgsumgrid many best">${hitsList.slice(0, 12).map((c, q) => cardHTML(c, q * 0.05)).join('')}</div>` : ''}
+			: `${hitsList.length ? `<h3 class="tcgsumh">Best pulls</h3><div class="tcgsumgrid many best">${hitsList.map((c, q) => cardHTML(c, Math.min(q * 0.05, 0.8))).join('')}</div>` : ''}
 			${packs.map((p, k) => `<h3 class="tcgsumh">Pack ${k + 1}</h3><div class="tcgsumgrid many">${p.filter(c => !c.energy).map((c, q) => cardHTML(c, Math.min(0.3 + k * 0.05 + q * 0.02, 1))).join('')}</div>`).join('')}`;
 		const freeNow = TCG.freeLeft(), cost = q => TCG.packCost(set.id, q, true).cost, one = TCG.packCost(set.id, 1, false).cost;
 		const pityN = packs.flat().filter(c => c.pity).length;
 		const boxAgain = got.box, manyCost = boxAgain ? TCG.BOX.price : cost(packs.length);
 		const canMany = many && (TCG.test() || st.bp >= manyCost);
 		stage.innerHTML = `<div class="tcgsum"><h2>${tcgEsc(set.name)}${many ? ` · ${packs.length} packs` : ''}</h2>
-			<div class="note">${hitsList.length ? `${hitsList.length} hit${hitsList.length > 1 ? 's' : ''} (ex, V and rarer) · ` : ''}${newN} new for your binder${pityN ? ` (${pityN} guaranteed)` : ''}${got.cost ? ` · spent ${got.cost} BP` : ''} · ${TCG.progress(set)}/${set.cards} of this set${many ? ` · ${st.bp} BP left` : ''}</div>
+			<div class="note">${hitsN ? `${hitsN} hit${hitsN > 1 ? 's' : ''} (ex, V and rarer) · ` : ''}${newN} new for your binder${pityN ? ` (${pityN} guaranteed)` : ''}${got.cost ? ` · spent ${got.cost} BP` : ''} · ${TCG.progress(set)}/${set.cards} of this set${many ? ` · ${st.bp} BP left` : ''}</div>
 			${body}
 			<div class="seat-row" style="margin-top:10px">
 				${canMany ? `<button class="primary" id="tAgainMany">${boxAgain ? 'Open another box' : `Open ${packs.length} more`}${TCG.test() ? ' (test)' : ` · ${manyCost.toLocaleString()} BP`}</button>` : ''}
