@@ -126,6 +126,13 @@ test('abilities with no battle effect count as dead (reroll allowed)', () => {
 	for (const n of ['Honey Gather', 'Ball Fetch', 'Run Away', 'Tera Shell']) assert.ok(DraftEngine.NEVER_WORKS.includes(n), n);
 });
 
+test('gender abilities: Rivalry and Cute Charm are dead on genderless Pokémon', () => {
+	const gn = n => POKEMON.find(p => p.n === n).gn;
+	for (const n of ['Azelf', 'Magnemite', 'Rotom-Wash', 'Iron Valiant', 'Arceus-Fire']) assert.ok(gn(n), `${n} is genderless`);
+	for (const n of ['Nidoking', 'Clefable', 'Tauros', 'Gardevoir']) assert.ok(!gn(n), `${n} has a gender`);
+	assert.deepStrictEqual(DraftEngine.GENDER_ONLY, ['Rivalry', 'Cute Charm']);
+});
+
 test('signature abilities: every ability the battle engine locks to one Pokémon can be rerolled on others', () => {
 	// e.g. Poison Puppeteer only works on Pecharunt
 	const src = require('fs').readFileSync(require('path').join(__dirname, '../public/battle/battle-engine.js'), 'utf8');

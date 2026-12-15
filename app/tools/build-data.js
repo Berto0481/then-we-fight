@@ -83,6 +83,7 @@ for (const s of all) {
 		m: (s.isMega || s.isPrimal) ? 1 : 0,
 		x: /Gmax|Eternamax/.test(s.forme) ? 1 : 0,
 		tag: tagsOf(s),
+		...(s.gender === 'N' ? { gn: 1 } : {}), // genderless: Rivalry and Cute Charm do nothing
 		f: find(s.id),
 		e: fin.map(brief),
 		v: laterStages(s).map(brief),

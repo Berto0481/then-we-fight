@@ -59,6 +59,8 @@
 	// need a form a drafted Pokémon can't start in (Terapagos-Terastal / -Stellar): dead everywhere
 	// never do anything in a battle like ours: Terapagos-only form abilities, and abilities that only matter outside battle
 	const NEVER_WORKS = ['Tera Shell', 'Teraform Zero', 'Honey Gather', 'Ball Fetch', 'Run Away'];
+	// need the Pokémon to have a gender: dead on genderless ones (Azelf, Magnemite...)
+	const GENDER_ONLY = ['Rivalry', 'Cute Charm'];
 	const MASKS = { 'Ogerpon': 'Teal', 'Ogerpon-Wellspring': 'Wellspring', 'Ogerpon-Hearthflame': 'Hearthflame', 'Ogerpon-Cornerstone': 'Cornerstone' };
 
 	// ---- forms (house rules) ----
@@ -179,6 +181,7 @@
 			const doubles = state.settings.format === 'doubles';
 			if (DOUBLES_ONLY.includes(ab.n)) return doubles;
 			if (NEVER_WORKS.includes(ab.n)) return false;
+			if (GENDER_ONLY.includes(ab.n)) return !(POKEMON.find(x => x.n === mon.n) || mon).gn; // genderless Pokémon have no gender to compare
 			if (ab.n === 'Commander') return doubles && baseOf(mon.n) === 'Tatsugiri';
 			if (ab.n === 'Battle Bond') return mon.n === 'Greninja' || mon.n === 'Greninja-Bond'; // Greninja turns into Greninja-Bond
 			if (SIGNATURE[ab.n]) return baseOf(mon.n) === SIGNATURE[ab.n] && !/-Mega/.test(mon.n);
@@ -701,5 +704,5 @@
 		};
 	}
 
-	return { create, DEFAULT_SETTINGS, MODES, NEVER_WORKS, SIGNATURE, MOVE_NEEDS };
+	return { create, DEFAULT_SETTINGS, MODES, NEVER_WORKS, SIGNATURE, MOVE_NEEDS, GENDER_ONLY };
 });
