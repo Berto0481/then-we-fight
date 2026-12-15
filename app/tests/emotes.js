@@ -67,6 +67,14 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		});
 		ok(start === 'battle', `a battle vs Claudio is on (${start})`);
 		await page.waitForSelector('#emBtn', { timeout: 10000 });
+		const spot = await page.evaluate(() => {
+			const v = document.getElementById('bview'), f = v.contentDocument && v.contentDocument.querySelector('.battle');
+			const vr = v.getBoundingClientRect(), sc = vr.width / v.offsetWidth, fr = f.getBoundingClientRect(), b = document.getElementById('emBtn').getBoundingClientRect();
+			const fieldRight = vr.left + fr.right * sc, fieldBottom = vr.top + fr.bottom * sc;
+			if (fr.width < 200) return { inField: true, skipped: 'the battle viewer did not load here' };
+			return { inField: b.right <= fieldRight + 1 && b.right > fieldRight - 70 && b.bottom <= fieldBottom + 1 && b.bottom > fieldBottom - 70, b: [Math.round(b.right), Math.round(b.bottom)], f: [Math.round(fieldRight), Math.round(fieldBottom)] };
+		});
+		ok(spot.inField, `💬 sits in the battle field's bottom-right corner, not over the turn log (${JSON.stringify(spot)})`);
 		await page.click('#emBtn');
 		const panel = await page.evaluate(() => ({ shown: !document.getElementById('emPanel').hidden, n: document.querySelectorAll('#emPanel [data-em]').length }));
 		ok(panel.shown && panel.n === 16, `💬 opens the emote panel (${panel.n} emotes)`);

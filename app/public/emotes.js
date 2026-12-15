@@ -119,6 +119,8 @@ EMOTE.mount = () => {
 			<label class="emmute"><input type="checkbox" id="emMute" ${EMOTE.muted() ? 'checked' : ''}> 🔇 Hide ${MODE === 'cpu' ? 'Claudio\'s' : 'their'} emotes</label>
 		</div>`;
 	wrap.appendChild(box);
+	EMOTE.place();
+	clearInterval(EMOTE.placeT); EMOTE.placeT = setInterval(() => { if (!document.getElementById('emBox')) return clearInterval(EMOTE.placeT); EMOTE.place(); }, 1000);
 	const panel = box.querySelector('#emPanel'), btn = box.querySelector('#emBtn');
 	const open = on => { panel.hidden = !on; btn.setAttribute('aria-expanded', on ? 'true' : 'false'); };
 	btn.onclick = e => { e.stopPropagation(); open(panel.hidden); };
@@ -127,6 +129,21 @@ EMOTE.mount = () => {
 	document.addEventListener('click', e => { if (!box.contains(e.target)) open(false); });
 };
 
+// the 💬 button goes in the battle field's own bottom-right corner (the viewer also holds the turn log, to the right
+// of the field on wide screens and below it on narrow ones)
+EMOTE.place = () => {
+	const box = document.getElementById('emBox'), wrap = document.getElementById('bviewwrap'), view = document.getElementById('bview');
+	if (!box || !wrap || !view) return;
+	let field = null;
+	try { field = view.contentDocument && view.contentDocument.querySelector('.battle'); } catch (e) {}
+	const fr = field && field.getBoundingClientRect();
+	if (!fr || fr.width < 200) { box.style.left = ''; box.style.top = ''; box.style.right = '10px'; box.style.bottom = '10px'; return; }
+	const vr = view.getBoundingClientRect(), wr = wrap.getBoundingClientRect(), sc = vr.width / (view.offsetWidth || vr.width);
+	const right = vr.left + fr.right * sc - wr.left, bottom = vr.top + fr.bottom * sc - wr.top;
+	box.style.right = 'auto'; box.style.bottom = 'auto';
+	box.style.left = Math.max(0, right - 44 - 8) + 'px'; box.style.top = Math.max(0, bottom - 44 - 8) + 'px';
+};
+if (typeof window !== 'undefined') window.addEventListener('resize', () => EMOTE.place && EMOTE.place());
 if (typeof document !== 'undefined') (function () {
 	const css = document.createElement('style');
 	css.textContent = `
