@@ -41,7 +41,39 @@ TCG.rewardsBar = () => {
 	const days = Array.from({ length: 7 }, (_, i) => `<span class="${i < run ? 'on' : ''}" title="Day ${i + 1}: ${i === 6 ? `${TCG.CHECK_PACKS} free packs` : `${TCG.CHECK[i]} BP`}">${i === 6 ? '🎁' : i + 1}</span>`).join('');
 	return `<div class="tcgrew"><div class="tcgcheck" title="Open the site on days in a row">📅 Check-in <span class="tcgdays">${days}</span></div>
 		${bank ? `<div class="note">🎁 <b>${bank}</b> free pack${bank > 1 ? 's' : ''} saved</div>` : ''}
-		${TCG.test() ? '<button class="chip" id="tcgBackPrev">Preview the back-pay screen</button>' : ''}</div>`;
+		${TCG.test() ? '<button class="chip" id="tcgBackPrev">Preview the back-pay screen</button>' : ''}</div>
+		${TCG.bpLogHTML()}`;
+};
+// every BP change, newest first (kept since Dec 14 2026)
+TCG.bpLogHTML = () => {
+	const log = (TCG.st && TCG.st.bpLog) || [];
+	const when = t => { const d = new Date(t), today = new Date().toDateString() === d.toDateString();
+		return today ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
+	return `<details class="tcgbplog"><summary>BP history</summary>${log.length
+		? `<ul>${log.map(x => `<li><span class="note">${tcgEsc(when(x.t))}</span><b class="${x.bp > 0 ? 'up' : 'down'}">${x.bp > 0 ? '+' : '−'}${Math.abs(x.bp).toLocaleString()}</b><span>${tcgEsc(x.w || '')}</span></li>`).join('')}</ul>`
+		: '<div class="note">Nothing yet. From now on every BP you earn or spend shows up here.</div>'}</details>`;
+};
+
+// ---------- BP from the admin (Group admin → Cards → Give BP) ----------
+// The admin leaves a gift at members/{uid}/gifts/{id}; this pays it once (giftsGot remembers which) and then deletes it.
+TCG.claimGifts = async () => {
+	if (!TCG.st || !TCG.uid() || TCG.test() || TCG.claiming || typeof ACCOUNT === 'undefined' || !ACCOUNT.db) return;
+	TCG.claiming = true;
+	try {
+		const snap = await ACCOUNT.db.collection(`members/${TCG.uid()}/gifts`).get();
+		for (const doc of snap.docs) {
+			const g = doc.data(), got = TCG.st.giftsGot || [];
+			if (!got.includes(doc.id)) {
+				const bp = Math.max(0, Math.round(Number(g.bp) || 0));
+				if (!bp) continue;
+				const saved = await TCG.apply({ why: `Gift from ${g.by || 'the admin'}${g.note ? `: ${g.note}` : ''}`, inc: { bp, earnGift: bp }, set: { giftsGot: [doc.id, ...got].slice(0, 50) } },
+					`🎁 +${bp} BP from ${g.by || 'the admin'}${g.note ? `: ${g.note}` : ''}`);
+				if (!saved) continue;
+			}
+			await doc.ref.delete().catch(() => {});
+		}
+	} catch (e) { console.warn('tcg gifts', e.code || e); }
+	finally { TCG.claiming = false; }
 };
 if (typeof document !== 'undefined') document.addEventListener('click', e => { if (e.target && e.target.id === 'tcgBackPrev') TCG.backPayPreview(); });
 
@@ -218,6 +250,14 @@ if (typeof document !== 'undefined') (function () {
 	css.textContent = `
 .tcgrew { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 8px; font-size: 13px; }
 .tcgcheck { display: flex; align-items: center; gap: 8px; }
+.tcgbplog { margin: 0 0 10px; font-size: 13px; }
+.tcgbplog summary { cursor: pointer; width: fit-content; }
+.tcgbplog ul { list-style: none; margin: 6px 0 0; padding: 0; max-height: 260px; overflow-y: auto; border-radius: 8px; background: var(--box2, rgba(255,255,255,.06)); }
+.tcgbplog li { display: grid; grid-template-columns: 8.5em 5.5em minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 4px 10px; }
+.tcgbplog li + li { border-top: 1px solid rgba(127,127,127,.18); }
+.tcgbplog li b { text-align: right; font-variant-numeric: tabular-nums; } .tcgbplog li b.up { color: #3fae5a; } .tcgbplog li b.down { color: #d9534f; }
+.tcgbplog li span:last-child { overflow-wrap: anywhere; }
+@media (max-width: 420px) { .tcgbplog li { grid-template-columns: 5.5em minmax(0, 1fr); } .tcgbplog li span:first-child { grid-column: 1 / -1; } }
 .tcgdays { display: inline-flex; gap: 3px; }
 .tcgdays span { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; background: var(--box2, rgba(255,255,255,.08)); opacity: .7; }
 .tcgdays span.on { background: #f8d030; color: #222; opacity: 1; font-weight: 700; }

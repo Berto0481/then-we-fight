@@ -80,8 +80,18 @@ TCG.db = {
 TCG.load = async () => {
 	if (TCG.loading) return TCG.loading;
 	TCG.loading = (async () => {
-		let d = null;
-		try { d = await TCG.db.load(); } catch (e) { console.warn('tcg load', e.code || e); }
+		// a failed load is NOT an empty collection: try again, and never save a fresh one over the real one
+		let d = null, ok = false;
+		for (let k = 0; k < 4 && !ok; k++) {
+			try { d = await TCG.db.load(); ok = true; }
+			catch (e) { console.warn('tcg load', e.code || e); if (k < 3) await new Promise(r => setTimeout(r, 800 * 2 ** k)); }
+		}
+		if (!ok) {
+			TCG.loading = null;
+			if (!TCG.loadWarned) { TCG.loadWarned = true; toast('Couldn\'t load your cards. Check your connection: they\'ll load when it\'s back.'); }
+			setTimeout(() => { if (!TCG.st) TCG.load(); }, 20000);
+			return null;
+		}
 		TCG.st = { ...TCG.fresh(), ...(d || {}) };
 		if (!d && TCG.uid()) { try { await TCG.db.ref().set(TCG.st); } catch (e) { console.warn('tcg create', e.code || e); } }
 		if (TCG.unwatch) TCG.unwatch();
@@ -91,17 +101,28 @@ TCG.load = async () => {
 		TCG.ready = true;
 		TCG.button();
 		if (TCG.afterLoad) setTimeout(TCG.afterLoad, 0); // daily check-in, back pay (tcg-rewards.js)
+		setTimeout(TCG.retryRewards, 0); // matches whose BP didn't get saved
+		if (TCG.claimGifts) setTimeout(TCG.claimGifts, 0); // BP the admin sent
+		if (TCG.started) TCG.startRest();
 		return TCG.st;
 	})();
 	return TCG.loading;
 };
 // apply a change here right away, then save it
+TCG.LOG_MAX = 60; // BP history entries kept (newest first)
 TCG.apply = (ch, note) => {
-	const st = TCG.st;
+	const st = TCG.st, inc = ch.inc || {};
+	// every change to BP goes in the history the player sees (Packs tab → BP history)
+	if (inc.bp) {
+		const why = ch.why || (note ? String(note).replace(/^[^\p{L}\p{N}]+/u, '') : '')
+			|| (inc.opened ? `Opened ${inc.opened} pack${inc.opened > 1 ? 's' : ''}` : inc.earnSets ? 'Finished a set or 100 more cards' : inc.earnGift ? 'Gift' : 'Battle Points');
+		ch = { ...ch, set: { ...(ch.set || {}), bpLog: [{ t: Date.now(), bp: inc.bp, w: why.slice(0, 100) }, ...(st.bpLog || [])].slice(0, TCG.LOG_MAX) } };
+	}
 	for (const [k, v] of Object.entries(ch.set || {})) st[k] = v;
 	for (const [k, v] of Object.entries(ch.inc || {})) st[k] = (st[k] || 0) + v;
 	for (const [id, n] of Object.entries(ch.cards || {})) { st.cards[id] = (st.cards[id] || 0) + n; if (st.cards[id] <= 0) delete st.cards[id]; }
-	const p = TCG.db.write(ch).catch(e => { console.warn('tcg save', e.code || e); toast('Couldn\'t save your cards. Check your connection.'); });
+	// resolves true once saved, false if the save failed
+	const p = TCG.db.write(ch).then(() => true, e => { console.warn('tcg save', e.code || e); toast('Couldn\'t save your cards. Check your connection.'); return false; });
 	TCG.summarySoon();
 	if (TCG.collSoon && Object.values(ch.cards || {}).some(n => n > 0)) TCG.collSoon(); // finished a set? another 100 cards?
 	TCG.refresh();
@@ -112,10 +133,19 @@ TCG.apply = (ch, note) => {
 // ---------- earning Battle Points ----------
 // called once per finished match (from noteHistory): online matches and matches vs Claudio
 TCG.streakBonus = (kind, n) => { const b = TCG.STREAK[kind]; return !b || n < 3 ? 0 : n < 5 ? b[0] : b[1]; };
-TCG.reward = async ({ id, won, cpu, level, forfeit }) => {
+// a finished match stays on this device's "not paid yet" list until its BP is saved; TCG.retryRewards pays any left over
+TCG.pendingKey = () => `dr-bp-pending-${TCG.uid() || 'guest'}${TCG.test() ? '-test' : ''}`;
+TCG.pending = () => { try { return JSON.parse(localStorage.getItem(TCG.pendingKey()) || '[]'); } catch { return []; } };
+TCG.setPending = list => { try { localStorage.setItem(TCG.pendingKey(), JSON.stringify(list.slice(0, 20))); } catch { /* full */ } };
+TCG.unpend = id => TCG.setPending(TCG.pending().filter(r => r.id !== id));
+TCG.reward = async (match) => {
+	const { id, won, cpu, level, forfeit, retry } = match;
+	if (!retry && typeof localStorage !== 'undefined' && !TCG.pending().some(r => r.id === id))
+		TCG.setPending([{ id, won, cpu, level: level || null, forfeit: !!forfeit, at: Date.now() }, ...TCG.pending()]);
 	if (!TCG.st) await TCG.load();
+	if (!TCG.st) return 0; // couldn't load the collection: it stays pending and is paid when it loads
 	const st = TCG.st;
-	if (st.awarded.includes(id)) return 0;
+	if (st.awarded.includes(id)) { TCG.unpend(id); return 0; }
 	const today = tcgToday();
 	let bp = 0, why = [], cpuSet = null;
 	const led = {}; // where BP came from, for the admin's Cards page
@@ -125,7 +155,7 @@ TCG.reward = async ({ id, won, cpu, level, forfeit }) => {
 	const open = cpu && st.cpuOpen && st.cpuOpen.id === id ? { cpuOpen: null } : {};
 	// lost a match you forfeited in: no Battle Points (not even today's first-match bonus), and the streak ends
 	if (forfeit && !won) {
-		TCG.apply({ set: { streak, awarded: [id, ...st.awarded].slice(0, 100), ...open } }, '🃏 No Battle Points for a forfeited match.');
+		if (await TCG.apply({ set: { streak, awarded: [id, ...st.awarded].slice(0, 100), ...open } }, '🃏 No Battle Points for a forfeited match.')) TCG.unpend(id);
 		return 0;
 	}
 	const extra = won ? TCG.streakBonus(kind, run) : 0;
@@ -143,14 +173,32 @@ TCG.reward = async ({ id, won, cpu, level, forfeit }) => {
 	const bonus = st.bonusDay !== today;
 	if (bonus) { bp += TCG.DAILY_BONUS; why.push('first match today'); led.earnBonus = TCG.DAILY_BONUS; }
 	if (led.freeBank) TCG.freeTopUp();
-	TCG.apply({ inc: { bp, ...led }, set: { streak, ...open, awarded: [id, ...st.awarded].slice(0, 100), ...(bonus ? { bonusDay: today } : {}), ...(cpuSet || {}) } },
-		bp ? `🃏 +${bp} Battle Points (${why.join(' + ')})` : null);
-	return bp;
+	const saved = await TCG.apply({ why: `${retry ? 'Paid late: ' : ''}${why.join(' + ')}`, inc: { bp, ...led }, set: { streak, ...open, awarded: [id, ...st.awarded].slice(0, 100), ...(bonus ? { bonusDay: today } : {}), ...(cpuSet || {}) } },
+		bp ? `🃏 +${bp} Battle Points (${retry ? 'a match from earlier: ' : ''}${why.join(' + ')})` : null);
+	if (saved) TCG.unpend(id);
+	else TCG.st.awarded = TCG.st.awarded.filter(x => x !== id); // not saved: it can be paid on the next try
+	return saved ? bp : 0;
 };
+// pay finished matches whose BP never got saved (connection dropped at the end, tab closed...): from the saved data, not this tab's copy
+TCG.retryRewards = async () => {
+	if (TCG.retrying || !TCG.st || typeof localStorage === 'undefined') return;
+	const old = Date.now() - 14 * 864e5, list = TCG.pending().filter(r => r.at > old);
+	TCG.setPending(list);
+	if (!list.length) return;
+	TCG.retrying = true;
+	try {
+		const d = await TCG.db.load();
+		if (d) TCG.st = { ...TCG.fresh(), ...d };
+		for (const r of list.slice().reverse()) await TCG.reward({ ...r, retry: true });
+	} catch (e) { console.warn('tcg retry', e.code || e); }
+	finally { TCG.retrying = false; }
+};
+if (typeof window !== 'undefined') window.addEventListener('online', () => { if (TCG.st) TCG.retryRewards(); });
 // a match vs Claudio began: if the last one was left unfinished, that level's streak ends (no quitting to save it)
 TCG.matchStarted = async (id, level) => {
 	if (TCG.test && TCG.test()) return;
 	if (!TCG.st) await TCG.load();
+	if (!TCG.st) return;
 	const st = TCG.st, was = st.cpuOpen;
 	if (was && was.id === id) return; // the same match, picked up after a refresh
 	const set = { cpuOpen: { id, level } };
@@ -497,9 +545,10 @@ TCG.adminHTML = (data, nameOf) => {
 		<div class="note">Earned ${n(g.earned)} BP · spent ${n(g.spent)} BP on packs (${pct(g.spent, g.earned)} of what came in).</div>
 		${tip.length ? `<h4>Balance</h4>${tip.map(t => `<div class="note">• ${e(t)}</div>`).join('')}` : ''}
 		<h4>Players</h4>
-		<table class="gtable atable"><thead><tr><th>Player</th><th>BP</th><th>Packs</th><th class="ahide">Cards</th><th>Value</th><th class="ahide">Earned / spent</th><th class="ahide">Best pull</th></tr></thead><tbody>
+		<table class="gtable atable"><thead><tr><th>Player</th><th>BP</th><th>Packs</th><th class="ahide">Cards</th><th>Value</th><th class="ahide">Earned / spent</th><th class="ahide">Best pull</th><th></th></tr></thead><tbody>
 		${rows.map(r => `<tr><td><b>${e(nameOf(r.name, r.uid))}</b></td><td>${n(r.st.bp)}</td><td>${n(r.st.opened)}</td><td class="ahide">${n(r.unique)} <span class="note">(${n(r.total)})</span></td><td>${n(r.value)}</td>
-			<td class="ahide">${n(r.earned)} / ${n(r.spent)}</td><td class="ahide">${r.best ? `${e(r.best.n)} <span class="note">${e(r.best.r)}</span>` : '–'}</td></tr>`).join('') || '<tr><td colspan="7" class="note">Nobody has started collecting yet.</td></tr>'}</tbody></table>
+			<td class="ahide">${n(r.earned)} / ${n(r.spent)}</td><td class="ahide">${r.best ? `${e(r.best.n)} <span class="note">${e(r.best.r)}</span>` : '–'}</td>
+			<td><button class="chip" data-agift="${e(r.uid)}" data-aname="${e(nameOf(r.name, r.uid))}" title="Add Battle Points to their collection">🎁 Give BP</button></td></tr>`).join('') || '<tr><td colspan="8" class="note">Nobody has started collecting yet.</td></tr>'}</tbody></table>
 		${empty ? `<div class="note">${empty} member${empty === 1 ? " hasn't" : "s haven't"} opened the cards yet.</div>` : ''}
 		${denied ? `<div class="note">Couldn't read ${denied} collection${denied === 1 ? '' : 's'} (database rules).</div>` : ''}
 		${best.length ? `<h4>Top pulls</h4><div class="tcgadmbest">${best.map(({ r, c }) => `<figure><img src="${e(c.img)}" alt="${e(c.n)}" loading="lazy"><figcaption>${e(c.n)}<br><span class="note">${e(nameOf(r.name, r.uid))} · ${TCG.sellValue(c)} BP</span></figcaption></figure>`).join('')}</div>` : ''}
@@ -536,6 +585,8 @@ TCG.unpin = card => {
 TCG.view = { tab: 'packs', set: null, q: '' };
 TCG.open = async (tab) => {
 	if (!TCG.st) await TCG.load();
+	if (!TCG.st) return; // couldn't load (it said so)
+	if (TCG.claimGifts) TCG.claimGifts(); // BP the admin sent since the site loaded
 	// the starter gift went up from 300 to 500: top up anyone who got the old one
 	if (TCG.st.starter && !TCG.st.starter2 && !TCG.test()) TCG.apply({ inc: { bp: TCG.STARTER - 600, earnGift: TCG.STARTER - 600 }, set: { starter2: true } }, `🎁 Packs got cheaper and battles pay more! Here are ${TCG.STARTER - 600} extra BP.`); // the very first starter was 300 (600 today)
 	if (!TCG.st.starter && !TCG.test()) TCG.apply({ inc: { bp: TCG.STARTER, earnGift: TCG.STARTER }, set: { starter: true, starter2: true } }, `🎉 Welcome to the card collection! Here are ${TCG.STARTER} BP to get you started.`);
@@ -949,10 +1000,11 @@ TCG.groupHTML = (people, names, me) => {
 		<div class="note">Win matches for Battle Points, then open packs of any set from the 🃏 button.</div>`;
 };
 
+TCG.startRest = () => { if (TCG.startedRest) return; TCG.startedRest = true; TCG.startTrades(); TCG.summarySoon(); TCG.refresh(); };
 TCG.start = () => {
 	if (TCG.started || typeof document === 'undefined') return;
 	TCG.started = true;
-	TCG.load().then(() => { TCG.startTrades(); TCG.summarySoon(); TCG.refresh(); });
+	TCG.load().then(st => { if (st) TCG.startRest(); }); // (if this load fails, the retry in TCG.load starts them)
 };
 
 // ---------- looks ----------

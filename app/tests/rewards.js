@@ -193,6 +193,40 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			`back pay adds up finished sets, every 100 cards, hearts, Claudio and friend matches, and the gift (${JSON.stringify(r.back)})`);
 		ok(r.paid.flag && r.paid.bp >= 1000 && r.paid.packs >= 10 && r.paid.modal && r.paidOnce, `back pay is paid once, with the welcome screen (${JSON.stringify(r.paid)})`);
 		ok(r.bar && r.boxBtn && r.craftBtn, 'the Packs tab shows the check-in days and the set of the week; the Open window has the booster box; a missing card can be crafted');
+		// ---------- BP that didn't save is paid later; a failed load never replaces a collection; BP history; gifts ----------
+		const safe = await page.evaluate(async () => {
+			const out = {}, realWrite = TCG.db.write;
+			if (!TCG.st) await TCG.load();
+			const bp0 = TCG.st.bp;
+			TCG.db.write = async () => { throw { code: 'unavailable' }; };
+			out.first = await TCG.reward({ id: 'cpu-lost1', won: true, cpu: true, level: 'easy', forfeit: false });
+			out.pending = TCG.pending().map(r => r.id);
+			out.notAwarded = !TCG.st.awarded.includes('cpu-lost1');
+			TCG.db.write = realWrite;
+			TCG.st.bp = bp0; TCG.st.bpLog = []; // (what the saved data still says: the failed save never happened)
+			const realLoad = TCG.db.load, saved = { ...TCG.st };
+			TCG.db.load = async () => saved;
+			await TCG.retryRewards();
+			TCG.db.load = realLoad;
+			out.paid = TCG.st.bp - bp0; out.pendingAfter = TCG.pending().length; out.log = TCG.st.bpLog[0];
+			out.again = await TCG.reward({ id: 'cpu-lost1', won: true, cpu: true, level: 'easy', forfeit: false }); // already paid: never twice
+			// a load that keeps failing: no new empty collection is saved over the real one
+			const keep = { st: TCG.st, loading: TCG.loading, uid: TCG.uid, ref: TCG.db.ref }, realLoad2 = TCG.db.load;
+			let wrote = false;
+			TCG.st = null; TCG.loading = null; TCG.uid = () => 'u1';
+			TCG.db.load = async () => { throw { code: 'unavailable' }; };
+			TCG.db.ref = () => ({ set: async () => { wrote = true; }, update: async () => { wrote = true; }, get: async () => { throw { code: 'unavailable' }; }, onSnapshot: () => () => {} });
+			out.failed = await TCG.load();
+			out.wrote = wrote; out.stAfter = TCG.st;
+			Object.assign(TCG, { st: keep.st, loading: keep.loading, uid: keep.uid }); TCG.db.ref = keep.ref; TCG.db.load = realLoad2;
+			// the BP history on the Packs tab
+			out.logHTML = /BP history/.test(TCG.bpLogHTML()) && /\+[\d,]+/.test(TCG.bpLogHTML());
+			return out;
+		});
+		ok(safe.first === 0 && safe.pending.includes('cpu-lost1') && safe.notAwarded, `a win whose BP didn't save stays "not paid yet" (${JSON.stringify({ first: safe.first, pending: safe.pending })})`);
+		ok(safe.paid >= 100 && !safe.pendingAfter && safe.again === 0 && /Paid late: win vs Claudio/.test(safe.log && safe.log.w), `it's paid on the next try, once, and shows in the BP history (${JSON.stringify({ paid: safe.paid, log: safe.log })})`);
+		ok(safe.failed === null && !safe.wrote && !safe.stAfter, 'a collection that fails to load is never replaced by an empty one');
+		ok(safe.logHTML, 'the Packs tab has a BP history');
 		ok(!errors.length, 'no page errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
 	} catch (e) { ok(false, 'crashed: ' + e.message); }
 	await browser.close(); server.close();

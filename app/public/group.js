@@ -592,6 +592,15 @@ GROUP.drawAdmin = box => {
 		act(async () => { await db.doc(`players/${m.uid}`).delete().catch(() => {}); await db.doc(`rooms/${m.uid}`).delete().catch(() => {}); await db.doc(`members/${m.uid}`).delete(); }, `${m.name} was removed.`);
 	});
 	box.querySelectorAll('[data-aresult]').forEach(b => b.onclick = () => { if (confirm('Delete this match result from everyone\'s records?')) act(() => db.doc(`results/${b.dataset.aresult}`).delete(), 'Result deleted.'); });
+	// Cards → Give BP: leaves a gift their site pays out next time it loads (or right away if they're on)
+	box.querySelectorAll('[data-agift]').forEach(b => b.onclick = () => {
+		const name = b.dataset.aname, bp = Math.round(Number(prompt(`How many Battle Points to give ${name}?`, '100')));
+		if (!bp || bp < 1 || bp > 100000) { if (bp) toast('Give between 1 and 100,000 BP.'); return; }
+		const note = (prompt(`A note ${name} will see with it (optional):`, '') || '').trim().slice(0, 120);
+		if (!confirm(`Give ${name} ${bp.toLocaleString()} BP?`)) return;
+		act(() => db.collection(`members/${b.dataset.agift}/gifts`).add({ bp, note, at: Date.now(), by: String((ACCOUNT.profile && ACCOUNT.profile.name) || 'the admin').slice(0, 40) }),
+			`🎁 Sent. ${name} gets ${bp.toLocaleString()} BP the next time the site loads for them.`);
+	});
 	box.querySelectorAll('[data-aroom]').forEach(b => b.onclick = () => act(() => db.doc(`rooms/${b.dataset.aroom}`).delete(), 'Room closed.'));
 	if (q('#aInviteSave')) {
 		const save = () => { const c = q('#aInvite').value.trim();
