@@ -514,7 +514,7 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 			${packs.map((p, k) => `<h3 class="tcgsumh">Pack ${k + 1}</h3><div class="tcgsumgrid many">${p.filter(c => !c.energy).map((c, q) => cardHTML(c, Math.min(0.3 + k * 0.05 + q * 0.02, 1))).join('')}</div>`).join('')}`;
 		const freeNow = TCG.freeLeft(), cost = q => TCG.packCost(set.id, q, true).cost, one = TCG.packCost(set.id, 1, false).cost;
 		const pityN = packs.flat().filter(c => c.pity).length;
-		const boxAgain = got.box, manyCost = boxAgain ? TCG.BOX.price : cost(packs.length);
+		const boxAgain = got.box, manyCost = boxAgain ? TCG.boxPriceOf(set.id) : cost(packs.length);
 		const canMany = many && (TCG.test() || st.bp >= manyCost);
 		stage.innerHTML = `<div class="tcgsum"><h2>${tcgEsc(set.name)}${many ? ` · ${packs.length} packs` : ''}</h2>
 			<div class="note">${hitsN ? `${hitsN} hit${hitsN > 1 ? 's' : ''} (ex, V and rarer) · ` : ''}${newN} new for your binder${pityN ? ` (${pityN} guaranteed)` : ''}${got.cost ? ` · spent ${got.cost} BP` : ''} · ${TCG.progress(set)}/${set.cards} of this set${many ? ` · ${st.bp} BP left` : ''}</div>

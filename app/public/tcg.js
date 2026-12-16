@@ -395,6 +395,13 @@ TCG.freeLeft = () => TCG.freeCount() > 0;
 // ---------- prices: the set of the week and the booster box ----------
 TCG.WEEK_PRICE = 60; TCG.WEEK_MAX = 20;          // the set of the week: its first 20 packs each week cost 60
 TCG.BOX = { packs: 36, price: 2880 };            // a booster box: 36 packs of one set (80 BP each)
+// smaller packs cost less: under 8 cards, 10 BP a card (POP 2 cards → 20 BP; Celebrations, Detective Pikachu 4 → 40;
+// Dragon Vault and Japanese packs 5 → 50; 30th Celebration 6 → 60). Their booster box and set-of-the-week price scale the same way.
+TCG.packSize = set => set && set.slots ? set.slots.reduce((n, s) => n + s[0], 0) + (set.energy ? 1 : 0) : 10;
+TCG.r5 = x => Math.max(5, Math.round(x / 5) * 5);
+TCG.priceOf = setId => { const k = TCG.packSize((TCG.sets || []).find(x => x.id === setId)); return k >= 8 ? TCG.PACK_PRICE : TCG.r5(TCG.PACK_PRICE * k / 10); };
+TCG.weekPriceOf = setId => TCG.r5(TCG.priceOf(setId) * TCG.WEEK_PRICE / TCG.PACK_PRICE);
+TCG.boxPriceOf = setId => TCG.r5(TCG.priceOf(setId) * TCG.BOX.price / TCG.PACK_PRICE);
 TCG.weekKey = (d = new Date()) => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day); const y = t.getUTCFullYear(); return `${y}-w${Math.ceil(((t - Date.UTC(y, 0, 1)) / 864e5 + 1) / 7)}`; };
 TCG.weekSet = () => {
 	if (typeof window !== 'undefined' && window.ATWF_NO_WEEK) return null; // (tests)
@@ -408,7 +415,7 @@ TCG.weekLeft = setId => { const ws = TCG.weekSet(); if (!ws || ws.id !== setId) 
 TCG.packCost = (setId, n, useFree) => {
 	if (TCG.test()) return { freeN: n, weekN: 0, cost: 0 };
 	const freeN = useFree ? Math.min(TCG.freeCount(), n) : 0, weekN = Math.min(TCG.weekLeft(setId), n - freeN);
-	return { freeN, weekN, cost: weekN * TCG.WEEK_PRICE + (n - freeN - weekN) * TCG.PACK_PRICE };
+	return { freeN, weekN, cost: weekN * TCG.weekPriceOf(setId) + (n - freeN - weekN) * TCG.priceOf(setId) };
 };
 TCG.PICK_MAX = 10; // the how-many window goes up to 10; more than that is what the booster box is for
 TCG.maxPacks = (free, setId) => {
@@ -422,9 +429,9 @@ TCG.buyMany = async (setId, n = 1, free = false, opts = {}) => {
 	if (opts.box) free = false;
 	const bank = test ? n : free ? TCG.freeCount() : 0;
 	if (!test && free && bank <= 0) { toast('No free packs saved right now: you get more every day.'); return null; }
-	const pc = opts.box ? { freeN: test ? n : 0, weekN: 0, cost: test ? 0 : TCG.BOX.price } : TCG.packCost(setId, n, free);
+	const pc = opts.box ? { freeN: test ? n : 0, weekN: 0, cost: test ? 0 : TCG.boxPriceOf(setId) } : TCG.packCost(setId, n, free);
 	const freeN = pc.freeN, cost = pc.cost;
-	if (st.bp < cost) { toast(opts.box ? `A booster box costs ${TCG.BOX.price} BP; you have ${st.bp}.` : n > 1 ? `${n} packs cost ${cost} BP; you have ${st.bp}.` : `A pack costs ${TCG.PACK_PRICE} BP. Win matches to earn more.`); return null; }
+	if (st.bp < cost) { toast(opts.box ? `A booster box costs ${TCG.boxPriceOf(setId)} BP; you have ${st.bp}.` : n > 1 ? `${n} packs cost ${cost} BP; you have ${st.bp}.` : `A pack costs ${TCG.priceOf(setId)} BP. Win matches to earn more.`); return null; }
 	const sets = await TCG.loadSets(), set = sets.find(s => s.id === setId);
 	const cards = await TCG.loadSet(setId), energy = await TCG.energyFor(set);
 	const packs = [], add = {};
@@ -653,10 +660,10 @@ TCG.packsHTML = () => {
 	for (const s of sets) { let g = bySeries.find(x => x.series === s.series); if (!g) bySeries.push(g = { series: s.series, sets: [] }); g.sets.push(s); }
 	const ws = TCG.weekSet(), wl = ws ? TCG.weekLeft(ws.id) : 0;
 	return `${TCG.rewardsBar ? TCG.rewardsBar() : ''}
-		${ws ? `<div class="tcgweek">⭐ <b>Set of the week: ${tcgEsc(ws.name)}</b> <span class="note">${wl ? `${wl} pack${wl > 1 ? 's' : ''} left at ${TCG.WEEK_PRICE} BP this week` : 'all cheap packs used this week'}</span>${wl || free ? `<button class="primary" data-buy="${ws.id}">Open</button>` : ''}</div>` : ''}
+		${ws ? `<div class="tcgweek">⭐ <b>Set of the week: ${tcgEsc(ws.name)}</b> <span class="note">${wl ? `${wl} pack${wl > 1 ? 's' : ''} left at ${TCG.weekPriceOf(ws.id)} BP this week` : 'all cheap packs used this week'}</span>${wl || free ? `<button class="primary" data-buy="${ws.id}">Open</button>` : ''}</div>` : ''}
 		<input id="tcgSearch" class="tcgsearch" placeholder="Search sets (e.g. Base, Evolving Skies, Scarlet)" value="${tcgEsc(v.q)}">
 		${bySeries.map(g => `<h3 class="tcgseries">${tcgEsc(g.series)}</h3><div class="tcgsets">${g.sets.map(s => {
-			const own = TCG.progress(s), pct = Math.floor(own / s.cards * 100), pity = (st.pity || {})[s.id] || { n: 0 }, toNew = TCG.PITY_NEW - (pity.n % TCG.PITY_NEW), price = TCG.weekLeft(s.id) ? TCG.WEEK_PRICE : TCG.PACK_PRICE;
+			const own = TCG.progress(s), pct = Math.floor(own / s.cards * 100), pity = (st.pity || {})[s.id] || { n: 0 }, toNew = TCG.PITY_NEW - (pity.n % TCG.PITY_NEW), price = TCG.weekLeft(s.id) ? TCG.weekPriceOf(s.id) : TCG.priceOf(s.id);
 			return `<div class="tcgset">
 				<div class="tcglogo">${s.logo ? `<img src="${tcgEsc(s.logo)}" alt="" loading="lazy" onerror="this.replaceWith(document.createTextNode(''))">` : ''}</div>
 				<div class="tcgsetname"><b>${ws && ws.id === s.id ? '⭐ ' : ''}${tcgEsc(s.name)}</b><span class="note">${s.date.slice(0, 4)} · ${TCG.packSize(s)} cards a pack · ${own}/${s.cards} (${pct}%)${own && own < s.cards ? ` · new card guaranteed in ${toNew} pack${toNew > 1 ? 's' : ''}` : ''}</span></div>
@@ -738,8 +745,8 @@ TCG.openPack = (setId, free) => TCG.openPacks(setId, 1, free);
 // how many packs? (the Open button on each set)
 TCG.chooseCount = setId => {
 	const set = TCG.sets.find(s => s.id === setId), test = TCG.test(), bank = TCG.freeCount(), freeNow = bank > 0, max = TCG.maxPacks(true, setId);
-	const canBox = test || TCG.st.bp >= TCG.BOX.price;
-	if (max < 1) { toast(`A pack costs ${TCG.PACK_PRICE} BP. Win matches to earn more.`); return; }
+	const canBox = test || TCG.st.bp >= TCG.boxPriceOf(setId);
+	if (max < 1) { toast(`A pack costs ${TCG.priceOf(setId)} BP. Win matches to earn more.`); return; }
 	if (max === 1 && !canBox) return TCG.openPacks(setId, 1, freeNow); // nothing to choose
 	let n = Math.min(max, TCG.view.lastCount || 1);
 	const z = document.createElement('div');
@@ -749,12 +756,12 @@ TCG.chooseCount = setId => {
 		const pc = TCG.packCost(setId, n, true), useFree = test ? n : pc.freeN, cost = pc.cost, weekLeft = TCG.weekLeft(setId);
 		z.innerHTML = `<div class="tcgcountin" role="dialog" aria-label="How many packs">
 			<h3>${tcgEsc(set.name)}</h3>
-			<div class="note">How many packs? ${test ? 'Test packs are free.' : `You have ${TCG.st.bp} BP · ${TCG.PACK_PRICE} BP a pack${weekLeft ? ` (⭐ set of the week: ${weekLeft} more at ${TCG.WEEK_PRICE})` : ''}${freeNow ? ` · your ${bank} saved free pack${bank > 1 ? 's come' : ' comes'} first` : ''}.`}</div>
+			<div class="note">How many packs? ${test ? 'Test packs are free.' : `You have ${TCG.st.bp} BP · ${TCG.priceOf(setId)} BP a pack${weekLeft ? ` (⭐ set of the week: ${weekLeft} more at ${TCG.weekPriceOf(setId)})` : ''}${freeNow ? ` · your ${bank} saved free pack${bank > 1 ? 's come' : ' comes'} first` : ''}.`}</div>
 			<div class="tcgstep"><button id="cMinus" aria-label="One less" ${n <= 1 ? 'disabled' : ''}>−</button><input id="cN" type="number" min="1" max="${max}" value="${n}" aria-label="Number of packs"><button id="cPlus" aria-label="One more" ${n >= max ? 'disabled' : ''}>+</button></div>
 			<div class="tcgchips">${[1, 5, 10, max].filter((v, i, a) => v <= max && a.indexOf(v) === i).map(v => `<button class="chip ${v === n ? 'on' : ''}" data-cn="${v}">${v === max && ![1, 5, 10].includes(v) ? `Max (${v})` : v}</button>`).join('')}</div>
 			<div class="tcgcost">${n} pack${n > 1 ? 's' : ''} · <b>${test ? 'free (test)' : cost ? `${useFree ? `${useFree} free + ` : ''}${cost} BP` : 'free'}</b>${!test && cost ? ` <span class="note">(${TCG.st.bp - cost} BP left)</span>` : ''}</div>
 			<div class="tcgzoombtns"><button class="primary" id="cGo">Open ${n} pack${n > 1 ? 's' : ''}</button><button id="cCancel">Cancel</button></div>
-			<div class="tcgboxrow"><button id="cBox" ${canBox ? '' : 'disabled'}>📦 Booster box · ${TCG.BOX.packs} packs · ${test ? 'free (test)' : `${TCG.BOX.price.toLocaleString()} BP`}</button><span class="note">${TCG.BOX.price / TCG.BOX.packs} BP a pack instead of ${TCG.PACK_PRICE}${canBox ? '' : ` · you have ${TCG.st.bp}`}</span></div></div>`;
+			<div class="tcgboxrow"><button id="cBox" ${canBox ? '' : 'disabled'}>📦 Booster box · ${TCG.BOX.packs} packs · ${test ? 'free (test)' : `${TCG.boxPriceOf(setId).toLocaleString()} BP`}</button><span class="note">${TCG.boxPriceOf(setId) / TCG.BOX.packs} BP a pack instead of ${TCG.priceOf(setId)}${canBox ? '' : ` · you have ${TCG.st.bp}`}</span></div></div>`;
 		const set_ = v => { n = Math.max(1, Math.min(max, Math.floor(Number(v)) || 1)); draw(); };
 		z.querySelector('#cMinus').onclick = () => set_(n - 1);
 		z.querySelector('#cPlus').onclick = () => set_(n + 1);
