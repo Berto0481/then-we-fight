@@ -23,6 +23,8 @@ TIER = {
 	'MEGA_ATTACK_RARE': '2', 'Black White Rare': '2', 'Futuristic Rare': '2',
 	'Rare Secret': '3', 'Rare Rainbow': '3', 'Special Illustration Rare': '3', 'Hyper Rare': '3', 'Mega Hyper Rare': '3',
 	'Rare Holo Star': '3',  # the EX era's gold stars: each set's top chase, rarer than its secret rares
+	# Japanese rarities (sets added ahead of their English release, from tcg-data/jp/)
+	'Art Rare': '2', 'Super Rare': '2', 'Special Art Rare': '3', 'Mega Ultra Rare': '3',
 }
 # a rarity whose tier depends on the set (Dec 2026 rarity check)
 TIER_SET = {('neo3', 'Rare Shining'): '3', ('neo4', 'Rare Shining'): '3'}  # Neo's Shining Pokémon: about 1 in 70 packs, the set's secret chase
@@ -53,7 +55,8 @@ MAIN = {'Common': 'C', None: 'C', 'Uncommon': 'U', 'Rare': 'R', 'Rare Holo': 'H'
 	'Rare Ultra': 'UR', 'Ultra Rare': 'UR', 'Rare Holo VMAX': 'UR', 'Holo Rare VMAX': 'UR', 'Rare Holo VSTAR': 'UR', 'Holo Rare VSTAR': 'UR',
 	'Illustration Rare': 'IR', 'Special Illustration Rare': 'SIR', 'Hyper Rare': 'HR', 'Mega Hyper Rare': 'HR', 'Black White Rare': 'HR',
 	'MEGA_ATTACK_RARE': 'MAR', 'ACE SPEC Rare': 'ACE', 'Radiant Rare': 'RAD', 'Shiny Rare': 'SH', 'Shiny Ultra Rare': 'SHU',
-	'Pikachu Rare': 'PIKA', 'Futuristic Rare': 'FUT', 'Classic Collection': 'CC', 'Rare Shiny': 'SH'}
+	'Pikachu Rare': 'PIKA', 'Futuristic Rare': 'FUT', 'Classic Collection': 'CC', 'Rare Shiny': 'SH',
+	'Art Rare': 'IR', 'Super Rare': 'UR', 'Special Art Rare': 'SIR', 'Mega Ultra Rare': 'HR'}  # (Japanese: AR, SR, SAR, MUR)
 def slot_class(c, sub, era):
 	r = c.get('rarity')
 	if c['id'] in RGB_MEW: return 'RGB'
@@ -119,6 +122,11 @@ def sv_rev2(sid, series, date, classes):
 	if date < '2024/11/01': return P(REV, {'IR': N(13), 'SIR': N(86), 'HR': N(139)}, classes)  # Temporal Forces to Stellar Crown
 	return P(REV, {'IR': N(12), 'SIR': N(90), 'HR': N(170)}, classes)  # Surging Sparks onward (1 in 87-94, gold 1 in 149-189)
 def recipe(sid, e, classes, series='', date=''):
+	if sid in JP:  # a Japanese pack: 5 cards, no Energy. Art Rares and SARs come in the 4th card, the rest in the rare slot.
+		# Per 30-pack box (community counts for Japanese Mega Evolution sets, Samurai Sword Tokyo's Storm Emeralda guide):
+		# about 6 RR, 4-5 AR, 2-3 SR, a SAR every 2-3 boxes, the MUR every 50-100 boxes.
+		return [[2, {'C': 1}, 0], [1, {'U': 1}, 0], [1, P({'C': 60, 'U': 30, 'R': 10}, {'IR': N(6.7), 'SIR': N(75)}, classes), 1],
+			[1, P({'R': 1}, {'X': N(5), 'UR': N(12), 'HR': N(2250)}, classes), 0]]
 	rare = rare_slot(e, sid, series, date, classes)
 	rev = P(REV, {}, classes)
 	if sid == 'me55':  # 30th Celebration: all foil; 2 commons, a common that can upgrade, a Pikachu, the rare slot (+ foil Energy)
@@ -154,7 +162,7 @@ def recipe(sid, e, classes, series='', date=''):
 	return [[4, {'C': 1}, 0], [3, {'U': 1}, 0], [1, rev1, 1], [1, sv_rev2(sid, series, date, classes), 1], [1, rare, 0]]
 
 def has_energy_slot(e, sid):
-	return e in ('wotc', 'sm', 'sv') and sid not in ('cel25', 'det1', 'dv1')
+	return e in ('wotc', 'sm', 'sv') and sid not in ('cel25', 'det1', 'dv1') and sid not in JP
 
 sets = json.load(open(os.path.join(SRC, 'sets', 'en.json'), encoding='utf-8'))
 byid = {s['id']: s for s in sets}
@@ -167,6 +175,15 @@ for s in sets:
 	for c in json.load(open(path, encoding='utf-8')):
 		if c.get('rarity') == 'Promo': continue
 		pool.setdefault(parent, []).append((c, s['id'] if s['id'] != parent else None))
+
+# Japanese sets, ahead of their English release (tcg-data/jp/<id>.json: the set and its cards, images from the same
+# server as the rest). When the English set comes out it replaces the Japanese one and players' cards move over to it.
+JP = {}
+_jp = os.path.join(os.path.dirname(__file__), 'jp')
+for f in sorted(os.listdir(_jp)) if os.path.isdir(_jp) else []:
+	d = json.load(open(os.path.join(_jp, f), encoding='utf-8'))
+	JP[d['set']['id']] = d['set']; byid[d['set']['id']] = d['set']
+	pool[d['set']['id']] = [(c, None) for c in d['cards']]
 
 def is_basic_energy(c):
 	return c['supertype'] == 'Energy' and 'Basic' in (c.get('subtypes') or []) and c.get('rarity') in (None, 'Common')
@@ -232,7 +249,7 @@ for sid, cards in pool.items():
 	classes = {}
 	for r in rows: classes[r['s']] = classes.get(r['s'], 0) + 1
 	entry = {'id': sid, 'name': s['name'], 'series': s['series'], 'date': s['releaseDate'], 'cards': len(rows),
-		'logo': s['images'].get('logo'), 'symbol': s['images'].get('symbol'), 'tiers': {}, 'classes': classes}
+		'logo': s['images'].get('logo'), 'symbol': s['images'].get('symbol'), 'tiers': {}, 'classes': classes, **({'lang': s['lang']} if s.get('lang') else {})}
 	if sid in ('sve', 'mee', 'sme', 'swshe'): entry['shop'] = False  # only come as the Energy in packs
 	else:
 		entry['slots'] = recipe(sid, e, classes, s['series'], s['releaseDate'])

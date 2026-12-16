@@ -1,0 +1,1269 @@
+{
+ "set": {
+  "id": "m7ja",
+  "name": "Aura Seeker (Japanese)",
+  "series": "Mega Evolution",
+  "releaseDate": "2026/11/27",
+  "lang": "ja",
+  "images": {
+   "logo": "https://images.scrydex.com/pokemon/m7_ja-logo/logo",
+   "symbol": "https://images.scrydex.com/pokemon/m7_ja-symbol/symbol"
+  }
+ },
+ "cards": [
+  {
+   "id": "m7ja-1",
+   "name": "Bellsprout",
+   "number": "1",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-1/small"
+   }
+  },
+  {
+   "id": "m7ja-2",
+   "name": "Weepinbell",
+   "number": "2",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-2/small"
+   }
+  },
+  {
+   "id": "m7ja-3",
+   "name": "Victreebel",
+   "number": "3",
+   "rarity": "Uncommon",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-3/small"
+   }
+  },
+  {
+   "id": "m7ja-4",
+   "name": "Yanma",
+   "number": "4",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-4/small"
+   }
+  },
+  {
+   "id": "m7ja-5",
+   "name": "Yanmega",
+   "number": "5",
+   "rarity": "Uncommon",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-5/small"
+   }
+  },
+  {
+   "id": "m7ja-6",
+   "name": "Treecko",
+   "number": "6",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-6/small"
+   }
+  },
+  {
+   "id": "m7ja-7",
+   "name": "Grovyle",
+   "number": "7",
+   "rarity": "Uncommon",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-7/small"
+   }
+  },
+  {
+   "id": "m7ja-8",
+   "name": "Sceptile ex",
+   "number": "8",
+   "rarity": "Double Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-8/small"
+   }
+  },
+  {
+   "id": "m7ja-9",
+   "name": "Karrablast",
+   "number": "9",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-9/small"
+   }
+  },
+  {
+   "id": "m7ja-10",
+   "name": "Shelmet",
+   "number": "10",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-10/small"
+   }
+  },
+  {
+   "id": "m7ja-11",
+   "name": "Accelgor",
+   "number": "11",
+   "rarity": "Uncommon",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-11/small"
+   }
+  },
+  {
+   "id": "m7ja-12",
+   "name": "Vulpix",
+   "number": "12",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-12/small"
+   }
+  },
+  {
+   "id": "m7ja-13",
+   "name": "Ninetales",
+   "number": "13",
+   "rarity": "Uncommon",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-13/small"
+   }
+  },
+  {
+   "id": "m7ja-14",
+   "name": "Squirtle",
+   "number": "14",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-14/small"
+   }
+  },
+  {
+   "id": "m7ja-15",
+   "name": "Wartortle",
+   "number": "15",
+   "rarity": "Uncommon",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-15/small"
+   }
+  },
+  {
+   "id": "m7ja-16",
+   "name": "Blastoise",
+   "number": "16",
+   "rarity": "Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-16/small"
+   }
+  },
+  {
+   "id": "m7ja-17",
+   "name": "Wooper",
+   "number": "17",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-17/small"
+   }
+  },
+  {
+   "id": "m7ja-18",
+   "name": "Quagsire",
+   "number": "18",
+   "rarity": "Uncommon",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-18/small"
+   }
+  },
+  {
+   "id": "m7ja-19",
+   "name": "Buizel",
+   "number": "19",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-19/small"
+   }
+  },
+  {
+   "id": "m7ja-20",
+   "name": "Floatzel ex",
+   "number": "20",
+   "rarity": "Double Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-20/small"
+   }
+  },
+  {
+   "id": "m7ja-21",
+   "name": "Cryogonal",
+   "number": "21",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-21/small"
+   }
+  },
+  {
+   "id": "m7ja-22",
+   "name": "Oricorio",
+   "number": "22",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-22/small"
+   }
+  },
+  {
+   "id": "m7ja-23",
+   "name": "Pawmi",
+   "number": "23",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-23/small"
+   }
+  },
+  {
+   "id": "m7ja-24",
+   "name": "Pawmo",
+   "number": "24",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-24/small"
+   }
+  },
+  {
+   "id": "m7ja-25",
+   "name": "Pawmot",
+   "number": "25",
+   "rarity": "Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-25/small"
+   }
+  },
+  {
+   "id": "m7ja-26",
+   "name": "Natu",
+   "number": "26",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-26/small"
+   }
+  },
+  {
+   "id": "m7ja-27",
+   "name": "Xatu",
+   "number": "27",
+   "rarity": "Uncommon",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-27/small"
+   }
+  },
+  {
+   "id": "m7ja-28",
+   "name": "Meditite",
+   "number": "28",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-28/small"
+   }
+  },
+  {
+   "id": "m7ja-29",
+   "name": "Medicham",
+   "number": "29",
+   "rarity": "Uncommon",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-29/small"
+   }
+  },
+  {
+   "id": "m7ja-30",
+   "name": "Mega Absol Z ex",
+   "number": "30",
+   "rarity": "Double Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-30/small"
+   }
+  },
+  {
+   "id": "m7ja-31",
+   "name": "Sigilyph ex",
+   "number": "31",
+   "rarity": "Double Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-31/small"
+   }
+  },
+  {
+   "id": "m7ja-32",
+   "name": "Meloetta",
+   "number": "32",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-32/small"
+   }
+  },
+  {
+   "id": "m7ja-33",
+   "name": "Oranguru",
+   "number": "33",
+   "rarity": "Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-33/small"
+   }
+  },
+  {
+   "id": "m7ja-34",
+   "name": "Hatenna",
+   "number": "34",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-34/small"
+   }
+  },
+  {
+   "id": "m7ja-35",
+   "name": "Hattrem",
+   "number": "35",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-35/small"
+   }
+  },
+  {
+   "id": "m7ja-36",
+   "name": "Hatterene",
+   "number": "36",
+   "rarity": "Uncommon",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-36/small"
+   }
+  },
+  {
+   "id": "m7ja-37",
+   "name": "Machop",
+   "number": "37",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-37/small"
+   }
+  },
+  {
+   "id": "m7ja-38",
+   "name": "Machoke",
+   "number": "38",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-38/small"
+   }
+  },
+  {
+   "id": "m7ja-39",
+   "name": "Machamp",
+   "number": "39",
+   "rarity": "Uncommon",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-39/small"
+   }
+  },
+  {
+   "id": "m7ja-40",
+   "name": "Hitmontop",
+   "number": "40",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-40/small"
+   }
+  },
+  {
+   "id": "m7ja-41",
+   "name": "Trapinch",
+   "number": "41",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-41/small"
+   }
+  },
+  {
+   "id": "m7ja-42",
+   "name": "Barboach",
+   "number": "42",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-42/small"
+   }
+  },
+  {
+   "id": "m7ja-43",
+   "name": "Whiscash",
+   "number": "43",
+   "rarity": "Uncommon",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-43/small"
+   }
+  },
+  {
+   "id": "m7ja-44",
+   "name": "Riolu",
+   "number": "44",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-44/small"
+   }
+  },
+  {
+   "id": "m7ja-45",
+   "name": "Throh",
+   "number": "45",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-45/small"
+   }
+  },
+  {
+   "id": "m7ja-46",
+   "name": "Hawlucha",
+   "number": "46",
+   "rarity": "Uncommon",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-46/small"
+   }
+  },
+  {
+   "id": "m7ja-47",
+   "name": "Falinks",
+   "number": "47",
+   "rarity": "Uncommon",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-47/small"
+   }
+  },
+  {
+   "id": "m7ja-48",
+   "name": "Kubfu",
+   "number": "48",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-48/small"
+   }
+  },
+  {
+   "id": "m7ja-49",
+   "name": "Single Strike Urshifu",
+   "number": "49",
+   "rarity": "Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-49/small"
+   }
+  },
+  {
+   "id": "m7ja-50",
+   "name": "Rapid Strike Urshifu",
+   "number": "50",
+   "rarity": "Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-50/small"
+   }
+  },
+  {
+   "id": "m7ja-51",
+   "name": "Inkay",
+   "number": "51",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-51/small"
+   }
+  },
+  {
+   "id": "m7ja-52",
+   "name": "Malamar",
+   "number": "52",
+   "rarity": "Uncommon",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-52/small"
+   }
+  },
+  {
+   "id": "m7ja-53",
+   "name": "Glimmet",
+   "number": "53",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-53/small"
+   }
+  },
+  {
+   "id": "m7ja-54",
+   "name": "Mega Glimmora ex",
+   "number": "54",
+   "rarity": "Double Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-54/small"
+   }
+  },
+  {
+   "id": "m7ja-55",
+   "name": "Ting-Lu",
+   "number": "55",
+   "rarity": "Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-55/small"
+   }
+  },
+  {
+   "id": "m7ja-56",
+   "name": "Mawile",
+   "number": "56",
+   "rarity": "Uncommon",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-56/small"
+   }
+  },
+  {
+   "id": "m7ja-57",
+   "name": "Mega Lucario Z ex",
+   "number": "57",
+   "rarity": "Double Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-57/small"
+   }
+  },
+  {
+   "id": "m7ja-58",
+   "name": "Escavalier",
+   "number": "58",
+   "rarity": "Uncommon",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-58/small"
+   }
+  },
+  {
+   "id": "m7ja-59",
+   "name": "Togedemaru ex",
+   "number": "59",
+   "rarity": "Double Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-59/small"
+   }
+  },
+  {
+   "id": "m7ja-60",
+   "name": "Varoom",
+   "number": "60",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-60/small"
+   }
+  },
+  {
+   "id": "m7ja-61",
+   "name": "Revavroom",
+   "number": "61",
+   "rarity": "Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-61/small"
+   }
+  },
+  {
+   "id": "m7ja-62",
+   "name": "Orthworm",
+   "number": "62",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-62/small"
+   }
+  },
+  {
+   "id": "m7ja-63",
+   "name": "Vibrava",
+   "number": "63",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-63/small"
+   }
+  },
+  {
+   "id": "m7ja-64",
+   "name": "Flygon",
+   "number": "64",
+   "rarity": "Uncommon",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-64/small"
+   }
+  },
+  {
+   "id": "m7ja-65",
+   "name": "Gible",
+   "number": "65",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-65/small"
+   }
+  },
+  {
+   "id": "m7ja-66",
+   "name": "Gabite",
+   "number": "66",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-66/small"
+   }
+  },
+  {
+   "id": "m7ja-67",
+   "name": "Mega Garchomp Z ex",
+   "number": "67",
+   "rarity": "Double Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-67/small"
+   }
+  },
+  {
+   "id": "m7ja-68",
+   "name": "Drampa",
+   "number": "68",
+   "rarity": "Uncommon",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-68/small"
+   }
+  },
+  {
+   "id": "m7ja-69",
+   "name": "Meowth",
+   "number": "69",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-69/small"
+   }
+  },
+  {
+   "id": "m7ja-70",
+   "name": "Persian",
+   "number": "70",
+   "rarity": "Uncommon",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-70/small"
+   }
+  },
+  {
+   "id": "m7ja-71",
+   "name": "Kecleon",
+   "number": "71",
+   "rarity": "Uncommon",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-71/small"
+   }
+  },
+  {
+   "id": "m7ja-72",
+   "name": "Munchlax",
+   "number": "72",
+   "rarity": "Common",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-72/small"
+   }
+  },
+  {
+   "id": "m7ja-73",
+   "name": "Regigigas",
+   "number": "73",
+   "rarity": "Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-73/small"
+   }
+  },
+  {
+   "id": "m7ja-74",
+   "name": "Bonding Sash",
+   "number": "74",
+   "rarity": "Uncommon",
+   "supertype": "Trainer",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-74/small"
+   }
+  },
+  {
+   "id": "m7ja-75",
+   "name": "Korrina's Seriousness",
+   "number": "75",
+   "rarity": "Uncommon",
+   "supertype": "Trainer",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-75/small"
+   }
+  },
+  {
+   "id": "m7ja-76",
+   "name": "Crasher Wake's Fervor",
+   "number": "76",
+   "rarity": "Uncommon",
+   "supertype": "Trainer",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-76/small"
+   }
+  },
+  {
+   "id": "m7ja-77",
+   "name": "Reporter",
+   "number": "77",
+   "rarity": "Uncommon",
+   "supertype": "Trainer",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-77/small"
+   }
+  },
+  {
+   "id": "m7ja-78",
+   "name": "Fight Arena",
+   "number": "78",
+   "rarity": "Uncommon",
+   "supertype": "Trainer",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-78/small"
+   }
+  },
+  {
+   "id": "m7ja-79",
+   "name": "Bellsprout",
+   "number": "79",
+   "rarity": "Art Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-79/small"
+   }
+  },
+  {
+   "id": "m7ja-80",
+   "name": "Ninetales",
+   "number": "80",
+   "rarity": "Art Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-80/small"
+   }
+  },
+  {
+   "id": "m7ja-81",
+   "name": "Blastoise",
+   "number": "81",
+   "rarity": "Art Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-81/small"
+   }
+  },
+  {
+   "id": "m7ja-82",
+   "name": "Buizel",
+   "number": "82",
+   "rarity": "Art Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-82/small"
+   }
+  },
+  {
+   "id": "m7ja-83",
+   "name": "Oranguru",
+   "number": "83",
+   "rarity": "Art Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-83/small"
+   }
+  },
+  {
+   "id": "m7ja-84",
+   "name": "Hatterene",
+   "number": "84",
+   "rarity": "Art Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-84/small"
+   }
+  },
+  {
+   "id": "m7ja-85",
+   "name": "Riolu",
+   "number": "85",
+   "rarity": "Art Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-85/small"
+   }
+  },
+  {
+   "id": "m7ja-86",
+   "name": "Hawlucha",
+   "number": "86",
+   "rarity": "Art Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-86/small"
+   }
+  },
+  {
+   "id": "m7ja-87",
+   "name": "Falinks",
+   "number": "87",
+   "rarity": "Art Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-87/small"
+   }
+  },
+  {
+   "id": "m7ja-88",
+   "name": "Glimmet",
+   "number": "88",
+   "rarity": "Art Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-88/small"
+   }
+  },
+  {
+   "id": "m7ja-89",
+   "name": "Persian",
+   "number": "89",
+   "rarity": "Art Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-89/small"
+   }
+  },
+  {
+   "id": "m7ja-90",
+   "name": "Regigigas",
+   "number": "90",
+   "rarity": "Art Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-90/small"
+   }
+  },
+  {
+   "id": "m7ja-91",
+   "name": "Sceptile ex",
+   "number": "91",
+   "rarity": "Super Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-91/small"
+   }
+  },
+  {
+   "id": "m7ja-92",
+   "name": "Floatzel ex",
+   "number": "92",
+   "rarity": "Super Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-92/small"
+   }
+  },
+  {
+   "id": "m7ja-93",
+   "name": "Mega Absol Z ex",
+   "number": "93",
+   "rarity": "Super Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-93/small"
+   }
+  },
+  {
+   "id": "m7ja-94",
+   "name": "Sigilyph ex",
+   "number": "94",
+   "rarity": "Super Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-94/small"
+   }
+  },
+  {
+   "id": "m7ja-95",
+   "name": "Mega Glimmora ex",
+   "number": "95",
+   "rarity": "Super Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-95/small"
+   }
+  },
+  {
+   "id": "m7ja-96",
+   "name": "Mega Lucario Z ex",
+   "number": "96",
+   "rarity": "Super Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-96/small"
+   }
+  },
+  {
+   "id": "m7ja-97",
+   "name": "Togedemaru ex",
+   "number": "97",
+   "rarity": "Super Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-97/small"
+   }
+  },
+  {
+   "id": "m7ja-98",
+   "name": "Mega Garchomp Z ex",
+   "number": "98",
+   "rarity": "Super Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-98/small"
+   }
+  },
+  {
+   "id": "m7ja-99",
+   "name": "Pokégear 3.0",
+   "number": "99",
+   "rarity": "Super Rare",
+   "supertype": "Trainer",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-99/small"
+   }
+  },
+  {
+   "id": "m7ja-100",
+   "name": "Bonding Sash",
+   "number": "100",
+   "rarity": "Super Rare",
+   "supertype": "Trainer",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-100/small"
+   }
+  },
+  {
+   "id": "m7ja-101",
+   "name": "Korrina's Seriousness",
+   "number": "101",
+   "rarity": "Super Rare",
+   "supertype": "Trainer",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-101/small"
+   }
+  },
+  {
+   "id": "m7ja-102",
+   "name": "Crasher Wake's Fervor",
+   "number": "102",
+   "rarity": "Super Rare",
+   "supertype": "Trainer",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-102/small"
+   }
+  },
+  {
+   "id": "m7ja-103",
+   "name": "Reporter",
+   "number": "103",
+   "rarity": "Super Rare",
+   "supertype": "Trainer",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-103/small"
+   }
+  },
+  {
+   "id": "m7ja-104",
+   "name": "Fight Arena",
+   "number": "104",
+   "rarity": "Super Rare",
+   "supertype": "Trainer",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-104/small"
+   }
+  },
+  {
+   "id": "m7ja-105",
+   "name": "Telepathic Psychic Energy",
+   "number": "105",
+   "rarity": "Super Rare",
+   "supertype": "Energy",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-105/small"
+   }
+  },
+  {
+   "id": "m7ja-106",
+   "name": "Shadowy Darkness Energy",
+   "number": "106",
+   "rarity": "Super Rare",
+   "supertype": "Energy",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-106/small"
+   }
+  },
+  {
+   "id": "m7ja-107",
+   "name": "Magnetic Metal Energy",
+   "number": "107",
+   "rarity": "Super Rare",
+   "supertype": "Energy",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-107/small"
+   }
+  },
+  {
+   "id": "m7ja-108",
+   "name": "Mega Absol Z ex",
+   "number": "108",
+   "rarity": "Special Art Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-108/small"
+   }
+  },
+  {
+   "id": "m7ja-109",
+   "name": "Sigilyph ex",
+   "number": "109",
+   "rarity": "Special Art Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-109/small"
+   }
+  },
+  {
+   "id": "m7ja-110",
+   "name": "Mega Lucario Z ex",
+   "number": "110",
+   "rarity": "Special Art Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-110/small"
+   }
+  },
+  {
+   "id": "m7ja-111",
+   "name": "Mega Garchomp Z ex",
+   "number": "111",
+   "rarity": "Special Art Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-111/small"
+   }
+  },
+  {
+   "id": "m7ja-112",
+   "name": "Korrina's Seriousness",
+   "number": "112",
+   "rarity": "Special Art Rare",
+   "supertype": "Trainer",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-112/small"
+   }
+  },
+  {
+   "id": "m7ja-113",
+   "name": "Crasher Wake's Fervor",
+   "number": "113",
+   "rarity": "Special Art Rare",
+   "supertype": "Trainer",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-113/small"
+   }
+  },
+  {
+   "id": "m7ja-114",
+   "name": "Mega Lucario Z ex",
+   "number": "114",
+   "rarity": "Mega Ultra Rare",
+   "supertype": "Pokémon",
+   "subtypes": [],
+   "images": {
+    "small": "https://images.scrydex.com/pokemon/m7_ja-114/small"
+   }
+  }
+ ]
+}

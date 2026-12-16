@@ -11,6 +11,9 @@ const careEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '
 
 // ---------- what's new (newest first; ids are dates, keep them increasing) ----------
 CARE.NEWS = [
+	{ id: '2026-12-15a', items: [
+		'New set: <b>Aura Seeker (Japanese)</b>, with Mega Lucario Z ex, Mega Garchomp Z ex and Mega Absol Z ex. 114 cards in Japanese, 5 to a pack, with Japanese pull rates. When the English version (Flowing Fists) comes out in February, your Aura Seeker cards turn into their English versions.',
+	] },
 	{ id: '2026-12-14c', items: [
 		'<b>💬 Messages</b>: chat with anyone in the group, live, while you play. Tap 💬 at the top, or <b>💬 Message</b> on someone\'s profile. Conversations are saved and only the two of you can read them.',
 		'<b>BP history</b> in the Packs tab: every Battle Point you earn or spend, with the reason. And a win whose BP didn\'t save (bad connection) is now paid the next time you open the site.',

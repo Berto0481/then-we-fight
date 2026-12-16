@@ -31,16 +31,19 @@ def get_json(url):
 norm = lambda t: re.sub(r'[^a-z0-9]+', ' ', t.lower().replace('&', ' and ').replace('é', 'e')).strip()
 sets = [x for x in json.load(open(os.path.join(HERE, '..', 'app', 'public', 'tcg', 'sets.json'))) if x.get('shop') is not False]
 groups = get_json('https://tcgcsv.com/tcgplayer/3/groups')['results']
+jp_groups = get_json('https://tcgcsv.com/tcgplayer/85/groups')['results'] if any(x.get('lang') == 'ja' for x in sets) else []  # 85: Pokémon Japan
 EXTRA = {'base1': 'Base Set', 'base4': 'Base Set 2', 'base6': 'Legendary Collection', 'ecard1': 'Expedition', 'sv3pt5': '151',
 	'hgss1': 'HeartGold SoulSilver', 'xy1': 'XY Base Set', 'sm1': 'SM Base Set', 'swsh1': 'Sword & Shield Base Set', 'sv1': 'Scarlet & Violet Base Set', 'hgss2': 'Unleashed', 'hgss3': 'Undaunted', 'hgss4': 'Triumphant', 'swsh35': 'Champion s Path'}
 report, counts = {}, {}
 for st in sets:
-	want = norm(EXTRA.get(st['id'], st['name'].replace('HS—', '')))
-	cands = [g for g in groups if norm(g['name'].split(':', 1)[-1]) == want] or [g for g in groups if norm(g['name']).endswith(want)]
-	cands = [g for g in cands if not re.search(r'promo|trainer kit|deck|japanese|jumbo', g['name'], re.I)]
+	ja = st.get('lang') == 'ja'  # a Japanese set (added ahead of its English release): the Japanese pack
+	want = norm(EXTRA.get(st['id'], st['name'].replace('HS—', '').replace(' (Japanese)', '')))
+	pool_ = jp_groups if ja else groups
+	cands = [g for g in pool_ if norm(g['name'].split(':', 1)[-1]) == want] or [g for g in pool_ if norm(g['name']).endswith(want)]
+	cands = [g for g in cands if not re.search(r'promo|trainer kit|deck|jumbo' + ('' if ja else '|japanese'), g['name'], re.I)]
 	if not cands: report[st['id']] = 'no group'; continue
 	g = cands[0]
-	try: prods = get_json(f"https://tcgcsv.com/tcgplayer/3/{g['groupId']}/products")['results']
+	try: prods = get_json(f"https://tcgcsv.com/tcgplayer/{85 if ja else 3}/{g['groupId']}/products")['results']
 	except Exception as e: report[st['id']] = f'products failed: {e}'; continue
 	packs = [p for p in prods if re.search(r'booster pack', p['name'], re.I) and not re.search(r'box|display|case|bundle|blister|sleeved|collection|lot|code', p['name'], re.I)]
 	if not packs: packs = [p for p in prods if re.search(r'sleeved booster', p['name'], re.I)][:1]
