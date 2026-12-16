@@ -92,8 +92,9 @@ service cloud.firestore {
         && request.resource.data.status == 'open'
         && request.resource.data.keys().hasOnly(['from', 'fromName', 'to', 'toName', 'give', 'want', 'status', 'created', 'updated'])
         && request.resource.data.give is list && request.resource.data.want is list
-        && request.resource.data.give.size() >= 1 && request.resource.data.give.size() <= 6
-        && request.resource.data.want.size() >= 1 && request.resource.data.want.size() <= 6;
+        // any mix, uneven too (the other one accepts or declines it): up to 5,000 cards a side, saved as card ids
+        && request.resource.data.give.size() + request.resource.data.want.size() >= 1
+        && request.resource.data.give.size() <= 5000 && request.resource.data.want.size() <= 5000;
       allow update: if member() && onlyStatus() && (
         (resource.data.to == request.auth.uid && resource.data.status == 'open' && request.resource.data.status in ['accepted', 'declined'])
         || (resource.data.from == request.auth.uid && resource.data.status == 'open' && request.resource.data.status == 'cancelled')

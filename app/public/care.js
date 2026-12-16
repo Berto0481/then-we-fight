@@ -11,6 +11,10 @@ const careEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '
 
 // ---------- what's new (newest first; ids are dates, keep them increasing) ----------
 CARE.NEWS = [
+	{ id: '2026-12-16c', items: [
+		'<b>Bigger trades</b>: no more 6-card limit (up to 5,000 a side), and trades don\'t have to be even. Your friend sees it all before accepting.',
+		'<b>⚡ Quick swap</b> now fills in one copy of every spare the other one is missing, from the set picked on each side (or all sets). Or use <b>Give all they need</b> / <b>Ask for all I need</b> for just one side. Your other spares stay yours.',
+	] },
 	{ id: '2026-12-16b', items: [
 		'<b>What\'s it worth?</b> Tap any card: its market price (TCGplayer, updated daily), and <b>📈 graded prices</b> from PSA 8 to PSA 10, plus CGC, BGS and TAG. Links to TCGplayer, PriceCharting and recent eBay PSA 10 sales too.',
 	] },

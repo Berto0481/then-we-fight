@@ -333,6 +333,33 @@ const MOCK = ([uid, name]) => {
 		await ash.evaluate(async id => { await new Promise(r => setTimeout(r, 200)); await TCG.cancelTrade(TCG.outgoing.find(t => t.id === id)); }, tid);
 		const late = await brock.evaluate(async id => { await new Promise(r => setTimeout(r, 400)); const before = TCG.st.cards['base1-2']; await TCG.answerTrade({ ...Object.values(TCG.received || []).find(t => t.id === id), id }, true); return before === TCG.st.cards['base1-2']; }, tid);
 		ok(await ash.evaluate(() => TCG.st.cards['base1-4'] === 1) && late, 'cancelling gives it back, and Brock can\'t accept it afterwards');
+		// big, uneven trades: "Give all he needs" fills one copy of each spare Brock is missing (from the picked set), no 6-card cap
+		const base = await ash.evaluate(async () => (await TCG.loadSet('base1')).map(c => c.i));
+		const mineBig = Object.fromEntries(base.slice(62, 102).map(id => [id, 3])); // 40 cards Brock doesn't have, 3 copies each
+		await ash.evaluate(async c => { TCG.apply({ cards: c }); await TCG.shareSummary(); }, mineBig);
+		const big = await ash.evaluate(async () => {
+			const sleep = ms => new Promise(r => setTimeout(r, ms));
+			await window.__players();
+			TCG.view.tab = 'trades'; TCG.view.trade = { friend: 'U2', give: [], want: [], mySet: 'base1', theirSet: 'base1' }; await TCG.draw();
+			document.querySelector('#tQuickGive').click(); await sleep(300);
+			const give = TCG.view.trade.give.length, want = TCG.view.trade.want.length, oneEach = new Set(TCG.view.trade.give.map(c => c.i)).size === give;
+			const sum = document.querySelector('.tcgtradesum').textContent;
+			document.querySelector('#tSend').click(); await sleep(500);
+			return { give, want, oneEach, grouped: /4\d cards from 1 set/.test(sum), held: TCG.st.cards['base1-63'] };
+		});
+		await sleep(500);
+		const stored = Object.values(store.trades).find(t => t.status === 'open');
+		const bigAcc = await brock.evaluate(async () => {
+			await new Promise(r => setTimeout(r, 300)); TCG.view.tab = 'trades'; TCG.view.trade = null; await TCG.open('trades'); await TCG.draw();
+			const shown = /4\d cards from 1 set/.test(document.querySelector('.tcgbody').textContent);
+			await TCG.answerTrade(TCG.incoming[0], true);
+			return { shown, got: Object.keys(TCG.st.cards).filter(id => /^base1-(6[3-9]|[7-9]\d|10[0-2])$/.test(id)).length };
+		});
+		await sleep(700);
+		ok(big.give >= 40 && big.want === 0 && big.oneEach && big.grouped && big.held === 2,
+			`"Give all he needs": one copy of each spare Brock is missing (the 40 new ones and more), nothing asked back, shown grouped by set (${JSON.stringify(big)})`);
+		ok(stored && stored.give.length >= 40 && typeof stored.give[0] === 'string' && stored.want.length === 0 && bigAcc.shown && bigAcc.got >= 39,
+			`saved as card ids (so thousands fit), Brock sees it grouped and accepts a 40-for-0 trade (${JSON.stringify(bigAcc)})`);
 		// open several packs at once: choose how many, one purchase, skip to one summary
 		const multi = await ash.evaluate(async () => {
 			const wait = async (sel, ms = 3000) => { for (let t = 0; t < ms / 50 && !document.querySelector(sel); t++) await new Promise(r => setTimeout(r, 50)); return document.querySelector(sel); };
