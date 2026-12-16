@@ -227,6 +227,41 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		ok(safe.paid >= 100 && !safe.pendingAfter && safe.again === 0 && /Paid late: win vs Claudio/.test(safe.log && safe.log.w), `it's paid on the next try, once, and shows in the BP history (${JSON.stringify({ paid: safe.paid, log: safe.log })})`);
 		ok(safe.failed === null && !safe.wrote && !safe.stAfter, 'a collection that fails to load is never replaced by an empty one');
 		ok(safe.logHTML, 'the Packs tab has a BP history');
+		// ---------- the per-set pack tracker and the small-pack refund ----------
+		const pk = await page.evaluate(async () => {
+			const out = {};
+			await TCG.loadSets();
+			const pop = await TCG.loadSet('pop1'), sv = await TCG.loadSet('sv1');
+			// someone who finished POP Series 1 (2 copies of each card) before tracking, and opened 15 Scarlet & Violet packs
+			const st = { ...TCG.fresh(), cards: {}, pity: { sv1: { n: 15 } } };
+			for (const c of pop) st.cards[c.i] = 2;
+			for (const c of sv.slice(0, 20)) st.cards[c.i] = 1;
+			const r = await TCG.packsCompute(st);
+			const popEst = r.stats.pop1 && r.stats.pop1.est;
+			out.popEst = popEst >= Math.ceil(pop.length * 2 / 2); out.popEstV = popEst; // at least the cards owned ÷ 2, and what finishing usually takes
+			out.svEst = r.stats.sv1 && r.stats.sv1.est === 15;
+			out.lines = r.lines.map(x => x.label);
+			out.bp = r.bp === popEst * 80 + TCG.SMALL_SORRY;
+			// from now on: paid and free packs counted per set
+			const realSt = TCG.st;
+			TCG.st = { ...st, bp: 1000, packStats: r.stats, freeBank: 0, freeDay: tcgToday(), packs1: 'x' };
+			const realTest = TCG.test; TCG.test = () => false;
+			const realWrite = TCG.db.write; TCG.db.write = async () => {};
+			await TCG.buyMany('pop1', 2, false);
+			out.after = TCG.st.packStats.pop1;
+			out.line = TCG.packStatLine(TCG.st, 'pop1');
+			out.table = /Pack tracker/.test(TCG.packTrackerHTML()) && /POP Series 1/.test(TCG.packTrackerHTML()) && /before Dec 15/.test(TCG.packTrackerHTML());
+			TCG.smallWelcome(r, true);
+			out.modal = !!document.querySelector('.tcgsmallm') && /aren't exact/.test(document.querySelector('.tcgsmallm').textContent);
+			document.querySelector('.tcgsmallm').remove();
+			TCG.db.write = realWrite; TCG.test = realTest; TCG.st = realSt;
+			out.popEstN = popEst; out.popEstV = popEst;
+			return out;
+		});
+		ok(pk.popEst && pk.svEst, `packs opened before tracking (POP 1 finished: about ${pk.popEstV}) are estimated per set (cards owned ÷ cards a pack, or the pity counter)`);
+		ok(pk.bp && pk.lines.some(l => /POP Series 1/.test(l)) && pk.lines.some(l => /finished POP Series 1/.test(l)) && !pk.lines.some(l => /Scarlet/.test(l)), `small packs pay back the difference, plus ${500} for a finished set; full-size sets don't (${JSON.stringify(pk.lines)})`);
+		ok(pk.after && pk.after.paid === 2 && pk.after.bp === 40 && pk.after.est === pk.popEstN && /≈/.test(pk.line) && /2 paid/.test(pk.line), `new packs are counted per set, paid and free (${JSON.stringify(pk.after)} · ${pk.line})`);
+		ok(pk.table && pk.modal, 'the Pack tracker table and the refund screen say the old numbers are estimates');
 		ok(!errors.length, 'no page errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
 	} catch (e) { ok(false, 'crashed: ' + e.message); }
 	await browser.close(); server.close();

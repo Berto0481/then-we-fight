@@ -397,11 +397,10 @@ TCG.WEEK_PRICE = 60; TCG.WEEK_MAX = 20;          // the set of the week: its fir
 TCG.BOX = { packs: 36, price: 2880 };            // a booster box: 36 packs of one set (80 BP each)
 // smaller packs cost less: under 8 cards, 10 BP a card (POP 2 cards → 20 BP; Celebrations, Detective Pikachu 4 → 40;
 // Dragon Vault and Japanese packs 5 → 50; 30th Celebration 6 → 60). Their booster box and set-of-the-week price scale the same way.
-TCG.packSize = set => set && set.slots ? set.slots.reduce((n, s) => n + s[0], 0) + (set.energy ? 1 : 0) : 10;
 TCG.r5 = x => Math.max(5, Math.round(x / 5) * 5);
-TCG.priceOf = setId => { const k = TCG.packSize((TCG.sets || []).find(x => x.id === setId)); return k >= 8 ? TCG.PACK_PRICE : TCG.r5(TCG.PACK_PRICE * k / 10); };
+TCG.priceOf = setId => { const set = (TCG.sets || []).find(x => x.id === setId), k = set ? TCG.packSize(set) : 10; return k >= 8 ? TCG.PACK_PRICE : TCG.r5(TCG.PACK_PRICE * k / 10); };
 TCG.weekPriceOf = setId => TCG.r5(TCG.priceOf(setId) * TCG.WEEK_PRICE / TCG.PACK_PRICE);
-TCG.boxPriceOf = setId => TCG.r5(TCG.priceOf(setId) * TCG.BOX.price / TCG.PACK_PRICE);
+TCG.boxPriceOf = setId => TCG.r5(TCG.priceOf(setId) * TCG.BOX.price / TCG.BOX.packs / TCG.PACK_PRICE) * TCG.BOX.packs; // a whole BP-per-pack price ending in 0 or 5 (POP 15)
 TCG.weekKey = (d = new Date()) => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day); const y = t.getUTCFullYear(); return `${y}-w${Math.ceil(((t - Date.UTC(y, 0, 1)) / 864e5 + 1) / 7)}`; };
 TCG.weekSet = () => {
 	if (typeof window !== 'undefined' && window.ATWF_NO_WEEK) return null; // (tests)
@@ -450,8 +449,12 @@ TCG.buyMany = async (setId, n = 1, free = false, opts = {}) => {
 	// best pulls ever (top 6 by rarity), for the showcase and the group
 	const best = [...st.best, ...packs.flat().filter(c => TCG.rank(c.t) >= 3).map(TCG.brief)]
 		.filter((c, i, a) => a.findIndex(x => x.i === c.i) === i).sort((a, b) => TCG.rank(b.t) - TCG.rank(a.t)).slice(0, 6);
+	// the per-set pack tracker: paid and free packs, boxes and BP spent (est: packs opened before it existed, see tcg-rewards.js)
+	const packStats = { ...(st.packStats || {}) }, ps = { paid: 0, free: 0, boxes: 0, bp: 0, ...(packStats[setId] || {}) };
+	ps.paid += n - freeN; ps.free += freeN; ps.bp += cost; if (opts.box) ps.boxes++;
+	packStats[setId] = ps;
 	const week = pc.weekN ? { weekBuy: { k: TCG.weekKey(), n: TCG.WEEK_MAX - TCG.weekLeft(setId) + pc.weekN } } : {};
-	TCG.apply({ inc: { bp: -cost, opened: n, ...(test ? {} : { ...(freeN ? { freePacks: freeN } : {}), ...(cost ? { spentPacks: cost } : {}) }) }, cards: add, set: { best, pity, ...week, ...(freeN && !test ? { packDay: today, freeBank: bank - freeN, freeDay: st.freeDay || today } : {}) } });
+	TCG.apply({ inc: { bp: -cost, opened: n, ...(test ? {} : { ...(freeN ? { freePacks: freeN } : {}), ...(cost ? { spentPacks: cost } : {}) }) }, cards: add, set: { best, pity, packStats, ...week, ...(freeN && !test ? { packDay: today, freeBank: bank - freeN, freeDay: st.freeDay || today } : {}) } });
 	return { set, packs, cost, freeN, box: !!opts.box };
 };
 TCG.buy = async (setId, free) => { const got = await TCG.buyMany(setId, 1, free); return got && { set: got.set, pack: got.packs[0] }; };
@@ -666,7 +669,7 @@ TCG.packsHTML = () => {
 			const own = TCG.progress(s), pct = Math.floor(own / s.cards * 100), pity = (st.pity || {})[s.id] || { n: 0 }, toNew = TCG.PITY_NEW - (pity.n % TCG.PITY_NEW), price = TCG.weekLeft(s.id) ? TCG.weekPriceOf(s.id) : TCG.priceOf(s.id);
 			return `<div class="tcgset">
 				<div class="tcglogo">${s.logo ? `<img src="${tcgEsc(s.logo)}" alt="" loading="lazy" onerror="this.replaceWith(document.createTextNode(''))">` : ''}</div>
-				<div class="tcgsetname"><b>${ws && ws.id === s.id ? '⭐ ' : ''}${tcgEsc(s.name)}</b><span class="note">${s.date.slice(0, 4)} · ${TCG.packSize(s)} cards a pack · ${own}/${s.cards} (${pct}%)${own && own < s.cards ? ` · new card guaranteed in ${toNew} pack${toNew > 1 ? 's' : ''}` : ''}</span></div>
+				<div class="tcgsetname"><b>${ws && ws.id === s.id ? '⭐ ' : ''}${tcgEsc(s.name)}</b><span class="note">${s.date.slice(0, 4)} · ${TCG.packSize(s)} cards a pack · ${own}/${s.cards} (${pct}%)${own && own < s.cards ? ` · new card guaranteed in ${toNew} pack${toNew > 1 ? 's' : ''}` : ''}${TCG.packStatLine ? (l => l ? `<br>📦 ${l}` : '')(TCG.packStatLine(st, s.id)) : ''}</span></div>
 				<div class="tcgbar"><i style="width:${pct}%"></i></div>
 				<div class="tcgsetbtns">${free ? `<button class="primary" data-buy="${s.id}" data-free="1">${test ? 'Open (test)' : `Open free${bank > 1 ? ` (${bank})` : ''}`}</button>` : `<button class="primary" data-buy="${s.id}"${st.bp < price ? 'disabled' : ''}>Open · ${price} BP</button>`}
 				<button data-binder="${s.id}" title="See this set in your binder">Binder</button></div>

@@ -181,7 +181,7 @@ const MOCK = ([uid, name]) => {
 			out.paidSet = (TCG.view && TCG.view.set) || TCG.sets[TCG.sets.length - 1].id;
 			out.paid = TCG.st.bp === TCG.STARTER - TCG.priceOf(out.paidSet) && TCG.st.opened === 2;
 			// smaller packs cost less (10 BP a card under 8 cards), and so do their boxes and set-of-the-week packs
-			out.prices = { sv1: TCG.priceOf('sv1'), pop1: TCG.priceOf('pop1'), cel25: TCG.priceOf('cel25'), me55: TCG.priceOf('me55'), m7ja: TCG.priceOf('m7ja'), m7jaBox: TCG.boxPriceOf('m7ja'), m7jaWeek: TCG.weekPriceOf('m7ja'), sv1Box: TCG.boxPriceOf('sv1') };
+			out.prices = { sv1: TCG.priceOf('sv1'), pop1: TCG.priceOf('pop1'), cel25: TCG.priceOf('cel25'), me55: TCG.priceOf('me55'), m7ja: TCG.priceOf('m7ja'), m7jaBox: TCG.boxPriceOf('m7ja'), m7jaWeek: TCG.weekPriceOf('m7ja'), sv1Box: TCG.boxPriceOf('sv1'), popBox: TCG.boxPriceOf('pop1') / 36, celBox: TCG.boxPriceOf('cel25') / 36, me55Box: TCG.boxPriceOf('me55') / 36 };
 			document.querySelector('#tDone').click(); await new Promise(r => setTimeout(r, 100));
 			// binder: owned vs missing, sell a duplicate, sell all
 			const id = Object.keys(TCG.st.cards)[0], sid = id.slice(0, id.lastIndexOf('-'));
@@ -219,7 +219,7 @@ const MOCK = ([uid, name]) => {
 		ok(flow.askOne, 'one Open button per set: it asks how many, starting at 1 (no separate Open several)');
 		ok(flow.packArt && flow.back, 'packs show the set\'s real booster art, cards flip from the real card back');
 		ok(flow.paid, `a paid pack costs its price (${flow.paidSet})`);
-		ok(JSON.stringify(flow.prices) === JSON.stringify({ sv1: 100, pop1: 20, cel25: 40, me55: 60, m7ja: 50, m7jaBox: 1440, m7jaWeek: 30, sv1Box: 2880 }), `smaller packs cost less: 10 BP a card (${JSON.stringify(flow.prices)})`);
+		ok(JSON.stringify(flow.prices) === JSON.stringify({ sv1: 100, pop1: 20, cel25: 40, me55: 60, m7ja: 50, m7jaBox: 1440, m7jaWeek: 30, sv1Box: 2880, popBox: 15, celBox: 30, me55Box: 50 }), `smaller packs cost less: 10 BP a card (${JSON.stringify(flow.prices)})`);
 		ok(flow.binder && flow.sold1 && flow.soldAll, 'binder shows owned and missing cards; selling one duplicate, or all of a set, keeps one of each');
 		ok(flow.topUp === 400 && flow.topUpOnce === 400, 'players who got the very first starter get the difference once');
 		ok(flow.pinned && flow.profile && flow.group, 'pin a card to your profile; the profile and the Group "Cards" tab show collections');

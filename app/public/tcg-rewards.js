@@ -18,6 +18,7 @@ TCG.packsInc = n => { TCG.freeTopUp(); return n ? { freeBank: n } : {}; };
 TCG.afterLoad = async () => {
 	if (typeof window !== 'undefined' && window.ATWF_NO_AUTO_REWARDS) return; // (tests)
 	try { if (!TCG.test()) await TCG.backPay(); } catch (e) { console.warn('back pay', e); }
+	try { if (!TCG.test()) await TCG.packsStart(); } catch (e) { console.warn('pack tracker', e); }
 	TCG.checkIn();
 	TCG.collSoon();
 };
@@ -41,8 +42,8 @@ TCG.rewardsBar = () => {
 	const days = Array.from({ length: 7 }, (_, i) => `<span class="${i < run ? 'on' : ''}" title="Day ${i + 1}: ${i === 6 ? `${TCG.CHECK_PACKS} free packs` : `${TCG.CHECK[i]} BP`}">${i === 6 ? '🎁' : i + 1}</span>`).join('');
 	return `<div class="tcgrew"><div class="tcgcheck" title="Open the site on days in a row">📅 Check-in <span class="tcgdays">${days}</span></div>
 		${bank ? `<div class="note">🎁 <b>${bank}</b> free pack${bank > 1 ? 's' : ''} saved</div>` : ''}
-		${TCG.test() ? '<button class="chip" id="tcgBackPrev">Preview the back-pay screen</button>' : ''}</div>
-		${TCG.bpLogHTML()}`;
+		${TCG.test() ? '<button class="chip" id="tcgBackPrev">Preview the back-pay screen</button> <button class="chip" id="tcgSmallPrev">Preview the small-pack refund</button>' : ''}</div>
+		${TCG.bpLogHTML()}${TCG.packTrackerHTML()}`;
 };
 // every BP change, newest first (kept since Dec 14 2026)
 TCG.bpLogHTML = () => {
@@ -75,7 +76,7 @@ TCG.claimGifts = async () => {
 	} catch (e) { console.warn('tcg gifts', e.code || e); }
 	finally { TCG.claiming = false; }
 };
-if (typeof document !== 'undefined') document.addEventListener('click', e => { if (e.target && e.target.id === 'tcgBackPrev') TCG.backPayPreview(); });
+if (typeof document !== 'undefined') document.addEventListener('click', e => { if (e.target && e.target.id === 'tcgBackPrev') TCG.backPayPreview(); if (e.target && e.target.id === 'tcgSmallPrev') TCG.packsPreview(); });
 
 // ---------- your partner Pokémon ----------
 TCG.petVisit = async () => {
@@ -244,6 +245,108 @@ TCG.welcome = (r, preview) => {
 	m.querySelector('#welOk').onclick = () => m.remove();
 };
 
+// ---------- the per-set pack tracker (Dec 15 2026) and the small-pack refund ----------
+// From now on every pack opened is counted per set (paid, free, boxes, BP: see TCG.buyMany). Packs opened before that
+// are estimated once ("est"): the higher of the set's pity counter (counted since Dec 13, free packs included) and the
+// copies of its cards you own ÷ cards a pack (sold dupes not counted); for a set you'd finished, at least the packs it
+// usually takes to finish it with the pity systems (TCG.simFinish). Not exact, and the tracker says so.
+// Small packs (under 8 cards) used to cost the full 100 BP; now 10 BP a card. Everyone gets the difference back on
+// their estimated packs of those sets, plus TCG.SMALL_SORRY for each one they'd finished (for the dupes they sold).
+TCG.SMALL_SORRY = 500;
+TCG.packEstimate = (st, set) => {
+	let copies = 0;
+	for (const id in st.cards) if (TCG.setIdOf(id) === set.id) copies += st.cards[id] || 0;
+	const perPack = (set.slots || []).reduce((a, [n]) => a + n, 0) || 10; // (their Energy cards belong to other sets)
+	return Math.max(((st.pity || {})[set.id] || {}).n || 0, Math.ceil(copies / perPack));
+};
+// a set you'd finished: how many packs finishing it usually takes with the pity systems (the middle of 9 simulated runs)
+TCG.simFinish = (set, cards, runs = 9) => {
+	const info = TCG.packInfo(set, cards), res = [];
+	for (let r = 0; r < runs; r++) {
+		const have = new Map(); let n = 0, dry = 0;
+		while (have.size < cards.length && n < 3000) {
+			const pack = TCG.makePack(set, cards, [], { have: id => have.get(id) || 0, forceNew: (n + 1) % TCG.PITY_NEW === 0, forceSpecial: dry + 1 >= info.pity, info });
+			n++; dry = pack.some(c => !c.energy && info.special.has(c.s)) ? 0 : dry + 1;
+			for (const c of pack) if (!c.energy) have.set(c.i, (have.get(c.i) || 0) + 1);
+		}
+		res.push(n);
+	}
+	return res.sort((a, b) => a - b)[Math.floor(runs / 2)];
+};
+TCG.packsCompute = async st => {
+	const stats = { ...(st.packStats || {}) }, lines = [];
+	for (const set of TCG.sets || []) {
+		if (!set.slots || !set.slots.length) continue;
+		let est = TCG.packEstimate(st, set), own = 0;
+		for (const id in st.cards) if (TCG.setIdOf(id) === set.id) own++;
+		if (own >= set.cards) { try { est = Math.max(est, TCG.simFinish(set, await TCG.loadSet(set.id))); } catch (e) { console.warn('sim', set.id, e); } }
+		if (!est) continue;
+		stats[set.id] = { paid: 0, free: 0, boxes: 0, bp: 0, ...(stats[set.id] || {}), est };
+		const price = TCG.priceOf(set.id);
+		if (price >= TCG.PACK_PRICE) continue;
+		lines.push({ label: `${set.name}: about ${est} pack${est > 1 ? 's' : ''} × ${TCG.PACK_PRICE - price} BP back`, bp: est * (TCG.PACK_PRICE - price) });
+		if (own >= set.cards) lines.push({ label: `You finished ${set.name}: +${TCG.SMALL_SORRY} for the dupes you sold`, bp: TCG.SMALL_SORRY });
+	}
+	return { stats, lines, bp: lines.reduce((a, x) => a + x.bp, 0) };
+};
+TCG.packsStart = async () => {
+	const st = TCG.st;
+	if (!st || st.packs1) return;
+	const uid = TCG.uid(), today = tcgToday();
+	if (uid && typeof ACCOUNT !== 'undefined' && ACCOUNT.db && ACCOUNT.db.runTransaction) { // only once, even on two devices
+		const ref = TCG.db.ref();
+		const mine = await ACCOUNT.db.runTransaction(async tx => { const d = (await tx.get(ref)).data() || {}; if (d.packs1) return false; tx.set(ref, { packs1: today }, { merge: true }); return true; }).catch(e => { console.warn('pack tracker claim', e.code || e); return false; });
+		if (!mine) { st.packs1 = st.packs1 || today; return; }
+	}
+	const r = await TCG.packsCompute(st);
+	const info = { at: today, bp: r.bp, lines: r.lines };
+	await TCG.apply({ why: 'Smaller packs now cost less: refund', inc: r.bp ? { bp: r.bp, earnGift: r.bp } : {}, set: { packStats: r.stats, packs1: today, packsInfo: info } });
+	if (r.bp) TCG.smallWelcome(r);
+};
+TCG.packsPreview = async () => {
+	const uid = TCG.uid();
+	let real = TCG.st;
+	if (uid) { try { real = { ...TCG.fresh(), ...((await ACCOUNT.db.doc(`members/${uid}/tcg/state`).get()).data() || {}) }; } catch (e) { console.warn(e); } }
+	TCG.smallWelcome(real.packsInfo || await TCG.packsCompute(real), true);
+};
+TCG.smallWelcome = (r, preview) => {
+	const e = tcgEsc, n = x => x.toLocaleString();
+	document.querySelectorAll('.modal.tcgsmallm').forEach(m => m.remove());
+	const m = document.createElement('div');
+	m.className = 'modal tcgwelm tcgsmallm';
+	m.innerHTML = `<div class="panel modal-card tcgwel" role="dialog" aria-label="Smaller packs cost less">
+		<h2>📦 Smaller packs cost less now</h2>
+		${preview ? `<div class="tcgtest"><b>Preview</b> · ${r.at ? `what your account got on ${e(r.at)}` : 'what your real account will get when this goes live'}. Nothing is paid here.</div>` : ''}
+		<p>Packs with fewer cards now cost 10 BP a card: POP Series ${TCG.priceOf('pop1')} BP, Celebrations and Detective Pikachu ${TCG.priceOf('cel25')}, Dragon Vault and Aura Seeker ${TCG.priceOf('dv1')}, 30th Celebration ${TCG.priceOf('me55')}. You paid the full ${TCG.PACK_PRICE} before, so here's the difference back:</p>
+		${r.lines.length ? `<table class="tcgwelt"><tbody>${r.lines.map(x => `<tr><td>${e(x.label)}</td><td>+${n(x.bp)} BP</td></tr>`).join('')}</tbody>
+			<tfoot><tr><td>Total</td><td>+${n(r.bp)} BP</td></tr></tfoot></table>` : '<p class="note">You hadn\'t opened any of these packs yet.</p>'}
+		<p class="note">Pack counts from before Dec 15 are estimates: the site only started counting packs per set then, so they come from your cards, the pity counter and, for sets you'd finished, how many packs finishing that set usually takes. They aren't exact. From now on every pack is counted: see <b>Pack tracker</b> in the Packs tab.</p>
+		<button class="primary" id="welOk">${preview ? 'Close' : 'Collect'}</button></div>`;
+	document.body.appendChild(m);
+	m.querySelector('#welOk').onclick = () => m.remove();
+};
+// the tracker: packs opened per set, paid and free (≈: includes the estimate from before Dec 15)
+TCG.packStatLine = (st, setId) => {
+	const p = (st.packStats || {})[setId];
+	if (!p) return '';
+	const tot = (p.est || 0) + (p.paid || 0) + (p.free || 0);
+	if (!tot) return '';
+	const bits = [p.est ? `≈${p.est} before tracking` : '', p.paid ? `${p.paid} paid` : '', p.free ? `${p.free} free` : '', p.boxes ? `${p.boxes} box${p.boxes > 1 ? 'es' : ''}` : ''].filter(Boolean);
+	return `${p.est ? '≈' : ''}${tot} pack${tot > 1 ? 's' : ''} opened${bits.length > 1 || p.est ? ` (${bits.join(' · ')})` : ''}${p.bp ? ` · ${p.bp.toLocaleString()} BP spent` : ''}`;
+};
+TCG.packTrackerHTML = () => {
+	const st = TCG.st; if (!st) return '';
+	const rows = (TCG.sets || []).map(s => ({ s, p: (st.packStats || {})[s.id] })).filter(x => x.p && ((x.p.est || 0) + (x.p.paid || 0) + (x.p.free || 0)))
+		.map(x => ({ ...x, tot: (x.p.est || 0) + (x.p.paid || 0) + (x.p.free || 0) })).sort((a, b) => b.tot - a.tot);
+	const sum = k => rows.reduce((a, x) => a + (x.p[k] || 0), 0);
+	return `<details class="tcgbplog tcgtrack"><summary>Pack tracker</summary>${rows.length ? `
+		<table><thead><tr><th>Set</th><th>Packs</th><th>Paid</th><th>Free</th><th>BP</th></tr></thead><tbody>
+		${rows.map(x => `<tr><td>${tcgEsc(x.s.name)}${x.p.boxes ? ` <span class="note">📦×${x.p.boxes}</span>` : ''}</td><td>${x.p.est ? '≈' : ''}${x.tot}</td><td>${x.p.paid || 0}</td><td>${x.p.free || 0}</td><td>${(x.p.bp || 0).toLocaleString()}</td></tr>`).join('')}
+		</tbody><tfoot><tr><td>All sets</td><td>${sum('est') ? '≈' : ''}${rows.reduce((a, x) => a + x.tot, 0).toLocaleString()}</td><td>${sum('paid').toLocaleString()}</td><td>${sum('free').toLocaleString()}</td><td>${sum('bp').toLocaleString()}</td></tr></tfoot></table>
+		${sum('est') ? '<div class="note">≈ includes packs opened before Dec 15, when the site started counting per set. Those are estimated from your cards, the pity counter and (for finished sets) how many packs finishing a set usually takes, and aren\'t exact; they aren\'t split into paid and free.</div>' : ''}`
+		: '<div class="note">Open a pack and it shows up here.</div>'}</details>`;
+};
+
 // ---------- looks ----------
 if (typeof document !== 'undefined') (function () {
 	const css = document.createElement('style');
@@ -257,6 +360,12 @@ if (typeof document !== 'undefined') (function () {
 .tcgbplog li + li { border-top: 1px solid rgba(127,127,127,.18); }
 .tcgbplog li b { text-align: right; font-variant-numeric: tabular-nums; } .tcgbplog li b.up { color: #3fae5a; } .tcgbplog li b.down { color: #d9534f; }
 .tcgbplog li span:last-child { overflow-wrap: anywhere; }
+.tcgtrack table { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: 13px; display: block; max-height: 300px; overflow-y: auto; border-radius: 8px; background: var(--box2, rgba(255,255,255,.06)); }
+.tcgtrack th, .tcgtrack td { padding: 4px 8px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tcgtrack th:first-child, .tcgtrack td:first-child { text-align: left; white-space: normal; width: 100%; }
+.tcgtrack thead th { position: sticky; top: 0; background: var(--panel2, #222); font-weight: 600; }
+.tcgtrack tfoot td { border-top: 1px solid rgba(127,127,127,.3); font-weight: 700; }
+.tcgtrack > .note { margin-top: 6px; }
 @media (max-width: 420px) { .tcgbplog li { grid-template-columns: 5.5em minmax(0, 1fr); } .tcgbplog li span:first-child { grid-column: 1 / -1; } }
 .tcgdays { display: inline-flex; gap: 3px; }
 .tcgdays span { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; background: var(--box2, rgba(255,255,255,.08)); opacity: .7; }
