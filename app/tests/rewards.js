@@ -49,13 +49,13 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 
 		// ---------- rarities: each real rarity lands on the right in-game tier (and pull animation) ----------
 		const rar = await page.evaluate(async () => {
-			const want = { 'ex13|Rare Holo Star': '3', 'neo4|Rare Shining': '3', 'hgss1|LEGEND': '2', 'swsh4|Amazing Rare': '2', 'sv4pt5|Shiny Ultra Rare': '2', 'sm115|Rare Shiny GX': '2', 'cel25|Classic Collection': 'H', 'me55|RGB Rare': '4', 'sv3pt5|Special Illustration Rare': '3', 'sv3pt5|Double Rare': '1' };
+			const want = { 'ex13|Rare Holo Star': '3', 'neo4|Rare Shining': '3', 'hgss1|LEGEND': '2', 'swsh4|Amazing Rare': '2', 'sv4pt5|Shiny Ultra Rare': '2', 'sm115|Rare Shiny GX': '2', 'cel25|Classic Collection': '1', 'me55|RGB Rare': '4', 'sv3pt5|Special Illustration Rare': '3', 'sv3pt5|Double Rare': '1' };
 			const bad = [];
 			for (const [k, t] of Object.entries(want)) { const [sid, r] = k.split('|'); const cards = (await TCG.loadSet(sid)).filter(c => c.r === r); if (!cards.length || cards.some(c => String(c.t) !== t)) bad.push(`${k}: ${[...new Set(cards.map(c => c.t))].join('/') || 'none'} (want ${t})`); }
 			const marks = ['3', '4'].map(t => TCG.marks({ t }).join(''));
 			return { bad, marks };
 		});
-		ok(!rar.bad.length && rar.marks.join() === '★★★,👑', `rarities: gold stars and Neo Shinings ★★★, LEGEND / Amazing / shiny ultra ★★, Classic Collection a holo, RGB Mew 👑${rar.bad.length ? ': ' + rar.bad.join('; ') : ''}`);
+		ok(!rar.bad.length && rar.marks.join() === '★★★,👑', `rarities: gold stars and Neo Shinings ★★★, LEGEND / Amazing / shiny ultra ★★, Celebrations' Classic Collection a hit (like its V cards), RGB Mew 👑${rar.bad.length ? ': ' + rar.bad.join('; ') : ''}`);
 		const r = await page.evaluate(async () => {
 			const out = {}, today = tcgToday();
 			await TCG.load();
