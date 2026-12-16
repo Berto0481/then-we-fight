@@ -42,7 +42,7 @@ TCG.rewardsBar = () => {
 	const days = Array.from({ length: 7 }, (_, i) => `<span class="${i < run ? 'on' : ''}" title="Day ${i + 1}: ${i === 6 ? `${TCG.CHECK_PACKS} free packs` : `${TCG.CHECK[i]} BP`}">${i === 6 ? '🎁' : i + 1}</span>`).join('');
 	return `<div class="tcgrew"><div class="tcgcheck" title="Open the site on days in a row">📅 Check-in <span class="tcgdays">${days}</span></div>
 		${bank ? `<div class="note">🎁 <b>${bank}</b> free pack${bank > 1 ? 's' : ''} saved</div>` : ''}
-		${TCG.test() ? '<button class="chip" id="tcgBackPrev">Preview the back-pay screen</button> <button class="chip" id="tcgSmallPrev">Preview the small-pack refund</button>' : ''}</div>
+		${TCG.test() ? '<button class="chip" id="tcgBackPrev">Preview the back-pay screen</button>' : ''}</div>
 		${TCG.bpLogHTML()}${TCG.packTrackerHTML()}`;
 };
 // every BP change, newest first (kept since Dec 14 2026)
@@ -253,6 +253,9 @@ TCG.welcome = (r, preview) => {
 // Small packs (under 8 cards) used to cost the full 100 BP; now 10 BP a card. Everyone gets the difference back on
 // their estimated packs of those sets, plus TCG.SMALL_SORRY for each one they'd finished (for the dupes they sold).
 TCG.SMALL_SORRY = 500;
+// (Dec 2026: the admin settled it with a flat gift to the two players who'd bought lots of small packs instead, so the
+// automatic refund is off: packsStart only sets up the tracker. Flip this on to pay it to everyone.)
+TCG.SMALL_REFUND = false;
 // 30th Celebration: most of its packs were bought in booster boxes (80 BP a pack, now 50), so it's refunded at the box rate;
 // and its RGB Mews were drawn as commons when it came out (Dec 10-13), so finishing it is simulated without them.
 TCG.REFUND_BOX = new Set(['me55']);
@@ -314,6 +317,7 @@ TCG.packsStart = async () => {
 		if (!mine) { st.packs1 = st.packs1 || today; return; }
 	}
 	const r = await TCG.packsCompute(st);
+	if (!TCG.SMALL_REFUND) { r.bp = 0; r.lines = []; }
 	const info = { at: today, bp: r.bp, lines: r.lines };
 	await TCG.apply({ why: 'Smaller packs now cost less: refund', inc: r.bp ? { bp: r.bp, earnGift: r.bp } : {}, set: { packStats: r.stats, packs1: today, packs2: today, packsInfo: info } });
 	if (r.bp) TCG.smallWelcome(r);
