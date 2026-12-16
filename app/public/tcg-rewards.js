@@ -253,6 +253,10 @@ TCG.welcome = (r, preview) => {
 // Small packs (under 8 cards) used to cost the full 100 BP; now 10 BP a card. Everyone gets the difference back on
 // their estimated packs of those sets, plus TCG.SMALL_SORRY for each one they'd finished (for the dupes they sold).
 TCG.SMALL_SORRY = 500;
+// 30th Celebration: most of its packs were bought in booster boxes (80 BP a pack, now 50), so it's refunded at the box rate;
+// and its RGB Mews were drawn as commons when it came out (Dec 10-13), so finishing it is simulated without them.
+TCG.REFUND_BOX = new Set(['me55']);
+TCG.SIM_SKIP = { me55: c => c.s === 'RGB' };
 // the day the tracker started for this player (when this went live for them): "Dec 16"
 TCG.trackDay = st => { const d = /^\d{4}-\d\d-\d\d$/.test((st && st.packs1) || '') ? st.packs1 : tcgToday(), [y, m, dd] = d.split('-').map(Number); return new Date(y, (m || 1) - 1, dd || 1).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); };
 TCG.pct = (a, b) => b ? Math.min(100, Math.floor(a / b * 100)) : 0;
@@ -283,12 +287,13 @@ TCG.packsCompute = async st => {
 		if (!set.slots || !set.slots.length) continue;
 		let est = TCG.packEstimate(st, set), own = 0;
 		for (const id in st.cards) if (TCG.setIdOf(id) === set.id) own++;
-		if (own >= set.cards) { try { est = Math.max(est, TCG.simFinish(set, await TCG.loadSet(set.id))); } catch (e) { console.warn('sim', set.id, e); } }
+		if (own >= set.cards) { try { const all = await TCG.loadSet(set.id), skip = TCG.SIM_SKIP[set.id]; est = Math.max(est, TCG.simFinish(set, skip ? all.filter(c => !skip(c)) : all)); } catch (e) { console.warn('sim', set.id, e); } }
 		if (!est) continue;
 		stats[set.id] = { paid: 0, free: 0, boxes: 0, bp: 0, ...(stats[set.id] || {}), est, pre: Math.min(own, set.cards) };
 		const price = TCG.priceOf(set.id);
 		if (price >= TCG.PACK_PRICE) continue;
-		lines.push({ label: `${set.name} (🕰️ ${TCG.pct(own, set.cards)}% lost to time)`, bp: est * (TCG.PACK_PRICE - price) });
+		const per = TCG.REFUND_BOX.has(set.id) ? TCG.BOX.price / TCG.BOX.packs - TCG.boxPriceOf(set.id) / TCG.BOX.packs : TCG.PACK_PRICE - price;
+		lines.push({ label: `${set.name} (🕰️ ${TCG.pct(own, set.cards)}% lost to time)`, bp: est * per });
 		if (own >= set.cards) lines.push({ label: `You finished ${set.name}: +${TCG.SMALL_SORRY} for the dupes you sold`, bp: TCG.SMALL_SORRY });
 	}
 	return { stats, lines, bp: lines.reduce((a, x) => a + x.bp, 0) };
