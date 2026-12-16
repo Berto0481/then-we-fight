@@ -24,6 +24,8 @@ def num(t):  # "025/102" -> "25", "TG01/TG30" -> "TG1", "SV001" -> "SV1", "RC5" 
 	return f'{m.group(1)}{m.group(2)}{m.group(3)}' if m else t
 SKIP_SUB = re.compile(r'reverse|1st edition|shadowless', re.I)
 out, report = {}, {}
+SITE = os.path.join(HERE, '..', 'app', 'public', 'tcg', 'prices')
+TODAY = time.strftime('%Y-%m-%d', time.gmtime())
 for st in sets:
 	cat = CAT['ja' if st.get('lang') == 'ja' else 'en']
 	want = norm(EXTRA.get(st['id'], st['name'].replace('HS—', '').replace(' (Japanese)', '')))
@@ -37,7 +39,7 @@ for st in sets:
 	cards = json.load(open(os.path.join(HERE, '..', 'app', 'public', 'tcg', 'cards', f"{st['id']}.json")))
 	bynum = {}
 	for c in cards: bynum.setdefault(num(c['no']), []).append(c)
-	got = {}
+	got, pid = {}, {}
 	for g in [g0] + subs:
 		try:
 			prods = get_json(f"https://tcgcsv.com/tcgplayer/{cat}/{g['groupId']}/products")['results']
@@ -55,8 +57,13 @@ for st in sets:
 			if len(cand) > 1:  # same number in the set and a subset (cel25 / cel25c): match the name too
 				first = norm(p['name']).split(' ')[0]
 				cand = [c for c in cand if norm(c['n']).split(' ')[0] == first] or cand
-			for c in cand[:1]: got[c['i']] = max(got.get(c['i'], 0), round(best[p['productId']], 2))
+			for c in cand[:1]:
+				v = round(best[p['productId']], 2)
+				if v >= got.get(c['i'], 0): got[c['i']] = v; pid[c['i']] = p['productId']
 	out[st['id']] = got
+	# for the site's card view: market price and the TCGplayer product (its link, and graded prices by product id)
+	os.makedirs(SITE, exist_ok=True)
+	json.dump({'at': TODAY, 'cat': cat, 'p': {i: [got[i], pid[i]] for i in got}}, open(os.path.join(SITE, f"{st['id']}.json"), 'w'), separators=(',', ':'), sort_keys=True)
 	report[st['id']] = f"{g0['name']} + {len(subs)} subsets: {len(got)}/{len(cards)} priced"
 	print(st['id'], report[st['id']])
 json.dump(out, open(os.path.join(HERE, 'prices.json'), 'w'), indent=0, sort_keys=True)

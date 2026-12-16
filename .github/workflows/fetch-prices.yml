@@ -1,6 +1,9 @@
-# On demand: card market prices (TCGplayer, via tcgcsv.com) -> tcg-data/prices.json, for finding each set's chase card.
+# Daily and on demand: card market prices (TCGplayer, via tcgcsv.com) -> tcg-data/prices.json, for finding each set's chase card.
 name: Fetch card prices
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 9 * * *'   # daily, after tcgcsv's own daily update (~20:00 UTC the day before)
 permissions:
   contents: write
 jobs:
@@ -14,5 +17,5 @@ jobs:
       - run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898699+github-actions[bot]@users.noreply.github.com"
-          git add tcg-data/prices.json tcg-data/prices-report.json
+          git add tcg-data/prices.json tcg-data/prices-report.json app/public/tcg/prices
           git diff --cached --quiet || git commit -m "Cards: market prices (for chase cards)" && git push
