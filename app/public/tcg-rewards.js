@@ -18,7 +18,7 @@ TCG.packsInc = n => { TCG.freeTopUp(); return n ? { freeBank: n } : {}; };
 TCG.afterLoad = async () => {
 	if (typeof window !== 'undefined' && window.ATWF_NO_AUTO_REWARDS) return; // (tests)
 	try { if (!TCG.test()) await TCG.backPay(); } catch (e) { console.warn('back pay', e); }
-	try { if (!TCG.test()) await TCG.packsStart(); } catch (e) { console.warn('pack tracker', e); }
+	try { await TCG.packsStart(); } catch (e) { console.warn('pack tracker', e); } // (on the preview's test collection: the tracker's estimates, no refund)
 	TCG.checkIn();
 	TCG.collSoon();
 };
@@ -274,6 +274,7 @@ TCG.simFinish = (set, cards, runs = 9) => {
 	return res.sort((a, b) => a - b)[Math.floor(runs / 2)];
 };
 TCG.packsCompute = async st => {
+	await TCG.loadSets(); // (the set list may not be loaded yet when the site starts)
 	const stats = { ...(st.packStats || {}) }, lines = [];
 	for (const set of TCG.sets || []) {
 		if (!set.slots || !set.slots.length) continue;
@@ -293,6 +294,7 @@ TCG.packsStart = async () => {
 	const st = TCG.st;
 	if (!st || st.packs1) return;
 	const uid = TCG.uid(), today = tcgToday();
+	if (TCG.test()) { const r = await TCG.packsCompute(st); await TCG.apply({ set: { packStats: r.stats, packs1: today } }); TCG.refresh && TCG.refresh(); return; }
 	if (uid && typeof ACCOUNT !== 'undefined' && ACCOUNT.db && ACCOUNT.db.runTransaction) { // only once, even on two devices
 		const ref = TCG.db.ref();
 		const mine = await ACCOUNT.db.runTransaction(async tx => { const d = (await tx.get(ref)).data() || {}; if (d.packs1) return false; tx.set(ref, { packs1: today }, { merge: true }); return true; }).catch(e => { console.warn('pack tracker claim', e.code || e); return false; });
