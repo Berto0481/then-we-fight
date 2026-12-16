@@ -713,12 +713,16 @@ TCG.zoom = async (id, opts = {}) => {
 	const z = document.createElement('div');
 	z.className = 'tcgzoom';
 	const foil = TCG.rank(c.t) >= 3 || (opts.rev && n);
-	z.innerHTML = `<div class="tcgzoomin">
-		<div class="tcgtilt ${n ? '' : 'miss'} ${foil ? 'foil' : ''}" style="background-image:url('${tcgEsc(c.img).replace(/'/g, '%27')}')"><img class="tcgbig" src="${tcgEsc(TCG.big(c.img))}" alt="${tcgEsc(c.n)}" draggable="false"><i class="tcgtiltshine"></i></div>
-		<div class="tcgzoominfo"><h3>${tcgEsc(c.n)}</h3>
-			<div class="note">${tcgEsc(set.name)} · #${tcgEsc(c.no)} · ${tcgEsc(c.r)}</div>
-			<div style="margin:8px 0">${n ? `You have <b>${n}</b>` : 'Not in your binder yet'}</div>
-			${holders.length ? `<div class="tcgholders"><div class="note">Friends who have it:</div>${holders.map(h => `<button data-zask="${tcgEsc(h.p.uid)}">🤝 ${tcgEsc(h.p.name || 'Player')} <span class="note">${h.x > 1 ? `${h.x} (spare)` : 'their only copy'}</span></button>`).join('')}</div>` : ''}
+	// top: what it is · middle: the card, and what it's worth (tcg-prices.js) · bottom: friends who have it, links, buttons
+	z.innerHTML = `<div class="tcgzoomin zv2">
+		<div class="tcgzhead"><h3>${tcgEsc(c.n)}</h3>
+			<div class="note">${tcgEsc(set.name)} · #${tcgEsc(c.no)} · ${tcgEsc(c.r)} · <span class="tcgzhave">${n ? `You have <b>${n}</b>` : 'Not in your binder yet'}</span></div></div>
+		<div class="tcgzmid">
+			<div class="tcgtilt ${n ? '' : 'miss'} ${foil ? 'foil' : ''}" style="background-image:url('${tcgEsc(c.img).replace(/'/g, '%27')}')"><img class="tcgbig" src="${tcgEsc(TCG.big(c.img))}" alt="${tcgEsc(c.n)}" draggable="false"><i class="tcgtiltshine"></i></div>
+			${TCG.priceHTML ? '<div class="tcgprice"><span class="note">Loading prices…</span></div>' : ''}
+		</div>
+		${holders.length ? `<div class="tcgholders"><div class="note">Friends who have it:</div>${holders.map(h => `<button data-zask="${tcgEsc(h.p.uid)}">🤝 ${tcgEsc(h.p.name || 'Player')} <span class="note">${h.x > 1 ? `${h.x} (spare)` : 'their only copy'}</span></button>`).join('')}</div>` : ''}
+		<div class="tcgzfoot"><div class="tcgplinks"></div>
 			<div class="tcgzoombtns">
 				${n > 1 ? `<button id="zSell">Sell 1 · +${TCG.sellValue(c)} BP</button>` : ''}
 				${!n && !opts.over ? `<button id="zCraft" ${TCG.test() || TCG.st.bp >= TCG.craftPrice(c) ? '' : 'disabled'} title="Make this card with Battle Points">🔨 Craft · ${TCG.test() ? 'free (test)' : `${TCG.craftPrice(c).toLocaleString()} BP`}</button>` : ''}
@@ -746,6 +750,7 @@ TCG.zoom = async (id, opts = {}) => {
 	if (z.querySelector('#zSell')) z.querySelector('#zSell').onclick = () => { TCG.sell(c, 1); close(); };
 	if (z.querySelector('#zCraft')) z.querySelector('#zCraft').onclick = () => { if (!confirm(`Craft ${c.n} for ${TCG.test() ? 'free (test)' : `${TCG.craftPrice(c)} BP`}?`)) return; if (TCG.craft(c)) close(); };
 	if (z.querySelector('#zPin')) z.querySelector('#zPin').onclick = () => { pinned ? TCG.unpin(c) : TCG.pin(c); close(); };
+	if (TCG.pricePanel) TCG.pricePanel(z, c, set);
 };
 
 // ---------- opening a pack ----------
@@ -1064,7 +1069,7 @@ if (typeof document !== 'undefined') (function () {
 .tcglast { position: absolute; left: 3px; bottom: 4px; background: rgba(200,60,60,.85); color: #fff; font-size: 10px; padding: 1px 5px; border-radius: 7px; }
 .tcgsetsel { font-size: 12px; margin-left: 8px; max-width: 220px; }
 .tcgpinmark { position: absolute; left: 3px; top: 3px; font-size: 14px; }
-.tcgzoom { position: absolute; inset: 0; background: rgba(8,10,30,.85); display: grid; place-items: center; z-index: 5; padding: 12px; overflow: hidden; container-type: size; }
+.tcgzoom { color: #eef2ff; position: absolute; inset: 0; background: rgba(8,10,30,.85); display: grid; place-items: center; z-index: 5; padding: 12px; overflow: hidden; container-type: size; }
 .tcgzoomin { display: flex; gap: 22px; align-items: center; flex-wrap: wrap; justify-content: center; max-height: 100%; overflow: visible; }
 /* sized to the window's height too (with room for the tilt), so it never needs scrolling */
 .tcgtilt { position: relative; flex: none; width: min(340px, 70vw, calc((100dvh - 120px) * 63 / 88)); width: min(340px, 62cqw, calc((100cqh - 70px) * 63 / 88)); aspect-ratio: 63 / 88; border-radius: 12px; background: #eef1f8 center / 100% 100% no-repeat; box-shadow: 0 8px 30px rgba(0,0,0,.5);
@@ -1081,6 +1086,20 @@ if (typeof document !== 'undefined') (function () {
 .tcgopen .tcgzoom { z-index: 20; }
 @media (max-width: 640px) { .tcgtilt { width: min(70vw, calc((100dvh - 300px) * 63 / 88)); width: min(78cqw, calc((100cqh - 250px) * 63 / 88)); } .tcgzoomin { gap: 12px; } .tcgzoominfo { text-align: center; } .tcgzoombtns { justify-content: center; } }
 .tcgzoominfo { max-width: 280px; } .tcgzoominfo h3 { margin: 0 0 4px; }
+.tcgzoom .note { color: rgba(238,242,255,.72); } /* (always on the dark backdrop, in the day theme too) */
+/* the card view: name on top, the card and its prices side by side, then links and buttons */
+.tcgzoom:has(.zv2) { background: rgba(8,10,30,.93); }
+.tcgzoomin.zv2 { max-height: none; flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 12px; max-width: min(720px, 100%); }
+.zv2 .tcgzhead h3 { margin: 0 0 2px; } .zv2 .tcgzhead { border-bottom: 1px solid rgba(255,255,255,.12); padding-bottom: 8px; }
+.zv2 .tcgzmid { display: flex; gap: 22px; align-items: flex-start; justify-content: center; }
+.zv2 .tcgtilt { width: min(320px, 46cqw, calc((100cqh - 200px) * 63 / 88)); }
+.zv2 .tcgzfoot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; border-top: 1px solid rgba(255,255,255,.12); padding-top: 10px; }
+.zv2 .tcgzfoot .tcgzoombtns { margin-left: auto; }
+@media (max-width: 640px) {
+	.tcgzoom:has(.zv2) { overflow-y: auto; place-items: start center; }
+	.zv2 .tcgzmid { flex-direction: column; align-items: center; gap: 14px; } .zv2 .tcgtilt { width: min(62vw, 260px); }
+	.zv2 .tcgzhead { text-align: center; } .zv2 .tcgzfoot .tcgzoombtns { margin: 0 auto; justify-content: center; } .zv2 .tcgplinks { justify-content: center; }
+}
 .tcgzoombtns { display: flex; flex-wrap: wrap; gap: 6px; }
 .holo { position: relative; }
 .tcgopen { position: absolute; inset: 0; z-index: 6; background: radial-gradient(circle at 50% 40%, #2a3270, #0c0f2a 70%); display: grid; place-items: center; overflow: hidden; }

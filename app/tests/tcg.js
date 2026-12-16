@@ -746,6 +746,27 @@ const MOCK = ([uid, name]) => {
 		ok(chase.me6.includes('Mega Rayquaza ex Mega Hyper Rare') && chase.me6.includes('Mega Rayquaza ex Special Illustration Rare') && chase.every && chase.zard,
 			`every set has its chase card with the 👑 moment (Delta Reign: ${chase.me6.join(', ')}; Base Charizard stays a holo in price and odds)`);
 		ok(chase.gold && chase.cel.includes('Mew Secret Rare') && chase.cc, `Celebrations: the gold Mew is a secret rare and a chase, Classic Collection cards are hits (${chase.cel.join(', ')})`);
+		// the card view: name on top, the card and its prices side by side (TCGplayer market price, graded ladder), links and buttons below
+		const zv = await ash.evaluate(async () => {
+			const real = TCG.graded;
+			TCG.graded = async (pid, ask) => (ask ? { at: Date.now(), url: '', raw: [270, 283], g: [{ by: 'PSA', gr: '10', v: 1136, n: 46, ch: 0.12 }, { by: 'PSA', gr: '9', v: 380, n: 7 }, { by: 'CGC', gr: '10', v: 705, n: 4 }] } : null);
+			TCG.marketSets.me6 = Promise.resolve({ at: '2026-12-16', cat: 3, p: { 'me6-138': [252.4, 999] } });
+			document.querySelectorAll('.tcgzoom').forEach(z => z.remove());
+			await TCG.zoom('me6-138');
+			await new Promise(r => setTimeout(r, 50));
+			const z = document.querySelector('.tcgzoom'), out = { head: z.querySelector('.tcgzhead h3').textContent, market: z.querySelector('.tcgpmarket b') && z.querySelector('.tcgpmarket b').textContent,
+				links: [...z.querySelectorAll('.tcgplinks a')].map(a => a.textContent.trim()), tcgp: (z.querySelector('.tcgplinks a') || {}).href };
+			z.querySelector('#zGraded').click();
+			await new Promise(r => setTimeout(r, 50));
+			out.rungs = [...z.querySelectorAll('.tcgrung')].map(r => r.textContent.replace(/\s+/g, ' ').trim());
+			out.mult = (z.querySelector('.tcgpx') || {}).textContent; out.credit = !!z.querySelector('.tcgpcredit a');
+			z.remove(); TCG.graded = real; delete TCG.marketSets.me6;
+			return out;
+		});
+		ok(zv.head === 'Mega Rayquaza ex' && zv.market === '$252' && zv.links.join() === 'TCGplayer ↗,PriceCharting ↗,eBay sold: PSA 10 ↗' && /tcgplayer\.com\/product\/999/.test(zv.tcgp),
+			`card view: name on top, TCGplayer market price, links to TCGplayer / PriceCharting / eBay (${JSON.stringify({ m: zv.market, l: zv.links })})`);
+		ok(zv.rungs.length === 4 && /PSA 10 \$1,136/.test(zv.rungs[3]) && /PSA 8 too few sales/.test(zv.rungs[1]) && zv.mult === '×4.5 as PSA 10' && zv.credit,
+			`graded prices: a ladder from raw to PSA 10, ×4.5 as PSA 10, credited to PokeInvest (${JSON.stringify(zv.rungs)})`);
 		ok(!errors.length, 'no page errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
 	} catch (e) { ok(false, 'crashed: ' + e.message); }
 	await browser.close(); server.close();

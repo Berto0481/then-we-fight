@@ -11,6 +11,9 @@ const careEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '
 
 // ---------- what's new (newest first; ids are dates, keep them increasing) ----------
 CARE.NEWS = [
+	{ id: '2026-12-16b', items: [
+		'<b>What\'s it worth?</b> Tap any card: its market price (TCGplayer, updated daily), and <b>📈 graded prices</b> from PSA 8 to PSA 10, plus CGC, BGS and TAG. Links to TCGplayer, PriceCharting and recent eBay PSA 10 sales too.',
+	] },
 	{ id: '2026-12-16a', items: [
 		'<b>Every set has its chase card</b> now: THE hit of the set (Base Charizard, Shining Charizard, Umbreon VMAX, the gold Mega Rayquaza and its SIR...). Pull one and you get the 👑 moment, the same as the RGB Mews. Its odds and price don\'t change.',
 		'Celebrations: the gold Mew is now a secret rare (about 1 in 150 packs) and a chase card, and Classic Collection cards are hits with a pull animation.',

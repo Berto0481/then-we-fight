@@ -21,6 +21,10 @@ service cloud.firestore {
       allow update: if admin() && request.resource.data.keys().hasOnly(['code'])
         && request.resource.data.code is string && request.resource.data.code.size() >= 6 && request.resource.data.code.size() <= 64;
     }
+    // The PokeInvest key for graded card prices (set in the Firebase console): any member's site can read it.
+    match /config/pokeinvest {
+      allow get: if member();
+    }
     // The relay (TURN) login: any signed-in member can read it, nobody can change it from the site.
     match /config/turn {
       allow get: if member();
@@ -136,6 +140,15 @@ service cloud.firestore {
           && request.resource.data.text is string && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 1000
           && request.resource.data.at == request.time;
       }
+    }
+
+    // Graded card prices (PokeInvest), kept a week for everyone: one document per TCGplayer product id.
+    match /cardprices/{pid} {
+      allow get: if member();
+      allow create, update: if member() && pid.matches('^[0-9]{1,10}$')
+        && request.resource.data.keys().hasOnly(['at', 'url', 'raw', 'g'])
+        && request.resource.data.at is int && request.resource.data.url is string && request.resource.data.url.size() <= 300
+        && request.resource.data.g is list && request.resource.data.g.size() <= 40;
     }
 
     // Usernames (lowercase): claimed once, at sign-up, together with the player's account.
