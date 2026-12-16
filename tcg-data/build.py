@@ -27,7 +27,8 @@ TIER = {
 	'Art Rare': '2', 'Super Rare': '2', 'Special Art Rare': '3', 'Mega Ultra Rare': '3',
 }
 # a rarity whose tier depends on the set (Dec 2026 rarity check)
-TIER_SET = {('neo3', 'Rare Shining'): '3', ('neo4', 'Rare Shining'): '3'}  # Neo's Shining Pokémon: about 1 in 70 packs, the set's secret chase
+TIER_SET = {('neo3', 'Rare Shining'): '3', ('neo4', 'Rare Shining'): '3',
+	('cel25', 'Classic Collection'): '1'}  # Celebrations' Classic Collection: about 1 in 2.5 packs, like its V cards  # Neo's Shining Pokémon: about 1 in 70 packs, the set's secret chase
 NICE = {'MEGA_ATTACK_RARE': 'Mega Attack Rare'}
 # sub-sets that came in another set's packs
 PARENT = {'sma': 'sm115', 'swsh45sv': 'swsh45', 'cel25c': 'cel25', 'swsh9tg': 'swsh9', 'swsh10tg': 'swsh10', 'swsh11tg': 'swsh11',
@@ -49,7 +50,8 @@ FIX = {**{f'pl2-RT{n}': ('RT', '2', 'Rotom Rare') for n in range(1, 7)},        
 	**{f'col1-SL{n}': ('SL', '2', 'Shiny Legendary') for n in range(1, 12)},       # Call of Legends shinies (data: Rare Holo)
 	'dv1-21': ('SR', '3', 'Secret Rare'),                                           # Dragon Vault Kyurem (data: Common)
 	'zsv10pt5-171': ('HR', '3', 'Black White Rare'), 'rsv10pt5-172': ('HR', '3', 'Black White Rare'),  # Victini (data: Rare)
-	'rsv10pt5-131': ('IR', '2', 'Illustration Rare')}                              # White Flare Archen (data: Uncommon)
+	'rsv10pt5-131': ('IR', '2', 'Illustration Rare'),                              # White Flare Archen (data: Uncommon)
+	'cel25-25': ('SR', '3', 'Secret Rare')}                                         # Celebrations' gold Mew (data: Rare Holo)                              # White Flare Archen (data: Uncommon)
 MAIN = {'Common': 'C', None: 'C', 'Uncommon': 'U', 'Rare': 'R', 'Rare Holo': 'H',
 	'Rare Holo Star': 'SR', 'Rare Secret': 'SR', 'Rare Rainbow': 'SR', 'Rare Shiny GX': 'SR',
 	'Rare Ultra': 'UR', 'Ultra Rare': 'UR', 'Rare Holo VMAX': 'UR', 'Holo Rare VMAX': 'UR', 'Rare Holo VSTAR': 'UR', 'Holo Rare VSTAR': 'UR',
@@ -133,7 +135,7 @@ def recipe(sid, e, classes, series='', date=''):
 		return [[2, {'C': 1}, 0], [1, P({'C': 1}, {'IR': N(5), 'CC': N(10)}, classes), 0], [1, {'PIKA': 1}, 0],
 			[1, P({'R': 1}, {'X': N(4), 'SIR': N(19), 'FUT': N(100), 'RGB': N(4000)}, classes), 0]]
 	if sid == 'cel25':  # Celebrations: 4 foil cards; Classic Collection about 2 in 5 packs, a V about 1 in 3
-		return [[3, P({'R': 2, 'H': 1}, {'X': N(40)}, classes), 0], [1, P({'H': 1}, {'CC': 0.4, 'X': 0.28, 'UR': N(16), 'SR': N(70)}, classes), 0]]
+		return [[3, P({'R': 2, 'H': 1}, {'X': N(40)}, classes), 0], [1, P({'H': 1}, {'CC': 0.4, 'X': 0.28, 'UR': N(16), 'SR': N(150)}, classes), 0]]
 	if e == 'pop': return [[1, {'C': 1, 'U': 1}, 0], [1, {'U': 1, 'R': 1}, 0]]
 	if sid == 'dv1': return [[1, {'C': 1}, 0], [3, {'H': 1}, 0], [1, P({'H': 1}, {'SR': N(36)}, classes), 0]]  # Dragon Vault: 5 cards; Kyurem secret about 1 a box
 	if sid == 'det1': return [[3, {'C': 60, 'R': 40}, 0], [1, P({'R': 1}, {'UR': N(4)}, classes), 0]]  # Detective Pikachu: 4 cards
@@ -232,6 +234,10 @@ def fair_prices(rows, slots):
 		f = floor.get(r['s'], 0)
 		if r['i'] not in FIX and ORDER.index(r['t']) < f: r['t'] = ORDER[f]
 
+# card market prices (tcg-data/prices.json, from .github/workflows/fetch-prices.yml) pick each set's chase card
+_pp = os.path.join(os.path.dirname(__file__), 'prices.json')
+PRICES = json.load(open(_pp)) if os.path.exists(_pp) else {}
+CHASE_EXTRA = {'cel25-25'}  # Celebrations' gold Mew: the set's secret rare, the pull everyone hopes for (Charizard's worth more)
 out_sets, unknown = [], set()
 for sid, cards in pool.items():
 	s = byid[sid]
@@ -271,6 +277,17 @@ for sid, cards in pool.items():
 	# cards filed under a sub-set (Classic Collection, Trainer Gallery, Shiny Vault…) have that sub-set's id prefix
 	also = sorted({r['i'][:r['i'].rindex('-')] for r in rows} - {sid})
 	if also: entry['also'] = also
+	# THE chase card(s) of the set: its most valuable holo-or-better card on TCGplayer (prices.json), and any worth at least
+	# half as much (up to 3: the RGB Mews). They get the top pull animation and sound ("ch"); their price and odds don't change.
+	val = PRICES.get(sid, {})
+	low = 3 if any(ORDER.index(r['t']) >= 3 for r in rows if r['s'] != 'E') else 2  # holo or better (rares in the POP Series, which have no holos)
+	cand = sorted((r for r in rows if r['s'] != 'E' and ORDER.index(r['t']) >= low and val.get(r['i'])), key=lambda r: -val[r['i']])
+	if cand:
+		for r in cand[:3]:
+			if val[r['i']] >= val[cand[0]['i']] / 2: r['ch'] = 1
+	for r in rows:
+		if r['i'] in CHASE_EXTRA: r['ch'] = 1
+	entry['chase'] = [r['i'] for r in rows if r.get('ch')]
 	json.dump(rows, open(os.path.join(OUT, 'cards', f'{sid}.json'), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 	out_sets.append(entry)
 # cards whose images live on the site itself (tcg/img/<id>.jpg small, <id>-l.jpg large): fetched once by

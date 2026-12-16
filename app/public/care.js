@@ -11,6 +11,10 @@ const careEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '
 
 // ---------- what's new (newest first; ids are dates, keep them increasing) ----------
 CARE.NEWS = [
+	{ id: '2026-12-16a', items: [
+		'<b>Every set has its chase card</b> now: THE hit of the set (Base Charizard, Shining Charizard, Umbreon VMAX, the gold Mega Rayquaza and its SIR...). Pull one and you get the 👑 moment, the same as the RGB Mews. Its odds and price don\'t change.',
+		'Celebrations: the gold Mew is now a secret rare (about 1 in 150 packs) and a chase card, and Classic Collection cards are hits with a pull animation.',
+	] },
 	{ id: '2026-12-15b', items: [
 		'<b>Smaller packs cost less</b>: 10 BP a card. POP Series 20 BP, Celebrations and Detective Pikachu 40, Dragon Vault and Aura Seeker 50, 30th Celebration 60. Their boxes and set-of-the-week packs are cheaper too.',
 		'<b>Pack tracker</b> in the Packs tab: packs opened per set, paid and free, boxes and BP spent. Each set also shows its count. Packs from before today are lost to time 🕰️: the tracker shows how much of each set you already had.',

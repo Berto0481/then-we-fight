@@ -382,7 +382,7 @@ const MOCK = ([uid, name]) => {
 		// TCG Pocket-style opening: swipe across the top to cut, cards in a stack, hits face down until tapped
 		await ash.evaluate(async () => {
 			const cards = await TCG.loadSet('base1'), pick = t => cards.find(c => c.t === t);
-			window.__mk = TCG.makePack; TCG.makePack = () => [pick('C'), pick('U'), pick('R'), { ...cards.find(c => c.i === 'base1-4') }];
+			window.__mk = TCG.makePack; TCG.makePack = () => [pick('C'), pick('U'), pick('R'), { ...cards.find(c => c.t === 'H' && !c.ch) }];
 			TCG.st.bp = 500; (TCG.st.freeBank = 0, TCG.st.freeDay = new Date().toLocaleDateString('en-CA')); localStorage.setItem('dr-vol-fx', '60');
 			TCG.opening = false; document.querySelectorAll('.tcgopen').forEach(o => o.remove());
 			TCG.openPacks('base1', 1, false);
@@ -733,6 +733,19 @@ const MOCK = ([uid, name]) => {
 		});
 		ok(adm.bp === 1000 && adm.opened === 12 && adm.earned === 1250 && adm.spent === 400 && adm.trades === 1 && adm.first === 'Ash' && adm.best === 'Charizard' && adm.html,
 			`admin Cards page: totals, earned by kind, players by value, best pull (${JSON.stringify(adm)})`);
+		// each set's chase card (THE hit, picked by market price at build time): the top 👑 moment, its odds and price unchanged
+		const chase = await ash.evaluate(async () => {
+			await TCG.loadSets();
+			const me6 = await TCG.loadSet('me6'), cel = await TCG.loadSet('cel25'), base = await TCG.loadSet('base1');
+			const names = (set, list) => list.filter(c => c.ch).map(c => `${c.n} ${c.r}`).sort();
+			const zard = base.find(c => c.i === 'base1-4'), gold = cel.find(c => c.i === 'cel25-25');
+			return { me6: names(me6, me6), cel: names(cel, cel), every: TCG.sets.filter(s => s.slots && s.slots.length && s.cards >= 20).every(s => (s.chase || []).length >= 1),
+				zard: TCG.pullRank(zard) === 7 && TCG.marks(zard).join() === '👑' && zard.t === 'H', gold: gold.ch === 1 && gold.t === '3' && gold.s === 'SR',
+				cc: cel.find(c => c.i === 'cel25c-24_A').t === '1' };
+		});
+		ok(chase.me6.includes('Mega Rayquaza ex Mega Hyper Rare') && chase.me6.includes('Mega Rayquaza ex Special Illustration Rare') && chase.every && chase.zard,
+			`every set has its chase card with the 👑 moment (Delta Reign: ${chase.me6.join(', ')}; Base Charizard stays a holo in price and odds)`);
+		ok(chase.gold && chase.cel.includes('Mew Secret Rare') && chase.cc, `Celebrations: the gold Mew is a secret rare and a chase, Classic Collection cards are hits (${chase.cel.join(', ')})`);
 		ok(!errors.length, 'no page errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
 	} catch (e) { ok(false, 'crashed: ' + e.message); }
 	await browser.close(); server.close();

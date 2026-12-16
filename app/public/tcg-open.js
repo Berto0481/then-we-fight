@@ -229,10 +229,12 @@ TCG.fx = (() => {
 	return { make };
 })();
 const TCG_GOLD = ['#ffd84a', '#ffe9a0', '#ffc21a', '#fff3c4'], TCG_RAINBOW = ['#ff5a6e', '#ffc93d', '#4dff8a', '#45c8ff', '#b15cff', '#ff8adf'], TCG_RGB = ['#ff3045', '#30ff6a', '#3a6bff', '#ffffff'];
-// rarity marks under a card, like the game's diamonds and stars
+// how big a card's moment is when it's pulled: its tier, or the top one for a set's chase card ("ch": THE hit, see build.py)
+TCG.pullRank = c => (c.ch ? 7 : TCG.rank(c.t));
+// rarity marks under a card, like the game's diamonds and stars (👑: the set's chase card)
 TCG.marks = c => {
 	if (c.energy) return [];
-	const r = TCG.rank(c.t);
+	const r = TCG.pullRank(c);
 	return r >= 7 ? ['👑'] : r >= 4 ? Array(r - 3).fill('★') : Array(r + 1).fill('◆');
 };
 
@@ -260,10 +262,10 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 	ov.insertAdjacentHTML('beforeend', `<div class="tcgsnds">${VOL.button('music', ['music', 'fx'], 'tcgsnd tcgmus')}${VOL.button('fx', ['music', 'fx'], 'tcgsnd tcgfx')}</div>`);
 	VOL.bind(ov);
 	const rel = el => { const r = el.getBoundingClientRect(), o = ov.getBoundingClientRect(); return { x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height }; };
-	const top = Math.max(0, ...packs.flat().map(c => TCG.rank(c.t))), aura = top >= 6 ? 'rainbow' : top >= 4 ? 'gold' : '';
-	const edgeOf = c => { const r = TCG.rank(c.t); return r >= 7 ? 'rgb' : r >= 6 ? 'rainbow' : r >= 4 ? 'gold' : (r === 3 || c.rev || set.foil) && !c.energy ? 'holo' : 'plain'; };
+	const top = Math.max(0, ...packs.flat().map(TCG.pullRank)), aura = top >= 6 ? 'rainbow' : top >= 4 ? 'gold' : '';
+	const edgeOf = c => { const r = TCG.pullRank(c); return r >= 7 ? 'rgb' : r >= 6 ? 'rainbow' : r >= 4 ? 'gold' : (r === 3 || c.rev || set.foil) && !c.energy ? 'holo' : 'plain'; };
 	const order = packs.flatMap((p, k) => p.map((c, i) => ({ c, k, i }))); // every card, pack after pack
-	const auraOf = p => { const t = Math.max(0, ...p.map(c => TCG.rank(c.t))); return t >= 6 ? 'rainbow' : t >= 4 ? 'gold' : ''; };
+	const auraOf = p => { const t = Math.max(0, ...p.map(TCG.pullRank)); return t >= 6 ? 'rainbow' : t >= 4 ? 'gold' : ''; };
 
 	// ---- the pack (or the stack of packs): slide along the top to cut, or tap
 	const packScreen = () => {
@@ -368,7 +370,7 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 	let calmTimer = null;
 	const card = j => {
 		if (j < 0 || j >= order.length) return results();
-		const { c, k, i } = order[j], pack = packs[k], rank = TCG.rank(c.t), hit = rank >= 4, holo = set.foil || c.rev || rank >= 3;
+		const { c, k, i } = order[j], pack = packs[k], rank = TCG.pullRank(c), hit = rank >= 4, holo = set.foil || c.rev || rank >= 3;
 		const left = order.length - j - 1;
 		clearTimeout(calmTimer); rareBg.className = 'tcgrare';
 		stage.innerHTML = `<div class="tcgreveal">
@@ -504,9 +506,9 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 		const st = TCG.st, holo = c => set.foil || c.rev || TCG.rank(c.t) >= 3;
 		const cardHTML = (c, d) => `<button class="tcgsumc t${c.t} ${holo(c) ? 'holo' : ''}" style="--d:${d}s" data-zoom="${tcgEsc(c.i)}" title="${tcgEsc(c.n)}: see it up close"><img src="${tcgEsc(c.img)}" alt="${tcgEsc(c.n)}" loading="lazy">${c.nw ? '<b class="tcgnew">NEW</b>' : ''}${c.x > 1 ? `<b class="tcgx">×${c.x}</b>` : ''}</button>`;
 		// every hit, once per card: copies pulled in this opening show ×N (NEW if any copy was new)
-		const hitsList = [...packs.flat().filter(c => TCG.rank(c.t) >= 4).reduce((m, c) => {
+		const hitsList = [...packs.flat().filter(c => TCG.pullRank(c) >= 4).reduce((m, c) => {
 			const h = m.get(c.i); if (h) { h.x++; h.nw = h.nw || c.nw; } else m.set(c.i, { ...c, x: 1 }); return m;
-		}, new Map()).values()].sort((a, b) => TCG.rank(b.t) - TCG.rank(a.t));
+		}, new Map()).values()].sort((a, b) => TCG.pullRank(b) - TCG.pullRank(a));
 		const hitsN = hitsList.reduce((n, c) => n + c.x, 0);
 		const newN = packs.flat().filter(c => c.nw).length;
 		const body = !many ? `<div class="tcgsumgrid">${packs[0].map((c, q) => cardHTML(c, q * 0.07)).join('')}</div>`
