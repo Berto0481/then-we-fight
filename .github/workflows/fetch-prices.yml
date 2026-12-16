@@ -1,0 +1,18 @@
+# On demand: card market prices (TCGplayer, via tcgcsv.com) -> tcg-data/prices.json, for finding each set's chase card.
+name: Fetch card prices
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: python tcg-data/fetch_prices.py
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898699+github-actions[bot]@users.noreply.github.com"
+          git add tcg-data/prices.json tcg-data/prices-report.json
+          git diff --cached --quiet || git commit -m "Cards: market prices (for chase cards)" && git push
