@@ -253,6 +253,7 @@ TCG.welcome = (r, preview) => {
 // Small packs (under 8 cards) used to cost the full 100 BP; now 10 BP a card. Everyone gets the difference back on
 // their estimated packs of those sets, plus TCG.SMALL_SORRY for each one they'd finished (for the dupes they sold).
 TCG.SMALL_SORRY = 500;
+TCG.pct = (a, b) => b ? Math.min(100, Math.floor(a / b * 100)) : 0;
 TCG.packEstimate = (st, set) => {
 	let copies = 0;
 	for (const id in st.cards) if (TCG.setIdOf(id) === set.id) copies += st.cards[id] || 0;
@@ -282,19 +283,24 @@ TCG.packsCompute = async st => {
 		for (const id in st.cards) if (TCG.setIdOf(id) === set.id) own++;
 		if (own >= set.cards) { try { est = Math.max(est, TCG.simFinish(set, await TCG.loadSet(set.id))); } catch (e) { console.warn('sim', set.id, e); } }
 		if (!est) continue;
-		stats[set.id] = { paid: 0, free: 0, boxes: 0, bp: 0, ...(stats[set.id] || {}), est };
+		stats[set.id] = { paid: 0, free: 0, boxes: 0, bp: 0, ...(stats[set.id] || {}), est, pre: Math.min(own, set.cards) };
 		const price = TCG.priceOf(set.id);
 		if (price >= TCG.PACK_PRICE) continue;
-		lines.push({ label: `${set.name}: about ${est} pack${est > 1 ? 's' : ''} × ${TCG.PACK_PRICE - price} BP back`, bp: est * (TCG.PACK_PRICE - price) });
+		lines.push({ label: `${set.name} (🕰️ ${TCG.pct(own, set.cards)}% lost to time)`, bp: est * (TCG.PACK_PRICE - price) });
 		if (own >= set.cards) lines.push({ label: `You finished ${set.name}: +${TCG.SMALL_SORRY} for the dupes you sold`, bp: TCG.SMALL_SORRY });
 	}
 	return { stats, lines, bp: lines.reduce((a, x) => a + x.bp, 0) };
 };
 TCG.packsStart = async () => {
 	const st = TCG.st;
+	if (st && st.packs1 && !st.packs2 && TCG.test()) { // (the preview's test collection, set up before "pre" existed)
+		const r = await TCG.packsCompute({ ...st, packStats: {} }), ps = { ...(st.packStats || {}) };
+		for (const id in r.stats) ps[id] = { ...(ps[id] || {}), est: r.stats[id].est, pre: r.stats[id].pre };
+		await TCG.apply({ set: { packStats: ps, packs2: tcgToday() } }); TCG.refresh && TCG.refresh(); return;
+	}
 	if (!st || st.packs1) return;
 	const uid = TCG.uid(), today = tcgToday();
-	if (TCG.test()) { const r = await TCG.packsCompute(st); await TCG.apply({ set: { packStats: r.stats, packs1: today } }); TCG.refresh && TCG.refresh(); return; }
+	if (TCG.test()) { const r = await TCG.packsCompute(st); await TCG.apply({ set: { packStats: r.stats, packs1: today, packs2: today } }); TCG.refresh && TCG.refresh(); return; }
 	if (uid && typeof ACCOUNT !== 'undefined' && ACCOUNT.db && ACCOUNT.db.runTransaction) { // only once, even on two devices
 		const ref = TCG.db.ref();
 		const mine = await ACCOUNT.db.runTransaction(async tx => { const d = (await tx.get(ref)).data() || {}; if (d.packs1) return false; tx.set(ref, { packs1: today }, { merge: true }); return true; }).catch(e => { console.warn('pack tracker claim', e.code || e); return false; });
@@ -302,7 +308,7 @@ TCG.packsStart = async () => {
 	}
 	const r = await TCG.packsCompute(st);
 	const info = { at: today, bp: r.bp, lines: r.lines };
-	await TCG.apply({ why: 'Smaller packs now cost less: refund', inc: r.bp ? { bp: r.bp, earnGift: r.bp } : {}, set: { packStats: r.stats, packs1: today, packsInfo: info } });
+	await TCG.apply({ why: 'Smaller packs now cost less: refund', inc: r.bp ? { bp: r.bp, earnGift: r.bp } : {}, set: { packStats: r.stats, packs1: today, packs2: today, packsInfo: info } });
 	if (r.bp) TCG.smallWelcome(r);
 };
 TCG.packsPreview = async () => {
@@ -322,30 +328,33 @@ TCG.smallWelcome = (r, preview) => {
 		<p>Packs with fewer cards now cost 10 BP a card: POP Series ${TCG.priceOf('pop1')} BP, Celebrations and Detective Pikachu ${TCG.priceOf('cel25')}, Dragon Vault and Aura Seeker ${TCG.priceOf('dv1')}, 30th Celebration ${TCG.priceOf('me55')}. You paid the full ${TCG.PACK_PRICE} before, so here's the difference back:</p>
 		${r.lines.length ? `<table class="tcgwelt"><tbody>${r.lines.map(x => `<tr><td>${e(x.label)}</td><td>+${n(x.bp)} BP</td></tr>`).join('')}</tbody>
 			<tfoot><tr><td>Total</td><td>+${n(r.bp)} BP</td></tr></tfoot></table>` : '<p class="note">You hadn\'t opened any of these packs yet.</p>'}
-		<p class="note">Pack counts from before Dec 15 are estimates: the site only started counting packs per set then, so they come from your cards, the pity counter and, for sets you'd finished, how many packs finishing that set usually takes. They aren't exact. From now on every pack is counted: see <b>Pack tracker</b> in the Packs tab.</p>
+		<p class="note">The site only started counting packs per set today, so the packs you opened before are lost to time 🕰️. The refund is worked out from your cards, the pity counter and, for sets you'd finished, how many packs finishing that set usually takes. From now on every pack is counted: see <b>Pack tracker</b> in the Packs tab.</p>
 		<button class="primary" id="welOk">${preview ? 'Close' : 'Collect'}</button></div>`;
 	document.body.appendChild(m);
 	m.querySelector('#welOk').onclick = () => m.remove();
 };
-// the tracker: packs opened per set, paid and free (≈: includes the estimate from before Dec 15)
+// the tracker: packs opened per set since Dec 15, paid and free (exact), and how much of the set was lost to time before
 TCG.packStatLine = (st, setId) => {
-	const p = (st.packStats || {})[setId];
-	if (!p) return '';
-	const tot = (p.est || 0) + (p.paid || 0) + (p.free || 0);
-	if (!tot) return '';
-	const bits = [p.est ? `≈${p.est} before tracking` : '', p.paid ? `${p.paid} paid` : '', p.free ? `${p.free} free` : '', p.boxes ? `${p.boxes} box${p.boxes > 1 ? 'es' : ''}` : ''].filter(Boolean);
-	return `${p.est ? '≈' : ''}${tot} pack${tot > 1 ? 's' : ''} opened${bits.length > 1 || p.est ? ` (${bits.join(' · ')})` : ''}${p.bp ? ` · ${p.bp.toLocaleString()} BP spent` : ''}`;
+	const p = (st.packStats || {})[setId], set = (TCG.sets || []).find(x => x.id === setId);
+	if (!p || !set) return '';
+	const since = (p.paid || 0) + (p.free || 0), lost = p.pre ? TCG.pct(p.pre, set.cards) : 0;
+	let own = 0; for (const id in st.cards) if (TCG.setIdOf(id) === setId) own++;
+	const gained = p.pre ? TCG.pct(own, set.cards) - lost : 0;
+	const bits = [p.paid ? `${p.paid} paid` : '', p.free ? `${p.free} free` : '', p.boxes ? `${p.boxes} box${p.boxes > 1 ? 'es' : ''}` : '', p.bp ? `${p.bp.toLocaleString()} BP` : ''].filter(Boolean);
+	const exact = since ? `${since} pack${since > 1 ? 's' : ''}${bits.length ? ` (${bits.join(' · ')})` : ''}` : '';
+	if (!lost) return exact;
+	return `🕰️ ${lost}% lost to time${exact ? ` · since Dec 15: ${exact}${gained > 0 ? `, +${gained}% of the set` : ''}` : ''}`;
 };
 TCG.packTrackerHTML = () => {
 	const st = TCG.st; if (!st) return '';
-	const rows = (TCG.sets || []).map(s => ({ s, p: (st.packStats || {})[s.id] })).filter(x => x.p && ((x.p.est || 0) + (x.p.paid || 0) + (x.p.free || 0)))
-		.map(x => ({ ...x, tot: (x.p.est || 0) + (x.p.paid || 0) + (x.p.free || 0) })).sort((a, b) => b.tot - a.tot);
+	const rows = (TCG.sets || []).map(s => ({ s, p: (st.packStats || {})[s.id] })).filter(x => x.p && (x.p.pre || x.p.paid || x.p.free))
+		.map(x => ({ ...x, tot: (x.p.paid || 0) + (x.p.free || 0), lost: x.p.pre ? TCG.pct(x.p.pre, x.s.cards) : 0 })).sort((a, b) => b.tot - a.tot || b.lost - a.lost);
 	const sum = k => rows.reduce((a, x) => a + (x.p[k] || 0), 0);
 	return `<details class="tcgbplog tcgtrack"><summary>Pack tracker</summary>${rows.length ? `
-		<table><thead><tr><th>Set</th><th>Packs</th><th>Paid</th><th>Free</th><th>BP</th></tr></thead><tbody>
-		${rows.map(x => `<tr><td>${tcgEsc(x.s.name)}${x.p.boxes ? ` <span class="note">📦×${x.p.boxes}</span>` : ''}</td><td>${x.p.est ? '≈' : ''}${x.tot}</td><td>${x.p.paid || 0}</td><td>${x.p.free || 0}</td><td>${(x.p.bp || 0).toLocaleString()}</td></tr>`).join('')}
-		</tbody><tfoot><tr><td>All sets</td><td>${sum('est') ? '≈' : ''}${rows.reduce((a, x) => a + x.tot, 0).toLocaleString()}</td><td>${sum('paid').toLocaleString()}</td><td>${sum('free').toLocaleString()}</td><td>${sum('bp').toLocaleString()}</td></tr></tfoot></table>
-		${sum('est') ? '<div class="note">≈ includes packs opened before Dec 15, when the site started counting per set. Those are estimated from your cards, the pity counter and (for finished sets) how many packs finishing a set usually takes, and aren\'t exact; they aren\'t split into paid and free.</div>' : ''}`
+		<table><thead><tr><th>Set</th><th title="How much of the set you had before Dec 15">Before Dec 15</th><th>Packs</th><th>Paid</th><th>Free</th><th>BP</th></tr></thead><tbody>
+		${rows.map(x => `<tr><td>${tcgEsc(x.s.name)}${x.p.boxes ? ` <span class="note">📦×${x.p.boxes}</span>` : ''}</td><td>${x.lost ? `🕰️ ${x.lost}%` : '–'}</td><td>${x.tot}</td><td>${x.p.paid || 0}</td><td>${x.p.free || 0}</td><td>${(x.p.bp || 0).toLocaleString()}</td></tr>`).join('')}
+		</tbody><tfoot><tr><td>All sets</td><td></td><td>${rows.reduce((a, x) => a + x.tot, 0).toLocaleString()}</td><td>${sum('paid').toLocaleString()}</td><td>${sum('free').toLocaleString()}</td><td>${sum('bp').toLocaleString()}</td></tr></tfoot></table>
+		${rows.some(x => x.lost) ? '<div class="note">🕰️ How much of each set you had before Dec 15, when the site started counting packs. The packs behind it are lost to time; every pack since is counted.</div>' : ''}`
 		: '<div class="note">Open a pack and it shows up here.</div>'}</details>`;
 };
 

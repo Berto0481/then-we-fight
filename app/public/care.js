@@ -14,7 +14,7 @@ CARE.NEWS = [
 	{ id: '2026-12-15b', items: [
 		'<b>Smaller packs cost less</b>: 10 BP a card. POP Series 20 BP, Celebrations and Detective Pikachu 40, Dragon Vault and Aura Seeker 50, 30th Celebration 60. Their boxes and set-of-the-week packs are cheaper too.',
 		'You get back the difference on the small packs you already opened at 100 BP, plus 500 BP for each of those sets you finished.',
-		'<b>Pack tracker</b> in the Packs tab: packs opened per set, paid and free, boxes and BP spent. Each set also shows its count. Packs from before today are estimates (marked ≈).',
+		'<b>Pack tracker</b> in the Packs tab: packs opened per set, paid and free, boxes and BP spent. Each set also shows its count. Packs from before today are lost to time 🕰️: the tracker shows how much of each set you already had.',
 	] },
 	{ id: '2026-12-15a', items: [
 		'New set: <b>Aura Seeker (Japanese)</b>, with Mega Lucario Z ex, Mega Garchomp Z ex and Mega Absol Z ex. 114 cards in Japanese, 5 to a pack, with Japanese pull rates. When the English version (Flowing Fists) comes out in February, your Aura Seeker cards turn into their English versions.',

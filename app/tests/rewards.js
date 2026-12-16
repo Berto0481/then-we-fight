@@ -250,17 +250,17 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			await TCG.buyMany('pop1', 2, false);
 			out.after = TCG.st.packStats.pop1;
 			out.line = TCG.packStatLine(TCG.st, 'pop1');
-			out.table = /Pack tracker/.test(TCG.packTrackerHTML()) && /POP Series 1/.test(TCG.packTrackerHTML()) && /before Dec 15/.test(TCG.packTrackerHTML());
+			out.table = /Pack tracker/.test(TCG.packTrackerHTML()) && /POP Series 1/.test(TCG.packTrackerHTML()) && /lost to time/.test(TCG.packTrackerHTML()) && !/≈/.test(TCG.packTrackerHTML());
 			TCG.smallWelcome(r, true);
-			out.modal = !!document.querySelector('.tcgsmallm') && /aren't exact/.test(document.querySelector('.tcgsmallm').textContent);
+			out.modal = !!document.querySelector('.tcgsmallm') && /lost to time/.test(document.querySelector('.tcgsmallm').textContent);
 			document.querySelector('.tcgsmallm').remove();
 			TCG.db.write = realWrite; TCG.test = realTest; TCG.st = realSt;
 			out.popEstN = popEst; out.popEstV = popEst;
 			return out;
 		});
 		ok(pk.popEst && pk.svEst, `packs opened before tracking (POP 1 finished: about ${pk.popEstV}) are estimated per set (cards owned ÷ cards a pack, or the pity counter)`);
-		ok(pk.bp && pk.lines.some(l => /POP Series 1/.test(l)) && pk.lines.some(l => /finished POP Series 1/.test(l)) && !pk.lines.some(l => /Scarlet/.test(l)), `small packs pay back the difference, plus ${500} for a finished set; full-size sets don't (${JSON.stringify(pk.lines)})`);
-		ok(pk.after && pk.after.paid === 2 && pk.after.bp === 40 && pk.after.est === pk.popEstN && /≈/.test(pk.line) && /2 paid/.test(pk.line), `new packs are counted per set, paid and free (${JSON.stringify(pk.after)} · ${pk.line})`);
+		ok(pk.bp && pk.lines.some(l => /POP Series 1/.test(l)) && pk.lines.some(l => /POP Series 1 \(🕰️ 100% lost to time\)/.test(l)) && pk.lines.some(l => /finished POP Series 1/.test(l)) && !pk.lines.some(l => /Scarlet/.test(l)), `small packs pay back the difference, plus ${500} for a finished set; full-size sets don't (${JSON.stringify(pk.lines)})`);
+		ok(pk.after && pk.after.paid === 2 && pk.after.bp === 40 && pk.after.est === pk.popEstN && /🕰️ 100% lost to time · since Dec 15: 2 packs \(2 paid · 40 BP\)/.test(pk.line) && !/≈/.test(pk.line), `new packs are counted per set, paid and free (${JSON.stringify(pk.after)} · ${pk.line})`);
 		ok(pk.table && pk.modal, 'the Pack tracker table and the refund screen say the old numbers are estimates');
 		ok(!errors.length, 'no page errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
 	} catch (e) { ok(false, 'crashed: ' + e.message); }
