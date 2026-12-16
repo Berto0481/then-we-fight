@@ -245,7 +245,7 @@ TCG.welcome = (r, preview) => {
 	m.querySelector('#welOk').onclick = () => m.remove();
 };
 
-// ---------- the per-set pack tracker (Dec 15 2026) and the small-pack refund ----------
+// ---------- the per-set pack tracker (from the day it went live for each player) and the small-pack refund ----------
 // From now on every pack opened is counted per set (paid, free, boxes, BP: see TCG.buyMany). Packs opened before that
 // are estimated once ("est"): the higher of the set's pity counter (counted since Dec 13, free packs included) and the
 // copies of its cards you own ÷ cards a pack (sold dupes not counted); for a set you'd finished, at least the packs it
@@ -253,6 +253,8 @@ TCG.welcome = (r, preview) => {
 // Small packs (under 8 cards) used to cost the full 100 BP; now 10 BP a card. Everyone gets the difference back on
 // their estimated packs of those sets, plus TCG.SMALL_SORRY for each one they'd finished (for the dupes they sold).
 TCG.SMALL_SORRY = 500;
+// the day the tracker started for this player (when this went live for them): "Dec 16"
+TCG.trackDay = st => { const d = /^\d{4}-\d\d-\d\d$/.test((st && st.packs1) || '') ? st.packs1 : tcgToday(), [y, m, dd] = d.split('-').map(Number); return new Date(y, (m || 1) - 1, dd || 1).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); };
 TCG.pct = (a, b) => b ? Math.min(100, Math.floor(a / b * 100)) : 0;
 TCG.packEstimate = (st, set) => {
 	let copies = 0;
@@ -333,7 +335,7 @@ TCG.smallWelcome = (r, preview) => {
 	document.body.appendChild(m);
 	m.querySelector('#welOk').onclick = () => m.remove();
 };
-// the tracker: packs opened per set since Dec 15, paid and free (exact), and how much of the set was lost to time before
+// the tracker: packs opened per set since it started, paid and free (exact), and how much of the set was lost to time before
 TCG.packStatLine = (st, setId) => {
 	const p = (st.packStats || {})[setId], set = (TCG.sets || []).find(x => x.id === setId);
 	if (!p || !set) return '';
@@ -343,7 +345,7 @@ TCG.packStatLine = (st, setId) => {
 	const bits = [p.paid ? `${p.paid} paid` : '', p.free ? `${p.free} free` : '', p.boxes ? `${p.boxes} box${p.boxes > 1 ? 'es' : ''}` : '', p.bp ? `${p.bp.toLocaleString()} BP` : ''].filter(Boolean);
 	const exact = since ? `${since} pack${since > 1 ? 's' : ''}${bits.length ? ` (${bits.join(' · ')})` : ''}` : '';
 	if (!lost) return exact;
-	return `🕰️ ${lost}% lost to time${exact ? ` · since Dec 15: ${exact}${gained > 0 ? `, +${gained}% of the set` : ''}` : ''}`;
+	return `${lost}% lost to time${exact ? ` · since ${TCG.trackDay(st)}: ${exact}${gained > 0 ? `, +${gained}% of the set` : ''}` : ''}`;
 };
 TCG.packTrackerHTML = () => {
 	const st = TCG.st; if (!st) return '';
@@ -351,10 +353,10 @@ TCG.packTrackerHTML = () => {
 		.map(x => ({ ...x, tot: (x.p.paid || 0) + (x.p.free || 0), lost: x.p.pre ? TCG.pct(x.p.pre, x.s.cards) : 0 })).sort((a, b) => b.tot - a.tot || b.lost - a.lost);
 	const sum = k => rows.reduce((a, x) => a + (x.p[k] || 0), 0);
 	return `<details class="tcgbplog tcgtrack"><summary>Pack tracker</summary>${rows.length ? `
-		<table><thead><tr><th>Set</th><th title="How much of the set you had before Dec 15">Before Dec 15</th><th>Packs</th><th>Paid</th><th>Free</th><th>BP</th></tr></thead><tbody>
+		<table><thead><tr><th>Set</th><th title="How much of the set you had before ${TCG.trackDay(st)}">Before ${TCG.trackDay(st)}</th><th>Packs</th><th>Paid</th><th>Free</th><th>BP</th></tr></thead><tbody>
 		${rows.map(x => `<tr><td>${tcgEsc(x.s.name)}${x.p.boxes ? ` <span class="note">📦×${x.p.boxes}</span>` : ''}</td><td>${x.lost ? `🕰️ ${x.lost}%` : '–'}</td><td>${x.tot}</td><td>${x.p.paid || 0}</td><td>${x.p.free || 0}</td><td>${(x.p.bp || 0).toLocaleString()}</td></tr>`).join('')}
 		</tbody><tfoot><tr><td>All sets</td><td></td><td>${rows.reduce((a, x) => a + x.tot, 0).toLocaleString()}</td><td>${sum('paid').toLocaleString()}</td><td>${sum('free').toLocaleString()}</td><td>${sum('bp').toLocaleString()}</td></tr></tfoot></table>
-		${rows.some(x => x.lost) ? '<div class="note">🕰️ How much of each set you had before Dec 15, when the site started counting packs. The packs behind it are lost to time; every pack since is counted.</div>' : ''}`
+		${rows.some(x => x.lost) ? `<div class="note">🕰️ How much of each set you had before ${TCG.trackDay(st)}, when the site started counting packs. The packs behind it are lost to time; every pack since is counted.</div>` : ''}`
 		: '<div class="note">Open a pack and it shows up here.</div>'}</details>`;
 };
 
