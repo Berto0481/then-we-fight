@@ -406,9 +406,15 @@ TCG.weekSet = () => {
 	if (typeof window !== 'undefined' && window.ATWF_NO_WEEK) return null; // (tests)
 	const shop = (TCG.sets || []).filter(s => s.shop !== false && s.slots && s.slots.length && s.cards >= 60); // real-size sets only
 	if (!shop.length) return null;
-	let h = 7; for (const c of TCG.weekKey()) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-	return shop[h % shop.length];
+	const k = TCG.weekKey();
+	if (TCG.WEEK_PIN[k]) { const pin = shop.find(s => s.id === TCG.WEEK_PIN[k]); if (pin) return pin; }
+	// each set gets a score from the week and its own id; the highest wins. Adding a set never changes the week's pick
+	// unless the new set itself wins (the old way picked by position in the list, so a new set reshuffled the week).
+	const score = id => { let h = 7; for (const c of `${k}|${id}`) h = Math.imul(h ^ c.charCodeAt(0), 2654435761) >>> 0; h ^= h >>> 15; return Math.imul(h, 2246822519) >>> 0; };
+	return shop.reduce((best, s) => (score(s.id) > score(best.id) ? s : best));
 };
+// weeks whose set is fixed: Dec 14-20 2026 keeps Shining Fates (adding Aura Seeker had switched it from Neo Revelation mid-week)
+TCG.WEEK_PIN = { '2026-w51': 'swsh45' };
 TCG.weekLeft = setId => { const ws = TCG.weekSet(); if (!ws || ws.id !== setId) return 0; const w = TCG.st.weekBuy || {}; return Math.max(0, TCG.WEEK_MAX - (w.k === TCG.weekKey() ? w.n : 0)); };
 // what n packs of a set cost: saved free packs first (when used), then this week's cheap packs, then the full price
 TCG.packCost = (setId, n, useFree) => {
