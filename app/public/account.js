@@ -218,6 +218,7 @@ function accountSectionHTML() {
 		<div class="sub" id="syncState">${authEsc(SYNC.state)}</div>
 		<div class="center" style="display:flex;flex-direction:column;gap:8px;padding-top:10px">
 			${google ? '<div class="sub">✓ Google is linked: you can also sign in with Google.</div>' : '<button id="linkGoogle">Link a Google account</button><div class="sub" style="margin-top:-4px">Then you can sign in with Google if you forget your password.</div>'}
+			${typeof NOTIFY !== 'undefined' ? '<button id="notifyBtn">🔔 Notifications</button>' : ''}
 			<button id="syncNow">Sync now</button>
 			<button id="reportBtn">Report a problem</button>
 			<button id="newsBtn">What's new</button>
@@ -227,6 +228,8 @@ function bindAccountSection(box, close) {
 	const user = ACCOUNT.user;
 	box.querySelector('#reportBtn').onclick = () => { close(); CARE.reportDialog(); };
 	box.querySelector('#newsBtn').onclick = () => { close(); CARE.newsDialog(true); };
+	const nb = box.querySelector('#notifyBtn');
+	if (nb) nb.onclick = () => { close(); NOTIFY.dialog(); };
 	const rn = box.querySelector('#renameBtn');
 	if (rn) rn.onclick = () => { close(); ACCOUNT.renameDialog(); };
 	box.querySelector('#syncNow').onclick = async () => { box.querySelector('#syncState').textContent = 'Syncing…'; await SYNC.pushAll().catch(() => {}); await SYNC.pull().catch(() => {}); box.querySelector('#syncState').textContent = SYNC.state; };

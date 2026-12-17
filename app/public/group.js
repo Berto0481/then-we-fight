@@ -629,6 +629,7 @@ GROUP.start = () => {
 	if (typeof CPU !== 'undefined') CPU.cloudStart();
 	if (typeof TCG !== 'undefined') TCG.start();
 	if (typeof CHAT !== 'undefined') CHAT.start();
+	if (typeof NOTIFY !== 'undefined') NOTIFY.start();
 	// a room left behind when the host closed the tab without leaving: clear it (unless this tab is hosting again)
 	setTimeout(() => { if (typeof MODE === 'undefined' || MODE !== 'host') ACCOUNT.db.doc(`rooms/${ACCOUNT.profile.uid}`).delete().catch(() => {}); }, 5000);
 };

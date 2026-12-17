@@ -1,0 +1,36 @@
+# Deploy the notification senders (app/functions) to Firebase. Run by hand (Actions > Deploy functions > Run workflow),
+# like Publish to live. Needs the Blaze plan, and the deploy account (FIREBASE_SERVICE_ACCOUNT_ANDTHENWEFIGHT) allowed to
+# manage Cloud Functions (roles: Cloud Functions Admin, Service Account User, Cloud Scheduler Admin, Artifact Registry Administrator).
+name: Deploy functions
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Commit to deploy
+        default: main
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: functions
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.version }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+        working-directory: app/functions
+      - name: Deploy
+        working-directory: app
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ANDTHENWEFIGHT }}
+        run: |
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          npx -y firebase-tools@13 deploy --only functions --project andthenwefight --non-interactive --force
+          rm -f "$RUNNER_TEMP/sa.json"

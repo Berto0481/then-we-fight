@@ -3,7 +3,7 @@
   "private": true,
   "description": "Engine unit tests, an end-to-end browser test, and an online host + guest test (refresh and resume mid-battle): npm install && npx playwright install chromium && npm test",
   "scripts": {
-    "test": "node --test engine.test.js && node e2e.js && node online.js && node freepace.js && node cpu.js && node cpusync.js && node tcg.js && node names.js && node care.js && node home.js && node battle-math.js && node recommend.js && node rewards.js && node emotes.js && node chat.js"
+    "test": "node --test engine.test.js && node e2e.js && node online.js && node freepace.js && node cpu.js && node cpusync.js && node tcg.js && node names.js && node care.js && node home.js && node battle-math.js && node recommend.js && node rewards.js && node emotes.js && node chat.js && node notify.js"
   },
   "devDependencies": {
     "playwright": "1.63.0"
