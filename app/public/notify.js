@@ -6,7 +6,7 @@
 'use strict';
 const NOTIFY = {
 	// the public half of the Web Push key pair (Firebase console → Project settings → Cloud Messaging → Web Push certificates)
-	VAPID: '',
+	VAPID: 'BGyCB5zUHAeQ-V86QtJIEY8mg_OKY1BN_rPu3316e2eEZSSqLxOwUFeobSYPlXB3zrzFMsocpp4KzJsIQP2ADwM',
 	KINDS: [['trades', '🤝 Trades', 'An offer for you, or an answer to yours'], ['messages', '💬 Messages', 'A new message while the chat isn\'t open'],
 		['packs', '🎁 Free packs', 'Every morning at 8, when your free packs are waiting'], ['pet', '🐾 Partner Pokémon', 'When your partner needs you (never at night)']],
 };
