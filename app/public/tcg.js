@@ -605,13 +605,13 @@ TCG.swapPins = (a, b) => {
 TCG.bindShowcase = (root, canSwap) => {
 	root.querySelectorAll('[data-scard]').forEach(el => {
 		let start = null, ghost = null, over = null, dragged = false;
-		const cleanup = () => { if (ghost) ghost.remove(); ghost = null; el.classList.remove('tcgdragging'); if (over) over.classList.remove('tcgdropon'); over = null; start = null; };
-		el.addEventListener('pointerdown', e => { if (e.button) return; start = { x: e.clientX, y: e.clientY, id: e.pointerId }; dragged = false; });
-		el.addEventListener('pointermove', e => {
+		const stop = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', cancel); };
+		const cleanup = () => { stop(); if (ghost) ghost.remove(); ghost = null; el.classList.remove('tcgdragging'); if (over) over.classList.remove('tcgdropon'); over = null; start = null; };
+		// the pointer is followed on the whole page, so a quick drag that leaves the card still counts
+		const move = e => {
 			if (!start || e.pointerId !== start.id) return;
 			if (!ghost) {
 				if (!canSwap || !el.dataset.pin || Math.hypot(e.clientX - start.x, e.clientY - start.y) < 8) return;
-				try { el.setPointerCapture(e.pointerId); } catch { /* */ }
 				const r = el.getBoundingClientRect();
 				ghost = el.cloneNode(true); ghost.classList.add('tcgghost'); ghost.style.width = r.width + 'px';
 				document.body.appendChild(ghost); el.classList.add('tcgdragging'); dragged = true;
@@ -619,8 +619,10 @@ TCG.bindShowcase = (root, canSwap) => {
 			ghost.style.left = e.clientX + 'px'; ghost.style.top = e.clientY + 'px';
 			const t = document.elementsFromPoint(e.clientX, e.clientY).map(x => x.closest && x.closest('[data-scard][data-pin]')).find(x => x && x !== el && root.contains(x)) || null;
 			if (over !== t) { if (over) over.classList.remove('tcgdropon'); over = t; if (over) over.classList.add('tcgdropon'); }
-		});
-		el.addEventListener('pointerup', () => {
+		};
+		const up = e => {
+			if (!start || e.pointerId !== start.id) return;
+			move(e);
 			const target = over;
 			cleanup();
 			if (!target) return;
@@ -628,8 +630,13 @@ TCG.bindShowcase = (root, canSwap) => {
 			const mark = document.createComment('');
 			target.replaceWith(mark); el.replaceWith(target); mark.replaceWith(el);
 			TCG.swapPins(el.dataset.scard, target.dataset.scard);
+		};
+		const cancel = () => cleanup();
+		el.addEventListener('pointerdown', e => {
+			if (e.button) return;
+			cleanup(); start = { x: e.clientX, y: e.clientY, id: e.pointerId }; dragged = false;
+			window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', cancel);
 		});
-		el.addEventListener('pointercancel', cleanup);
 		el.addEventListener('click', () => { if (dragged) { dragged = false; return; } TCG.loadSets().then(() => TCG.zoom(el.dataset.scard)); });
 	});
 };
