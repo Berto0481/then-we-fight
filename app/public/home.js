@@ -27,7 +27,7 @@ HOME.cardsHTML = () => {
 				${inbox ? `<div class="hcfree on">🤝 ${inbox} trade offer${inbox > 1 ? 's' : ''} waiting</div>` : ''}
 				${streaks.length ? `<div class="hcstreaks">${streaks.map(k => `<span class="chip">🔥 ${name[k]} ${sk[k]}</span>`).join('')}</div>` : ''}
 			</div>
-			<div class="hcshow" aria-label="Your best cards">${show.length ? show.map(c => `<button class="hccard" data-hzoom="${homeEsc(c.i)}" title="${homeEsc(c.n)}"><img src="${homeEsc(c.img)}" alt="${homeEsc(c.n)}" loading="lazy"></button>`).join('')
+			<div class="hcshow" aria-label="Your best cards">${show.length ? show.map(c => `<button class="hccard" data-scard="${homeEsc(c.i)}" ${(st.showcaseCards || []).some(p => p.i === c.i) ? 'data-pin="1"' : ''} title="${homeEsc(c.n)}"><img src="${homeEsc(c.img)}" alt="${homeEsc(c.n)}" loading="lazy" draggable="false"></button>`).join('')
 				: '<div class="hcempty note">Your best pulls show here.</div>'}</div>
 		</div>
 		<div class="hcbtns"><button class="${free ? 'primary' : ''}" data-hcards="packs">${free ? 'Open a free pack' : 'Packs'}</button><button data-hcards="binder">Binder</button><button data-hcards="trades">Trades${inbox ? ` (${inbox})` : ''}</button></div>
@@ -92,7 +92,7 @@ HOME.draw = () => {
 };
 HOME.bind = el => {
 	el.querySelectorAll('[data-hcards]').forEach(b => b.onclick = () => { TCG.view.tab = b.dataset.hcards; TCG.view.set = null; TCG.open(); });
-	el.querySelectorAll('[data-hzoom]').forEach(b => b.onclick = async () => { await TCG.loadSets(); TCG.zoom(b.dataset.hzoom); });
+	if (el.querySelector('.hcshow')) TCG.bindShowcase(el.querySelector('.hcshow'), true);
 	el.querySelectorAll('[data-hpet]').forEach(b => b.onclick = () => {
 		if (b.dataset.hpet === 'pick') return GROUP.openProfile(ACCOUNT.profile.uid);
 		const fav = HOME.fav(); PET.open(PET.ready ? null : fav);

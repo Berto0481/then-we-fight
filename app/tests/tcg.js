@@ -208,6 +208,21 @@ const MOCK = ([uid, name]) => {
 			// the group's view: profile and Cards tab
 			const look = { tcg: { unique: 40, total: 52, sets: 1, best: TCG.st.best, showcase: TCG.st.showcaseCards } };
 			out.profile = /40 different cards/.test(TCG.profileHTML(look)) && /tcgshow/.test(TCG.profileHTML(look));
+			// pinned cards outside the Cards window: a tap opens the card up close; your own can swap places
+			const ids3 = Object.keys(TCG.st.cards).filter(k => k !== id).slice(0, 2);
+			for (const k of ids3) { const sc = await TCG.loadSet(k.slice(0, k.lastIndexOf('-'))); TCG.pin(sc.find(x => x.i === k)); }
+			const holder = document.createElement('div'); holder.className = 'modal groupm';
+			holder.innerHTML = TCG.profileHTML({ tcg: { unique: 40, total: 52, sets: 1, best: [] } }, true); document.body.appendChild(holder);
+			TCG.bindShowcase(holder, true);
+			out.pinnedOwn = holder.querySelectorAll('[data-scard][data-pin]').length === 3;
+			holder.querySelector('[data-scard]').click(); await new Promise(r => setTimeout(r, 600));
+			out.tapZoom = !!document.querySelector('body > .tcgzoom.tcgzfix');
+			if (document.querySelector('#zClose')) document.querySelector('#zClose').click();
+			const order0 = TCG.st.showcaseCards.map(c => c.i);
+			TCG.swapPins(order0[0], order0[2]);
+			const order1 = TCG.st.showcaseCards.map(c => c.i);
+			out.swapped = order1[0] === order0[2] && order1[2] === order0[0] && order1[1] === order0[1];
+			holder.remove();
 			GROUP.players = [{ uid: 'A', name: 'Ash', tcg: { unique: 10, total: 12, sets: 0, best: [] } }, { uid: 'B', name: 'Brock', tcg: { unique: 30, total: 31, sets: 1, best: [] } }];
 			const html = TCG.groupHTML(['A', 'B'], { A: 'Ash', B: 'Brock' }, 'A');
 			out.group = html.indexOf('Brock') < html.indexOf('Ash');
@@ -222,6 +237,7 @@ const MOCK = ([uid, name]) => {
 		ok(JSON.stringify(flow.prices) === JSON.stringify({ sv1: 100, pop1: 20, cel25: 40, me55: 60, m7ja: 50, m7jaBox: 1440, m7jaWeek: 30, sv1Box: 2880, popBox: 15, celBox: 30, me55Box: 50 }), `smaller packs cost less: 10 BP a card (${JSON.stringify(flow.prices)})`);
 		ok(flow.binder && flow.sold1 && flow.soldAll, 'binder shows owned and missing cards; selling one duplicate, or all of a set, keeps one of each');
 		ok(flow.topUp === 400 && flow.topUpOnce === 400, 'players who got the very first starter get the difference once');
+		ok(flow.pinnedOwn && flow.tapZoom && flow.swapped, `pinned cards on a profile: tap opens the card up close (outside the Cards window), and your own swap places (${JSON.stringify([flow.pinnedOwn, flow.tapZoom, flow.swapped])})`);
 		ok(flow.pinned && flow.profile && flow.group, 'pin a card to your profile; the profile and the Group "Cards" tab show collections');
 		ok(flow.bp.a === 800 && flow.bp.b === 0 && flow.bp.c === 200 && flow.bp.easy === 100 && flow.bp.hard === 300 && flow.bp.capTotal === 4200,
 			`Battle Points: win 400 + 400 first today, never twice, loss 200, Claudio Easy 100 / Hard 300, no daily Claudio limit (${JSON.stringify(flow.bp)})`);

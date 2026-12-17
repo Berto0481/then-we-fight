@@ -593,6 +593,46 @@ TCG.pin = card => {
 	const next = [TCG.brief(card), ...cur].slice(0, TCG.SHOWCASE_MAX);
 	TCG.apply({ set: { showcaseCards: next, showcase: next.map(c => c.i) } }, `📌 ${card.n} is on your profile`);
 };
+// swap two pinned cards' places (drag one onto another on home or your profile)
+TCG.swapPins = (a, b) => {
+	const list = [...(TCG.st.showcaseCards || [])], i = list.findIndex(c => c.i === a), j = list.findIndex(c => c.i === b);
+	if (i < 0 || j < 0 || i === j) return;
+	[list[i], list[j]] = [list[j], list[i]];
+	TCG.apply({ set: { showcaseCards: list, showcase: list.map(c => c.i) } }, '📌 Swapped');
+};
+// pinned cards outside the Cards window (home, profiles): tap one to see it up close;
+// your own pinned ones ([data-pin]) can be dragged onto each other to swap places (mouse or finger)
+TCG.bindShowcase = (root, canSwap) => {
+	root.querySelectorAll('[data-scard]').forEach(el => {
+		let start = null, ghost = null, over = null, dragged = false;
+		const cleanup = () => { if (ghost) ghost.remove(); ghost = null; el.classList.remove('tcgdragging'); if (over) over.classList.remove('tcgdropon'); over = null; start = null; };
+		el.addEventListener('pointerdown', e => { if (e.button) return; start = { x: e.clientX, y: e.clientY, id: e.pointerId }; dragged = false; });
+		el.addEventListener('pointermove', e => {
+			if (!start || e.pointerId !== start.id) return;
+			if (!ghost) {
+				if (!canSwap || !el.dataset.pin || Math.hypot(e.clientX - start.x, e.clientY - start.y) < 8) return;
+				try { el.setPointerCapture(e.pointerId); } catch { /* */ }
+				const r = el.getBoundingClientRect();
+				ghost = el.cloneNode(true); ghost.classList.add('tcgghost'); ghost.style.width = r.width + 'px';
+				document.body.appendChild(ghost); el.classList.add('tcgdragging'); dragged = true;
+			}
+			ghost.style.left = e.clientX + 'px'; ghost.style.top = e.clientY + 'px';
+			const t = document.elementsFromPoint(e.clientX, e.clientY).map(x => x.closest && x.closest('[data-scard][data-pin]')).find(x => x && x !== el && root.contains(x)) || null;
+			if (over !== t) { if (over) over.classList.remove('tcgdropon'); over = t; if (over) over.classList.add('tcgdropon'); }
+		});
+		el.addEventListener('pointerup', () => {
+			const target = over;
+			cleanup();
+			if (!target) return;
+			// swap them on screen right away, then save
+			const mark = document.createComment('');
+			target.replaceWith(mark); el.replaceWith(target); mark.replaceWith(el);
+			TCG.swapPins(el.dataset.scard, target.dataset.scard);
+		});
+		el.addEventListener('pointercancel', cleanup);
+		el.addEventListener('click', () => { if (dragged) { dragged = false; return; } TCG.loadSets().then(() => TCG.zoom(el.dataset.scard)); });
+	});
+};
 TCG.unpin = card => {
 	const next = (TCG.st.showcaseCards || []).filter(c => c.i !== card.i);
 	TCG.apply({ set: { showcaseCards: next, showcase: next.map(c => c.i) } }, 'Removed from your profile');
@@ -731,8 +771,10 @@ TCG.zoom = async (id, opts = {}) => {
 				<button id="zClose" class="primary">Close</button>
 			</div></div></div>`;
 	z.onclick = ev => { if (ev.target === z) close(); };
-	const close = () => { z.remove(); if (!opts.over) TCG.draw(); };
-	(opts.over || TCG.box).appendChild(z);
+	const close = () => { z.remove(); if (!opts.over && TCG.box) TCG.draw(); };
+	// from home or a profile (the Cards window isn't open): over the whole page
+	if (!opts.over && !TCG.box) z.classList.add('tcgzfix');
+	(opts.over || TCG.box || document.body).appendChild(z);
 	// the card follows the mouse (or a finger): it tilts in 3D and the shine moves across it
 	const tilt = z.querySelector('.tcgtilt');
 	const move = e => {
@@ -747,7 +789,7 @@ TCG.zoom = async (id, opts = {}) => {
 	}
 	z.querySelector('#zClose').onclick = close;
 	// ask a friend for it: a new trade with this card already in "you ask for"
-	z.querySelectorAll('[data-zask]').forEach(b => b.onclick = () => { z.remove(); TCG.view.tab = 'trades'; TCG.view.trade = { friend: b.dataset.zask, give: [], want: [TCG.brief(c)], myFilter: 'need', theirFilter: 'need' }; TCG.view.tq = ''; TCG.draw(); });
+	z.querySelectorAll('[data-zask]').forEach(b => b.onclick = () => { const open = !!TCG.box; z.remove(); TCG.view.tab = 'trades'; TCG.view.trade = { friend: b.dataset.zask, give: [], want: [TCG.brief(c)], myFilter: 'need', theirFilter: 'need' }; TCG.view.tq = ''; if (open) TCG.draw(); else { document.querySelectorAll('.modal.groupm').forEach(m => m.remove()); TCG.open('trades'); } });
 	if (z.querySelector('#zSell')) z.querySelector('#zSell').onclick = () => { TCG.sell(c, 1); close(); };
 	if (z.querySelector('#zCraft')) z.querySelector('#zCraft').onclick = () => { if (!confirm(`Craft ${c.n} for ${TCG.test() ? 'free (test)' : `${TCG.craftPrice(c)} BP`}?`)) return; if (TCG.craft(c)) close(); };
 	if (z.querySelector('#zPin')) z.querySelector('#zPin').onclick = () => { pinned ? TCG.unpin(c) : TCG.pin(c); close(); };
@@ -1028,14 +1070,17 @@ TCG.bindTrades = card => {
 };
 
 // ---------- profile and group (stage 2) ----------
-TCG.profileHTML = look => {
+TCG.profileHTML = (look, mine) => {
 	const t = look && look.tcg;
 	if (!t || !t.unique) return '';
-	const cards = (t.showcase && t.showcase.length ? t.showcase : t.best || []).slice(0, TCG.SHOWCASE_MAX);
+	// your own: straight from your collection, so a swap or a new pin shows at once
+	const own = mine && TCG.st && (TCG.st.showcaseCards || []).filter(c => TCG.st.cards[c.i]).slice(0, TCG.SHOWCASE_MAX);
+	if (own && own.length) t.showcase = own;
+	const cards = (t.showcase && t.showcase.length ? t.showcase : t.best || []).slice(0, TCG.SHOWCASE_MAX), pinned = !!(t.showcase && t.showcase.length);
 	return `<div class="psection"><h3>Cards</h3>
 		<div class="note">${t.unique} different cards · ${t.total} in total${t.sets ? ` · ${t.sets} set${t.sets > 1 ? 's' : ''} complete` : ''}</div>
-		${cards.length ? `<div class="tcgshow">${cards.map(c => `<img class="t${c.t} ${TCG.rank(c.t) >= 3 ? 'holo' : ''}" src="${tcgEsc(TCG.big(c.img))}" alt="${tcgEsc(c.n)}" title="${tcgEsc(c.n)} · ${tcgEsc(c.r)}">`).join('')}</div>
-			<div class="note">${t.showcase && t.showcase.length ? 'Pinned cards' : 'Best pulls'}</div>` : ''}</div>`;
+		${cards.length ? `<div class="tcgshow">${cards.map(c => `<button class="tcgshowc" data-scard="${tcgEsc(c.i)}" ${mine && pinned ? 'data-pin="1"' : ''} title="${tcgEsc(c.n)} · ${tcgEsc(c.r)}"><img class="t${c.t} ${TCG.rank(c.t) >= 3 ? 'holo' : ''}" src="${tcgEsc(TCG.big(c.img))}" alt="${tcgEsc(c.n)}" draggable="false"></button>`).join('')}</div>
+			<div class="note">${pinned ? `Pinned cards${mine && cards.length > 1 ? ' · tap one to see it up close, drag one onto another to swap them' : ''}` : 'Best pulls'}</div>` : ''}</div>`;
 };
 TCG.groupHTML = (people, names, me) => {
 	const v = GROUP.view, sort = v.csort || 'unique';
@@ -1195,7 +1240,15 @@ if (typeof document !== 'undefined') (function () {
 .tcgtradehead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
 .tcgtradesum { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 12px 0 8px; padding: 8px; background: var(--panel2); border-radius: 12px; }
 .tcgtradesum > span { font-size: 22px; }
-.tcgshow { display: flex; gap: 8px; margin-top: 6px; } .tcgshow img { width: 30%; max-width: 140px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,.35); }
+.tcgshow { display: flex; gap: 8px; margin-top: 6px; }
+.tcgshowc { padding: 0; border: 0; box-shadow: none; background: none; width: 30%; max-width: 140px; border-radius: 8px; transition: transform .15s; }
+.tcgshowc:hover:not(:disabled) { background: none; transform: translateY(-3px); }
+.tcgshowc img { width: 100%; display: block; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,.35); }
+[data-scard][data-pin] { touch-action: none; cursor: grab; }
+.tcgdragging { opacity: .35; }
+.tcgdropon { outline: 3px dashed #ffd54a; outline-offset: 3px; transform: scale(1.04); }
+.tcgghost { position: fixed; z-index: 100; pointer-events: none; transform: translate(-50%, -50%) rotate(-4deg) scale(1.05); opacity: .92; filter: drop-shadow(0 10px 18px rgba(0,0,0,.5)); }
+.tcgzoom.tcgzfix { position: fixed; z-index: 60; }
 .gbest { width: 26px; vertical-align: middle; border-radius: 2px; }
 @media (max-width: 600px) { .tcgfoot { display: none; } .tcggrid { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); } .tcgsets { grid-template-columns: 1fr; } .tcgfree { margin-left: 0; width: 100%; } }
 @media (prefers-reduced-motion: reduce) { .tcgpack, .tcgpackfoil, .holo::after { animation: none !important; } .tcgflip > div { transition: none; } }

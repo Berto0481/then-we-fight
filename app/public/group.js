@@ -387,7 +387,7 @@ GROUP.drawProfile = (box, uid) => {
 			<div class="pfrow"><span>Motto</span><input id="pMotto" maxlength="${GROUP.MOTTO_MAX}" placeholder="A short line others see on your profile" value="${e(look.motto || '')}"><button id="pMottoSave">Save</button></div>
 			<div class="autherr" id="pErr"></div>
 		</div>` : ''}
-		${typeof TCG !== 'undefined' ? TCG.profileHTML(look) : ''}
+		${typeof TCG !== 'undefined' ? TCG.profileHTML(look, mine) : ''}
 		${GROUP.cpuLine(look.cpu) ? `<div class="psection"><h3>vs Claudio</h3><div class="pcpu">${GROUP.cpuLine(look.cpu)}</div></div>` : ''}
 		<div class="psection"><h3>Recent matches</h3>${recent.length ? recent.map(res).join('') : '<div class="note">No matches yet.</div>'}</div>
 		${mine && ACCOUNT.profile.admin ? `<div class="psection padmin"><h3>Admin</h3>
@@ -399,6 +399,7 @@ GROUP.drawProfile = (box, uid) => {
 	q('#pClose').onclick = close;
 	if (q('.ppet')) q('.ppet').onclick = ev => PET.petFriend(uid, ev.currentTarget);
 	if (q('#pMsg')) q('#pMsg').onclick = () => { close(); CHAT.openWith(uid, name); };
+	if (typeof TCG !== 'undefined' && TCG.bindShowcase) TCG.bindShowcase(box, mine);
 	if (!mine) return;
 	if (q('#pPet')) q('#pPet').onclick = () => PET.open(look.fav);
 	bindAccountSection(box, close);
