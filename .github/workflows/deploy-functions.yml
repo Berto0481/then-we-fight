@@ -30,7 +30,7 @@ jobs:
         env:
           SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_ANDTHENWEFIGHT }}
         run: |
+          trap 'rm -f "$RUNNER_TEMP/sa.json"' EXIT
           printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
-          npx -y firebase-tools@latest deploy --only functions --project andthenwefight --non-interactive --force
-          rm -f "$RUNNER_TEMP/sa.json"
+          npx -y firebase-tools@latest deploy --only functions --project andthenwefight --non-interactive --force --debug 2>&1 | grep -viE "token|key|secret|Bearer" | tail -120; exit ${PIPESTATUS[0]}
