@@ -11,6 +11,9 @@ const careEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '
 
 // ---------- what's new (newest first; ids are dates, keep them increasing) ----------
 CARE.NEWS = [
+	{ id: '2026-12-16d', items: [
+		'<b>🔔 Notifications</b> on your phone: a trade for you or an answer to yours, new messages, your free packs at 8 a.m., and your partner Pokémon when it needs you (never at night). Turn them on in your profile → 🔔 Notifications, on each device. On Android, install the site from Chrome first (⋮ → Install app).',
+	] },
 	{ id: '2026-12-16c', items: [
 		'<b>Bigger trades</b>: no more 6-card limit (up to 5,000 a side), and trades don\'t have to be even. Your friend sees it all before accepting.',
 		'<b>⚡ Quick swap</b> now fills in one copy of every spare the other one is missing, from the set picked on each side (or all sets). Or use <b>Give all they need</b> / <b>Ask for all I need</b> for just one side. Your other spares stay yours.',
