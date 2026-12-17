@@ -52,19 +52,24 @@ for st in sets:
 			if v: best[p['productId']] = max(best.get(p['productId'], 0), v)
 		for p in prods:
 			no = next((x['value'] for x in p.get('extendedData', []) if x['name'] == 'Number'), None)
-			if not no or p['productId'] not in best: continue
+			if not no: continue
 			cand = bynum.get(num(no), [])
 			if len(cand) > 1:  # same number in the set and a subset (cel25 / cel25c): match the name too
 				first = norm(p['name']).split(' ')[0]
 				cand = [c for c in cand if norm(c['n']).split(' ')[0] == first] or cand
 			for c in cand[:1]:
+				# no sales on TCGplayer (some of the rarest cards, like Gold Stars): keep the product anyway, for its link and
+				# for PokeInvest (eBay sales), which the site looks up by this id
+				if p['productId'] not in best:
+					if c['i'] not in pid: pid[c['i']] = p['productId']
+					continue
 				v = round(best[p['productId']], 2)
 				if v >= got.get(c['i'], 0): got[c['i']] = v; pid[c['i']] = p['productId']
 	out[st['id']] = got
 	# for the site's card view: market price and the TCGplayer product (its link, and graded prices by product id)
 	os.makedirs(SITE, exist_ok=True)
-	json.dump({'at': TODAY, 'cat': cat, 'p': {i: [got[i], pid[i]] for i in got}}, open(os.path.join(SITE, f"{st['id']}.json"), 'w'), separators=(',', ':'), sort_keys=True)
-	report[st['id']] = f"{g0['name']} + {len(subs)} subsets: {len(got)}/{len(cards)} priced"
+	json.dump({'at': TODAY, 'cat': cat, 'p': {i: [got.get(i), pid[i]] for i in pid}}, open(os.path.join(SITE, f"{st['id']}.json"), 'w'), separators=(',', ':'), sort_keys=True)
+	report[st['id']] = f"{g0['name']} + {len(subs)} subsets: {len(got)}/{len(cards)} priced, {len(pid)} on TCGplayer"
 	print(st['id'], report[st['id']])
 json.dump(out, open(os.path.join(HERE, 'prices.json'), 'w'), indent=0, sort_keys=True)
 json.dump(report, open(os.path.join(HERE, 'prices-report.json'), 'w'), indent=1, ensure_ascii=False)

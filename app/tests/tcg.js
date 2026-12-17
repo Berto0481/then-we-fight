@@ -803,13 +803,24 @@ const MOCK = ([uid, name]) => {
 			await new Promise(r => setTimeout(r, 50));
 			out.rungs = [...z.querySelectorAll('.tcgrung')].map(r => r.textContent.replace(/\s+/g, ' ').trim());
 			out.mult = (z.querySelector('.tcgpx') || {}).textContent; out.credit = !!z.querySelector('.tcgpcredit a');
-			z.remove(); TCG.graded = real; delete TCG.marketSets.me6;
+			z.remove();
+			// a card with no TCGplayer sales (a Gold Star): its eBay sales are looked up straight away, no button needed
+			let asked = 0;
+			TCG.graded = async (pid, ask) => (ask ? (asked++, { at: Date.now(), url: '', raw: [5200, 9], g: [{ by: 'PSA', gr: '10', v: 26000, n: 3 }] }) : null);
+			TCG.marketSets.me6 = Promise.resolve({ at: '2026-12-16', cat: 3, p: { 'me6-138': [null, 998] } });
+			await TCG.zoom('me6-138');
+			await new Promise(r => setTimeout(r, 80));
+			const z2 = document.querySelector('.tcgzoom');
+			out.noTcgp = { asked, head: z2.querySelector('.tcgpmarket').textContent.replace(/\s+/g, ' ').trim(), link: (z2.querySelector('.tcgplinks a') || {}).href, rungs: z2.querySelectorAll('.tcgrung').length };
+			z2.remove(); TCG.graded = real; delete TCG.marketSets.me6;
 			return out;
 		});
 		ok(zv.head === 'Mega Rayquaza ex' && zv.market === '$252' && zv.links.join() === 'TCGplayer ↗,PriceCharting ↗,eBay sold: PSA 10 ↗' && /tcgplayer\.com\/product\/999/.test(zv.tcgp),
 			`card view: name on top, TCGplayer market price, links to TCGplayer / PriceCharting / eBay (${JSON.stringify({ m: zv.market, l: zv.links })})`);
 		ok(zv.rungs.length === 4 && /PSA 10 \$1,136/.test(zv.rungs[3]) && /PSA 8 too few sales/.test(zv.rungs[1]) && zv.mult === '×4.5 as PSA 10' && zv.credit,
 			`graded prices: a ladder from raw to PSA 10, ×4.5 as PSA 10, credited to PokeInvest (${JSON.stringify(zv.rungs)})`);
+		ok(zv.noTcgp.asked === 1 && /Recent sales \$5,200/.test(zv.noTcgp.head) && /9 sales/.test(zv.noTcgp.head) && /×5\.0 as PSA 10/.test(zv.noTcgp.head) && /product\/998/.test(zv.noTcgp.link) && zv.noTcgp.rungs === 4,
+			`no TCGplayer sales (Gold Stars): the eBay price shows by itself, with the TCGplayer link and the graded ladder (${JSON.stringify(zv.noTcgp)})`);
 		ok(!errors.length, 'no page errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
 	} catch (e) { ok(false, 'crashed: ' + e.message); }
 	await browser.close(); server.close();

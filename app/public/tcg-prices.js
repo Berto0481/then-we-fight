@@ -66,8 +66,16 @@ TCG.priceHTML = (c, set, m, g) => {
 			+ `<div class="tcgpcredit">Graded prices by <a href="${e(g.url || 'https://www.pokeinvest.io')}" target="_blank" rel="noopener">PokeInvest</a></div>`;
 	}
 	const mult = usd && psa10 && psa10.v / usd >= 1.2 ? `<span class="tcgpx">×${(psa10.v / usd).toFixed(1)} as PSA 10</span>` : '';
-	return `<div class="tcgpmarket">${usd ? `<span class="note">Market price</span> <b>${TCG.usd(usd)}</b>${mult}<div class="note">TCGplayer · ${e(TCG.dayLabel(m.at))}</div>`
-		: `<span class="note">${m ? 'No market price for this card.' : 'Loading prices…'}</span>`}</div>${ladder}`;
+	// no sales on TCGplayer (the rarest cards, like Gold Stars, sell on eBay): the price from recent eBay sales instead
+	const raw = !usd && g && g.raw ? g.raw : null;
+	const head = usd ? `<span class="note">Market price</span> <b>${TCG.usd(usd)}</b>${mult}<div class="note">TCGplayer · ${e(TCG.dayLabel(m.at))}</div>`
+		: raw ? `<span class="note">Recent sales</span> <b>${TCG.usd(raw[0])}</b>${psa10 && psa10.v / raw[0] >= 1.2 ? `<span class="tcgpx">×${(psa10.v / raw[0]).toFixed(1)} as PSA 10</span>` : ''}<div class="note">Ungraded${raw[1] ? `, ${raw[1]} sale${raw[1] > 1 ? 's' : ''}` : ''} · not sold on TCGplayer lately</div>`
+		: !m ? '<span class="note">Loading prices…</span>'
+		: pid && g && g.loading ? '<span class="note">No recent TCGplayer sales. Looking up eBay sales…</span>'
+		: pid && g && (g.off || g.err) ? '<span class="note">No recent sales on TCGplayer.</span>'
+		: pid ? '<span class="note">No recent sales on TCGplayer or eBay for this card.</span>'
+		: '<span class="note">No price for this card yet. The links below search for it.</span>';
+	return `<div class="tcgpmarket">${head}</div>${ladder}`;
 };
 // where to see more: the card on TCGplayer, PriceCharting (every grade), recent PSA 10 sales on eBay
 TCG.priceLinks = (c, set, pid) => {
@@ -90,6 +98,9 @@ TCG.pricePanel = async (z, c, set) => {
 		if (b) b.onclick = async () => { g = { loading: 1 }; draw(); g = await TCG.graded(pid, true); draw(); };
 	};
 	draw();
+	// no TCGplayer price: look up the eBay sales right away (the rest wait for the button, to stay within PokeInvest's free calls)
+	const mk = m && m.p && m.p[c.i];
+	if (mk && !mk[0] && pid && !g) { g = { loading: 1 }; draw(); g = await TCG.graded(pid, true); draw(); }
 };
 
 if (typeof document !== 'undefined') (function () {
