@@ -247,7 +247,7 @@ function hbBroadcast() {
 		NET.conn.send({ type: 'battle', status, from, lines: BT.logs.p2.slice(from), req: BT.req.p2, chosen: BT.chosen.p2 });
 		if (h.lastSent) h.lastSent.p2 = BT.logs.p2.length;
 	}
-	if (MODE === 'host' && NET.watchers && NET.watchers.size) {
+	if ((MODE === 'host' || MODE === 'cpu') && NET && NET.watchers && NET.watchers.size) {
 		const from = (h.lastSent && h.lastSent.spectator) || 0;
 		sendWatchers({ type: 'battle', status, from, lines: BT.logs.spectator.slice(from), req: null });
 		if (h.lastSent) h.lastSent.spectator = BT.logs.spectator.length;

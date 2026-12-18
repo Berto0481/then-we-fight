@@ -173,6 +173,51 @@ CPU.yieldTo = why => {
 	box.querySelector('#cpuYieldOk').onclick = () => box.remove();
 	setTimeout(() => { CPU.yielded = false; }, 0); // (only this match; new ones play normally)
 };
+// ---------- friends can watch ----------
+// While you play him, your page opens a watch-only room, like an online host's: the group's Open rooms show
+// "<you> vs Claudio (Normal)" with a Watch button (and no Join). Spectators see what they'd see watching an online
+// match: the draft and the battle from the stands, his hidden picks stay hidden, no hints, nothing from his head.
+// Off with "Don't list my rooms" (the same switch as online rooms), and gone when you leave the match.
+CPU.room = () => {
+	const want = CPU.on() && !CPU.yielded && !CPU.restoring && typeof Peer !== 'undefined' && typeof GROUP !== 'undefined' && GROUP.on() && GROUP.listed();
+	if (want && !CPU.net) CPU.openRoom();
+	else if (!want && CPU.net) CPU.closeRoom();
+	else if (want && NET === CPU.net) GROUP.syncRoom();
+};
+CPU.openRoom = () => {
+	const net = CPU.net = NET = { peer: null, conn: null, code: makeCode(), friend: true, status: '', tries: 0, cpu: true, watchers: new Set() };
+	const open = () => {
+		if (NET !== net) return;
+		const peer = new Peer(PEER_PREFIX + net.code, peerOptions());
+		net.peer = peer;
+		peer.on('open', () => { if (NET === net) GROUP.syncRoom(true); });
+		peer.on('connection', conn => {
+			conn.on('data', msg => {
+				if (!msg || typeof msg !== 'object' || NET !== net || !LOCAL) return;
+				if (msg.type === 'watch') { net.watchers.add(conn); try { conn.send({ type: 'state', state: LOCAL.view(null) }); } catch {} hbWatchSync(conn); }
+				else if (msg.type === 'battle-act' && msg.action === 'sync' && net.watchers.has(conn)) hbWatchSync(conn);
+				else if (msg.type === 'hello') { try { conn.send({ type: 'denied', error: 'This is a match against Claudio. You can watch it instead.' }); } catch {} setTimeout(() => conn.close(), 500); }
+			});
+			conn.on('close', () => net.watchers.delete(conn));
+		});
+		peer.on('disconnected', () => { if (!peer.destroyed) setTimeout(() => peer.reconnect(), 1500); });
+		peer.on('error', err => { if (err.type === 'unavailable-id' && net.tries++ < 5) { peer.destroy(); net.code = makeCode(); setTimeout(open, 300); } });
+	};
+	open();
+};
+CPU.net = null;
+CPU.closeRoom = () => {
+	const net = CPU.net;
+	CPU.net = null;
+	if (!net) return;
+	if (NET === net) NET = { peer: null, conn: null, code: '', friend: false };
+	try { for (const c of net.watchers || []) c.close(); } catch {}
+	try { if (net.peer) net.peer.destroy(); } catch {}
+	if (typeof GROUP !== 'undefined') GROUP.syncRoom();
+};
+// leaving the match any way at all (menu, another device took over, a new online room): close it
+setInterval(() => { if (CPU.net && (!CPU.on() || NET !== CPU.net)) CPU.closeRoom(); }, 3000);
+
 // a line for the home screen: what's waiting
 CPU.savedSummary = s => {
 	const mode = (DraftEngine.MODES[s.state.settings.mode] || 'Draft').replace(/ Draft$/, '');
@@ -218,7 +263,7 @@ CPU.stop = () => { clearTimeout(CPU.timer); CPU.timer = null; CPU.sets = null; C
 
 // called after every change (draft or battle): schedules his next move, if he has one
 CPU.tick = () => {
-	if (CPU.on()) { try { CPU.watch(); } catch (e) {} CPU.save(); }
+	if (CPU.on()) { try { CPU.watch(); } catch (e) {} CPU.save(); try { CPU.room(); } catch (e) { console.warn('Claudio room', e); } }
 	if (!CPU.on() || CPU.timer || CPU.busy) return;
 	let wait = CPU.next();
 	if (wait === null) return;

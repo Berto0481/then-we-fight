@@ -732,7 +732,7 @@ function localRefresh() {
 	S = { version: (S ? S.version : 0) + 1, ...LOCAL.view(MODE === 'cpu' ? 0 : 'all') };
 	if (HB && S.phase !== 'done') hbReset();
 	render();
-	if (MODE === 'cpu' && typeof CPU !== 'undefined') CPU.tick();
+	if (MODE === 'cpu' && typeof CPU !== 'undefined') { sendWatchers({ type: 'state', state: LOCAL.view(null) }); CPU.tick(); }
 }
 async function act(type, data = {}) {
 	if (MODE === 'guest') return guestAct(type, data);

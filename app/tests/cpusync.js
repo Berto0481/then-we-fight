@@ -62,7 +62,10 @@ const MOCK = () => {
 	const errors = [];
 	const open = async (label, ua) => {
 		const ctx = await browser.newContext({ userAgent: ua }); // separate browsers: separate localStorage (and device ids)
+		await ctx.addInitScript({ path: path.join(__dirname, 'fakepeer.js') }); // friends watching: PeerJS stand-in, pages in one browser
+		await ctx.route(/unpkg\.com|vendor\/peerjs/, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
 		const page = await ctx.newPage();
+		page.ctx = ctx;
 		await page.exposeFunction('__db', (f, args) => JSON.stringify(api[f](...JSON.parse(args))));
 		await page.addInitScript(() => { window.ATWF_NO_AUTH = true; window.ATWF_NO_AUTO_REWARDS = true; });
 		await page.route(/gstatic\.com\/firebasejs/, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
@@ -119,6 +122,24 @@ const MOCK = () => {
 		await sleep(600); await pc.evaluate(() => CPU.cloudFlush()); await sleep(600);
 		const onPc = await state(pc);
 		ok(!!store.get('members/U1/cpu/match'), 'the match is saved to the account');
+		// a friend watches the match: it's in the open rooms as Ash vs Claudio, and the spectator gets the draft and the battle
+		const room = (store.get('rooms/U1') || {}).data || {};
+		ok(room.friend === true && room.friendName === 'Claudio (Hard)' && room.phase === 'battle' && room.code === await pc.evaluate(() => NET.code),
+			`the match vs Claudio is listed for friends to watch (${JSON.stringify(room)})`);
+		const friend = await pc.ctx.newPage();
+		await friend.addInitScript(() => { window.ATWF_NO_AUTH = true; window.ATWF_NO_AUTO_REWARDS = true; });
+		friend.on('pageerror', e => { if (!/play\(\) request was interrupted/.test(String(e))) errors.push(`friend: ${e}`); });
+		await friend.goto(BASE);
+		await friend.waitForFunction(() => typeof watchRoom === 'function');
+		await friend.evaluate(c => watchRoom(c), room.code);
+		await friend.waitForFunction(() => S && S.phase === 'done' && BT.status && BT.logs.spectator.some(l => l.startsWith('|move|')), null, { timeout: 15000 }).catch(() => {});
+		const seen = await friend.evaluate(() => ({ mode: MODE, phase: S && S.phase, names: S && S.players.map(p => p.name), moves: BT.logs.spectator.filter(l => l.startsWith('|move|')).length, req: !!(BT.req && (BT.req.p1 || BT.req.p2)) }));
+		const pcMoves = await pc.evaluate(() => BT.logs.spectator.filter(l => l.startsWith('|move|')).length);
+		await playTurns(pc, 2); await sleep(800);
+		const later = await friend.evaluate(() => BT.logs.spectator.filter(l => l.startsWith('|move|')).length);
+		ok(seen.mode === 'watch' && seen.phase === 'done' && String(seen.names) === 'Ash,Claudio' && seen.moves === pcMoves && !seen.req && later > seen.moves,
+			`a friend watches it live: the teams, the battle so far, then the new turns, no move choices (${JSON.stringify({ ...seen, pcMoves, later })})`);
+		await friend.close();
 		// the phone sees it
 		await sleep(500);
 		await phone.evaluate(() => render());

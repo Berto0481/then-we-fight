@@ -11,6 +11,9 @@ const careEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '
 
 // ---------- what's new (newest first; ids are dates, keep them increasing) ----------
 CARE.NEWS = [
+	{ id: '2026-12-17a', items: [
+		'<b>👀 Watch matches vs Claudio:</b> while a friend plays him, their match shows in Open rooms on the home screen ("MEI vs Claudio (Normal)"). Tap Watch to follow the draft and the battle live. You see it from the stands: his hidden picks stay hidden.',
+	] },
 	{ id: '2026-12-16d', items: [
 		'<b>🔔 Notifications</b> on your phone: a trade for you or an answer to yours, new messages, your free packs at 8 a.m., and your partner Pokémon when it needs you (never at night). Turn them on in your profile → 🔔 Notifications, on each device. On Android, install the site from Chrome first (⋮ → Install app).',
 	] },

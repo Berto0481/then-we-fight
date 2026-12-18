@@ -90,7 +90,7 @@ EMOTE.send = id => {
 	const msg = { type: 'emote', e: id, fav };
 	if (MODE === 'host') { try { if (NET.conn && NET.conn.open) NET.conn.send({ ...msg, seat: 0 }); } catch {} if (typeof sendWatchers === 'function') sendWatchers({ ...msg, seat: 0 }); }
 	else if (MODE === 'guest') { try { if (NET.conn && NET.conn.open) NET.conn.send(msg); } catch {} }
-	else if (MODE === 'cpu' && typeof CPU !== 'undefined' && CPU.onEmote) CPU.onEmote(id);
+	else if (MODE === 'cpu' && typeof CPU !== 'undefined') { if (typeof sendWatchers === 'function') sendWatchers({ ...msg, seat: 0 }); if (CPU.onEmote) CPU.onEmote(id); }
 	EMOTE.cool();
 };
 // from the network: the host gets the guest's (seat 1) and passes it on to spectators; guests and spectators get the seat

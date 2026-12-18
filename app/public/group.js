@@ -82,14 +82,15 @@ GROUP.listed = () => localStorage.getItem('dr-room-private') !== '1';
 GROUP.syncRoom = (force) => {
 	if (!GROUP.on() || !ACCOUNT.db) return;
 	const ref = ACCOUNT.db.doc(`rooms/${ACCOUNT.profile.uid}`);
-	const hosting = typeof MODE !== 'undefined' && MODE === 'host' && NET && NET.code && S;
+	const cpu = typeof MODE !== 'undefined' && MODE === 'cpu' && NET && NET.cpu;
+	const hosting = typeof MODE !== 'undefined' && (MODE === 'host' || cpu) && NET && NET.code && S;
 	if (!hosting || !GROUP.listed()) {
 		if (GROUP.roomKey) { GROUP.roomKey = ''; ref.delete().catch(() => {}); }
 		return;
 	}
 	const room = {
 		code: NET.code, name: ACCOUNT.profile.name, mode: (S.settings && S.settings.mode) || 'innate', rounds: Number(S.settings && S.settings.rounds) || 0,
-		friend: !!NET.friend, friendName: NET.friend && S.players && S.players[1] ? String(S.players[1].name) : '',
+		friend: !!NET.friend, friendName: cpu ? `${CPU.name} (${CPU.level[0].toUpperCase() + CPU.level.slice(1)})` : NET.friend && S.players && S.players[1] ? String(S.players[1].name) : '',
 		phase: S.phase === 'done' ? (HB && HB.battle && !HB.battle.ended ? 'battle' : 'teams') : S.phase === 'lobby' ? 'lobby' : 'draft',
 	};
 	const key = JSON.stringify(room);
