@@ -551,6 +551,41 @@ const MOCK = ([uid, name]) => {
 		await ash.evaluate(() => { document.querySelector('.tcgskip').click(); document.querySelector('#tDone').click(); TCG.makePack = window.__mk; });
 		ok(got.every(g => g === 1), `a click anywhere on the card collects it, even after hovering a corner (${got.join(',')})`);
 		ok(!/matrix3d/.test(faceTilt), `hovering never tilts the top card on its own, so nothing pokes through it (${faceTilt.slice(0, 30)})`);
+		// god packs: the real sets' contents, at 1 in 100 (here forced), and their own moment when opened
+		const gods = await ash.evaluate(async () => {
+			const sleep = ms => new Promise(r => setTimeout(r, ms));
+			document.querySelectorAll('.tcgopen').forEach(o => o.remove()); TCG.opening = false;
+			const odds = TCG.GOD_ODDS, out = {}; TCG.st.bp = 1e7;
+			TCG.GOD_ODDS = 1;
+			for (const sid of ['sv8pt5', 'zsv10pt5', 'rsv10pt5', 'me2pt5', 'sv3pt5']) {
+				const got = await TCG.buyMany(sid, 2, false), p = got.packs[0], plain = p.filter(c => !c.energy && !c.god);
+				out[sid] = { god: p.god, n: p.filter(c => !c.energy).length, hits: p.filter(c => c.god).map(c => c.s).join(','), plain: plain.map(c => c.s).join(''), uniq: new Set(p.map(c => c.i)).size === p.length, names: p.filter(c => c.god).map(c => c.n).join('|'), stat: (TCG.st.packStats[sid] || {}).god };
+			}
+			TCG.GOD_ODDS = 1e9; // and never when the odds say no
+			const plainPack = (await TCG.buyMany('zsv10pt5', 5, false)).packs.some(p => p.god);
+			TCG.GOD_ODDS = 1;
+			TCG.openPacks('zsv10pt5', 1, false);
+			for (let i = 0; i < 40 && !document.querySelector('.tcgmain'); i++) await sleep(50);
+			document.querySelector('.tcgmain').click();
+			let banner = '';
+			for (let i = 0; i < 60 && !banner; i++) { await sleep(50); const b = document.querySelector('.tcggod'); if (b) banner = b.textContent; }
+			document.querySelector('.tcgskip').click();
+			await sleep(300);
+			const tag = (document.querySelector('.tcgsum .tcggodtag') || {}).textContent || '';
+			document.querySelector('#tDone').click();
+			TCG.GOD_ODDS = odds;
+			return { out, plainPack, banner, tag, odds };
+		});
+		const G = gods.out, demi = G.sv3pt5;
+		ok(gods.odds === 100 && !gods.plainPack, `god packs: 1 in 100, and none when the roll says no (${gods.odds}, ${gods.plainPack})`);
+		ok(G.sv8pt5.god === 'god' && G.sv8pt5.hits.split(',').length === 9 && /^SIR(,SIR){8}$/.test(G.sv8pt5.hits) && ['Eevee', 'Vaporeon', 'Jolteon', 'Flareon', 'Espeon', 'Umbreon', 'Leafeon', 'Glaceon', 'Sylveon'].every(n => G.sv8pt5.names.includes(n)) && G.sv8pt5.uniq,
+			`Prismatic Evolutions: the Eevee family's 9 SIRs (${G.sv8pt5.names})`);
+		ok(['zsv10pt5', 'rsv10pt5'].every(s => G[s].hits === 'IR,IR,IR,IR,IR,IR,IR,IR,IR,SIR' && G[s].n === 10 && G[s].uniq), `Black Bolt and White Flare: 9 IR + 1 SIR (${G.zsv10pt5.hits})`);
+		ok(G.me2pt5.hits === 'MAR,MAR,MAR,SIR,SIR,SIR,SIR,SIR,SIR,SIR' && G.me2pt5.uniq, `Ascended Heroes: 3 MAR + 7 SIR (${G.me2pt5.hits})`);
+		ok(demi.god === 'demi' && demi.hits === 'IR,IR,SIR' && /^(Bulbasaur\|Ivysaur\|Venusaur ex|Charmander\|Charmeleon\|Charizard ex|Squirtle\|Wartortle\|Blastoise ex)$/.test(demi.names) && demi.plain.length === 7 && /^[CU]+$/.test(demi.plain),
+			`151 demi-god pack: one starter line, the other 7 cards normal (${demi.names}; ${demi.plain})`);
+		ok(Object.values(G).every(x => x.stat === 2), `the pack tracker counts them (${Object.values(G).map(x => x.stat)})`);
+		ok(/God pack/.test(gods.banner) && /God pack/.test(gods.tag), `opening one: GOD PACK across the screen, and in the results (${gods.banner} / ${gods.tag})`);
 		// phones: one tap collects one card (the tap's follow-up click used to land on the next card and take it too)
 		{
 			const tctx = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 400, height: 800 } });

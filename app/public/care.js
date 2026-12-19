@@ -11,6 +11,10 @@ const careEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '
 
 // ---------- what's new (newest first; ids are dates, keep them increasing) ----------
 CARE.NEWS = [
+	{ id: '2026-12-19a', items: [
+		'<b>✨ God packs:</b> like the real ones, these sets can now give a pack where every hit slot is a hit (about 1 in 100 packs): <b>Prismatic Evolutions</b> (all 9 Eevee-family SIRs), <b>Black Bolt</b> and <b>White Flare</b> (9 IR + 1 SIR), <b>Ascended Heroes</b> (3 MAR + 7 SIR), and <b>151</b>\'s demi-god pack (a whole starter line: 2 IR + the ex SIR).',
+		'<b>Sell all duplicates</b> of every set at once, from the Binder.',
+	] },
 	{ id: '2026-12-17a', items: [
 		'<b>👀 Watch matches vs Claudio:</b> while a friend plays him, their match shows in Open rooms on the home screen ("MEI vs Claudio (Normal)"). Tap Watch to follow the draft and the battle live. You see it from the stands: his hidden picks stay hidden.',
 	] },

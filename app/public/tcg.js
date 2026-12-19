@@ -379,6 +379,34 @@ TCG.makePack = (set, cards, energyCards, ctx = null) => {
 	}
 	return out;
 };
+// ---------- god packs ----------
+// The sets that really have them (Dec 2026): a pack where every hit slot holds a hit, about 1 in 100 packs of the set
+// here (the real ones are rarer, but a small group opens far fewer packs of any one set). No pity: just the odds.
+//   pick: [card class, how many] from the set, all different;  ids: exactly these cards;  lines: one of these, whole
+//   demi: only the three hit slots change, the commons and uncommons stay (151's starter lines)
+TCG.GOD_ODDS = 100;
+TCG.GOD = {
+	sv8pt5: { ids: [167, 149, 153, 146, 155, 161, 144, 150, 156].map(n => `sv8pt5-${n}`) }, // the Eevee family's 9 SIRs
+	zsv10pt5: { pick: [['IR', 9], ['SIR', 1]] },
+	rsv10pt5: { pick: [['IR', 9], ['SIR', 1]] },
+	me2pt5: { pick: [['MAR', 3], ['SIR', 7]] },
+	sv3pt5: { demi: true, lines: [[166, 167, 198], [168, 169, 199], [170, 171, 200]].map(l => l.map(n => `sv3pt5-${n}`)) }, // a starter line: 2 IR + the ex SIR
+};
+TCG.shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(TCG.rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+// turn a pack into its god pack: the Energy and the first (plain) cards stay, the hits fill the rest, the best last
+TCG.godPack = (set, cards, pack) => {
+	const g = TCG.GOD[set.id];
+	if (!g) return null;
+	const byId = Object.fromEntries(cards.map(c => [c.i, c]));
+	const hits = g.lines ? g.lines[Math.floor(TCG.rand() * g.lines.length)].map(id => byId[id])
+		: g.ids ? TCG.shuffle(g.ids).map(id => byId[id])
+		: g.pick.flatMap(([cls, n]) => TCG.shuffle(cards.filter(c => c.s === cls)).slice(0, n));
+	const energy = pack.filter(c => c.energy), plain = pack.filter(c => !c.energy);
+	if (hits.some(c => !c) || hits.length > plain.length) return null;
+	const out = [...energy, ...plain.slice(0, plain.length - hits.length), ...hits.map(c => ({ ...c, god: true }))];
+	out.god = g.demi ? 'demi' : 'god';
+	return out;
+};
 // the Energy cards a set's packs use (its own, or Base Set's / the Scarlet & Violet Energies)
 TCG.energyFor = async set => {
 	if (!set.energy) return [];
@@ -457,13 +485,15 @@ TCG.buyMany = async (setId, n = 1, free = false, opts = {}) => {
 	const sets = await TCG.loadSets(), set = sets.find(s => s.id === setId);
 	const cards = await TCG.loadSet(setId), energy = await TCG.energyFor(set);
 	const packs = [], add = {};
+	let gods = 0;
 	// the pity systems (see TCG.makePack): every PITY_NEW-th pack of a set has a card you don't have yet, a long run
 	// without a special card ends with one, and a card you already have plenty of is drawn again once
 	const pity = { ...(st.pity || {}) }, p = { n: 0, dry: 0, ...(pity[setId] || {}) }, info = TCG.packInfo(set, cards);
 	const have = id => (st.cards[id] || 0) + (add[id] || 0);
 	for (let k = 0; k < n; k++) {
 		const forceNew = (p.n + 1) % TCG.PITY_NEW === 0, forceSpecial = p.dry + 1 >= info.pity;
-		const pack = TCG.makePack(set, cards, energy, { have, forceNew, forceSpecial, info });
+		let pack = TCG.makePack(set, cards, energy, { have, forceNew, forceSpecial, info });
+		if (TCG.GOD[setId] && TCG.rand() < 1 / TCG.GOD_ODDS) { const g = TCG.godPack(set, cards, pack); if (g) { pack = g; gods++; } }
 		p.n++; p.dry = pack.some(c => !c.energy && info.special.has(c.s)) ? 0 : p.dry + 1;
 		for (const c of pack) { if (!st.cards[c.i] && !add[c.i]) c.nw = true; add[c.i] = (add[c.i] || 0) + 1; } // NEW only on the first copy
 		packs.push(pack);
@@ -474,10 +504,10 @@ TCG.buyMany = async (setId, n = 1, free = false, opts = {}) => {
 		.filter((c, i, a) => a.findIndex(x => x.i === c.i) === i).sort((a, b) => TCG.rank(b.t) - TCG.rank(a.t)).slice(0, 6);
 	// the per-set pack tracker: paid and free packs, boxes and BP spent (est: packs opened before it existed, see tcg-rewards.js)
 	const packStats = { ...(st.packStats || {}) }, ps = { paid: 0, free: 0, boxes: 0, bp: 0, ...(packStats[setId] || {}) };
-	ps.paid += n - freeN; ps.free += freeN; ps.bp += cost; if (opts.box) ps.boxes++;
+	ps.paid += n - freeN; ps.free += freeN; ps.bp += cost; if (opts.box) ps.boxes++; if (gods) ps.god = (ps.god || 0) + gods;
 	packStats[setId] = ps;
 	const week = pc.weekN ? { weekBuy: { k: TCG.weekKey(), n: TCG.WEEK_MAX - TCG.weekLeft(setId) + pc.weekN } } : {};
-	TCG.apply({ inc: { bp: -cost, opened: n, ...(test ? {} : { ...(freeN ? { freePacks: freeN } : {}), ...(cost ? { spentPacks: cost } : {}) }) }, cards: add, set: { best, pity, packStats, ...week, ...(freeN && !test ? { packDay: today, freeBank: bank - freeN, freeDay: st.freeDay || today } : {}) } });
+	TCG.apply({ inc: { bp: -cost, opened: n, ...(gods ? { godPacks: gods } : {}), ...(test ? {} : { ...(freeN ? { freePacks: freeN } : {}), ...(cost ? { spentPacks: cost } : {}) }) }, cards: add, set: { best, pity, packStats, ...week, ...(freeN && !test ? { packDay: today, freeBank: bank - freeN, freeDay: st.freeDay || today } : {}) } });
 	return { set, packs, cost, freeN, box: !!opts.box };
 };
 TCG.buy = async (setId, free) => { const got = await TCG.buyMany(setId, 1, free); return got && { set: got.set, pack: got.packs[0] }; };

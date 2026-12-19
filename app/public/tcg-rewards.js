@@ -351,7 +351,7 @@ TCG.packStatLine = (st, setId) => {
 	const since = (p.paid || 0) + (p.free || 0), lost = p.pre ? TCG.pct(p.pre, set.cards) : 0;
 	let own = 0; for (const id in st.cards) if (TCG.setIdOf(id) === setId) own++;
 	const gained = p.pre ? TCG.pct(own, set.cards) - lost : 0;
-	const bits = [p.paid ? `${p.paid} paid` : '', p.free ? `${p.free} free` : '', p.boxes ? `${p.boxes} box${p.boxes > 1 ? 'es' : ''}` : '', p.bp ? `${p.bp.toLocaleString()} BP` : ''].filter(Boolean);
+	const bits = [p.paid ? `${p.paid} paid` : '', p.free ? `${p.free} free` : '', p.boxes ? `${p.boxes} box${p.boxes > 1 ? 'es' : ''}` : '', p.bp ? `${p.bp.toLocaleString()} BP` : '', p.god ? `✨ ${p.god} god pack${p.god > 1 ? 's' : ''}` : ''].filter(Boolean);
 	const exact = since ? `${since} pack${since > 1 ? 's' : ''}${bits.length ? ` (${bits.join(' · ')})` : ''}` : '';
 	if (!lost) return exact;
 	return `${lost}% lost to time${exact ? ` · since ${TCG.trackDay(st)}: ${exact}${gained > 0 ? `, +${gained}% of the set` : ''}` : ''}`;

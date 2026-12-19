@@ -366,6 +366,19 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 		setTimeout(() => TCG.focus(packEl), 50);
 	};
 
+	// ---- ✨ GOD PACK ✨ across the screen, with a rainbow burst
+	const godBanner = kind => {
+		ov.querySelectorAll('.tcggod').forEach(el => el.remove());
+		const b = document.createElement('div');
+		b.className = 'tcggod';
+		b.innerHTML = `<b>${kind === 'demi' ? 'Demi-god pack' : 'God pack'}</b><span>${kind === 'demi' ? 'A whole evolution line inside!' : 'Every card is a hit!'}</span>`;
+		ov.appendChild(b);
+		const r = rel(stage);
+		fx.fountain(r.x + r.w / 2, r.y + r.h * 0.3, r.w * 0.9, 140, TCG_RAINBOW);
+		if (sfx.on()) sfx.hit(7, 0.4);
+		setTimeout(() => b.classList.add('out'), 2600);
+		setTimeout(() => b.remove(), 3200);
+	};
 	// ---- the cards, face up, one at a time
 	let calmTimer = null;
 	const card = j => {
@@ -388,6 +401,8 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 			<div class="tcgskips">${many && k + 1 < packs.length ? '<button class="tcgskippack">Next pack</button>' : ''}<button class="tcgskip">${many ? 'Skip to the results' : 'Skip to the end'}</button></div>
 		</div>`;
 		const f = stage.querySelector('.tcgflip'), marks = stage.querySelector('.tcgmarks'), reveal = stage.querySelector('.tcgreveal');
+		// a god pack: its own moment as it starts (every card after this is a hit)
+		if (i === 0 && pack.god) godBanner(pack.god);
 		// the next cards' sharp images load now, so they're ready when you get there (their small ones already show behind)
 		for (const o of order.slice(j + 1, j + 3)) { const im = new Image(); im.decoding = 'async'; im.src = TCG.big(o.c.img); }
 		let busy = hit && !TCG.reduced(), done = false;
@@ -513,12 +528,14 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 		const newN = packs.flat().filter(c => c.nw).length;
 		const body = !many ? `<div class="tcgsumgrid">${packs[0].map((c, q) => cardHTML(c, q * 0.07)).join('')}</div>`
 			: `${hitsList.length ? `<h3 class="tcgsumh">Best pulls</h3><div class="tcgsumgrid many best">${hitsList.map((c, q) => cardHTML(c, Math.min(q * 0.05, 0.8))).join('')}</div>` : ''}
-			${packs.map((p, k) => `<h3 class="tcgsumh">Pack ${k + 1}</h3><div class="tcgsumgrid many">${p.filter(c => !c.energy).map((c, q) => cardHTML(c, Math.min(0.3 + k * 0.05 + q * 0.02, 1))).join('')}</div>`).join('')}`;
+			${packs.map((p, k) => `<h3 class="tcgsumh">Pack ${k + 1}${p.god ? ` <span class="tcggodtag">✨ ${p.god === 'demi' ? 'Demi-god pack' : 'God pack'}</span>` : ''}</h3><div class="tcgsumgrid many">${p.filter(c => !c.energy).map((c, q) => cardHTML(c, Math.min(0.3 + k * 0.05 + q * 0.02, 1))).join('')}</div>`).join('')}`;
 		const freeNow = TCG.freeLeft(), cost = q => TCG.packCost(set.id, q, true).cost, one = TCG.packCost(set.id, 1, false).cost;
 		const pityN = packs.flat().filter(c => c.pity).length;
 		const boxAgain = got.box, manyCost = boxAgain ? TCG.boxPriceOf(set.id) : cost(packs.length);
 		const canMany = many && (TCG.test() || st.bp >= manyCost);
+		const godN = packs.filter(p => p.god).length;
 		stage.innerHTML = `<div class="tcgsum"><h2>${tcgEsc(set.name)}${many ? ` · ${packs.length} packs` : ''}</h2>
+			${godN ? `<div class="tcggodtag big">✨ ${godN > 1 ? `${godN} god packs!` : packs.find(p => p.god).god === 'demi' ? 'Demi-god pack!' : 'God pack!'}</div>` : ''}
 			<div class="note">${hitsN ? `${hitsN} hit${hitsN > 1 ? 's' : ''} (ex, V and rarer) · ` : ''}${newN} new for your binder${pityN ? ` (${pityN} guaranteed)` : ''}${got.cost ? ` · spent ${got.cost} BP` : ''} · ${TCG.progress(set)}/${set.cards} of this set${many ? ` · ${st.bp} BP left` : ''}</div>
 			${body}
 			<div class="seat-row" style="margin-top:10px">
@@ -549,6 +566,15 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 	css.textContent = `
 .tcgopen { background: #c9d6f2; color: #23314f; display: block; }
 .tcgsky { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 38%, #ffffff 0%, #eef3ff 30%, #cdd9f4 70%, #b7c6ea 100%); }
+.tcggod { position: absolute; left: 50%; top: 22%; z-index: 30; transform: translate(-50%, -50%) scale(.4); opacity: 0; pointer-events: none; text-align: center; animation: tcggodin .7s cubic-bezier(.2, 1.6, .4, 1) forwards; transition: opacity .5s, transform .5s; }
+.tcggod b { display: block; font-family: var(--pixel, inherit); font-size: clamp(30px, 8vw, 64px); letter-spacing: 3px; text-transform: uppercase; background: linear-gradient(90deg, #ff5a6e, #ffc93d, #4dff8a, #45c8ff, #b15cff, #ff8adf, #ff5a6e); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 3px 0 rgba(0,0,0,.55)) drop-shadow(0 0 18px rgba(255,255,255,.5)); animation: tcggodslide 1.2s linear infinite; }
+.tcggod span { display: block; margin-top: 4px; color: #fff; font-weight: 700; text-shadow: 0 2px 6px rgba(0,0,0,.7); }
+.tcggod.out { opacity: 0; transform: translate(-50%, -80%) scale(.9); }
+@keyframes tcggodin { to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+@keyframes tcggodslide { to { background-position: 200% 0; } }
+.tcggodtag { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 800; color: #1b1030; background: linear-gradient(90deg, #ffb3c7, #ffe08a, #a8ffc4, #a8e3ff, #e0b3ff); }
+.tcggodtag.big { font-size: 18px; margin: 6px 0; }
+@media (prefers-reduced-motion: reduce) { .tcggod, .tcggod b { animation: none; opacity: 1; transform: translate(-50%, -50%); } }
 .tcgrare { position: absolute; inset: 0; opacity: 0; transition: opacity .45s ease; background-size: 300% 300%; }
 .tcgrare.on { opacity: 1; animation: tcgiri 3s ease-in-out infinite; }
 .tcgrare.sunset { background-image: linear-gradient(135deg, #ffb3c7, #ff9a76 30%, #f5a3ff 60%, #9fb8ff 100%); }
