@@ -194,6 +194,16 @@ const MOCK = ([uid, name]) => {
 			out.sold1 = TCG.st.cards[id] === have - 1 && TCG.st.bp > before;
 			await TCG.sellAllInSet(sid);
 			out.soldAll = Object.entries(TCG.st.cards).every(([k, n]) => !k.startsWith(sid + '-') || n === 1);
+			// every set at once: duplicates in two sets, one confirmation, one of each kept
+			const other = (await TCG.loadSet(TCG.sets.find(x => x.id !== sid && x.shop !== false).id))[0].i; // a card from another set
+			TCG.apply({ cards: { [id]: 2, ...(other ? { [other]: 4 } : {}) } }); await TCG.draw();
+			const bp0 = TCG.st.bp, dd = await TCG.dupesAll();
+			document.querySelector('#tcgSellEvery').click();
+			for (let i = 0; i < 40 && !document.querySelector('#sellAllYes'); i++) await new Promise(r => setTimeout(r, 50));
+			const sum = document.querySelector('.tcgsellm .sub').textContent;
+			document.querySelector('#sellAllYes').click();
+			for (let i = 0; i < 40 && document.querySelector('.tcgsellm'); i++) await new Promise(r => setTimeout(r, 50));
+			out.sellEvery = { sets: dd.bySet.length, wantSets: other && TCG.setIdOf(other) !== sid ? 2 : 1, n: dd.n, wantN: other ? 5 : 2, bp: TCG.st.bp - bp0 === dd.bp, sum: /\+[\d,]+ BP/.test(sum), left: Object.values(TCG.st.cards).every(n => n === 1), btn: !document.querySelector('#tcgSellEvery') };
 			// pin to profile
 			document.querySelector(`[data-card="${id}"]`).click(); await new Promise(r => setTimeout(r, 300));
 			document.querySelector('#zPin').click(); await new Promise(r => setTimeout(r, 100));
@@ -237,6 +247,7 @@ const MOCK = ([uid, name]) => {
 		ok(JSON.stringify(flow.prices) === JSON.stringify({ sv1: 100, pop1: 20, cel25: 40, me55: 60, m7ja: 50, m7jaBox: 1440, m7jaWeek: 30, sv1Box: 2880, popBox: 15, celBox: 30, me55Box: 50 }), `smaller packs cost less: 10 BP a card (${JSON.stringify(flow.prices)})`);
 		ok(flow.binder && flow.sold1 && flow.soldAll, 'binder shows owned and missing cards; selling one duplicate, or all of a set, keeps one of each');
 		ok(flow.topUp === 400 && flow.topUpOnce === 400, 'players who got the very first starter get the difference once');
+		ok(flow.sellEvery && flow.sellEvery.sets === flow.sellEvery.wantSets && flow.sellEvery.n === flow.sellEvery.wantN && flow.sellEvery.bp && flow.sellEvery.sum && flow.sellEvery.left && flow.sellEvery.btn, `sell all duplicates (every set): one confirmation, one of each kept (${JSON.stringify(flow.sellEvery)})`);
 		ok(flow.pinnedOwn && flow.tapZoom && flow.swapped, `pinned cards on a profile: tap opens the card up close (outside the Cards window), and your own swap places (${JSON.stringify([flow.pinnedOwn, flow.tapZoom, flow.swapped])})`);
 		ok(flow.pinned && flow.profile && flow.group, 'pin a card to your profile; the profile and the Group "Cards" tab show collections');
 		ok(flow.bp.a === 800 && flow.bp.b === 0 && flow.bp.c === 200 && flow.bp.easy === 100 && flow.bp.hard === 300 && flow.bp.capTotal === 4200,

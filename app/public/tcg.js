@@ -494,6 +494,46 @@ TCG.sellAllInSet = async setId => {
 	TCG.apply({ inc: { bp, earnSell: bp }, cards: add }, `Sold ${n} duplicate${n > 1 ? 's' : ''} for ${bp} BP`);
 	return bp;
 };
+// every set at once: what selling all duplicates would give (keeps one of each), by set
+TCG.dupesAll = async () => {
+	const st = TCG.st, ids = new Set();
+	for (const id in st.cards) if (st.cards[id] > 1) ids.add(TCG.setIdOf(id));
+	const bySet = [], add = {};
+	let bp = 0, n = 0;
+	for (const sid of ids) {
+		if (!TCG.sets.find(s => s.id === sid)) continue;
+		const cards = await TCG.loadSet(sid);
+		let sb = 0, sn = 0;
+		for (const c of cards) { const extra = (st.cards[c.i] || 0) - 1; if (extra > 0) { add[c.i] = -extra; sb += extra * TCG.sellValue(c); sn += extra; } }
+		if (sn) { bySet.push({ id: sid, name: TCG.sets.find(s => s.id === sid).name, bp: sb, n: sn }); bp += sb; n += sn; }
+	}
+	bySet.sort((a, b) => b.bp - a.bp);
+	return { bp, n, add, bySet };
+};
+TCG.sellAllDupes = async () => {
+	const d = await TCG.dupesAll();
+	if (!d.n) return 0;
+	TCG.apply({ inc: { bp: d.bp, earnSell: d.bp }, cards: d.add }, `Sold ${d.n.toLocaleString()} duplicate${d.n > 1 ? 's' : ''} from ${d.bySet.length} set${d.bySet.length > 1 ? 's' : ''} for ${d.bp.toLocaleString()} BP`);
+	return d.bp;
+};
+// the confirmation: totals and the sets it sells the most from
+TCG.sellAllDialog = async () => {
+	const d = await TCG.dupesAll(), e = tcgEsc;
+	if (!d.n) { toast('No duplicates to sell.'); return; }
+	const m = document.createElement('div');
+	m.className = 'modal tcgsellm';
+	const top = d.bySet.slice(0, 6), rest = d.bySet.slice(6);
+	m.innerHTML = `<div class="panel modal-card" role="dialog" aria-label="Sell all duplicates" style="max-width:420px">
+		<h2 style="margin:0 0 6px">Sell all duplicates?</h2>
+		<p class="sub" style="margin:0 0 10px"><b>${d.n.toLocaleString()} card${d.n > 1 ? 's' : ''}</b> from ${d.bySet.length} set${d.bySet.length > 1 ? 's' : ''} for <b>+${d.bp.toLocaleString()} BP</b>. You keep one of each card. Cards held in trade offers aren't touched.</p>
+		<div class="tcgsellsets">${top.map(s => `<div><span>${e(s.name)}</span><span class="note">${s.n} · ${s.bp.toLocaleString()} BP</span></div>`).join('')}
+			${rest.length ? `<div class="note">and ${rest.length} more set${rest.length > 1 ? 's' : ''} (${rest.reduce((a, s) => a + s.n, 0)} cards · ${rest.reduce((a, s) => a + s.bp, 0).toLocaleString()} BP)</div>` : ''}</div>
+		<div class="center" style="padding-top:12px;display:flex;gap:8px;justify-content:center"><button id="sellAllNo">Cancel</button><button class="primary" id="sellAllYes">Sell · +${d.bp.toLocaleString()} BP</button></div></div>`;
+	document.body.appendChild(m);
+	m.querySelector('#sellAllNo').onclick = () => m.remove();
+	m.onclick = ev => { if (ev.target === m) m.remove(); };
+	m.querySelector('#sellAllYes').onclick = async ev => { ev.target.disabled = true; await TCG.sellAllDupes(); m.remove(); TCG.draw(); };
+};
 
 // ---------- the admin's Cards page (Group admin → Cards) ----------
 // Reads every player's collection (the database rules let only the admin do this) and the trades, and sums up the
@@ -706,6 +746,8 @@ TCG.bind = card => {
 	q('[data-card]').forEach(b => b.onclick = () => TCG.zoom(b.dataset.card));
 	const sellAll = card.querySelector('#tcgSellAll');
 	if (sellAll) sellAll.onclick = async () => { if (confirm(`Sell every duplicate in this set for ${sellAll.dataset.bp} BP? You keep one of each.`)) { await TCG.sellAllInSet(v.set); } };
+	const every = card.querySelector('#tcgSellEvery');
+	if (every) every.onclick = () => TCG.sellAllDialog();
 	const own = card.querySelector('#tcgOwnOnly');
 	if (own) own.onchange = () => { v.ownOnly = own.checked; TCG.draw(); };
 	TCG.bindTrades(card);
@@ -743,6 +785,7 @@ TCG.binderHTML = async () => {
 			<span class="note">${own}/${cards.length} collected</span>
 			<label class="note"><input type="checkbox" id="tcgOwnOnly" ${v.ownOnly ? 'checked' : ''}> Only cards I have</label>
 			${dupeBP ? `<button id="tcgSellAll" data-bp="${dupeBP}">Sell duplicates · +${dupeBP} BP</button>` : ''}
+			${Object.values(st.cards).some(n => n > 1) ? '<button id="tcgSellEvery" title="Sell the duplicates of every set at once">Sell all duplicates (every set)</button>' : ''}
 		</div>
 		<div class="tcggrid">${shown.map(c => { const n = st.cards[c.i] || 0; return `<button class="tcgslot ${n ? 'own' : 'miss'} t${c.t}" data-card="${c.i}" title="${tcgEsc(c.n)} · ${tcgEsc(c.r)} · #${tcgEsc(c.no)}">
 			<img src="${tcgEsc(c.img)}" alt="${tcgEsc(c.n)}" loading="lazy">${n > 1 ? `<b class="tcgcount">×${n}</b>` : ''}${(st.showcase || []).includes(c.i) ? '<b class="tcgpinmark">📌</b>' : ''}</button>`; }).join('') || '<div class="sub center">None yet: open a pack of this set.</div>'}</div>`;
@@ -1234,6 +1277,8 @@ if (typeof document !== 'undefined') (function () {
 .tcgrow img { width: 64px; border-radius: 4px; }
 .tcgfriends { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
 .tcgfriends button { text-align: left; display: flex; align-items: center; gap: 8px; }
+.tcgsellsets { display: grid; gap: 4px; max-height: 240px; overflow: auto; }
+.tcgsellsets > div { display: flex; justify-content: space-between; gap: 10px; }
 .tcgholders { display: flex; flex-direction: column; gap: 5px; margin: 0 0 10px; }
 .tcgholders button { display: flex; justify-content: space-between; gap: 8px; text-align: left; }
 .tcgfilt { display: flex; gap: 6px; flex-wrap: wrap; margin: -2px 0 8px; }
