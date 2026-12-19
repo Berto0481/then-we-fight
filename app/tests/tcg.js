@@ -203,6 +203,19 @@ const MOCK = ([uid, name]) => {
 			const sum = document.querySelector('.tcgsellm .sub').textContent;
 			document.querySelector('#sellAllYes').click();
 			for (let i = 0; i < 40 && document.querySelector('.tcgsellm'); i++) await new Promise(r => setTimeout(r, 50));
+			// a big change goes to the database in one transaction (Firestore refuses more than 500 increments in a write)
+			{
+				const realUid = TCG.uid, realDb = ACCOUNT.db, realFb = window.firebase;
+				const saved = { bp: 10, cards: { a: 1, b: 2 } }; let updates = 0, txs = 0;
+				const ref = { update: async (...args) => { updates++; if (args.length / 2 > 500) throw new Error('too many'); }, set: async () => {} };
+				TCG.uid = () => 'U1'; window.firebase = { firestore: Object.assign(() => {}, { FieldValue: { increment: n => ({ inc: n }) }, FieldPath: function () {} }) };
+				ACCOUNT.db = { doc: () => ref, runTransaction: async fn => { txs++; await fn({ get: async () => ({ data: () => JSON.parse(JSON.stringify(saved)) }), update: (r, upd) => Object.assign(saved, upd), set: () => {} }); } };
+				const big = {}; for (let k = 0; k < 900; k++) big['x' + k] = 2; big.b = -1;
+				await TCG.db.write({ inc: { bp: 50 }, cards: big });
+				await TCG.db.write({ inc: { bp: 1 }, cards: { a: 1 } });
+				out.bigWrite = { txs, updates, bp: saved.bp, b: saved.cards.b, x: saved.cards.x5, n: Object.keys(saved.cards).length, clean: Object.keys(TCG.clean({ cards: { a: 0, b: 2, c: -1 } }).cards).join() };
+				TCG.uid = realUid; ACCOUNT.db = realDb; window.firebase = realFb;
+			}
 			out.sellEvery = { sets: dd.bySet.length, wantSets: other && TCG.setIdOf(other) !== sid ? 2 : 1, n: dd.n, wantN: other ? 5 : 2, bp: TCG.st.bp - bp0 === dd.bp, sum: /\+[\d,]+ BP/.test(sum), left: Object.values(TCG.st.cards).every(n => n === 1), btn: !document.querySelector('#tcgSellEvery') };
 			// pin to profile
 			document.querySelector(`[data-card="${id}"]`).click(); await new Promise(r => setTimeout(r, 300));
@@ -247,6 +260,7 @@ const MOCK = ([uid, name]) => {
 		ok(JSON.stringify(flow.prices) === JSON.stringify({ sv1: 100, pop1: 20, cel25: 40, me55: 60, m7ja: 50, m7jaBox: 1440, m7jaWeek: 30, sv1Box: 2880, popBox: 15, celBox: 30, me55Box: 50 }), `smaller packs cost less: 10 BP a card (${JSON.stringify(flow.prices)})`);
 		ok(flow.binder && flow.sold1 && flow.soldAll, 'binder shows owned and missing cards; selling one duplicate, or all of a set, keeps one of each');
 		ok(flow.topUp === 400 && flow.topUpOnce === 400, 'players who got the very first starter get the difference once');
+		ok(flow.bigWrite && flow.bigWrite.txs === 1 && flow.bigWrite.updates === 1 && flow.bigWrite.bp === 60 && flow.bigWrite.b === 1 && flow.bigWrite.x === 2 && flow.bigWrite.n === 902 && flow.bigWrite.clean === 'b', `big changes are saved in one transaction, small ones as increments; 0 counts aren't owned (${JSON.stringify(flow.bigWrite)})`);
 		ok(flow.sellEvery && flow.sellEvery.sets === flow.sellEvery.wantSets && flow.sellEvery.n === flow.sellEvery.wantN && flow.sellEvery.bp && flow.sellEvery.sum && flow.sellEvery.left && flow.sellEvery.btn, `sell all duplicates (every set): one confirmation, one of each kept (${JSON.stringify(flow.sellEvery)})`);
 		ok(flow.pinnedOwn && flow.tapZoom && flow.swapped, `pinned cards on a profile: tap opens the card up close (outside the Cards window), and your own swap places (${JSON.stringify([flow.pinnedOwn, flow.tapZoom, flow.swapped])})`);
 		ok(flow.pinned && flow.profile && flow.group, 'pin a card to your profile; the profile and the Group "Cards" tab show collections');

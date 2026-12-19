@@ -72,12 +72,28 @@ TCG.db = {
 		for (const [id, n] of Object.entries(ch.cards || {})) args.push(new firebase.firestore.FieldPath('cards', id), FV.increment(n));
 		if (!args.length) return;
 		const ref = TCG.db.ref();
+		// Firestore takes at most 500 increments on one document in one write: a big change (selling the duplicates of
+		// every set, a large trade) is done in a transaction instead, with the new values worked out from the saved ones
+		if (Object.keys(ch.cards || {}).length + Object.keys(ch.inc || {}).length > 400) {
+			await ACCOUNT.db.runTransaction(async tx => {
+				const cur = (await tx.get(ref)).data();
+				if (!cur) { tx.set(ref, TCG.st); return; }
+				const cards = { ...(cur.cards || {}) }, upd = { ...(ch.set || {}) };
+				for (const [id, n] of Object.entries(ch.cards || {})) { const v = (cards[id] || 0) + n; if (v > 0) cards[id] = v; else delete cards[id]; }
+				for (const [k, v] of Object.entries(ch.inc || {})) upd[k] = (cur[k] || 0) + v;
+				upd.cards = cards;
+				tx.update(ref, upd);
+			});
+			return;
+		}
 		try { await ref.update(...args); }
 		catch (e) { if (e && e.code === 'not-found') { await ref.set(TCG.st); } else throw e; }
 	},
 	watch(cb) { if (!TCG.uid()) return () => {}; return TCG.db.ref().onSnapshot(s => { if (s.exists && !s.metadata.hasPendingWrites) cb(s.data()); }, e => console.warn('tcg watch', e.code || e)); },
 	shareSummary(sum) { if (TCG.uid() && !TCG.test()) return GROUP.saveLook({ tcg: sum }); },
 };
+// counts saved as 0 (a card's last copy traded away or sold) mean you don't have it
+TCG.clean = st => { const c = st.cards || {}; for (const id in c) if (!(c[id] > 0)) delete c[id]; return st; };
 TCG.load = async () => {
 	if (TCG.loading) return TCG.loading;
 	TCG.loading = (async () => {
@@ -93,10 +109,10 @@ TCG.load = async () => {
 			setTimeout(() => { if (!TCG.st) TCG.load(); }, 20000);
 			return null;
 		}
-		TCG.st = { ...TCG.fresh(), ...(d || {}) };
+		TCG.st = TCG.clean({ ...TCG.fresh(), ...(d || {}) });
 		if (!d && TCG.uid()) { try { await TCG.db.ref().set(TCG.st); } catch (e) { console.warn('tcg create', e.code || e); } }
 		if (TCG.unwatch) TCG.unwatch();
-		TCG.unwatch = TCG.db.watch(data => { TCG.st = { ...TCG.fresh(), ...data }; TCG.refresh(); });
+		TCG.unwatch = TCG.db.watch(data => { TCG.st = TCG.clean({ ...TCG.fresh(), ...data }); TCG.refresh(); });
 		// from now on, count where BP comes from and goes (for the admin's Cards page)
 		if (!TCG.st.ledSince && TCG.uid() && !TCG.test()) { TCG.st.ledSince = tcgToday(); TCG.db.write({ set: { ledSince: TCG.st.ledSince } }).catch(() => {}); }
 		TCG.ready = true;
