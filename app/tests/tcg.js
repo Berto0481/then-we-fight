@@ -566,15 +566,22 @@ const MOCK = ([uid, name]) => {
 			TCG.GOD_ODDS = 1;
 			TCG.openPacks('zsv10pt5', 1, false);
 			for (let i = 0; i < 40 && !document.querySelector('.tcgmain'); i++) await sleep(50);
+			const shaking = !!document.querySelector('.tcgpackhold.godhold');
 			document.querySelector('.tcgmain').click();
 			let banner = '';
-			for (let i = 0; i < 60 && !banner; i++) { await sleep(50); const b = document.querySelector('.tcggod'); if (b) banner = b.textContent; }
+			for (let i = 0; i < 60 && !banner; i++) { await sleep(50); const b = document.querySelector('.tcggodcine'); if (b) banner = b.querySelector('.gctitle').textContent + ' ' + b.querySelector('.gcsub').textContent; }
+			for (let i = 0; i < 120 && !document.querySelector('.tcggodcine.ready'); i++) await sleep(50);
+			const landed = document.querySelector('.tcggodcine').classList.contains('hit');
+			document.querySelector('.tcggodcine').click();
+			for (let i = 0; i < 60 && !document.querySelector('.tcgreveal'); i++) await sleep(50);
+			document.querySelector('.tcgreveal .tcgflip').click(); await sleep(200); // past the Energy, to the first hit
+			const during = { sky: document.querySelector('.tcgrare').classList.contains('god'), count: (document.querySelector('.tcggodcount') || {}).textContent || '' };
 			document.querySelector('.tcgskip').click();
 			await sleep(300);
-			const tag = (document.querySelector('.tcgsum .tcggodtag') || {}).textContent || '';
+			const tag = (document.querySelector('.tcgsum .tcggodtag') || {}).textContent || '', glow = !!document.querySelector('.tcgsum.godsum .godgrid');
 			document.querySelector('#tDone').click();
 			TCG.GOD_ODDS = odds;
-			return { out, plainPack, banner, tag, odds };
+			return { out, plainPack, banner, tag, odds, shaking, landed, during, glow };
 		});
 		const G = gods.out, demi = G.sv3pt5;
 		ok(gods.odds === 100 && !gods.plainPack, `god packs: 1 in 100, and none when the roll says no (${gods.odds}, ${gods.plainPack})`);
@@ -585,7 +592,8 @@ const MOCK = ([uid, name]) => {
 		ok(demi.god === 'demi' && demi.hits === 'IR,IR,SIR' && /^(Bulbasaur\|Ivysaur\|Venusaur ex|Charmander\|Charmeleon\|Charizard ex|Squirtle\|Wartortle\|Blastoise ex)$/.test(demi.names) && demi.plain.length === 7 && /^[CU]+$/.test(demi.plain),
 			`151 demi-god pack: one starter line, the other 7 cards normal (${demi.names}; ${demi.plain})`);
 		ok(Object.values(G).every(x => x.stat === 2), `the pack tracker counts them (${Object.values(G).map(x => x.stat)})`);
-		ok(/God pack/.test(gods.banner) && /God pack/.test(gods.tag), `opening one: GOD PACK across the screen, and in the results (${gods.banner} / ${gods.tag})`);
+		ok(gods.shaking && /GOD\s*PACK/.test(gods.banner) && gods.landed && gods.during.sky && /hit \d+ of 10/.test(gods.during.count) && /God pack/.test(gods.tag) && gods.glow,
+			`opening one: the pack shakes, the GOD PACK entrance lands, a rainbow sky and a hit counter during it, a glowing results grid (${JSON.stringify({ ...gods, out: undefined })})`);
 		// phones: one tap collects one card (the tap's follow-up click used to land on the next card and take it too)
 		{
 			const tctx = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 400, height: 800 } });

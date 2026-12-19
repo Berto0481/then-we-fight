@@ -68,9 +68,28 @@ TCG.music = (() => {
 	const BASS = [36, 33, 41, 41, 43, 34, 41, 43];
 	const MEL = [[76, null, 79, null, 84, null, 83, 79], [81, null, null, 79, 76, null, 72, null], [77, null, 81, null, 84, null, 81, null], [80, null, null, 79, 77, null, 72, null],
 		[79, null, 76, 79, 84, null, 86, null], [86, null, 84, 82, null, 77, null, null], [81, null, 84, null, 89, null, 88, 86], [86, null, 83, null, 79, null, null, null]];
+	// ---- the god pack theme (original): up a step to D major, four on the floor, a choir of pads, a running bell
+	// arpeggio over everything, brass on the beats and a melody that climbs. D A Bm G | D G A Asus-A
+	const GCH = [[62, 66, 69], [61, 64, 69], [59, 62, 66], [59, 62, 67], [62, 66, 69], [59, 62, 67], [61, 64, 69], [62, 64, 69]];
+	const GBASS = [38, 33, 35, 31, 38, 31, 33, 33];
+	const GMEL = [[78, null, 81, null, 86, null, 85, 81], [85, null, null, 81, 88, null, 85, null], [83, null, 86, null, 90, null, 88, 86], [86, null, null, 83, 91, null, 90, null],
+		[90, null, 88, 86, 93, null, 90, null], [91, null, 90, 88, null, 86, null, 83], [85, null, 88, null, 93, null, 92, 90], [93, null, null, 90, 97, null, null, null]];
+	const godStep = (t, s) => {
+		const bar = Math.floor(s / 16) % 8, b16 = s % 16, chord = GCH[bar];
+		if (b16 === 0) { I.pad(musicBus, chord.map(n => n + 12), t, S16 * 16, 0.03, 0.7, 3200); I.pad(musicBus, [chord[0] + 24, chord[2] + 12], t, S16 * 16, 0.016, 0.8, 5200); I.pad(musicBus, [chord[0] - 12], t, S16 * 16, 0.03, 0.2, 700); }
+		if (b16 % 4 === 0) I.kick(musicBus, t, 0.7);
+		if (b16 === 4 || b16 === 12) I.clap(musicBus, t, 0.3);
+		I.hat(musicBus, t, b16 % 4 === 2 ? 0.04 : 0.018, b16 === 14);
+		if (b16 % 2 === 0) I.bass(musicBus, GBASS[bar] + (b16 % 4 === 2 ? 12 : 0), t, 0.26, S16 * 1.8);
+		I.bell(musicBus, chord[b16 % 3] + 24 + (b16 >= 8 ? 12 : 0), t, 0.035, 0.5, 0.5); // the running sparkle
+		if (b16 === 0 || b16 === 6 || b16 === 10) I.brass(musicBus, chord.map(n => n), t, S16 * (b16 === 0 ? 3 : 1.6), 0.03);
+		if (b16 % 2 === 0) { const m = GMEL[bar][b16 / 2]; if (m) { I.bell(musicBus, m, t, 0.09, 1.1, 0.5); I.brass(musicBus, [m - 12], t, S16 * 1.8, 0.022); } }
+		if (s % 128 === 0) I.crash(musicBus, t, 0.12, 2.5);
+	};
 	const schedule = () => {
 		if (state === 'off' || !ctx) return;
 		while (nextT < ctx.currentTime + 0.18) {
+			if (state === 'god') { godStep(nextT, step); nextT += S16; step++; continue; }
 			const t = nextT, s = step % 128, bar = Math.floor(s / 16), b16 = s % 16, full = state === 'full';
 			const chord = CH[bar];
 			// calm and full: pad at each bar, bell arpeggio
@@ -171,6 +190,39 @@ TCG.music = (() => {
 			duckF.frequency.setValueAtTime(900, tc + back); duckF.frequency.exponentialRampToValueAtTime(18000, tc + back + 1);
 			if (state !== 'off') { musicBus.gain.setValueAtTime(0.18, tc + back); musicBus.gain.linearRampToValueAtTime(1, tc + back + 1); }
 			return FAN[r](t);
+		},
+		// ✨ the god pack's entrance: a heartbeat in the dark, a long rise, GOD (boom), PACK (boom), then the biggest chord
+		// there is, a choir and a cascade of bells. Returns when each part lands (seconds from now) so the screen can
+		// slam on them; the god theme starts on the last one.
+		godIntro(demi) {
+			const at = { god: 1.25, pack: 1.95, hit: 2.7 };
+			if (!ok()) return at;
+			const t = ctx.currentTime + 0.03, tc = ctx.currentTime, g = voice(out, 0);
+			musicBus.gain.cancelScheduledValues(tc); musicBus.gain.setValueAtTime(Math.max(musicBus.gain.value, 0.0001), tc); musicBus.gain.linearRampToValueAtTime(0.0001, tc + 0.25);
+			// the heartbeat and the rise
+			[0, 0.28, 0.72, 0.98].forEach((d, i) => I.timp(g, 26, t + d, i % 2 ? 0.45 : 0.7));
+			I.pad(g, [38, 45, 50], t, 2.6, 0.05, 0.6, 500);
+			I.swell(g, t + 0.15, 2.5, 0.3);
+			[62, 66, 69, 74, 78, 81, 86, 90, 93, 98].forEach((n, i) => I.bell(g, n, t + 0.3 + i * 0.09, 0.05 + i * 0.006, 0.7, 0.7));
+			// GOD / PACK
+			const slam = (tt, notes) => { I.brass(g, notes, tt, 0.5, 0.07); I.timp(g, 33, tt, 0.9); I.timp(g, 26, tt + 0.02, 0.7); I.crash(g, tt, 0.14, 1.2); I.kick(g, tt, 0.9); };
+			slam(t + at.god, [45, 52, 57, 61, 64]); slam(t + at.pack, [47, 54, 59, 62, 66]);
+			I.swell(g, t + at.pack + 0.1, at.hit - at.pack - 0.1, 0.32);
+			// the hit: D major as wide as it goes, choir, bells, a second boom
+			const h = t + at.hit;
+			I.brass(g, [38, 45, 50, 54, 57, 62, 66, 69, 74], h, 4.2, 0.075); I.timp(g, 26, h, 1); I.timp(g, 38, h + 0.04, 0.7); I.crash(g, h, 0.28, 5); I.kick(g, h, 1);
+			I.pad(g, [74, 78, 81, 86, 90], h, 4.5, 0.05, 0.9, 6000); I.pad(g, [62, 69, 74], h, 4.5, 0.05, 0.8, 3000);
+			for (let i = 0; i < 24; i++) I.bell(g, [86, 90, 93, 98, 102, 105][i % 6], h + 0.04 + i * 0.07, 0.07, 1.6, 0.7);
+			I.brass(g, [81], h + 0.6, 0.4, 0.08); I.brass(g, [86], h + 1.0, 0.4, 0.08); I.brass(g, [90], h + 1.4, 2.4, 0.08);
+			setTimeout(() => { if (state !== 'off') { state = 'god'; wanted = 'god'; step = 0; nextT = ctx.currentTime + 0.05; if (!timer) timer = setInterval(schedule, 40); fade(1, 1.2); } }, (at.hit + 2.2) * 1000);
+			return at;
+		},
+		// the results after a god pack: one last triumphant chord over the theme
+		godFinale() {
+			if (!ok()) return;
+			const t = ctx.currentTime + 0.05, g = voice(out, 0);
+			I.brass(g, [50, 57, 62, 66, 69, 74], t, 2.6, 0.06); I.timp(g, 38, t, 0.8); I.crash(g, t, 0.18, 3);
+			for (let i = 0; i < 12; i++) I.bell(g, [86, 90, 93, 98][i % 4], t + i * 0.08, 0.07, 1.4, 0.7);
 		},
 		state: () => state,
 		_tap: () => ({ ctx, out }),
