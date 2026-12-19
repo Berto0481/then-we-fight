@@ -385,9 +385,11 @@ TCG.makePack = (set, cards, energyCards, ctx = null) => {
 //   pick: [card class, how many] from the set, all different;  order: exactly these cards, in this order;  lines: one of these, whole
 //   plain: the pack's other cards are exactly these (instead of the normal ones)
 //   demi: only the three hit slots change, the commons and uncommons stay (151's starter lines)
-TCG.GOD_ODDS = 100;
-TCG.GOD_TEST_ODDS = 1; // the preview's test collection: every pack of these sets is a god pack (for trying them out; live keeps GOD_ODDS)
-TCG.godOdds = () => TCG.test() ? TCG.GOD_TEST_ODDS : TCG.GOD_ODDS;
+// odds per set (1 in N packs), about one god pack per completed set (Dec 19 2026 simulation: 151 ~207 packs to complete,
+// Prismatic ~357, Ascended Heroes ~397, Black Bolt ~428, White Flare ~423, with the pity)
+TCG.GOD_ODDS = { sv3pt5: 150, sv8pt5: 300, me2pt5: 300, zsv10pt5: 350, rsv10pt5: 350 };
+TCG.GOD_TEST_ODDS = 0; // set to 1 to make every test-collection pack of these sets a god pack on the preview (0: the real odds)
+TCG.godOdds = sid => (TCG.test() && TCG.GOD_TEST_ODDS) || (typeof TCG.GOD_ODDS === 'number' ? TCG.GOD_ODDS : TCG.GOD_ODDS[sid] || 1e9);
 TCG.GOD = {
 	// the Eevee family's 9 SIRs, always in this order after the Energy and the common Eevee, as in the real packs
 	sv8pt5: { plain: ['sv8pt5-74'], order: [144, 146, 149, 150, 153, 155, 156, 161, 167].map(n => `sv8pt5-${n}`) }, // Leafeon Flareon Vaporeon Glaceon Jolteon Espeon Sylveon Umbreon Eevee
@@ -498,7 +500,7 @@ TCG.buyMany = async (setId, n = 1, free = false, opts = {}) => {
 	for (let k = 0; k < n; k++) {
 		const forceNew = (p.n + 1) % TCG.PITY_NEW === 0, forceSpecial = p.dry + 1 >= info.pity;
 		let pack = TCG.makePack(set, cards, energy, { have, forceNew, forceSpecial, info });
-		if (TCG.GOD[setId] && TCG.rand() < 1 / TCG.godOdds()) { const g = TCG.godPack(set, cards, pack); if (g) { pack = g; gods++; } }
+		if (TCG.GOD[setId] && TCG.rand() < 1 / TCG.godOdds(setId)) { const g = TCG.godPack(set, cards, pack); if (g) { pack = g; gods++; } }
 		p.n++; p.dry = pack.some(c => !c.energy && info.special.has(c.s)) ? 0 : p.dry + 1;
 		for (const c of pack) { if (!st.cards[c.i] && !add[c.i]) c.nw = true; add[c.i] = (add[c.i] || 0) + 1; } // NEW only on the first copy
 		packs.push(pack);

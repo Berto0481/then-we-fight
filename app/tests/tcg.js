@@ -584,7 +584,7 @@ const MOCK = ([uid, name]) => {
 			return { out, plainPack, banner, tag, odds, shaking, landed, during, glow };
 		});
 		const G = gods.out, demi = G.sv3pt5;
-		ok(gods.odds === 100 && !gods.plainPack, `god packs: 1 in 100, and none when the roll says no (${gods.odds}, ${gods.plainPack})`);
+		ok(JSON.stringify(gods.odds) === '{"sv3pt5":150,"sv8pt5":300,"me2pt5":300,"zsv10pt5":350,"rsv10pt5":350}' && !gods.plainPack, `god packs: odds per set, and none when the roll says no (${JSON.stringify(gods.odds)}, ${gods.plainPack})`);
 		ok(G.sv8pt5.order === '74,144,146,149,150,153,155,156,161,167', `Prismatic Evolutions: the common Eevee, then Leafeon, Flareon, Vaporeon, Glaceon, Jolteon, Espeon, Sylveon, Umbreon, Eevee (${G.sv8pt5.order})`);
 		ok(G.sv8pt5.god === 'god' && G.sv8pt5.hits.split(',').length === 9 && /^SIR(,SIR){8}$/.test(G.sv8pt5.hits) && ['Eevee', 'Vaporeon', 'Jolteon', 'Flareon', 'Espeon', 'Umbreon', 'Leafeon', 'Glaceon', 'Sylveon'].every(n => G.sv8pt5.names.includes(n)) && G.sv8pt5.uniq,
 			`Prismatic Evolutions: the Eevee family's 9 SIRs (${G.sv8pt5.names})`);
