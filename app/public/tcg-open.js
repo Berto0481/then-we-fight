@@ -385,7 +385,6 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 		c.className = 'tcggodcine';
 		c.innerHTML = `<div class="gcdark"></div><div class="gcrays"></div><div class="gcglow"></div>
 			<div class="gctitle${demi ? ' demi' : ''}"><b class="gcw">${words[0]}</b><b class="gcw">${words[1]}</b></div>
-			<div class="gcsub">${demi ? 'A whole evolution line in one pack' : 'Every card in this pack is a hit'}</div>
 			<div class="gcring"></div><div class="gcflash"></div><div class="gcskip">Tap to open it</div>`;
 		ov.appendChild(c);
 		const t0 = performance.now(), T = [], later = (fn, s) => T.push(setTimeout(fn, s * 1000));
@@ -400,7 +399,7 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 		later(() => {
 			c.classList.add('hit'); shake(); vib([140, 70, 260]);
 			const r = rel(c);
-			fx.reveal({ x: r.x + r.w * 0.3, y: r.y + r.h * 0.22, w: r.w * 0.4, h: r.h * 0.3 }, 240, 36, TCG_RAINBOW);
+			fx.reveal({ x: r.x + r.w * 0.3, y: r.y + r.h * 0.35, w: r.w * 0.4, h: r.h * 0.3 }, 240, 36, TCG_RAINBOW);
 			burst(0.08, 90); burst(0.92, 90); burst(0.5, 60);
 			rainOn(true);
 		}, at.hit);
@@ -612,25 +611,23 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 .tcgsky { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 38%, #ffffff 0%, #eef3ff 30%, #cdd9f4 70%, #b7c6ea 100%); }
 .tcggodcine { position: absolute; inset: 0; z-index: 40; overflow: hidden; cursor: default; }
 .tcggodcine.ready { cursor: pointer; }
-.tcggodcine .gcdark { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 40%, #2a1650 0%, #120a26 45%, #05030c 100%); }
+.tcggodcine .gcdark { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 50%, #2a1650 0%, #120a26 45%, #05030c 100%); }
 .tcggodcine .gcdark::before { content: ''; position: absolute; inset: 0; background-image: radial-gradient(1.5px 1.5px at 12% 20%, #fff, transparent), radial-gradient(1px 1px at 30% 70%, #fff, transparent), radial-gradient(2px 2px at 68% 30%, #fff, transparent), radial-gradient(1px 1px at 85% 75%, #fff, transparent), radial-gradient(1.5px 1.5px at 50% 88%, #fff, transparent), radial-gradient(1px 1px at 92% 12%, #fff, transparent), radial-gradient(1.5px 1.5px at 6% 60%, #fff, transparent), radial-gradient(1px 1px at 40% 15%, #fff, transparent); animation: gctwinkle 1.6s ease-in-out infinite alternate; }
-.tcggodcine .gcrays { position: absolute; left: 50%; top: 40%; width: 260vmax; height: 260vmax; transform: translate(-50%, -50%) rotate(0deg) scale(.6); opacity: 0; transition: opacity 1.6s ease, transform 2.4s cubic-bezier(.2, .8, .2, 1);
+.tcggodcine .gcrays { position: absolute; left: 50%; top: 50%; width: 260vmax; height: 260vmax; transform: translate(-50%, -50%) rotate(0deg) scale(.6); opacity: 0; transition: opacity 1.6s ease, transform 2.4s cubic-bezier(.2, .8, .2, 1);
 	background: repeating-conic-gradient(from 0deg, rgba(255,90,110,.55) 0deg 6deg, transparent 6deg 15deg, rgba(255,201,61,.55) 15deg 21deg, transparent 21deg 30deg, rgba(77,255,138,.5) 30deg 36deg, transparent 36deg 45deg, rgba(69,200,255,.55) 45deg 51deg, transparent 51deg 60deg, rgba(177,92,255,.55) 60deg 66deg, transparent 66deg 75deg, rgba(255,138,223,.55) 75deg 81deg, transparent 81deg 90deg);
 	-webkit-mask-image: radial-gradient(circle, #000 0%, rgba(0,0,0,.6) 25%, transparent 55%); mask-image: radial-gradient(circle, #000 0%, rgba(0,0,0,.6) 25%, transparent 55%); animation: gcspin 14s linear infinite; }
 .tcggodcine.rays .gcrays { opacity: .75; }
 .tcggodcine.hit .gcrays { opacity: 1; animation-duration: 5s; }
-.tcggodcine .gcglow { position: absolute; left: 50%; top: 40%; width: 70vmin; height: 70vmin; transform: translate(-50%, -50%) scale(.2); border-radius: 50%; background: radial-gradient(circle, #fff 0%, rgba(255,245,200,.85) 18%, rgba(255,160,230,.35) 45%, transparent 70%); opacity: 0; transition: opacity .3s, transform 1.4s cubic-bezier(.1, .9, .2, 1); }
+.tcggodcine .gcglow { position: absolute; left: 50%; top: 50%; width: 70vmin; height: 70vmin; transform: translate(-50%, -50%) scale(.2); border-radius: 50%; background: radial-gradient(circle, #fff 0%, rgba(255,245,200,.85) 18%, rgba(255,160,230,.35) 45%, transparent 70%); opacity: 0; transition: opacity .3s, transform 1.4s cubic-bezier(.1, .9, .2, 1); }
 .tcggodcine.rays .gcglow { opacity: .35; transform: translate(-50%, -50%) scale(.6); animation: gcpulse .9s ease-in-out infinite; }
 .tcggodcine.hit .gcglow { opacity: .9; transform: translate(-50%, -50%) scale(1.5); animation: none; }
-.tcggodcine .gctitle { position: absolute; left: 0; right: 0; top: 40%; transform: translateY(-50%); display: flex; justify-content: center; gap: .35em; flex-wrap: wrap; font-family: var(--pixel, inherit); font-size: clamp(48px, 15vw, 150px); line-height: 1; text-transform: uppercase; letter-spacing: .04em; pointer-events: none; }
+.tcggodcine .gctitle { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); display: flex; justify-content: center; gap: .35em; flex-wrap: wrap; font-family: var(--pixel, inherit); font-size: clamp(48px, 15vw, 150px); line-height: 1; text-transform: uppercase; letter-spacing: .04em; pointer-events: none; }
 .tcggodcine .gctitle.demi { font-size: clamp(34px, 10vw, 110px); }
 .tcggodcine .gcw { display: inline-block; opacity: 0; transform: scale(4) rotate(-8deg); filter: blur(10px); color: #fff; text-shadow: 0 0 30px #fff; transition: opacity .12s ease-out, transform .32s cubic-bezier(.2, 1.4, .4, 1), filter .2s; }
 .tcggodcine .gcw.in { opacity: 1; transform: scale(1) rotate(0deg); filter: none; }
 .tcggodcine.hit .gcw { background: linear-gradient(90deg, #ff5a6e, #ffc93d, #4dff8a, #45c8ff, #b15cff, #ff8adf, #ff5a6e); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none;
 	filter: drop-shadow(0 4px 0 rgba(0,0,0,.6)) drop-shadow(0 0 24px rgba(255,255,255,.75)); animation: tcggodslide 1.1s linear infinite, gcbreathe 1.6s ease-in-out infinite; }
-.tcggodcine .gcsub { position: absolute; left: 0; right: 0; top: calc(40% + clamp(48px, 10vw, 110px)); text-align: center; color: #fff; font-weight: 800; font-size: clamp(16px, 3vw, 26px); letter-spacing: .06em; text-shadow: 0 2px 10px rgba(0,0,0,.8); opacity: 0; transform: translateY(14px); transition: opacity .6s .35s, transform .6s .35s; }
-.tcggodcine.hit .gcsub { opacity: 1; transform: none; }
-.tcggodcine .gcring { position: absolute; left: 50%; top: 40%; width: 20px; height: 20px; border-radius: 50%; transform: translate(-50%, -50%) scale(0); border: 6px solid #fff; box-shadow: 0 0 40px #fff, inset 0 0 40px #fff; opacity: 0; }
+.tcggodcine .gcring { position: absolute; left: 50%; top: 50%; width: 20px; height: 20px; border-radius: 50%; transform: translate(-50%, -50%) scale(0); border: 6px solid #fff; box-shadow: 0 0 40px #fff, inset 0 0 40px #fff; opacity: 0; }
 .tcggodcine.hit .gcring { animation: gcring 1.1s cubic-bezier(.1, .8, .3, 1) forwards; }
 .tcggodcine .gcflash { position: absolute; inset: 0; background: #fff; animation: gcwhite .7s ease-out forwards; pointer-events: none; }
 .tcggodcine.hit .gcflash { animation: gcwhite2 1s ease-out forwards; }
@@ -662,7 +659,7 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 .tcgsum.godsum h2 { background: linear-gradient(90deg, #ff5a6e, #ffc93d, #4dff8a, #45c8ff, #b15cff, #ff8adf, #ff5a6e); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: tcggodslide 2s linear infinite; }
 .tcgsumgrid.godgrid { position: relative; padding: 10px; border-radius: 16px; background: rgba(255,255,255,.35); box-shadow: 0 0 0 3px #fff, 0 0 26px 6px rgba(255, 120, 220, .55), 0 0 60px 10px rgba(90, 180, 255, .4); animation: gcglowgrid 2.4s linear infinite; }
 @keyframes gcglowgrid { 0%, 100% { box-shadow: 0 0 0 3px #fff, 0 0 26px 6px rgba(255, 120, 220, .55), 0 0 60px 10px rgba(90, 180, 255, .4); } 50% { box-shadow: 0 0 0 3px #fff, 0 0 30px 8px rgba(255, 210, 90, .6), 0 0 70px 14px rgba(140, 255, 170, .45); } }
-@media (prefers-reduced-motion: reduce) { .tcggodcine *, .tcgpackhold.godhold * , .tcgrare.god, .tcgsumgrid.godgrid { animation: none !important; transition: none !important; } .tcggodcine .gcw { opacity: 1; transform: none; filter: none; } .tcggodcine .gcsub { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .tcggodcine *, .tcgpackhold.godhold * , .tcgrare.god, .tcgsumgrid.godgrid { animation: none !important; transition: none !important; } .tcggodcine .gcw { opacity: 1; transform: none; filter: none; } }
 .tcggodtag { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 800; color: #1b1030; background: linear-gradient(90deg, #ffb3c7, #ffe08a, #a8ffc4, #a8e3ff, #e0b3ff); }
 .tcggodtag.big { font-size: 18px; margin: 6px 0; animation: gcbreathe 1.4s ease-in-out infinite; }
 .tcgrare { position: absolute; inset: 0; opacity: 0; transition: opacity .45s ease; background-size: 300% 300%; }

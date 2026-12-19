@@ -559,7 +559,7 @@ const MOCK = ([uid, name]) => {
 			TCG.GOD_ODDS = 1;
 			for (const sid of ['sv8pt5', 'zsv10pt5', 'rsv10pt5', 'me2pt5', 'sv3pt5']) {
 				const got = await TCG.buyMany(sid, 2, false), p = got.packs[0], plain = p.filter(c => !c.energy && !c.god);
-				out[sid] = { god: p.god, n: p.filter(c => !c.energy).length, hits: p.filter(c => c.god).map(c => c.s).join(','), plain: plain.map(c => c.s).join(''), uniq: new Set(p.map(c => c.i)).size === p.length, names: p.filter(c => c.god).map(c => c.n).join('|'), stat: (TCG.st.packStats[sid] || {}).god };
+				out[sid] = { order: p.filter(c => !c.energy).map(c => c.i.split('-')[1]).join(','), god: p.god, n: p.filter(c => !c.energy).length, hits: p.filter(c => c.god).map(c => c.s).join(','), plain: plain.map(c => c.s).join(''), uniq: new Set(p.map(c => c.i)).size === p.length, names: p.filter(c => c.god).map(c => c.n).join('|'), stat: (TCG.st.packStats[sid] || {}).god };
 			}
 			TCG.GOD_ODDS = 1e9; // and never when the odds say no
 			const plainPack = (await TCG.buyMany('zsv10pt5', 5, false)).packs.some(p => p.god);
@@ -569,7 +569,7 @@ const MOCK = ([uid, name]) => {
 			const shaking = !!document.querySelector('.tcgpackhold.godhold');
 			document.querySelector('.tcgmain').click();
 			let banner = '';
-			for (let i = 0; i < 60 && !banner; i++) { await sleep(50); const b = document.querySelector('.tcggodcine'); if (b) banner = b.querySelector('.gctitle').textContent + ' ' + b.querySelector('.gcsub').textContent; }
+			for (let i = 0; i < 60 && !banner; i++) { await sleep(50); const b = document.querySelector('.tcggodcine'); if (b) banner = b.querySelector('.gctitle').textContent + (b.querySelector('.gcsub') ? ' +sub' : ''); }
 			for (let i = 0; i < 120 && !document.querySelector('.tcggodcine.ready'); i++) await sleep(50);
 			const landed = document.querySelector('.tcggodcine').classList.contains('hit');
 			document.querySelector('.tcggodcine').click();
@@ -585,6 +585,7 @@ const MOCK = ([uid, name]) => {
 		});
 		const G = gods.out, demi = G.sv3pt5;
 		ok(gods.odds === 100 && !gods.plainPack, `god packs: 1 in 100, and none when the roll says no (${gods.odds}, ${gods.plainPack})`);
+		ok(G.sv8pt5.order === '74,144,146,149,150,153,155,156,161,167', `Prismatic Evolutions: the common Eevee, then Leafeon, Flareon, Vaporeon, Glaceon, Jolteon, Espeon, Sylveon, Umbreon, Eevee (${G.sv8pt5.order})`);
 		ok(G.sv8pt5.god === 'god' && G.sv8pt5.hits.split(',').length === 9 && /^SIR(,SIR){8}$/.test(G.sv8pt5.hits) && ['Eevee', 'Vaporeon', 'Jolteon', 'Flareon', 'Espeon', 'Umbreon', 'Leafeon', 'Glaceon', 'Sylveon'].every(n => G.sv8pt5.names.includes(n)) && G.sv8pt5.uniq,
 			`Prismatic Evolutions: the Eevee family's 9 SIRs (${G.sv8pt5.names})`);
 		ok(['zsv10pt5', 'rsv10pt5'].every(s => G[s].hits === 'IR,IR,IR,IR,IR,IR,IR,IR,IR,SIR' && G[s].n === 10 && G[s].uniq), `Black Bolt and White Flare: 9 IR + 1 SIR (${G.zsv10pt5.hits})`);

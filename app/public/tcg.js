@@ -382,13 +382,15 @@ TCG.makePack = (set, cards, energyCards, ctx = null) => {
 // ---------- god packs ----------
 // The sets that really have them (Dec 2026): a pack where every hit slot holds a hit, about 1 in 100 packs of the set
 // here (the real ones are rarer, but a small group opens far fewer packs of any one set). No pity: just the odds.
-//   pick: [card class, how many] from the set, all different;  ids: exactly these cards;  lines: one of these, whole
+//   pick: [card class, how many] from the set, all different;  order: exactly these cards, in this order;  lines: one of these, whole
+//   plain: the pack's other cards are exactly these (instead of the normal ones)
 //   demi: only the three hit slots change, the commons and uncommons stay (151's starter lines)
 TCG.GOD_ODDS = 100;
 TCG.GOD_TEST_ODDS = 1; // the preview's test collection: every pack of these sets is a god pack (for trying them out; live keeps GOD_ODDS)
 TCG.godOdds = () => TCG.test() ? TCG.GOD_TEST_ODDS : TCG.GOD_ODDS;
 TCG.GOD = {
-	sv8pt5: { ids: [167, 149, 153, 146, 155, 161, 144, 150, 156].map(n => `sv8pt5-${n}`) }, // the Eevee family's 9 SIRs
+	// the Eevee family's 9 SIRs, always in this order after the Energy and the common Eevee, as in the real packs
+	sv8pt5: { plain: ['sv8pt5-74'], order: [144, 146, 149, 150, 153, 155, 156, 161, 167].map(n => `sv8pt5-${n}`) }, // Leafeon Flareon Vaporeon Glaceon Jolteon Espeon Sylveon Umbreon Eevee
 	zsv10pt5: { pick: [['IR', 9], ['SIR', 1]] },
 	rsv10pt5: { pick: [['IR', 9], ['SIR', 1]] },
 	me2pt5: { pick: [['MAR', 3], ['SIR', 7]] },
@@ -401,11 +403,12 @@ TCG.godPack = (set, cards, pack) => {
 	if (!g) return null;
 	const byId = Object.fromEntries(cards.map(c => [c.i, c]));
 	const hits = g.lines ? g.lines[Math.floor(TCG.rand() * g.lines.length)].map(id => byId[id])
-		: g.ids ? TCG.shuffle(g.ids).map(id => byId[id])
+		: g.order ? g.order.map(id => byId[id])
 		: g.pick.flatMap(([cls, n]) => TCG.shuffle(cards.filter(c => c.s === cls)).slice(0, n));
 	const energy = pack.filter(c => c.energy), plain = pack.filter(c => !c.energy);
-	if (hits.some(c => !c) || hits.length > plain.length) return null;
-	const out = [...energy, ...plain.slice(0, plain.length - hits.length), ...hits.map(c => ({ ...c, god: true }))];
+	const keep = g.plain ? g.plain.map(id => byId[id] && { ...byId[id] }) : plain.slice(0, plain.length - hits.length);
+	if (hits.some(c => !c) || keep.some(c => !c) || hits.length > plain.length) return null;
+	const out = [...energy, ...keep, ...hits.map(c => ({ ...c, god: true }))];
 	out.god = g.demi ? 'demi' : 'god';
 	return out;
 };
