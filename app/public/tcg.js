@@ -385,6 +385,8 @@ TCG.makePack = (set, cards, energyCards, ctx = null) => {
 //   pick: [card class, how many] from the set, all different;  ids: exactly these cards;  lines: one of these, whole
 //   demi: only the three hit slots change, the commons and uncommons stay (151's starter lines)
 TCG.GOD_ODDS = 100;
+TCG.GOD_TEST_ODDS = 1; // the preview's test collection: every pack of these sets is a god pack (for trying them out; live keeps GOD_ODDS)
+TCG.godOdds = () => TCG.test() ? TCG.GOD_TEST_ODDS : TCG.GOD_ODDS;
 TCG.GOD = {
 	sv8pt5: { ids: [167, 149, 153, 146, 155, 161, 144, 150, 156].map(n => `sv8pt5-${n}`) }, // the Eevee family's 9 SIRs
 	zsv10pt5: { pick: [['IR', 9], ['SIR', 1]] },
@@ -493,7 +495,7 @@ TCG.buyMany = async (setId, n = 1, free = false, opts = {}) => {
 	for (let k = 0; k < n; k++) {
 		const forceNew = (p.n + 1) % TCG.PITY_NEW === 0, forceSpecial = p.dry + 1 >= info.pity;
 		let pack = TCG.makePack(set, cards, energy, { have, forceNew, forceSpecial, info });
-		if (TCG.GOD[setId] && TCG.rand() < 1 / TCG.GOD_ODDS) { const g = TCG.godPack(set, cards, pack); if (g) { pack = g; gods++; } }
+		if (TCG.GOD[setId] && TCG.rand() < 1 / TCG.godOdds()) { const g = TCG.godPack(set, cards, pack); if (g) { pack = g; gods++; } }
 		p.n++; p.dry = pack.some(c => !c.energy && info.special.has(c.s)) ? 0 : p.dry + 1;
 		for (const c of pack) { if (!st.cards[c.i] && !add[c.i]) c.nw = true; add[c.i] = (add[c.i] || 0) + 1; } // NEW only on the first copy
 		packs.push(pack);
