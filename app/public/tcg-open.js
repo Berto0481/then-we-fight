@@ -566,7 +566,7 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 	css.textContent = `
 .tcgopen { background: #c9d6f2; color: #23314f; display: block; }
 .tcgsky { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 38%, #ffffff 0%, #eef3ff 30%, #cdd9f4 70%, #b7c6ea 100%); }
-.tcggod { position: absolute; left: 50%; top: 22%; z-index: 30; transform: translate(-50%, -50%) scale(.4); opacity: 0; pointer-events: none; text-align: center; animation: tcggodin .7s cubic-bezier(.2, 1.6, .4, 1) forwards; transition: opacity .5s, transform .5s; }
+.tcggod { position: absolute; left: 50%; top: 22%; z-index: 30; padding: 10px 26px 12px; border-radius: 20px; background: rgba(24, 14, 48, .72); box-shadow: 0 0 0 2px rgba(255,255,255,.25), 0 10px 40px rgba(120, 60, 255, .45); backdrop-filter: blur(4px); white-space: nowrap; transform: translate(-50%, -50%) scale(.4); opacity: 0; pointer-events: none; text-align: center; animation: tcggodin .7s cubic-bezier(.2, 1.6, .4, 1) forwards; transition: opacity .5s, transform .5s; }
 .tcggod b { display: block; font-family: var(--pixel, inherit); font-size: clamp(30px, 8vw, 64px); letter-spacing: 3px; text-transform: uppercase; background: linear-gradient(90deg, #ff5a6e, #ffc93d, #4dff8a, #45c8ff, #b15cff, #ff8adf, #ff5a6e); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 3px 0 rgba(0,0,0,.55)) drop-shadow(0 0 18px rgba(255,255,255,.5)); animation: tcggodslide 1.2s linear infinite; }
 .tcggod span { display: block; margin-top: 4px; color: #fff; font-weight: 700; text-shadow: 0 2px 6px rgba(0,0,0,.7); }
 .tcggod.out { opacity: 0; transform: translate(-50%, -80%) scale(.9); }
