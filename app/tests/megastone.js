@@ -49,7 +49,7 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			await page.click('#msAssign');
 			await seatView(them);
 			await page.waitForSelector('[data-mslook]');
-			const hidden = await page.evaluate(() => !document.querySelector('.stones').textContent.includes('on '));
+			const hidden = await page.evaluate(() => { const t = document.querySelector('.stones').textContent; return !/\(on |\bon [A-Z]/.test(t.replace(/Dragon Ascent/g, '')) && !document.querySelector('.stones .mon'); });
 			await page.click('[data-mslook="2"]');
 			const info = await page.evaluate(() => document.querySelector('.stonepanel').textContent);
 			ok(hidden && /Stat gains/.test(info) && /Types it offers/.test(info) && /Abilities it offers/.test(info) && /Cancel/.test(info), `turn ${round + 1}: the other player sees the stones (not the Pokémon), and a stone's gains, types and abilities before banning`);
