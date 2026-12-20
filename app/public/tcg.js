@@ -320,17 +320,30 @@ TCG.packInfo = (set, cards) => {
 	// 1 in 4,000 packs: fixed, they add almost nothing to an average pack) and everything else (scaled by TCG.sellMult)
 	const part = test => Object.keys(ex).reduce((a, k) => a + ex[k] * byClass[k].reduce((b, c) => b + (test(String(c.t)) ? TCG.SELL[c.t] || 0 : 0), 0) / byClass[k].length, 0);
 	const plainPart = part(t => t === 'C' || t === 'U'), chasePart = part(t => t === '4'), perPack = part(t => t !== 'C' && t !== 'U' && t !== '4');
-	return (TCG._info[set.id] = { special, pity: pSpecial > 0 ? Math.max(4, Math.ceil(1.25 / pSpecial)) : Infinity, perPack, plainPart, chasePart, byClass });
+	return (TCG._info[set.id] = { special, pity: pSpecial > 0 ? Math.max(4, Math.ceil(1.25 / pSpecial)) : Infinity, perPack, plainPart, chasePart, byClass, ex });
 };
-// Sell prices: in sets whose average pack would sell for more than ~72 BP (close to what a booster-box pack costs), the
-// rares and hits sell for a bit less, so opening and selling can't make BP out of nothing.
-TCG.SELL_CAP = 72;
-TCG.sellMult = setId => {
+// Sell prices: an average pack of a set, sold as duplicates, gives back at most 85% of what a pack costs in a booster
+// box of that set (80 BP for a 10-card pack, 15 for POP, 30 for Celebrations...), so opening and selling always costs
+// BP; finishing sets and winning are what pay. Every card of a set scales down by the same factor until it fits
+// (values under 5 BP are allowed: a common is often 3), so the order stays: common < uncommon < rare < hits.
+// (Before Dec 20 2026 the cap was a flat 72 BP a pack, which made the small cheap packs a way to make BP.)
+TCG.SELL_RATE = 0.85;
+TCG.sellMults = setId => {
+	TCG._mults = TCG._mults || {};
+	if (TCG._mults[setId]) return TCG._mults[setId];
 	const set = (TCG.sets || []).find(s => s.id === setId), cards = TCG.cards[setId];
-	if (!set || !cards || !set.slots) return 1;
-	const info = TCG.packInfo(set, cards);
-	return Math.max(0, Math.min(1, (TCG.SELL_CAP - info.chasePart - info.plainPart) / (info.perPack || 1)));
+	if (!set || !cards || !set.slots || !set.slots.length) return null;
+	const info = TCG.packInfo(set, cards), { plainPart: p, chasePart: x, perPack: r } = info, cap = TCG.SELL_RATE * TCG.boxPriceOf(setId) / TCG.BOX.packs;
+	// every card of the set scales by the same amount, so a rare is still worth more than a common; then a few
+	// corrections for the rounding (a common worth 1.6 sells for 2)
+	let k = p + x + r > cap ? Math.max(0.02, (cap - x) / ((p + r) || 1)) : 1;
+	const back = k => Object.entries(info.ex).reduce((a, [cl, n]) => a + n * info.byClass[cl].reduce((b, c) => b + (String(c.t) === '4' ? TCG.SELL[4] : TCG.sellRound((TCG.SELL[c.t] || 5) * k)), 0) / info.byClass[cl].length, 0);
+	for (let i = 0; i < 8 && k < 1 && back(k) > cap; i++) k *= Math.max(0.85, cap / back(k));
+	const m = { rare: k, plain: k };
+	return (TCG._mults[setId] = m);
 };
+TCG.sellRound = v => v >= 20 ? TCG.round5(v) : Math.max(1, Math.round(v)); // 20 and up end in 0 or 5; under that, whole BP
+TCG.sellMult = setId => (TCG.sellMults(setId) || { rare: 1 }).rare;
 // every price ends in 0 or 5, and nothing sells for less than 5
 TCG.round5 = v => Math.max(5, Math.round(v / 5) * 5);
 TCG.makePack = (set, cards, energyCards, ctx = null) => {
@@ -520,7 +533,12 @@ TCG.buyMany = async (setId, n = 1, free = false, opts = {}) => {
 TCG.buy = async (setId, free) => { const got = await TCG.buyMany(setId, 1, free); return got && { set: got.set, pack: got.packs[0] }; };
 
 // ---------- selling duplicates ----------
-TCG.sellValue = c => { const t = String(c.t); return t === '4' || t === 'C' || t === 'U' ? TCG.SELL[t] : TCG.round5((TCG.SELL[t] || 5) * TCG.sellMult(TCG.setIdOf(c.i))); };
+TCG.sellValue = c => {
+	const t = String(c.t), base = TCG.SELL[t] || 5;
+	if (t === '4') return base; // the chase cards keep their price (1 in thousands of packs)
+	const m = TCG.sellMults(TCG.setIdOf(c.i)) || { rare: 1, plain: 1 }, v = base * (t === 'C' || t === 'U' ? m.plain : m.rare);
+	return TCG.sellRound(v);
+};
 // crafting: buy a card you don't have for 8 × its base sell price
 TCG.CRAFT_X = 8;
 TCG.craftPrice = c => TCG.round5((TCG.SELL[c.t] || 5) * TCG.CRAFT_X);

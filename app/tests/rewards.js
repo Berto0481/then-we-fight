@@ -33,19 +33,21 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		await page.goto(BASE);
 		await page.waitForFunction(() => typeof TCG !== 'undefined' && typeof TCG.backPay === 'function');
 
-		// ---------- sell prices: no set's average pack sells for more than a booster-box pack costs ----------
+		// ---------- sell prices: no set's average pack, sold as duplicates, gives back more than 85% of its box price ----------
 		const farm = await page.evaluate(async () => {
-			const sets = (await TCG.loadSets()).filter(s => s.shop !== false && s.slots && s.slots.length), bad = [];
-			let worst = 0;
+			const sets = (await TCG.loadSets()).filter(s => s.shop !== false && s.slots && s.slots.length), bad = [], rows = [];
 			for (const set of sets) {
 				const cards = await TCG.loadSet(set.id), info = TCG.packInfo(set, cards);
-				const v = info.perPack * TCG.sellMult(set.id);
-				worst = Math.max(worst, v);
-				if (v > TCG.BOX.price / TCG.BOX.packs) bad.push(`${set.id} ${v.toFixed(1)}`);
+				// every card of the pack, at its real sell price (rounding included)
+				const back = Object.entries(info.ex).reduce((a, [k, n]) => a + n * info.byClass[k].reduce((b, c) => b + TCG.sellValue(c), 0) / info.byClass[k].length, 0);
+				const cost = TCG.boxPriceOf(set.id) / TCG.BOX.packs, rate = back / cost;
+				rows.push([set.id, rate]);
+				if (rate > 0.88) bad.push(`${set.id} ${Math.round(rate * 100)}%`);
 			}
-			return { bad, worst: Math.round(worst * 10) / 10, n: sets.length };
+			rows.sort((a, b) => b[1] - a[1]);
+			return { bad, worst: rows.slice(0, 3).map(([id, r]) => `${id} ${Math.round(r * 100)}%`), n: sets.length };
 		});
-		ok(!farm.bad.length, `opening and selling can't make BP: the best set's pack sells for about ${farm.worst} BP, under ${2880 / 36} (${farm.n} sets)${farm.bad.length ? ': ' + farm.bad.slice(0, 5).join(', ') : ''}`);
+		ok(!farm.bad.length, `opening and selling can't make BP: every set's average pack sells back for about 85% of its box price at most (highest: ${farm.worst.join(', ')}; ${farm.n} sets)${farm.bad.length ? ': ' + farm.bad.slice(0, 6).join(', ') : ''}`);
 
 		// ---------- rarities: each real rarity lands on the right in-game tier (and pull animation) ----------
 		const rar = await page.evaluate(async () => {
@@ -62,7 +64,7 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			TCG.st = { ...TCG.fresh(), starter: true, starter2: true, backpay1: today, freeDay: today, freeBank: 0, bp: 0 };
 			// ---------- prices end in 0 or 5 (10 and up); chase cards keep their full price ----------
 			const bad = [];
-			for (const sid of ['me55', 'sv1', 'swsh7', 'base1', 'ex13']) for (const c of await TCG.loadSet(sid)) { const v = TCG.sellValue(c), k = TCG.craftPrice(c); if (v % 5 || v < 5 || k % 5) bad.push(`${c.i} ${v}/${k}`); }
+			for (const sid of ['me55', 'sv1', 'swsh7', 'base1', 'ex13']) for (const c of await TCG.loadSet(sid)) { const v = TCG.sellValue(c), k = TCG.craftPrice(c); if ((v >= 20 && v % 5) || v < 1 || v !== Math.round(v) || k % 5) bad.push(`${c.i} ${v}/${k}`); }
 			out.prices = { bad: bad.slice(0, 5), mew: TCG.sellValue((await TCG.loadSet('me55')).find(c => c.i === 'me55-R')), next: Math.max(...(await TCG.loadSet('me55')).filter(c => String(c.t) !== '4').map(c => TCG.sellValue(c))), min: Math.min(...(await TCG.loadSet('base1')).map(c => TCG.sellValue(c))) };
 			// ---------- the new-card pity: every 10th pack of a set has a card you don't have ----------
 			TCG.st.bp = 100000;
@@ -176,7 +178,7 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			TCG.close();
 			return out;
 		});
-		ok(r.prices.bad.length === 0 && r.prices.mew === 1000 && r.prices.min === 5, `every sell and craft price ends in 0 or 5, the cheapest is 5; chase cards (RGB Mew) keep 1,000 (${JSON.stringify(r.prices)})`);
+		ok(r.prices.bad.length === 0 && r.prices.mew === 1000 && r.prices.min >= 1 && r.prices.min <= 5, `sell prices: whole BP, 20 and up end in 0 or 5; craft prices end in 0 or 5; chase cards (RGB Mew) keep 1,000 (${JSON.stringify(r.prices)})`);
 		ok(r.newEvery10, 'every 10th pack of a set has one card you don\'t have yet (marked NEW), and only then');
 		ok(r.lastOne, 'with one card missing, the 10th pack brings exactly that one');
 		ok(r.special && r.specialNew && r.pityAt > 4, `after ${r.pityAt} Scarlet & Violet packs without a special card, the next has one (one you don't have)`);
