@@ -12,7 +12,7 @@ const careEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '
 // ---------- what's new (newest first; ids are dates, keep them increasing) ----------
 CARE.NEWS = [
 	{ id: '2026-12-20a', items: [
-		'<b>New sell prices:</b> opening a pack and selling all of it now gives back about 30% of its box price, in every set, so packs are for collecting, not for making BP. Hits still sell for the most (a Prismatic SIR 65 BP, an ex 15), commons and uncommons for 1 or 2. Finishing sets, winning battles and the daily rewards are what pay.',
+		'<b>New sell prices:</b> opening a pack and selling all of it now gives back about 30% of its box price, in every set, so packs are for collecting, not for making BP. Hits still sell for the most (a Prismatic SIR 65 BP, an ex 15), commons and uncommons for 1 or 2, and the RGB Mews and Mega Hyper Rares for 500. Finishing sets, winning battles and the daily rewards are what pay.',
 	] },
 	{ id: '2026-12-19a', items: [
 		'<b>✨ God packs:</b> like the real ones, these sets can now give a pack where every hit slot is a hit (about 1 in 100 packs): <b>Prismatic Evolutions</b> (all 9 Eevee-family SIRs), <b>Black Bolt</b> and <b>White Flare</b> (9 IR + 1 SIR), <b>Ascended Heroes</b> (3 MAR + 7 SIR), and <b>151</b>\'s demi-god pack (a whole starter line: 2 IR + the ex SIR).',

@@ -178,7 +178,7 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			TCG.close();
 			return out;
 		});
-		ok(r.prices.bad.length === 0 && r.prices.mew === 1000 && r.prices.min >= 1 && r.prices.min <= 5, `sell prices: whole BP, 20 and up end in 0 or 5; craft prices end in 0 or 5; chase cards (RGB Mew) keep 1,000 (${JSON.stringify(r.prices)})`);
+		ok(r.prices.bad.length === 0 && r.prices.mew === 500 && r.prices.min >= 1 && r.prices.min <= 5, `sell prices: whole BP, 20 and up end in 0 or 5; craft prices end in 0 or 5; chase cards (RGB Mew) sell for 500 (${JSON.stringify(r.prices)})`);
 		ok(r.newEvery10, 'every 10th pack of a set has one card you don\'t have yet (marked NEW), and only then');
 		ok(r.lastOne, 'with one card missing, the 10th pack brings exactly that one');
 		ok(r.special && r.specialNew && r.pityAt > 4, `after ${r.pityAt} Scarlet & Violet packs without a special card, the next has one (one you don't have)`);

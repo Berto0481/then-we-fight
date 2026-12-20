@@ -23,7 +23,7 @@ const TCG = {
 	// win streaks, kept apart for friend matches and each Claudio level; a loss there resets it.
 	// Wins 1–2 give the normal amount; wins 3 and 4 in a row add the first bonus; win 5 and on add the bigger one.
 	STREAK: { online: [50, 100], easy: [10, 30], normal: [30, 60], hard: [50, 100] },
-	SELL: { C: 5, U: 10, R: 20, H: 40, 1: 70, 2: 120, 3: 300, 4: 1000 },
+	SELL: { C: 5, U: 10, R: 20, H: 40, 1: 70, 2: 120, 3: 300, 4: 500 }, // 4: the RGB Mews and Mega Hyper Rares (500 since Dec 20 2026; 1,000 before)
 	TIER_NAME: { C: 'Common', U: 'Uncommon', R: 'Rare', H: 'Holo rare', 1: 'Hit', 2: 'Ultra rare', 3: 'Secret rare', 4: 'Chase rare' },
 	SHOWCASE_MAX: 3, TRADE_MAX: 5000, // cards a side (the database rules allow the same)
 	st: null, sets: null, cards: {}, box: null, ready: false,
@@ -541,7 +541,7 @@ TCG.sellValue = c => {
 };
 // crafting: buy a card you don't have for 8 × its base sell price
 TCG.CRAFT_X = 8;
-TCG.craftPrice = c => TCG.round5((TCG.SELL[c.t] || 5) * TCG.CRAFT_X);
+TCG.craftPrice = c => String(c.t) === '4' ? 8000 : TCG.round5((TCG.SELL[c.t] || 5) * TCG.CRAFT_X); // the chase cards stay 8,000 to craft
 TCG.craft = c => {
 	const cost = TCG.craftPrice(c);
 	if ((TCG.st.cards[c.i] || 0) > 0) return false;

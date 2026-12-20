@@ -123,7 +123,7 @@ const MOCK = ([uid, name]) => {
 			const mew = cards.find(c => c.i === 'me55-R');
 			return { hits, N, sell: TCG.sellValue(mew), want: Math.round(500 * TCG.sellMult('me55')), pika: TCG.sellValue(cards.find(c => c.s === 'PIKA')), r: mew.r };
 		});
-		ok(rgb.hits >= 2 && rgb.hits <= 30 && rgb.sell === 1000 && rgb.sell > rgb.pika * 10 && rgb.r === 'RGB Rare',
+		ok(rgb.hits >= 2 && rgb.hits <= 30 && rgb.sell === 500 && rgb.sell > rgb.pika * 10 && rgb.r === 'RGB Rare',
 			`30th Celebration RGB Mew: ${rgb.hits} in ${rgb.N} packs (about 1 in 4,000), sells for ${rgb.sell} BP (Pikachu ${rgb.pika})`);
 		const fixes = await page.evaluate(async () => {
 			const get = async (sid, id) => (await TCG.loadSet(sid)).find(c => c.i === id);
