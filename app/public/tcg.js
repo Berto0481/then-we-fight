@@ -322,12 +322,12 @@ TCG.packInfo = (set, cards) => {
 	const plainPart = part(t => t === 'C' || t === 'U'), chasePart = part(t => t === '4'), perPack = part(t => t !== 'C' && t !== 'U' && t !== '4');
 	return (TCG._info[set.id] = { special, pity: pSpecial > 0 ? Math.max(4, Math.ceil(1.25 / pSpecial)) : Infinity, perPack, plainPart, chasePart, byClass, ex });
 };
-// Sell prices: an average pack of a set, sold as duplicates, gives back at most 85% of what a pack costs in a booster
+// Sell prices: an average pack of a set, sold as duplicates, gives back at most 30% of what a pack costs in a booster
 // box of that set (80 BP for a 10-card pack, 15 for POP, 30 for Celebrations...), so opening and selling always costs
 // BP; finishing sets and winning are what pay. Every card of a set scales down by the same factor until it fits
 // (values under 5 BP are allowed: a common is often 3), so the order stays: common < uncommon < rare < hits.
 // (Before Dec 20 2026 the cap was a flat 72 BP a pack, which made the small cheap packs a way to make BP.)
-TCG.SELL_RATE = 0.85;
+TCG.SELL_RATE = 0.30; // Dec 20 2026: 85% at first, then 30% (packs are for collecting, not for making BP)
 TCG.sellMults = setId => {
 	TCG._mults = TCG._mults || {};
 	if (TCG._mults[setId]) return TCG._mults[setId];

@@ -42,12 +42,12 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 				const back = Object.entries(info.ex).reduce((a, [k, n]) => a + n * info.byClass[k].reduce((b, c) => b + TCG.sellValue(c), 0) / info.byClass[k].length, 0);
 				const cost = TCG.boxPriceOf(set.id) / TCG.BOX.packs, rate = back / cost;
 				rows.push([set.id, rate]);
-				if (rate > 0.88) bad.push(`${set.id} ${Math.round(rate * 100)}%`);
+				if (rate > TCG.SELL_RATE + 0.03) bad.push(`${set.id} ${Math.round(rate * 100)}%`);
 			}
 			rows.sort((a, b) => b[1] - a[1]);
-			return { bad, worst: rows.slice(0, 3).map(([id, r]) => `${id} ${Math.round(r * 100)}%`), n: sets.length };
+			return { rateWant: TCG.SELL_RATE, bad, worst: rows.slice(0, 3).map(([id, r]) => `${id} ${Math.round(r * 100)}%`), n: sets.length };
 		});
-		ok(!farm.bad.length, `opening and selling can't make BP: every set's average pack sells back for about 85% of its box price at most (highest: ${farm.worst.join(', ')}; ${farm.n} sets)${farm.bad.length ? ': ' + farm.bad.slice(0, 6).join(', ') : ''}`);
+		ok(!farm.bad.length && farm.rateWant === 0.3, `opening and selling can't make BP: every set's average pack sells back for about 30% of its box price at most (highest: ${farm.worst.join(', ')}; ${farm.n} sets)${farm.bad.length ? ': ' + farm.bad.slice(0, 6).join(', ') : ''}`);
 
 		// ---------- rarities: each real rarity lands on the right in-game tier (and pull animation) ----------
 		const rar = await page.evaluate(async () => {
