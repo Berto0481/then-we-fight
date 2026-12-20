@@ -504,8 +504,49 @@ CPU.draftStep = () => {
 		}
 		case 'pickAbility': return CPU.pickAbility(v, me);
 		case 'fuse': return CPU.fuse(me, team);
+		// Mega Stone Draft
+		case 'assign': return CPU.megaAssign(me, team);
+		case 'ban': return CPU.megaBan(v);
+		case 'megaPick': return CPU.megaPick(me, team);
 		default: return null;
 	}
+};
+// Mega Stone Draft: how good a Pokémon is with a stone (its best pair of types), and with which types
+CPU.megaBest = (mon, stoneName, team = []) => {
+	const s = (DATA.moveData.stones || []).find(x => x.n === stoneName);
+	if (!s) return { v: CPU.monValue(mon), t1: mon.t[0], t2: mon.t[0] };
+	const st = mon.st.map((x, i) => Math.max(1, Math.min(255, x + s.d[i]))), opp = CPU.oppTypes();
+	let best = null;
+	for (const t1 of mon.t) for (const t2 of s.t) {
+		const t = t1 === t2 ? [t1] : [t1, t2];
+		const v = CPU.monValue(mon, { st, types: t }) + CPU.teamFit({ ...mon, t, st }, team, opp);
+		if (!best || v > best.v) best = { v, t1, t2, st, t };
+	}
+	return best;
+};
+CPU.megaAssign = (me, team) => {
+	const { mons, stones } = me.ms, perms = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+	// the best spread: what's left after they ban the best pair still has to be good (Easy: just the total)
+	const score = p => { const vs = mons.map((m, k) => CPU.megaBest(m, stones[p[k]], team).v).sort((a, b) => b - a); return CPU.lv() >= 1 ? vs[1] * 2 + vs[2] : vs[0] + vs[1] + vs[2]; };
+	const i = CPU.best(perms, score);
+	return CPU.act('assignStones', { stones: perms[i] });
+};
+CPU.megaBan = v => {
+	const theirs = v.players[1 - CPU.seat].ms, slots = (theirs && theirs.slots) || [];
+	if (!slots.length) return null;
+	// the stone that gives the most (Easy sometimes bans at random)
+	const gain = n => { const s = (DATA.moveData.stones || []).find(x => x.n === n); return s ? s.d.reduce((a, b) => a + Math.max(0, b), 0) + (/Primal|Rayquaza/.test(s.mega) ? 60 : 0) : 0; };
+	const k = CPU.lv() === 0 && Math.random() < 0.4 ? Math.floor(Math.random() * slots.length) : CPU.best(slots, x => gain(x.stone));
+	return CPU.act('banStone', { slot: k });
+};
+CPU.megaPick = (me, team) => {
+	const slots = me.ms.slots, abs = me.ms.abilities;
+	const k = CPU.best(slots, (x, j) => CPU.megaBest(x.mon, x.stone, team).v + Math.max(...abs[j].map(a => CPU.abRating(a))) * 18);
+	const x = slots[k], b = CPU.megaBest(x.mon, x.stone, team);
+	const mon = { ...x.mon, t: b.t, st: b.st };
+	const ai = CPU.best(abs[k], a => CPU.abFit(a, mon, team));
+	if (CPU.monValue(mon) > 680) CPU.say(LOCAL.state.settings.showPicks ? 'pickStrong' : 'pickHidden', { mon: x.mon.n });
+	return CPU.act('megaPick', { slot: k, types: [b.t1, b.t2], ability: abs[k][ai] });
 };
 CPU.pickAbility = (v, me) => {
 	const free = v.settings.freeAbilities;
@@ -613,7 +654,8 @@ CPU.teamFor = picks => {
 			moves: set.moves.map(m => m.trim()).filter(Boolean), nature: set.nature || 'Serious',
 			evs: { ...set.evs }, ivs: { ...set.ivs }, level: set.level || 50, gender: '',
 			shiny: !!e.final.shiny, teraType: set.tera || e.final.t[0],
-			...(e.fusion ? { fusionTypes: e.final.t.slice() } : {}),
+			...(e.fusion || e.mega ? { fusionTypes: e.final.t.slice() } : {}),
+			...(e.mega ? { megaStats: e.final.st.slice(), megaStone: e.mega.stone } : {}),
 		};
 	});
 };

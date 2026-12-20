@@ -599,7 +599,7 @@ function smogonFor(P, ctx, learn) {
 	const keys = [n, n.replace(/-(Mega(-[XYZ])?|Gmax|Totem|Cosplay|Rock-Star|Belle|Pop-Star|PhD|Libre|Original|Hoenn|Sinnoh|Unova|Kalos|Alola|Partner|World|Starter)$/, '')];
 	let list = [];
 	for (const k of keys) if (REC.sets[k]) { list = REC.sets[k]; break; }
-	if (!list.length || P.entry.fusion) return null;
+	if (!list.length || P.entry.fusion || P.entry.mega) return null;
 	// Mega Stones: sets built around Mega Evolving only fit Megas (and a Mega needs no stone: it already is one)
 	const stone = n => /Mega Evolve|Primal Reversion/.test((BD.itemByName.get(String(n).toLowerCase()) || {}).d || '') || /ium Z$/.test(n);
 	const isMega = /-(Mega|Primal)/.test(n);
@@ -699,12 +699,12 @@ function teamContext(profiles, doubles) {
 	return ctx;
 }
 const learnSet = entry => {
-	if (entry.fusion) return new Set(entry.fusion.donors.flatMap(d => (learnableMoves(d.s) || []).map(m => m.n)));
+	if (entry.fusion || entry.mega) return new Set((entry.fusion || entry.mega).donors.flatMap(d => (learnableMoves(d.s) || []).map(m => m.n)));
 	const l = learnableMoves(entry.final.s);
 	return new Set((l || BD.moves).map(m => m.n));
 };
 function slotListsFor(entry) {
-	if (!entry.fusion) return null;
+	if (!entry.fusion && !entry.mega) return null;
 	return [0, 1, 2, 3].map(k => new Set((slotMoves(entry, k) || BD.moves).map(m => m.n)));
 }
 

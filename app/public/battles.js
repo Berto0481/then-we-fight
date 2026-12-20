@@ -323,7 +323,8 @@ function battleSets(picks) { // the team builder's sets for the Pokémon you bri
 			moves: set.moves.map(m => m.trim()).filter(Boolean), nature: set.nature || 'Serious',
 			evs: { ...set.evs }, ivs: { ...set.ivs }, level: set.level || 50, gender: '',
 			shiny: !!e.final.shiny, teraType: set.tera || e.final.t[0],
-			...(e.fusion ? { fusionTypes: e.final.t.slice() } : {}),
+			...(e.fusion || e.mega ? { fusionTypes: e.final.t.slice() } : {}),
+			...(e.mega ? { megaStats: e.final.st.slice(), megaStone: e.mega.stone } : {}),
 		};
 	});
 }
@@ -752,7 +753,7 @@ function calcHTML(m, slot) {
 		boosts: vMine ? { ...vMine.boosts } : {}, status: vMine ? CALC_STATUS[vMine.status] : undefined,
 		teraType: mine.terastallized || undefined,
 		abilityOn: !!(vMine && vMine.volatiles && vMine.volatiles.slowstart) || undefined, // Slow Start still counting down
-		overrides: entry && entry.fusion ? { types: entry.final.t.slice(0, 2) } : undefined,
+		overrides: entry && entry.mega ? { types: entry.final.t.slice(0, 2), baseStats: Object.fromEntries(['hp', 'atk', 'def', 'spa', 'spd', 'spe'].map((k, i) => [k, entry.final.st[i]])) } : entry && entry.fusion ? { types: entry.final.t.slice(0, 2) } : undefined,
 	} };
 	// field
 	const pw = (vb.pseudoWeather || []).map(x => toId(x[0]));

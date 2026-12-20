@@ -38,7 +38,11 @@ function learnableMoves(spriteId) {
 }
 
 // Fusion Draft: move slots 1-3 come from one fused Pokémon each (body, type, ability), slot 4 from any of them
+// Mega Stone Draft: slot 1 an attack of the type kept from the Pokémon (one it learns), slot 2 an attack of the type kept
+// from the Mega (one the stone's Pokémon learns), slots 3-4 anything either of them learns
+const fixedSlots = entry => entry.mega ? 2 : entry.fusion ? 3 : 0;
 function slotSource(entry, k) {
+	if (entry.mega) { const d = entry.mega.donors; return k < 2 ? [d[k]] : d; }
 	if (!entry.fusion) return null;
 	const d = entry.fusion.donors;
 	return k < 3 ? [d[k]] : d;
@@ -48,9 +52,16 @@ function slotMoves(entry, k) { // the moves this slot may use (null = no data)
 	if (!src) return learnableMoves(entry.final.s);
 	const lists = src.map(m => learnableMoves(m.s));
 	if (lists.some(l => !l)) return null;
-	return [...new Set(lists.flat())].sort((a, b) => a.n.localeCompare(b.n));
+	let all = [...new Set(lists.flat())];
+	// (a Pokémon with no attack of that type, like Magikarp and Water: any of its moves)
+	if (entry.mega && k < 2) { const t = entry.mega.types[k], typed = all.filter(m => m.t === t && m.c !== 'Status'); if (typed.length) all = typed; }
+	return all.sort((a, b) => a.n.localeCompare(b.n));
 }
-const slotLabel = (entry, k) => { const s = slotSource(entry, k); return s ? (k < 3 ? `From ${s[0].n}` : 'From any of the 3') : `Move ${k + 1}`; };
+const slotLabel = (entry, k) => {
+	const s = slotSource(entry, k);
+	if (entry.mega) { const l = k < 2 && slotMoves(entry, k); return k < 2 ? (l && l.length && !l.every(m => m.t === entry.mega.types[k] && m.c !== 'Status') ? `Any move from ${s[0].n} (no ${entry.mega.types[k]} attacks)` : `${entry.mega.types[k]} attack from ${s[0].n}`) : `From ${entry.mega.donors[0].n} or ${entry.mega.donors[1].n}`; }
+	return s ? (k < 3 ? `From ${s[0].n}` : 'From any of the 3') : `Move ${k + 1}`;
+};
 const fusionCmd = e => `/fusion ${e.final.n}, ${e.fusion.type}`;
 
 // ---------- saved sets ----------
@@ -248,8 +259,13 @@ function problems(only) { // only: the team indices you're bringing (default: ev
 		if (only && !only.includes(i)) return;
 		const set = BUILD.sets[i], n = e.final.n;
 		const moves = set.moves.filter(m => m.trim());
-		if (!moves.length && !e.fusion) out.push(`${n} has no moves (Showdown needs at least one).`);
+		if (!moves.length && !e.fusion && !e.mega) out.push(`${n} has no moves (Showdown needs at least one).`);
 		for (const m of moves) if (!BD.moveByName.has(m.trim().toLowerCase())) out.push(`${n}: "${m}" isn't a move.`);
+		if (e.mega) set.moves.forEach((m, k) => {
+			const mv = BD.moveByName.get(m.trim().toLowerCase()), ok = slotMoves(e, k);
+			if (k < 2 && !m.trim()) out.push(`${n}: move ${k + 1} needs a ${slotLabel(e, k)}.`);
+			else if (mv && ok && !ok.includes(mv)) out.push(`${n}: ${mv.n} isn't ${k < 2 ? `a ${slotLabel(e, k)}` : `a move ${e.mega.donors[0].n} or ${e.mega.donors[1].n} learns`}.`);
+		});
 		if (e.fusion) set.moves.forEach((m, k) => {
 			const mv = BD.moveByName.get(m.trim().toLowerCase()), ok = slotMoves(e, k);
 			if (k < 3 && !m.trim()) out.push(`${n}: move ${k + 1} needs one of ${slotSource(e, k)[0].n}'s moves.`);
@@ -306,8 +322,10 @@ function cardHTML(entry, set, i) {
 			<label>Level</label><input data-f="level" type="number" min="1" max="100" value="${set.level}">
 		</div>
 		${entry.fusion ? `<div class="note">Fusion: ${esc(entry.fusion.body)}'s body, ${esc(entry.fusion.type)}'s types, ${esc(entry.fusion.ab)}'s ability.</div>` : ''}
-		<div class="bmoves">${set.moves.map((m, k) => `<div class="bmove">${entry.fusion ? `<div class="mfrom">${esc(slotLabel(entry, k))}</div>` : ''}<input data-move="${k}" value="${esc(m)}" placeholder="${esc(slotLabel(entry, k))}" autocomplete="off">
-			<div class="minfo" data-minfo="${k}">${moveInfo(m, slotMoves(entry, k), !!entry.fusion)}</div></div>`).join('')}</div>
+		${entry.mega ? `<div class="note">With ${esc(entry.mega.stone)}: ${esc(entry.mega.mega)}'s stat gains. It can hold any item.</div>` : ''}
+		${entry.mega ? `<div class="note">With ${esc(entry.mega.stone)}: ${esc(entry.mega.mega)}'s stat gains. It can hold any item.</div>` : ''}
+		<div class="bmoves">${set.moves.map((m, k) => `<div class="bmove">${entry.fusion || entry.mega ? `<div class="mfrom">${esc(slotLabel(entry, k))}</div>` : ''}<input data-move="${k}" value="${esc(m)}" placeholder="${esc(slotLabel(entry, k))}" autocomplete="off">
+			<div class="minfo" data-minfo="${k}">${moveInfo(m, slotMoves(entry, k), !!(entry.fusion || entry.mega))}</div></div>`).join('')}</div>
 		<table class="bstats"><tr><th></th><th>Base</th><th>EVs</th><th>IVs</th><th>Stat</th></tr>
 			${B_STATS.map((s, k) => `<tr><td>${B_LABELS[k]}</td><td class="muted">${entry.final.st[k]}</td>
 				<td><input data-ev="${s}" type="number" min="0" max="252" step="4" value="${set.evs[s]}"></td>
@@ -330,7 +348,7 @@ function refreshCard(i) {
 	const el = card.querySelector('[data-evleft]');
 	el.textContent = `EVs left: ${left}`;
 	el.classList.toggle('over', left < 0);
-	set.moves.forEach((m, k) => { card.querySelector(`[data-minfo="${k}"]`).innerHTML = moveInfo(m, slotMoves(entry, k), !!entry.fusion); });
+	set.moves.forEach((m, k) => { card.querySelector(`[data-minfo="${k}"]`).innerHTML = moveInfo(m, slotMoves(entry, k), !!(entry.fusion || entry.mega)); });
 	$('bpaste').value = exportTeam();
 	renderProblems();
 	saveSets();
@@ -514,9 +532,9 @@ function pickerItems() {
 		const taken = new Set(BUILD.sets[PICK.i].moves.filter((m, k) => k !== PICK.k && m).map(m => m.toLowerCase()));
 		const ok = m => match(m.n, m.t) && !taken.has(m.n.toLowerCase());
 		const first = learnable || BD.moves;
-		const who = entry.fusion ? (PICK.k < 3 ? slotSource(entry, PICK.k)[0].n : entry.fusion.donors.map(d => d.n).join(', ')) : entry.final.n;
-		sections.push([learnable ? `Moves ${esc(who)} can learn` : 'Moves', first.filter(ok)]);
-		if (learnable && !learnableOnly && !entry.fusion) sections.push(['Other moves (not learnable)', BD.moves.filter(m => ok(m) && !learnable.includes(m))]);
+		const who = entry.mega ? '' : entry.fusion ? (PICK.k < 3 ? slotSource(entry, PICK.k)[0].n : entry.fusion.donors.map(d => d.n).join(', ')) : entry.final.n;
+		sections.push([entry.mega ? esc(slotLabel(entry, PICK.k)) : learnable ? `Moves ${esc(who)} can learn` : 'Moves', first.filter(ok)]);
+		if (learnable && !learnableOnly && !entry.fusion && !entry.mega) sections.push(['Other moves (not learnable)', BD.moves.filter(m => ok(m) && !learnable.includes(m))]);
 	} else {
 		const held = new Set(BUILD.sets.filter((s, k) => k !== PICK.i && s.item).map(s => s.item.trim().toLowerCase())); // one of each item per team
 		const ok = it => match(it.n) && !held.has(it.n.toLowerCase());

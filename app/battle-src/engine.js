@@ -3,7 +3,8 @@
 import { Battle, Dex, extractChannelMessages, Teams, PRNG, Pokemon } from '@pkmn/sim';
 
 // [Gen 9] Custom Game rules (anything goes, like the Fusion Showdown server), plus fusion types:
-// a set with `fusionTypes` keeps its stats but uses those types (Fusion Draft).
+// a set with `fusionTypes` keeps its stats but uses those types (Fusion Draft); one with `megaStats` also gets those
+// base stats [hp, atk, def, spa, spd, spe] (Mega Stone Draft: a Pokémon with a Mega's stat gains, from the start).
 function makeFormat(doubles) {
 	const base = Dex.formats.get(doubles ? 'gen9doublescustomgame' : 'gen9customgame');
 	const fmt = Object.assign(Object.create(Object.getPrototypeOf(base)), base);
@@ -15,10 +16,12 @@ function makeFormat(doubles) {
 	fmt.ruleset = ['Team Preview', 'Cancel Mod', 'Max Team Size = 24', 'Max Move Count = 24', 'Max Level = 9999', 'Default Level = 50', 'HP Percentage Mod', 'Endless Battle Clause'];
 	fmt.onModifySpeciesPriority = 3;
 	fmt.onModifySpecies = function (species, target, source, effect) {
-		if (!target || !target.set || !target.set.fusionTypes) return;
+		if (!target || !target.set || (!target.set.fusionTypes && !target.set.megaStats)) return;
 		if (effect && ['imposter', 'transform'].includes(effect.id)) return;
+		if (species.name !== target.set.species && species.baseSpecies !== this.dex.species.get(target.set.species).baseSpecies) return; // a forme change into something else
 		const s = this.dex.deepClone(species);
-		s.types = target.set.fusionTypes.slice(0, 2);
+		if (target.set.fusionTypes) s.types = target.set.fusionTypes.slice(0, 2);
+		if (target.set.megaStats) { const st = target.set.megaStats; s.baseStats = { hp: st[0], atk: st[1], def: st[2], spa: st[3], spd: st[4], spe: st[5] }; }
 		return s;
 	};
 	fmt.onSwitchIn = function (pokemon) {
@@ -28,6 +31,7 @@ function makeFormat(doubles) {
 	};
 	fmt.onBegin = function () {
 		for (const side of this.sides) for (const p of side.pokemon) {
+			if (p.set.megaStats) continue; // Mega Stone Draft: its types show when it comes out
 			if (p.set.fusionTypes) this.add('message', `${side.name}'s ${p.set.name || p.species.name} is a fusion: ${p.set.fusionTypes.join('/')} type.`);
 		}
 	};

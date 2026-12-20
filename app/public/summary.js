@@ -64,7 +64,7 @@ async function draftSummary() {
 			t.forEach((ty, j) => { g.fillStyle = TYPE_COLORS[ty] || '#888'; roundRect(g, tx + j * (tw + 4), cy + 110, tw, 14, 5); g.fill(); g.fillStyle = '#fff'; g.font = 'bold 9px sans-serif'; g.fillText(ty.toUpperCase(), tx + j * (tw + 4) + tw / 2, cy + 121); });
 			g.fillStyle = night ? '#aeb6d3' : '#5d6680'; g.font = '11px sans-serif';
 			const ab = e.abilityHidden ? '?' : e.ability ? e.ability.n : '';
-			g.fillText(fit(g, (e.fusion ? `${e.fusion.type} type · ` : '') + ab, cellW - 6), cx, cy + 140);
+			g.fillText(fit(g, (e.mega ? `${e.mega.stone} · ` : e.fusion ? `${e.fusion.type} type · ` : '') + ab, cellW - 6), cx, cy + 140);
 		});
 	});
 	g.textAlign = 'right'; g.fillStyle = 'rgba(255,255,255,.75)'; g.font = '11px sans-serif';

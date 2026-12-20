@@ -26,6 +26,7 @@
 		mega: 'Mega Draft', // only Megas and Primals
 		generations: 'Generations Draft', // spin a wheel of Gens 1-9 each round; your roll comes from that Gen, which then leaves your wheel
 		fusion: 'Fusion Draft', // roll 3 fully evolved Pokémon, fuse them: one gives the body, one the types, one the ability
+		megastone: 'Mega Stone Draft', // turn by turn: roll 3 Pokémon + 3 Mega Stones, match them, the other player bans one, keep one
 	};
 	const DEFAULT_SETTINGS = {
 		mode: 'innate',
@@ -138,6 +139,7 @@
 	function create(POKEMON, ABILITIES, randomInt, MOVEDATA) {
 		randomInt = randomInt || (n => Math.floor(Math.random() * n));
 		let state = freshState();
+		const STONES = (MOVEDATA && MOVEDATA.stones) || [];
 		const bySprite = new Map(POKEMON.map(p => [p.s, p]));
 		const brief = m => ({ n: m.n, s: m.s, t: m.t, st: m.st });
 		// evolutions (with the house-rule changes)
@@ -231,12 +233,13 @@
 		const lineKey = p => { const r = regionOf(p); return r ? `${p.f}:${r}` : p.f; };
 		// Generations: a line only blocks itself within one Gen (Scyther in Gen 1, Scizor in Gen 2, Kleavor in Gen 8 are separate)
 		const blockKey = p => state.settings.mode === 'generations' ? `${lineKey(p)}:${p.g}`
-			: ['standard', 'innate', 'fusion'].includes(state.settings.mode) || !state.settings.mode ? lineKey(p)
+			: ['standard', 'innate', 'fusion', 'megastone'].includes(state.settings.mode) || !state.settings.mode ? lineKey(p)
 			: SAME_MON.includes(p.b) ? `${p.b}:${regionOf(p)}` : p.n;
 		const linesAvailable = () => new Set(filteredPool().map(blockKey)).size;
 		function optionsForRound(r) {
 			const s = state.settings;
 			if (s.mode === 'fusion') return 3;
+			if (s.mode === 'megastone') return 4; // 3, and the one that replaces the banned one
 			return Math.max(1, Math.min(s.maxOptions || 30, s.monOptions + s.increment * (r - 1)));
 		}
 		function monsNeeded(seats = 2) {
@@ -253,9 +256,14 @@
 			const lines = shuffle([...byLine.values()]);
 			const need = monsNeeded(seats.length);
 			if (lines.length < need) {
-				throw `Not enough Pokémon for these settings: the draft needs ${need} different ${['standard', 'innate', 'fusion'].includes(state.settings.mode) ? 'evolution lines' : 'Pokémon'} but the pool has ${lines.length}. Lower the rolls or include more groups.`;
+				throw `Not enough Pokémon for these settings: the draft needs ${need} different ${['standard', 'innate', 'fusion', 'megastone'].includes(state.settings.mode) ? 'evolution lines' : 'Pokémon'} but the pool has ${lines.length}. Lower the rolls or include more groups.`;
 			}
 			if (state.settings.mode === 'generations') state.usedLines = [...exclude]; // rolls are drawn when you spin, from that Gen
+			if (state.settings.mode === 'megastone') { // rolled turn by turn, never a repeat (Pokémon lines and stones)
+				state.usedLines = [...exclude]; state.usedStones = [];
+				if (STONES.length < need) throw `Not enough Mega Stones for ${R()} rounds (the draft uses 4 per player per round, ${STONES.length} exist). Lower the rounds to ${Math.floor(STONES.length / 8)} or fewer.`;
+				return;
+			}
 			let k = 0;
 			for (let r = 1; r <= R() && state.settings.mode !== 'generations'; r++) {
 				for (const seat of seats) {
@@ -274,11 +282,33 @@
 		}
 
 		const P = seat => state.players[seat];
+		// ---------- Mega Stone Draft ----------
+		// Each turn one player rolls 3 Pokémon (hidden) and 3 stones (public), gives a stone to each, the other player
+		// bans one pair (and gets to see that Pokémon), a new Pokémon + stone takes its place, and the player keeps one
+		// pair: one type from the Pokémon and one from the Mega, an ability from either (or the Mega's), and the
+		// Mega's stat gains on the Pokémon's stats (max 255). Host first each round.
+		const stoneByName = n => STONES.find(s => s.n === n);
+		function megaDraw(nMons, nStones) {
+			const used = new Set(state.usedLines), mons = [], seen = new Set();
+			for (const m of shuffle(filteredPool())) { const k = blockKey(m); if (used.has(k) || seen.has(k)) continue; seen.add(k); mons.push(m); if (mons.length === nMons) break; }
+			const stones = shuffle(STONES.filter(s => !state.usedStones.includes(s.n))).slice(0, nStones);
+			if (mons.length < nMons) throw 'No Pokémon left with these filters.';
+			if (stones.length < nStones) throw 'No Mega Stones left.';
+			mons.forEach(m => state.usedLines.push(blockKey(m)));
+			stones.forEach(s => state.usedStones.push(s.n));
+			return { mons: mons.map(m => ({ n: m.n, s: m.s, t: m.t, st: m.st, a: m.a })), stones: stones.map(s => s.n) };
+		}
+		const megaStats = (st, d) => st.map((v, i) => Math.max(1, Math.min(255, v + ((d && d[i]) || 0))));
+		function megaAbilities(mon, stone) { // the Pokémon's, the stone Pokémon's and the Mega's, once each
+			const s = stoneByName(stone);
+			return [...new Set([...(mon.a || []), ...(s ? s.ba : []), ...(s ? s.a : [])])].filter(Boolean);
+		}
+		const other = seat => 1 - seat;
 		const unassigned = seat => P(seat).team.map((e, i) => e.ability ? -1 : i).filter(i => i >= 0);
 		function requireStage(me, stage) {
 			if (state.phase !== 'drafting') throw 'The draft is not running.';
 			if (me === undefined || !P(me)) throw 'Take a seat first.';
-			if (P(me).stage !== stage) throw ({ roll: 'Not time to roll or spin.', pickMon: 'Not time to pick a Pokémon.', chooseEvo: 'Not time to choose an evolution.', pickAbility: 'Not time to pick an ability.', pickInnate: 'Not time to pick an ability.', fuse: 'Not time to make a fusion.' })[stage];
+			if (P(me).stage !== stage) throw ({ roll: 'Not time to roll or spin.', pickMon: 'Not time to pick a Pokémon.', chooseEvo: 'Not time to choose an evolution.', pickAbility: 'Not time to pick an ability.', pickInnate: 'Not time to pick an ability.', fuse: 'Not time to make a fusion.', assign: 'Not time to give out stones.', ban: 'Not your turn to ban.', megaPick: 'Not time to keep a Pokémon.' })[stage] || 'Not your turn.';
 		}
 		// Standard: each Pokémon takes one of its own abilities as soon as its stage is set
 		function innateOptions(final) {
@@ -414,13 +444,16 @@
 				}
 				generatePools(); // throws if the pool is too small
 				for (const seat of [0, 1]) { P(seat).stage = 'roll'; P(seat).wheel = GENS.slice(); }
+				if (state.settings.mode === 'megastone') P(1).stage = 'waitTurn'; // turn by turn, the host first
 				state.phase = 'drafting';
-				log(state.settings.mode === 'fusion' ? `${MODES.fusion} started: ${R()} fusions each. Draft at your own pace!` : state.settings.mode === 'innate' ? `${MODES.innate} started: ${R()} Pokémon each, then each one takes one of its own abilities. Draft at your own pace!` : `${MODES[state.settings.mode] || MODES.standard} started: ${R()} Pokémon each, then abilities. Draft at your own pace!`);
+				if (state.settings.mode === 'megastone') log(`${MODES.megastone} started: ${R()} Pokémon each, one turn at a time. ${P(0).name} goes first.`);
+				else log(state.settings.mode === 'fusion' ? `${MODES.fusion} started: ${R()} fusions each. Draft at your own pace!` : state.settings.mode === 'innate' ? `${MODES.innate} started: ${R()} Pokémon each, then each one takes one of its own abilities. Draft at your own pace!` : `${MODES[state.settings.mode] || MODES.standard} started: ${R()} Pokémon each, then abilities. Draft at your own pace!`);
 			},
 			// vs Claudio with a saved team: your seat starts with that team (done drafting); the other seat drafts fresh,
 			// never rolling your Pokémon or their lines (fusions: none of the three donors either)
 			startWithTeam({ team }, me) {
 				if (me === undefined) throw 'Take a seat first.';
+				if (state.settings.mode === 'megastone') throw 'Mega Stone Draft is played turn by turn: saved teams can\'t be used.';
 				if (state.phase !== 'lobby') throw 'The draft already started.';
 				if (!state.players[0] || !state.players[1]) throw 'Both seats need a player.';
 				if (!Array.isArray(team) || team.length !== R() || !team.every(e => e && e.final && e.final.n && e.ability && e.ability.n)) throw 'That saved team doesn\'t fit these rules.';
@@ -452,6 +485,13 @@
 			roll(_, me) {
 				requireStage(me, 'roll');
 				const p = P(me);
+				if (state.settings.mode === 'megastone') {
+					const { mons, stones } = megaDraw(3, 3);
+					p.ms = { mons, stones, slots: null, banned: null };
+					p.options = mons; p.stage = 'assign';
+					log(`${p.name} rolled ${mons.map(m => m.n).join(', ')} and ${stones.join(', ')}.`, { h: `${p.name} rolled 3 Pokémon and ${stones.join(', ')}.`, seat: me, k: 'opt' });
+					return;
+				}
 				if (state.settings.mode === 'generations') {
 					if (p.gen === null) throw 'Spin the wheel first.';
 					// one Pokémon per evolution line, from this Gen, never one either player has already rolled
@@ -523,6 +563,58 @@
 					seat: me, k: 'apick',
 				});
 				nextMon(me);
+			},
+			// Mega Stone Draft: which stone each rolled Pokémon gets (stones[k] is the index of the stone for Pokémon k)
+			assignStones({ stones }, me) {
+				requireStage(me, 'assign');
+				const p = P(me), ix = (stones || []).map(Number);
+				if (ix.length !== 3 || new Set(ix).size !== 3 || ix.some(i => !p.ms.stones[i])) throw 'Give each Pokémon a different stone.';
+				p.ms.slots = p.ms.mons.map((m, k) => ({ mon: m, stone: p.ms.stones[ix[k]] }));
+				p.stage = 'waitBan'; p.options = [];
+				P(other(me)).stage = 'ban';
+				log(`${p.name} gave ${p.ms.slots.map(x => `${x.stone} to ${x.mon.n}`).join(', ')}.`, { h: `${p.name} gave out their stones. ${P(other(me)).name} bans one.`, seat: me, k: 'opt' });
+			},
+			// the other player bans one pair (by its stone); that Pokémon is shown to them, and a new pair takes its place
+			banStone({ slot }, me) {
+				requireStage(me, 'ban');
+				const owner = P(other(me)), k = Number(slot), x = owner.ms && owner.ms.slots && owner.ms.slots[k];
+				if (!x) throw 'Ban one of the three stones.';
+				const { mons, stones } = megaDraw(1, 1);
+				owner.ms.banned = { ...x, slot: k };
+				owner.ms.slots[k] = { mon: mons[0], stone: stones[0], fresh: true };
+				P(me).stage = 'waitTurn';
+				owner.stage = 'megaPick'; owner.options = [];
+				log(`${P(me).name} banned ${x.stone} and ${x.mon.n} with it. In its place: ${mons[0].n} with ${stones[0]}.`, {
+					h: `${P(me).name} banned ${x.stone}. In its place: a new Pokémon with ${stones[0]}.`, // what the other player sees
+					seat: other(me), k: 'opt', ban: { seat: me, t: `${P(me).name} banned ${x.stone}: it was on ${x.mon.n}. In its place: a new Pokémon with ${stones[0]}.` },
+				});
+			},
+			// keep one pair: one type from the Pokémon, one from the Mega, and an ability from any of the three
+			megaPick({ slot, types, ability }, me) {
+				requireStage(me, 'megaPick');
+				const p = P(me), x = p.ms.slots[Number(slot)];
+				if (!x) throw 'Pick one of your three Pokémon.';
+				const s = stoneByName(x.stone);
+				const [t1, t2] = types || [];
+				if (!x.mon.t.includes(t1)) throw `Pick one of ${x.mon.n}'s types.`;
+				if (!s.t.includes(t2)) throw `Pick one of ${s.mega}'s types.`;
+				if (!megaAbilities(x.mon, x.stone).includes(ability)) throw `Pick one of the abilities on offer.`;
+				const ab = abilityByName(ability) || { n: ability, d: '' };
+				const t = t1 === t2 ? [t1] : [t1, t2];
+				const mon = { n: x.mon.n, s: x.mon.s, t: x.mon.t, st: x.mon.st };
+				const entry = {
+					mon, final: { n: x.mon.n, s: x.mon.s, t, st: megaStats(x.mon.st, s.d) },
+					ability: { n: ab.n, d: ab.d },
+					mega: { stone: s.n, mega: s.mega, from: s.b, d: s.d, types: [t1, t2], donors: [mon, { n: s.b, s: s.bs, t: s.bt }] },
+				};
+				p.team.push(entry);
+				p.ms = null; p.options = [];
+				log(`${p.name} kept ${x.mon.n} with ${s.n}: ${t.join('/')}, ${ab.n}.`, { h: `${p.name} kept a Pokémon.`, hm: `${p.name} kept ${x.mon.n} with ${s.n} (${t.join('/')}).`, ha: `${p.name} kept a Pokémon with ${ab.n}.`, seat: me, k: 'apick' });
+				const o = P(other(me));
+				if (p.team.length >= R() && o.team.length >= R()) { p.stage = 'done'; o.stage = 'done'; state.phase = 'done'; log('Draft complete! Build your teams and battle.'); return; }
+				p.round = p.team.length + 1;
+				if (o.team.length < R()) { o.stage = 'roll'; o.round = o.team.length + 1; p.stage = p.team.length >= R() ? 'done' : 'waitTurn'; }
+				else { p.stage = 'roll'; } // the other one is already done
 			},
 			pickInnate({ slot, index }, me) {
 				requireStage(me, 'pickInnate');
@@ -637,6 +729,18 @@
 			const seesMons = seat => mine(seat) || s.showPicks;
 			const seesAbilities = seat => mine(seat) || s.showAbilityPicks;
 			function optionsFor(p, seat) {
+				if (s.mode === 'megastone') {
+					const ms = p.ms;
+					if (!ms) return { options: [], optionsHidden: false, ms: null };
+					if (mine(seat)) return { options: p.options, optionsHidden: false, ms: { ...ms, abilities: ms.slots ? ms.slots.map(x => megaAbilities(x.mon, x.stone)) : null } };
+					// the other player: the stones (in slot order once given out), the Pokémon they banned, never the rest
+					const showMons = s.showOptions;
+					return { options: [], optionsHidden: true, ms: {
+						stones: ms.stones, mons: showMons ? ms.mons : ms.mons.map(() => ({ hidden: true })),
+						slots: ms.slots ? ms.slots.map(x => ({ stone: x.stone, fresh: !!x.fresh, mon: showMons ? x.mon : { hidden: true } })) : null,
+						banned: ms.banned, // they banned it: they see what it was
+					} };
+				}
 				if (mine(seat)) return {
 					options: p.stage === 'pickAbility' ? p.options.map(a => cardInfo(seat, a)) : p.stage === 'fuse' ? fusionOptions(p) : p.options, optionsHidden: false,
 					...(p.stage === 'pickInnate' ? { innatePicks: p.innatePicks } : {}),
@@ -657,7 +761,7 @@
 					...optionsFor(p, seat),
 					...(state.settings.mode === 'generations' && (mine(seat) || state.settings.showOptions) ? { wheel: p.wheel, gen: p.gen, wheelBefore: p.wheelBefore, lastGen: p.lastGen } : {}),
 					team: p.team.map(e => {
-						const out = seesMons(seat) ? { mon: e.mon, final: e.final, fusion: e.fusion } : { hidden: true };
+						const out = seesMons(seat) ? { mon: e.mon, final: e.final, fusion: e.fusion, mega: e.mega } : { hidden: true };
 						if (seesAbilities(seat)) out.ability = e.ability;
 						else { out.abilityHidden = true; out.hasAbility = !!e.ability; }
 						return out;
@@ -667,6 +771,7 @@
 				}),
 				log: state.log.map(l => {
 					if (!l.k || viewer === 'all' || viewer === l.seat) return l.t;
+					if (l.ban && viewer === l.ban.seat) return l.ban.t; // you see what you banned
 					if (l.k === 'opt') return s.showOptions ? l.t : l.h;
 					if (l.k === 'pick') return s.showPicks ? l.t : l.h;
 					if (l.k === 'aopt') return s.showAbilityOptions ? l.t : l.h;

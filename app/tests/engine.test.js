@@ -279,3 +279,58 @@ test('a saved team: your seat starts done with it, the other drafts fresh and ne
 	d.act('settings', { settings: { mode: 'innate', rounds: 7 } }, 0);
 	assert.throws(() => d.act('startWithTeam', { team: draft({ mode: 'innate', rounds: 6 }, 3).view('all').players[0].team }, 0), /doesn't fit/);
 });
+
+// ---------- Mega Stone Draft: turn by turn, stones given out, one banned, one kept ----------
+test('Mega Stone Draft: a whole draft, turn by turn, with the rules', () => {
+	const STONES = load('stones.json');
+	const d = DraftEngine.create(POKEMON, ABILITIES, rng(7), { ...MOVEDATA, stones: STONES });
+	d.act('join', { name: 'Host', seat: 0 }, 0); d.act('join', { name: 'Guest', seat: 1 }, 1);
+	d.act('settings', { settings: { mode: 'megastone', rounds: 6 } }, 0);
+	d.act('start', {}, 0);
+	assert.strictEqual(d.view(0).players[0].stage, 'roll');
+	assert.strictEqual(d.view(1).players[1].stage, 'waitTurn');
+	assert.throws(() => d.act('roll', {}, 1), /Not your turn|Not time/);
+	const order = [], stonesSeen = [], banSeen = [];
+	let guard = 0;
+	while (d.view(0).phase === 'drafting' && guard++ < 200) {
+		const turn = [0, 1].find(s => d.view(s).players[s].stage === 'roll');
+		const o = 1 - turn;
+		order.push(turn);
+		d.act('roll', {}, turn);
+		const mine = d.view(turn).players[turn], theirs = d.view(o).players[turn];
+		assert.strictEqual(mine.ms.mons.length, 3); assert.strictEqual(mine.ms.stones.length, 3);
+		assert.ok(theirs.ms.mons.every(m => m.hidden), 'the other player can\'t see the rolled Pokémon');
+		assert.deepStrictEqual(theirs.ms.stones, mine.ms.stones, 'the stones are public');
+		stonesSeen.push(...mine.ms.stones);
+		assert.throws(() => d.act('banStone', { slot: 0 }, o), /Not your turn to ban/);
+		d.act('assignStones', { stones: [2, 0, 1] }, turn);
+		assert.strictEqual(d.view(o).players[o].stage, 'ban');
+		assert.ok(d.view(o).players[turn].ms.slots.every(x => x.mon.hidden && x.stone));
+		const bannedMon = d.view(turn).players[turn].ms.slots[1].mon.n;
+		d.act('banStone', { slot: 1 }, o);
+		const after = d.view(o).players[turn].ms;
+		assert.strictEqual(after.banned.mon.n, bannedMon, 'the banner sees what they banned');
+		assert.ok(after.slots[1].fresh && after.slots[1].mon.hidden && after.slots[1].stone, 'a new pair, its stone public');
+		assert.ok(d.view(o).log.some(l => l.includes(`it was on ${bannedMon}`)));
+		banSeen.push(after.slots[1].stone);
+		const ms = d.view(turn).players[turn].ms, x = ms.slots[1], ab = ms.abilities[1];
+		const st = STONES.find(s => s.n === x.stone);
+		d.act('megaPick', { slot: 1, types: [x.mon.t[0], st.t[st.t.length - 1]], ability: ab[ab.length - 1] }, turn);
+		const e = d.view(turn).players[turn].team.slice(-1)[0];
+		assert.deepStrictEqual(e.final.st, x.mon.st.map((v, i) => Math.max(1, Math.min(255, v + st.d[i]))), 'the Mega\'s stat gains, max 255');
+		assert.strictEqual(e.mega.stone, x.stone);
+		assert.ok(e.final.t.length === (x.mon.t[0] === st.t[st.t.length - 1] ? 1 : 2));
+	}
+	assert.strictEqual(d.view(0).phase, 'done');
+	assert.deepStrictEqual(order, [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1], 'host first, then turns alternate');
+	assert.strictEqual(new Set([...stonesSeen, ...banSeen]).size, stonesSeen.length + banSeen.length, 'no stone twice in a draft');
+	assert.ok(d.view(0).players.every(p => p.team.length === 6));
+	// the hidden picks stay hidden from the other player
+	assert.ok(d.view(1).players[0].team.every(e => e.hidden));
+});
+test('Mega Stone Draft: too many rounds for the stones', () => {
+	const d = DraftEngine.create(POKEMON, ABILITIES, rng(3), { ...MOVEDATA, stones: load('stones.json') });
+	d.act('join', { name: 'A', seat: 0 }, 0); d.act('join', { name: 'B', seat: 1 }, 1);
+	d.act('settings', { settings: { mode: 'megastone', rounds: 20 } }, 0);
+	assert.throws(() => d.act('start', {}, 0), /Not enough Mega Stones/);
+});
