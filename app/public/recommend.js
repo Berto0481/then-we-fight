@@ -15,7 +15,7 @@ async function loadRecommendData() {
 	try { const r = await fetch('data/library.json?v=__BUILD__'); REC_LIB = r.ok ? await r.json() : null; } catch (e) { REC_LIB = null; }
 	return REC;
 }
-var REC_LIB = typeof REC_LIB !== 'undefined' ? REC_LIB : null;
+var REC_LIB = typeof REC_LIB !== 'undefined' ? REC_LIB : null, REC_LIB_RULES = false;
 
 // ---------- type chart ----------
 const R_TYPES = ['Normal', 'Fire', 'Water', 'Electric', 'Grass', 'Ice', 'Fighting', 'Poison', 'Ground', 'Flying', 'Psychic', 'Bug', 'Rock', 'Ghost', 'Dragon', 'Dark', 'Steel', 'Fairy'];
@@ -784,6 +784,20 @@ function recommendClassic(which) {
 	const plans = {};
 	for (const i of which) {
 		const P = profiles[i], entry = team[i], slotLists = slotListsFor(entry);
+		// the proven-sets library first: the set that won the most test battles for this Pokémon with this ability
+		const lb = (recW().libClassic || REC_LIB_RULES) && REC_LIB && !entry.fusion && !entry.mega ? REC_LIB[`${entry.final.n}|${P.ab}`] : null;
+		if (lb && lb[0]) {
+			const [item, names, nature, ev, tera, wr, nb] = lb[0];
+			const picked = names.map(n => BD.moveByName.get(String(n).toLowerCase())).filter(Boolean);
+			if (picked.length === names.length && picked.every(m => learns[i].has(m.n)) && !(ctx.hazardTaken && picked.some(m => m.n === 'Stealth Rock'))) {
+				if (picked.some(m => m.n === 'Stealth Rock')) ctx.rocker = i;
+				const evs = Object.fromEntries(STAT_KEYS.map((k, j) => [k, ev[j] || 0]));
+				plans[i] = { P, picked, attacks: picked.filter(m => m.c !== 'Status').map(m => ({ m, type: moveType(m, P), v: attackValue(m, P, ctx) })), moves: toSlots(picked, slotLists),
+					smogon: { i: item ? [item] : [], lib: true }, libTera: tera,
+					spread: { evs, ivs: spreadFor(P, picked, ctx, item).ivs, nature, label: `Proven set: won ${wr}% of ${nb.toLocaleString()} test battles` }, why: [] };
+				continue;
+			}
+		}
 		const sm = smog[i];
 		if (sm) {
 			const picked = [], used = new Set();
@@ -824,7 +838,7 @@ function recommendClassic(which) {
 	for (const i of which) {
 		const plan = plans[i];
 		cands[i] = itemCandidates(plan.P, plan, ctx);
-		if (plan.smogon && plan.smogon.i) cands[i].unshift(...plan.smogon.i.filter(n => BD.itemByName.has(n.toLowerCase())).map((n, k) => ({ n, s: 90 - k, why: `${n}: from the Smogon set` })));
+		if (plan.smogon && plan.smogon.i) cands[i].unshift(...plan.smogon.i.filter(n => BD.itemByName.has(n.toLowerCase())).map((n, k) => ({ n, s: (plan.smogon.lib ? 99 : 90) - k, why: plan.smogon.lib ? `${n}: from the proven set` : `${n}: from the Smogon set` })));
 	}
 	const pending = new Set(which);
 	while (pending.size) {
@@ -1047,7 +1061,7 @@ const REC_W = {
 	winHp: 0.5, loseChip: 0.6, drawChip: 0.4, drawHp: 0.2, turns: 16, plainMix: 0, // a fight's score; plainMix: weight of just attacking (no setup/status plan)
 	wallOff: 95, wallBulk: 90, fastSpe: 80, foeHeal: 1, foePrio: 1, foeLefties: 1, roll: 0.5, // what we assume about their Pokémon; roll: 0 min damage … 1 max
 	setupMargin: 0.05, setupMax: 2, combos: 1, itemsPer: 3, predict: 1, learn: 0.1, // learn: weight of REC_LEARN in the team score
-	learnSort: 0, library: 1, libBonus: 0, hc: 1, hcStarts: 2, hcPasses: 2, hcMs: 2500, hcPrior: 0.4, swMix: 0.3, teraFights: 1, // predict: their sets as ✨ Recommend would build them
+	learnSort: 0, library: 0, libBonus: 0, libClassic: 0, hc: 1, // library/libClassic: also use it in the search / always (both tested: no gain) hcStarts: 2, hcPasses: 2, hcMs: 2500, hcPrior: 0.4, swMix: 0.3, teraFights: 1, // predict: their sets as ✨ Recommend would build them
 };
 // learned from ~17,600 simulated battles (tools/rec-learn.js + rec-fit.js): how much each set feature adds to a team's
 // chance to win beyond what the 1v1 fights show (log-odds per set; shrunk toward 0 when uncertain)
@@ -1387,10 +1401,16 @@ function spreadOptions(P, picked, ctx, item) {
 const HC_ITEMS = ['Life Orb', 'Leftovers', 'Choice Scarf', 'Choice Band', 'Choice Specs', 'Focus Sash', 'Assault Vest', 'Expert Belt', 'Sitrus Berry', 'Heavy-Duty Boots', 'Rocky Helmet', 'Weakness Policy', 'Lum Berry', 'Black Sludge', 'Flame Orb', 'Toxic Orb', 'Eviolite', 'Loaded Dice', 'White Herb', 'Power Herb', 'Throat Spray'];
 // ---------- the search ----------
 function recommendTeam(which) {
-	const base = recommendClassic(which);
-	const I = base._in;
 	const opp = typeof S !== 'undefined' && S.players[1 - BUILD.seat];
-	I.ctx.oppEntries = opp ? (opp.team || []).filter(e => e.final && e.final.st && !e.hidden) : [];
+	const oppEntries = opp ? (opp.team || []).filter(e => e.final && e.final.st && !e.hidden) : [];
+	// the proven-sets library replaces the rules' sets only when the search can't run (their team isn't known yet):
+	// tested in simulated battles, it helps the rules (+2.5%) but not the search
+	const ready = searchReady({ oppEntries });
+	REC_LIB_RULES = !ready;
+	let base;
+	try { base = recommendClassic(which); } finally { REC_LIB_RULES = false; }
+	const I = base._in;
+	I.ctx.oppEntries = oppEntries;
 	if (searchReady(I.ctx) && recW().predict) I.ctx.oppSets = predictOpp(I.ctx.oppEntries);
 	if (!searchReady(I.ctx)) return base;
 	try { return searchTeam(base, I); } catch (e) { if (typeof console !== 'undefined') console.error('✨ search failed, rules only:', e); return base; }

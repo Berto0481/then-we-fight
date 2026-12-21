@@ -256,9 +256,10 @@ const res = Object.fromEntries(LEVELS.map(l => [l, { w: 0, l: 0, t: 0 }]));
 let msNew = 0;
 for (let d = 0; d < N; d++) {
 	const [A, B] = draft();
-	const aOld = baseCtx ? build(A, B, 'recommendTeam', baseCtx) : build(A, B, 'recommendClassic'), bOld = baseCtx ? build(B, A, 'recommendTeam', baseCtx) : build(B, A, 'recommendClassic');
+	const FN = process.env.EVALFN || 'recommendTeam'; // EVALFN=recommendClassic: compare the rules-only builds (with BASE)
+	const aOld = baseCtx ? build(A, B, FN, baseCtx) : build(A, B, 'recommendClassic'), bOld = baseCtx ? build(B, A, FN, baseCtx) : build(B, A, 'recommendClassic');
 	const t = Date.now();
-	const aNew = build(A, B, 'recommendTeam'), bNew = build(B, A, 'recommendTeam');
+	const aNew = build(A, B, FN), bNew = build(B, A, FN);
 	msNew += Date.now() - t;
 	for (const lvl of LEVELS) {
 		AI = lvl;

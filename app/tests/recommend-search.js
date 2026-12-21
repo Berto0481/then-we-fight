@@ -11,6 +11,7 @@ const ctx = { console, localStorage: { getItem: () => null, setItem() {}, remove
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(PUB + 'battle/calc.js', 'utf8'), ctx);
 vm.runInContext(fs.readFileSync(PUB + 'builder.js', 'utf8'), ctx);
+if (fs.existsSync(PUB + 'data/library.json')) ctx.REC_LIB = JSON.parse(fs.readFileSync(PUB + 'data/library.json', 'utf8'));
 vm.runInContext(fs.readFileSync(PUB + 'recommend.js', 'utf8'), ctx);
 vm.runInContext(`BD = { moves: __d.moves, items: __d.items, learn: __d.learnsets, moveByName: new Map(__d.moves.map(m => [m.n.toLowerCase(), m])), itemByName: new Map(__d.items.map(i => [i.n.toLowerCase(), i])) };
 	REC = { meta: __d.recommend.meta, sets: __d.recommend.sets, nfe: new Set(__d.recommend.nfe) };`, ctx);
@@ -57,5 +58,6 @@ ok(r2.searched && r2.rows.slice(0, 2).every(x => !x.probs.some(p => /isn't|needs
 // without their team (or without the calc) the rules alone still build
 const r3 = build(team, []);
 ok(!r3.searched && r3.rows.every(x => x.set.moves.filter(Boolean).length >= 1), 'no visible foes: the rules alone build the sets');
+if (ctx.REC_LIB) ok(r3.rows.some(x => x.why.some(w => /^Proven set: won/.test(w))) && !r.rows.some(x => x.why.some(w => /^Proven set: won/.test(w))), `no visible foes: the proven-sets library replaces the rules' sets (${r3.rows.map(x => x.why[0]).slice(0, 2).join(' | ')}); with foes the search decides`);
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exit(failures ? 1 : 0);
