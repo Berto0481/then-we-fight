@@ -1,0 +1,36 @@
+# Copies a "Build proven sets" run's result onto the proven-sets-data branch (library.json, summary, compressed raw
+# results), where it can be reviewed, tested and then committed to the site. Run by hand with the run's id.
+name: Save proven sets
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Id of the Build proven sets run
+        required: true
+permissions:
+  contents: write
+  actions: read
+jobs:
+  save:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          name: library
+          path: lib
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+      - name: Commit to proven-sets-data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B proven-sets-data
+          mkdir -p proven-sets
+          cp lib/library.json lib/summary.txt proven-sets/
+          cp lib/results.jsonl.gz proven-sets/ 2>/dev/null || true
+          git add proven-sets
+          git commit -m "Proven sets from run ${{ inputs.run_id }}"
+          git push -f origin proven-sets-data
