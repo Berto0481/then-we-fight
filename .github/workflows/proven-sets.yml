@@ -1,0 +1,130 @@
+# Builds the proven-sets library for ✨ Recommend (app/public/data/library.json) from millions of simulated battles.
+# Run by hand (Actions > Build proven sets > Run workflow). Free on a public repository. The result is an artifact
+# ("library"); it only reaches the site once it's committed.
+#   gen:   every Pokémon + ability pairing in many random drafts, built by the current Recommend → candidate sets
+#   test:  each pairing's candidates in 3v3 battles (Easy/Normal/Hard AI), weaker half cut each round
+#   merge: the winners → library.json
+name: Build proven sets
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Commit to run
+        default: main
+        required: true
+      phases:
+        description: "Pairings: std (each Pokémon's own abilities), key (60 key abilities × 150 strongest), or both"
+        default: std key
+        required: true
+      genRoundsStd:
+        description: Drafts each std pairing appears in (candidate sets)
+        default: '10'
+      genRoundsKey:
+        description: Drafts each key pairing appears in
+        default: '5'
+permissions:
+  contents: read
+concurrency:
+  group: proven-sets
+jobs:
+  gen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.version }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Candidate sets
+        working-directory: app
+        run: |
+          P=$(nproc); N=$((20 * 4)); mkdir -p out
+          echo "cores: $P"
+          for phase in ${{ inputs.phases }}; do
+            R=${{ inputs.genRoundsStd }}; [ "$phase" = key ] && R=${{ inputs.genRoundsKey }}
+            for k in 0 1 2 3; do
+              S=$(( ${{ matrix.job }} * 4 + k ))
+              node tools/lib-gen.js $S $N $R $phase > out/gen-$phase-$S.jsonl 2> out/gen-$phase-$S.log &
+              if [ $(( (k + 1) % P )) -eq 0 ]; then wait; fi
+            done
+            wait
+          done
+          tail -n 1 out/*.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gen-${{ matrix.job }}
+          path: app/out/*.jsonl
+          retention-days: 7
+  test:
+    needs: gen
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.version }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: gen-*
+          path: app/gen
+          merge-multiple: true
+      - name: Battle-test the candidates
+        working-directory: app
+        run: |
+          P=$(nproc); N=$((20 * 4)); mkdir -p out
+          echo "cores: $P"; ls gen | head; wc -l gen/*.jsonl | tail -1
+          BANK=$(ls gen/gen-*.jsonl)
+          for phase in ${{ inputs.phases }}; do
+            for k in 0 1 2 3; do
+              S=$(( ${{ matrix.job }} * 4 + k ))
+              node tools/lib-test.js $S $N $phase $BANK > out/test-$phase-$S.jsonl 2> out/test-$phase-$S.log &
+              if [ $(( (k + 1) % P )) -eq 0 ]; then wait; fi
+            done
+            wait
+          done
+          tail -n 1 out/*.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-${{ matrix.job }}
+          path: app/out/*.jsonl
+          retention-days: 14
+  merge:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.version }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: test-*
+          path: app/results
+          merge-multiple: true
+      - name: Library
+        working-directory: app
+        run: |
+          mkdir -p lib
+          node tools/lib-merge.js results/*.jsonl > lib/library.json 2> lib/summary.txt
+          cat lib/summary.txt; ls -la lib
+          cat results/*.jsonl | gzip > lib/results.jsonl.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: library
+          path: app/lib
+          retention-days: 30

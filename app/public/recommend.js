@@ -11,8 +11,11 @@ async function loadRecommendData() {
 	REC = { meta: d.meta, sets: d.sets, nfe: new Set(d.nfe) };
 	// the damage calculator, for ✨ search (it scores sets in 1v1 fights); without it the rules alone still work
 	if (typeof loadCalc === 'function') try { await loadCalc(); } catch (e) { /* offline: rules only */ }
+	// the proven-sets library (tools/lib-*.js: battle-tested sets per Pokémon + ability), if there is one
+	try { const r = await fetch('data/library.json?v=__BUILD__'); REC_LIB = r.ok ? await r.json() : null; } catch (e) { REC_LIB = null; }
 	return REC;
 }
+var REC_LIB = typeof REC_LIB !== 'undefined' ? REC_LIB : null;
 
 // ---------- type chart ----------
 const R_TYPES = ['Normal', 'Fire', 'Water', 'Electric', 'Grass', 'Ice', 'Fighting', 'Poison', 'Ground', 'Flying', 'Psychic', 'Bug', 'Rock', 'Ghost', 'Dragon', 'Dark', 'Steel', 'Fairy'];
@@ -1044,7 +1047,7 @@ const REC_W = {
 	winHp: 0.5, loseChip: 0.6, drawChip: 0.4, drawHp: 0.2, turns: 16, plainMix: 0, // a fight's score; plainMix: weight of just attacking (no setup/status plan)
 	wallOff: 95, wallBulk: 90, fastSpe: 80, foeHeal: 1, foePrio: 1, foeLefties: 1, roll: 0.5, // what we assume about their Pokémon; roll: 0 min damage … 1 max
 	setupMargin: 0.05, setupMax: 2, combos: 1, itemsPer: 3, predict: 1, learn: 0.1, // learn: weight of REC_LEARN in the team score
-	learnSort: 0, hc: 1, hcStarts: 2, hcPasses: 2, hcMs: 2500, hcPrior: 0.4, swMix: 0.3, teraFights: 1, // predict: their sets as ✨ Recommend would build them
+	learnSort: 0, library: 1, libBonus: 0, hc: 1, hcStarts: 2, hcPasses: 2, hcMs: 2500, hcPrior: 0.4, swMix: 0.3, teraFights: 1, // predict: their sets as ✨ Recommend would build them
 };
 // learned from ~17,600 simulated battles (tools/rec-learn.js + rec-fit.js): how much each set feature adds to a team's
 // chance to win beyond what the 1v1 fights show (log-odds per set; shrunk toward 0 when uncertain)
@@ -1418,6 +1421,18 @@ function searchTeam(base, I) {
 		};
 		// 1) the rules' own set (Smogon's when there is one), with its item
 		push(plans[i], itemOf[i] ? itemOf[i].n : '', null, 'rules');
+		// 1b) the proven-sets library: sets that won the most test battles for this Pokémon with this ability
+		const lib = W.library && REC_LIB && !entry.fusion && !entry.mega ? REC_LIB[`${entry.final.n}|${P.ab}`] : null;
+		for (const [item, names, nature, ev, tera, wr, nb] of lib || []) {
+			const picked = names.map(n => BD.moveByName.get(String(n).toLowerCase())).filter(Boolean);
+			if (picked.length !== names.length || picked.some(m => !learns[i].has(m.n))) continue;
+			const key = picked.map(m => m.n).sort().join('/') + '|' + (item || '');
+			if (seen.has(key)) continue; seen.add(key);
+			const ivs = spreadFor(P, picked, ctx, item).ivs, evs = Object.fromEntries(STAT_KEYS.map((k, j) => [k, ev[j] || 0]));
+			list.push({ i, P, picked, attacks: picked.filter(m => m.c !== 'Status').map(m => ({ m, type: moveType(m, P), v: attackValue(m, P, ctx) })), moves: toSlots(picked, slotLists), item: item || '',
+				spread: { evs, ivs, nature, label: `Proven spread: ${STAT_KEYS.filter((k, j) => ev[j] >= 100).map((k, j) => `${k.toUpperCase()} ${evs[k]}`).join(', ')} (${nature})` },
+				why: [`Proven set: won ${wr}% of ${nb.toLocaleString()} test battles`], tag: 'library', libTera: tera, planWhy: [] });
+		}
 		// 2) variants and combos, each with its best items
 		const r = roles[i] || {};
 		const seeds = [{ why: null }, { allAttacks: true, why: null }];
@@ -1459,7 +1474,7 @@ function searchTeam(base, I) {
 		for (const c of cands[i]) {
 			const C = candModel(team[i], profiles[i], c, level(i));
 			c.m = foes.map(F => { if (Date.now() - t0 > 6000) return { score: 0.3, note: '' }; const r = sim.matchup(C, F); return r; });
-			c.mean = c.m.reduce((a, x) => a + x.score, 0) / foes.length + (c.tag === 'rules' ? W.rulesBonus : 0);
+			c.mean = c.m.reduce((a, x) => a + x.score, 0) / foes.length + (c.tag === 'rules' ? W.rulesBonus : 0) + (c.tag === 'library' ? W.libBonus : 0);
 			c.prior = setPrior(c);
 			c.util = utilityOf(c, profiles[i], ctx);
 		}

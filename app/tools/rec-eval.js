@@ -19,6 +19,8 @@ function makeCtx(recPath, recw) {
 	vm.runInContext(fs.readFileSync(PUB + 'battle/calc.js', 'utf8'), c);
 	vm.runInContext(fs.readFileSync(PUB + 'battle/battle-engine.js', 'utf8'), c);
 	if (recw) c.__recW = recw;
+	const libFile = process.env.LIBFILE || PUB + 'data/library.json';
+	if (process.env.LIBFILE !== 'none' && fs.existsSync(libFile)) c.REC_LIB = JSON.parse(fs.readFileSync(libFile, 'utf8'));
 	vm.runInContext(fs.readFileSync(PUB + 'builder.js', 'utf8'), c);
 	vm.runInContext(fs.readFileSync(recPath, 'utf8'), c);
 	vm.runInContext(`BD = { moves: __d.moves, items: __d.items, learn: __d.learnsets, moveByName: new Map(__d.moves.map(m => [m.n.toLowerCase(), m])), itemByName: new Map(__d.items.map(i => [i.n.toLowerCase(), i])) };
@@ -180,7 +182,7 @@ function play(teamA, teamB, s) {
 	return B.winner === "A" ? "A" : B.winner === "B" ? "B" : null;
 }
 
-if (process.env.LIBONLY) { module.exports = { ctx, vm, draft, build, play, setAI: l => { AI = l; }, rnd }; return; }
+if (process.env.LIBONLY) { module.exports = { ctx, vm, draft, build, play, setAI: l => { AI = l; }, rnd, POOL, ABIL, data, entry, reseed: v => { seed = v; } }; return; }
 if (process.env.CALIB) {
 // ---- calibration: predicted 1v1 (the search's fight model) vs real 1v1 battles in the simulator
 const MOVES = data.moves;
