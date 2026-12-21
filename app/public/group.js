@@ -605,12 +605,15 @@ GROUP.drawAdmin = box => {
 	box.querySelectorAll('[data-aresult]').forEach(b => b.onclick = () => { if (confirm('Delete this match result from everyone\'s records?')) act(() => db.doc(`results/${b.dataset.aresult}`).delete(), 'Result deleted.'); });
 	// Cards → Give BP: leaves a gift their site pays out next time it loads (or right away if they're on)
 	box.querySelectorAll('[data-agift]').forEach(b => b.onclick = () => {
-		const name = b.dataset.aname, bp = Math.round(Number(prompt(`How many Battle Points to give ${name}?`, '100')));
-		if (!bp || bp < 1 || bp > 100000) { if (bp) toast('Give between 1 and 100,000 BP.'); return; }
+		const name = b.dataset.aname, raw = prompt(`How many Battle Points to give ${name}?\n\nUse a minus sign to take BP away (for example -500).`, '100');
+		if (raw === null) return;
+		const bp = Math.round(Number(String(raw).replace(/[,\s]/g, '').replace('−', '-')));
+		if (!bp || Math.abs(bp) > 100000) { toast('Give or take between 1 and 100,000 BP (use a minus sign to take).'); return; }
+		const take = bp < 0, n = Math.abs(bp).toLocaleString();
 		const note = (prompt(`A note ${name} will see with it (optional):`, '') || '').trim().slice(0, 120);
-		if (!confirm(`Give ${name} ${bp.toLocaleString()} BP?`)) return;
+		if (!confirm(take ? `Take ${n} BP from ${name}?\n\nIf they have less than that, their BP goes to 0.` : `Give ${name} ${n} BP?`)) return;
 		act(() => db.collection(`members/${b.dataset.agift}/gifts`).add({ bp, note, at: Date.now(), by: String((ACCOUNT.profile && ACCOUNT.profile.name) || 'the admin').slice(0, 40) }),
-			`🎁 Sent. ${name} gets ${bp.toLocaleString()} BP the next time the site loads for them.`);
+			take ? `Sent. ${name} loses ${n} BP the next time the site loads for them.` : `🎁 Sent. ${name} gets ${n} BP the next time the site loads for them.`);
 	});
 	box.querySelectorAll('[data-aroom]').forEach(b => b.onclick = () => act(() => db.doc(`rooms/${b.dataset.aroom}`).delete(), 'Room closed.'));
 	if (q('#aInviteSave')) {

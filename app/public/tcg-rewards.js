@@ -57,6 +57,7 @@ TCG.bpLogHTML = () => {
 
 // ---------- BP from the admin (Group admin → Cards → Give BP) ----------
 // The admin leaves a gift at members/{uid}/gifts/{id}; this pays it once (giftsGot remembers which) and then deletes it.
+// A negative gift takes BP away (never below 0); it counts against their gift total, so earned/spent still add up.
 TCG.claimGifts = async () => {
 	if (!TCG.st || !TCG.uid() || TCG.test() || TCG.claiming || typeof ACCOUNT === 'undefined' || !ACCOUNT.db) return;
 	TCG.claiming = true;
@@ -65,10 +66,12 @@ TCG.claimGifts = async () => {
 		for (const doc of snap.docs) {
 			const g = doc.data(), got = TCG.st.giftsGot || [];
 			if (!got.includes(doc.id)) {
-				const bp = Math.max(0, Math.round(Number(g.bp) || 0));
-				if (!bp) continue;
-				const saved = await TCG.apply({ why: `Gift from ${g.by || 'the admin'}${g.note ? `: ${g.note}` : ''}`, inc: { bp, earnGift: bp }, set: { giftsGot: [doc.id, ...got].slice(0, 50) } },
-					`🎁 +${bp} BP from ${g.by || 'the admin'}${g.note ? `: ${g.note}` : ''}`);
+				let bp = Math.round(Number(g.bp) || 0);
+				if (bp < 0) bp = -Math.min(-bp, Math.max(0, TCG.st.bp || 0)); // taking BP away: never below 0
+				const by = g.by || 'the admin', note = g.note ? `: ${g.note}` : '';
+				const saved = await TCG.apply(bp > 0 ? { why: `Gift from ${by}${note}`, inc: { bp, earnGift: bp }, set: { giftsGot: [doc.id, ...got].slice(0, 50) } }
+					: { why: `Removed by ${by}${note}`, inc: bp ? { bp, earnGift: bp } : {}, set: { giftsGot: [doc.id, ...got].slice(0, 50) } },
+					bp > 0 ? `🎁 +${bp} BP from ${by}${note}` : bp < 0 ? `${by} took ${-bp} BP${note}` : null);
 				if (!saved) continue;
 			}
 			await doc.ref.delete().catch(() => {});

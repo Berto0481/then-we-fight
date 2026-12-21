@@ -209,11 +209,11 @@ service cloud.firestore {
       match /tcg/{doc} {
         allow read: if admin();
       }
-      // BP from the admin (Group admin → Cards → Give BP): only the admin can leave one; the player's site pays it out and deletes it
+      // BP from the admin (Group admin → Cards → Give BP; a negative amount takes BP away): only the admin can leave one; the player's site pays it out and deletes it
       match /gifts/{id} {
         allow create: if admin()
           && request.resource.data.keys().hasOnly(['bp', 'note', 'at', 'by'])
-          && request.resource.data.bp is int && request.resource.data.bp > 0 && request.resource.data.bp <= 100000
+          && request.resource.data.bp is int && request.resource.data.bp != 0 && request.resource.data.bp >= -100000 && request.resource.data.bp <= 100000
           && request.resource.data.note is string && request.resource.data.note.size() <= 120
           && request.resource.data.by is string && request.resource.data.by.size() <= 40
           && request.resource.data.at is int;
