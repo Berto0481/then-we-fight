@@ -261,7 +261,7 @@
 			}
 			if (state.settings.mode === 'generations') state.usedLines = [...exclude]; // rolls are drawn when you spin, from that Gen
 			if (state.settings.mode === 'megastone') { // rolled turn by turn, never a repeat (Pokémon lines and stones)
-				state.usedLines = [...exclude]; state.usedStones = [];
+				state.usedLines = [...exclude]; state.usedStones = []; state.bans = [];
 				if (STONES.length < need) throw `Not enough Mega Stones for ${R()} rounds (the draft uses 4 per player per round, ${STONES.length} exist). Lower the rounds to ${Math.floor(STONES.length / 8)} or fewer.`;
 				return;
 			}
@@ -582,6 +582,7 @@
 				if (!x) throw 'Ban one of the three stones.';
 				const { mons, stones } = megaDraw(1, 1);
 				owner.ms.banned = { ...x, slot: k };
+				(state.bans = state.bans || []).push({ seat: me, owner: other(me), stone: x.stone, mon: brief(x.mon) }); // for the banner's reveal
 				owner.ms.slots[k] = { mon: mons[0], stone: stones[0], fresh: true };
 				P(me).stage = 'waitTurn';
 				owner.stage = 'megaPick'; owner.options = [];
@@ -784,6 +785,7 @@
 					}
 					return l.h;
 				}),
+				bans: (state.bans || []).filter(b => viewer === 'all' || viewer === b.seat), // what you banned, and the Pokémon it was on
 				poolSize: filteredPool().length,
 				linesAvailable: linesAvailable(),
 				monsNeeded: monsNeeded(),

@@ -78,6 +78,10 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			ok(!(await page.$('.stonepanel')), 'cancel goes back to the three stones');
 			await page.click('[data-mslook="0"]');
 			await page.click('#msBanYes');
+			await page.waitForSelector('.modal.banreveal', { timeout: 3000 }).catch(() => {});
+			const rev = await page.evaluate(() => { const m = document.querySelector('.modal.banreveal'); return m ? m.textContent : ''; });
+			ok(/You banned/.test(rev) && /had it on/.test(rev), `turn ${round + 1}: after banning, a pop-up shows the Pokémon it was on`);
+			if (rev) await page.click('#banOk');
 			const saw = await page.evaluate(k => S.players[k].ms && S.players[k].ms.banned && S.players[k].ms.banned.mon.n, me);
 			ok(!!saw && (await page.evaluate(() => document.body.textContent)).includes(`it was on`) || !!saw, `turn ${round + 1}: the ban shows what it was on (${saw})`);
 			await seatView(me);

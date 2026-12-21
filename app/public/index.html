@@ -889,7 +889,31 @@ function mySeatNow() {
 	const valid = me.seat !== null && S.players[me.seat] && S.players[me.seat].name.toLowerCase() === myName.toLowerCase();
 	return valid ? me.seat : null;
 }
+// Mega Stone Draft: when you ban a stone, show the Pokémon it was on (Claudio moves on at once, so the log alone is too fast)
+let banSeen = {}; // per seat (test mode switches seats)
+function megaBanReveal() {
+	const seat = mySeatNow(), bans = (S.bans || []).filter(b => b.seat === seat);
+	const seen = banSeen[seat];
+	if (seen === undefined || bans.length < seen) { banSeen[seat] = bans.length; return; } // page load or a new draft: no replay
+	if (bans.length === seen) return;
+	const b = bans[bans.length - 1]; banSeen[seat] = bans.length;
+	const st = stoneOf(b.stone), owner = S.players[b.owner];
+	document.querySelectorAll('.modal.banreveal').forEach(m => m.remove());
+	const box = document.createElement('div');
+	box.className = 'modal banreveal';
+	box.innerHTML = `<div class="panel modal-card" role="dialog" aria-label="What you banned" style="text-align:center">
+		<h3 class="display" style="margin:0 0 4px">You banned ${esc(b.stone)}</h3>
+		<div class="sub" style="margin:0 0 8px">${esc(owner ? owner.name : 'They')} had it on <b>${esc(b.mon.n)}</b>.</div>
+		<div class="center" style="margin-bottom:6px"><span class="stchip">${stoneIcon(st)}<span>${esc(b.stone)}</span></span></div>
+		<div style="width:min(260px,100%);margin:0 auto">${monCard(st ? { ...b.mon, st: megaBuff(b.mon.st, st.d), gains: st.d } : b.mon, 0, false)}</div>
+		<div class="note" style="margin-top:6px">This is what it would have been. A new Pokémon and stone took its place.</div>
+		<div class="center" style="padding-top:10px"><button class="primary" id="banOk">OK</button></div></div>`;
+	box.onclick = e => { if (e.target === box) box.remove(); };
+	document.body.appendChild(box);
+	box.querySelector('#banOk').onclick = () => box.remove();
+}
 function render() {
+	if (S && S.settings && S.settings.mode === 'megastone' && ['drafting', 'done'].includes(S.phase)) megaBanReveal(); else if (S && S.phase === 'lobby') banSeen = {};
 	// a new draft: leave the battle and team builder for the main screen. Not when you've finished drafting and your
 	// friend is still going: you can build your team and get ready meanwhile (free pace).
 	const meNow = S.players[mySeatNow()];
