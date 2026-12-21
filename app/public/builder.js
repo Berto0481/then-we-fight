@@ -91,6 +91,9 @@ async function recommend(which) {
 	try { await loadRecommendData(); } catch (e) { return toast("Couldn't load the recommendation data. Check your connection and try again."); }
 	const before = JSON.parse(JSON.stringify(BUILD.sets));
 	let r;
+	// the search tests sets in fights against their team: give the screen a moment to say so first
+	const opp = typeof S !== 'undefined' && S.players && S.players[1 - BUILD.seat];
+	if (opp && (opp.team || []).some(e => e.final) && typeof DraftCalc !== 'undefined') { toast('✨ Testing sets against their team…'); await new Promise(res => setTimeout(res, 60)); }
 	try { r = recommendTeam(which); } catch (e) { console.error(e); return toast('Something went wrong building that. Your sets are unchanged.'); }
 	const after = before.map((s, i) => r.sets[i] || s);
 	const changed = JSON.stringify(after) !== JSON.stringify(before);

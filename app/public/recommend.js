@@ -9,6 +9,8 @@ async function loadRecommendData() {
 	if (REC) return REC;
 	const d = await fetch('data/recommend.json?v=__BUILD__').then(r => r.json());
 	REC = { meta: d.meta, sets: d.sets, nfe: new Set(d.nfe) };
+	// the damage calculator, for ✨ search (it scores sets in 1v1 fights); without it the rules alone still work
+	if (typeof loadCalc === 'function') try { await loadCalc(); } catch (e) { /* offline: rules only */ }
 	return REC;
 }
 
@@ -321,6 +323,13 @@ function chooseMoves(P, pool, slotLists, ctx, opts) {
 	}
 	// attackers keep at least two attacks; walls at least one
 	const minAttacks = opts.allAttacks ? 4 : SNOWBALL.has(P.ab) ? 3 : P.ab === 'Prankster' ? 1 : P.role === 'wall' || P.role === 'support' ? 1 : 2;
+	// a combo's moves come first (✨ search: the combo library)
+	for (const [n, reason] of opts.force || []) {
+		const m = typeof n === 'string' ? byName(n) : n;
+		if (!m || picked.includes(m) || !add(m)) continue;
+		if (reason) why.push(reason);
+		if (m.c !== 'Status') { const a = cands.find(x => x.m === m) || { m, type: moveType(m, P), v: attackValue(m, P, ctx) }; attacks.push(a); }
+	}
 	for (const [m, reason] of extras) {
 		if (!m || picked.includes(m)) continue;
 		if (picked.length >= 4 - minAttacks) break;
@@ -716,7 +725,7 @@ function slotListsFor(entry) {
 }
 
 // Build recommended sets for team indices `which` (default: everyone). Returns { sets: {i: set}, why: {i: [..]} }.
-function recommendTeam(which) {
+function recommendClassic(which) {
 	const team = BUILD.team, all = team.map((_, i) => i);
 	which = which || all;
 	const doubles = S.settings.format === 'doubles';
@@ -843,6 +852,7 @@ function recommendTeam(which) {
 		out.why[i] = [plan.spread.label, ...(plan.why || []), it ? it.why : null, twhy].filter(Boolean);
 	}
 	if (ctx.weather) for (const i of which) if (!WEATHER_AB[profiles[i].ab] && plans[i].attacks.some(a => (ctx.weather === 'sun' && a.type === 'Fire') || (ctx.weather === 'rain' && a.type === 'Water'))) out.why[i].push(`Uses the team's ${ctx.weather}`);
+	Object.defineProperty(out, '_in', { value: { plans, profiles, ctx, pools, learns, roles, itemOf, keepIdx, which, team } }); // for the search
 	return out;
 }
 
@@ -942,4 +952,464 @@ function recommendParty(avail, n) {
 	const lead = (!doubles && g.find(x => x.hazard)) || (doubles && g.find(x => x.fakeOut)) || g.slice().sort((a, b) => b.strength - a.strength)[0];
 	if (lead) why.push(`Lead idea: ${lead.name}${lead.hazard ? ' (sets hazards early)' : lead.fakeOut ? ' (Fake Out on turn 1)' : ''}`);
 	return { picks: best.group, why };
+}
+
+// =====================================================================================================================
+// ✨ Search: instead of trusting one rule-built set, build many candidate sets per Pokémon (the rules' set, Smogon's,
+// role variants and the combo library below), score each one in short 1v1 fights against the opponent's actual
+// drafted Pokémon with the real damage calculator (speed order, boosts over turns, items, abilities, status), then
+// choose the combination that works best as a team: every foe should have an answer, plus hazards, pivots, speed
+// control. Roles come out of each Pokémon's whole kit. Without the calculator or visible foes, the rules alone decide.
+// =====================================================================================================================
+
+// attacks that lower the user's own stats (Contrary turns these into boosts)
+const SELF_DROP = { Overheat: { spa: -2 }, 'Leaf Storm': { spa: -2 }, 'Draco Meteor': { spa: -2 }, 'Psycho Boost': { spa: -2 }, 'Fleur Cannon': { spa: -2 },
+	'Make It Rain': { spa: -1 }, Superpower: { atk: -1, def: -1 }, 'Close Combat': { def: -1, spd: -1 }, 'Headlong Rush': { def: -1, spd: -1 },
+	'V-create': { def: -1, spd: -1, spe: -1 }, 'Hammer Arm': { spe: -1 }, 'Ice Hammer': { spe: -1 }, 'Clanging Scales': { def: -1 },
+	'Dragon Ascent': { def: -1, spd: -1 }, 'Armor Cannon': { def: -1, spd: -1 }, 'Spin Out': { spe: -2 }, 'Hyperspace Fury': { def: -1 } };
+// attacks that raise the user's stats (for sure)
+const SELF_UP = { 'Flame Charge': { spe: 1 }, 'Power-Up Punch': { atk: 1 }, 'Torch Song': { spa: 1 }, 'Aqua Step': { spe: 1 }, 'Rapid Spin': { spe: 1 },
+	Trailblaze: { spe: 1 }, 'Esper Wing': { spe: 1 }, 'Meteor Beam': { spa: 1 }, 'Electro Shot': { spa: 1 }, 'Mortal Spin': {}, 'Lunge': {}, 'Chilling Water': {} };
+const RECOIL = { 'Head Smash': 0.5, 'Light of Ruin': 0.5, 'Brave Bird': 0.33, 'Flare Blitz': 0.33, 'Wood Hammer': 0.33, 'Double-Edge': 0.33, 'Wave Crash': 0.33,
+	'Volt Tackle': 0.33, 'Wild Charge': 0.25, 'Take Down': 0.25, 'Head Charge': 0.25, Submission: 0.25 };
+const HALF_HP_COST = new Set(['Steel Beam', 'Mind Blown', 'Chloroblast']);
+const STATUS_MOVES = { 'Will-O-Wisp': 'brn', 'Thunder Wave': 'par', Glare: 'par', 'Stun Spore': 'par', Toxic: 'tox', 'Poison Powder': 'psn',
+	Spore: 'slp', 'Sleep Powder': 'slp', Hypnosis: 'slp', 'Lovely Kiss': 'slp', 'Dark Void': 'slp', Yawn: 'slp' };
+const PROTECTS = new Set(['Protect', 'Detect', 'Spiky Shield', 'Baneful Bunker', "King's Shield", 'Silk Trap', 'Burning Bulwark', 'Obstruct']);
+const CALC_W = { sun: 'Sun', rain: 'Rain', sand: 'Sand', snow: 'Snow' };
+const PRIMAL_W = { 'Desolate Land': 'Harsh Sunshine', 'Primordial Sea': 'Heavy Rain', 'Delta Stream': 'Strong Winds' };
+const STAT_KEYS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
+const natMul = (nature, k) => { const n = NATURES[nature] || []; return n[0] === k && n[1] !== k ? 1.1 : n[1] === k && n[0] !== k ? 0.9 : 1; };
+const stageMul = b => b >= 0 ? (2 + b) / 2 : 2 / (2 - b);
+
+// ---------- the combo library: sets that only work because of an ability, an item or a move pairing ----------
+// Each returns seeds: { force: [[move, reason]], item, why }. A seed only counts if its key moves are learnable.
+function comboSeeds(P, has, pool) {
+	const out = [], ab = P.ab;
+	const best = (list, n = 2) => list.filter(has).slice(0, n);
+	const seed = (moves, reason, item, why) => { const f = moves.filter(has); if (f.length) out.push({ force: f.map(m => [m, reason]), item, why: why || reason }); };
+	const setupMoves = ['Shell Smash', 'Quiver Dance', 'Dragon Dance', 'Victory Dance', 'Tidy Up', 'Shift Gear', 'Coil', 'Bulk Up', 'Swords Dance', 'Nasty Plot', 'Calm Mind', 'Tail Glow', 'Belly Drum', 'Agility', 'Rock Polish', 'Iron Defense', 'Cosmic Power', 'Curse'];
+	const recovery = ['Recover', 'Roost', 'Slack Off', 'Soft-Boiled', 'Milk Drink', 'Shore Up', 'Synthesis', 'Morning Sun', 'Moonlight', 'Strength Sap', 'Jungle Healing'];
+	const physical = P.atk >= P.spa;
+	const sideSetup = physical ? ['Dragon Dance', 'Victory Dance', 'Tidy Up', 'Swords Dance', 'Bulk Up', 'Coil', 'Shift Gear', 'Belly Drum'] : ['Quiver Dance', 'Nasty Plot', 'Tail Glow', 'Calm Mind', 'Torch Song'];
+	// abilities
+	if (ab === 'Contrary') { const d = best(Object.keys(SELF_DROP).filter(n => !/Hammer|Spin Out/.test(n)), 2); if (d.length) seed(d, 'Contrary: its stat drops become boosts, so it gets stronger every hit', null, `Contrary + ${d.join(' / ')}`); }
+	if (ab === 'Magic Guard') { seed([...best(['Mind Blown', 'Steel Beam'], 1), ...best(['Belly Drum'], 1)], 'Magic Guard: no recoil or HP cost', 'Life Orb', 'Magic Guard + Life Orb: free extra power'); out.push({ force: [], item: 'Life Orb', why: 'Magic Guard + Life Orb: free extra power' }); }
+	if (ab === 'Unburden') seed([...best(['Acrobatics'], 1), ...best(sideSetup, 1)], 'Unburden: once its item is used, Speed doubles', has('Belly Drum') ? 'Sitrus Berry' : 'White Herb', 'Unburden combo');
+	if (ab === 'Poison Heal') seed([...best(['Protect', 'Detect'], 1), ...best(['Toxic', 'Leech Seed', 'Swords Dance'], 2)], 'Poison Heal: heals every turn while poisoned', 'Toxic Orb', 'Poison Heal + Toxic Orb');
+	if (['Guts', 'Flare Boost', 'Toxic Boost', 'Quick Feet', 'Marvel Scale'].includes(ab)) seed(['Facade'], `${ab}: status powers it up`, ['Toxic Boost'].includes(ab) ? 'Toxic Orb' : 'Flame Orb', `${ab} + Orb`);
+	if (ab === 'Skill Link' || ab === 'Technician') { const mh = pool.filter(m => m.c !== 'Status' && mm(m.n).mh).sort((a, b) => movePower(b, P) - movePower(a, P)).slice(0, 2).map(m => m.n); if (mh.length) seed(mh, `${ab}: multi-hit moves hit ${ab === 'Skill Link' ? '5 times' : 'harder'}`, ab === 'Technician' ? 'Loaded Dice' : null); }
+	if (ab === 'Simple') seed([...best(sideSetup.concat(['Cosmic Power', 'Iron Defense']), 1), ...best(['Stored Power', 'Power Trip'], 1)], 'Simple: every boost is doubled');
+	if (ab === 'Moody' || ab === 'Speed Boost') seed([...best(['Protect', 'Detect'], 1), ...best(sideSetup, 1)], ab === 'Speed Boost' ? 'Speed Boost: Protect for a free boost, then sweep' : 'Moody: Protect and let it boost', ab === 'Speed Boost' ? 'Life Orb' : 'Leftovers');
+	if (ab === 'Prankster') seed(best(['Will-O-Wisp', 'Thunder Wave', 'Encore', 'Taunt', 'Reflect', 'Light Screen', 'Tailwind', 'Substitute'], 3), 'Prankster: status moves go first');
+	if (ab === 'Serene Grace') seed(best(['Air Slash', 'Iron Head', 'Body Slam', 'Zen Headbutt', 'Headbutt', 'Rock Slide', 'Nuzzle', 'Dark Pulse', 'Icicle Crash'], 2), 'Serene Grace: twice the side-effect chance (flinches, paralysis)');
+	if (ab === 'No Guard') { const l = pool.filter(m => m.c !== 'Status' && m.a && m.a < 90).sort((a, b) => movePower(b, P) - movePower(a, P)).slice(0, 2).map(m => m.n); seed(l, 'No Guard: its inaccurate moves never miss'); }
+	if (ab === 'Compound Eyes') seed([...best(['Sleep Powder', 'Hypnosis', 'Stun Spore'], 1), ...pool.filter(m => m.c !== 'Status' && m.a && m.a < 90).sort((a, b) => movePower(b, P) - movePower(a, P)).slice(0, 1).map(m => m.n)], 'Compound Eyes: inaccurate moves hit far more');
+	if (ab === 'Sheer Force') { const l = pool.filter(m => m.c !== 'Status' && tagged(m, 'e')).sort((a, b) => attackValue(b, P, {}) - attackValue(a, P, {})).slice(0, 2).map(m => m.n); seed(l, 'Sheer Force: no side effects, 30% more power, no Life Orb recoil', 'Life Orb'); }
+	if (ATE[ab] || ab === 'Normalize') { const l = pool.filter(m => m.c !== 'Status' && m.t === 'Normal').sort((a, b) => movePower(b, P) - movePower(a, P)).slice(0, 2).map(m => m.n); seed(l, `${ab}: its Normal moves become strong ${ATE[ab] || 'Normal'} moves`); }
+	const flagAb = { 'Strong Jaw': 'B', 'Iron Fist': 'P', 'Mega Launcher': 'U', Sharpness: 'S' }[ab];
+	if (flagAb) { const l = pool.filter(m => m.c !== 'Status' && (m.f || '').includes(flagAb)).sort((a, b) => movePower(b, P) - movePower(a, P)).slice(0, 2).map(m => m.n); seed(l, `${ab} boosts these`); }
+	if (['Punk Rock', 'Liquid Voice'].includes(ab)) seed(best(['Boomburst', 'Hyper Voice', 'Bug Buzz', 'Overdrive', 'Sparkling Aria', 'Torch Song'], 2), `${ab} boosts sound moves`);
+	if (['Reckless', 'Rock Head'].includes(ab)) seed(best(['Head Smash', 'Brave Bird', 'Flare Blitz', 'Wood Hammer', 'Double-Edge', 'Wave Crash', 'Volt Tackle', 'Head Charge'], 2), `${ab}: recoil moves ${ab === 'Rock Head' ? 'with no recoil' : 'hit harder'}`);
+	if (['Drought', 'Desolate Land', 'Orichalcum Pulse'].includes(ab)) seed(['Solar Beam', 'Solar Blade', 'Weather Ball', 'Growth', 'Morning Sun', 'Synthesis'].filter(has).slice(0, 3), 'Its own sun: Solar Beam with no charge, Growth doubled, Weather Ball is Fire');
+	if (['Drizzle', 'Primordial Sea'].includes(ab)) seed(['Hurricane', 'Thunder', 'Weather Ball'].filter(has).slice(0, 2), 'Its own rain: Hurricane and Thunder never miss');
+	if (ab === 'Snow Warning') seed(['Blizzard', 'Aurora Veil'].filter(has), 'Its own snow: Blizzard never misses, Aurora Veil works');
+	if (ab === 'Electric Surge' || ab === 'Hadron Engine') seed(['Rising Voltage'], 'Its Electric Terrain doubles Rising Voltage');
+	if (ab === 'Psychic Surge') seed(['Expanding Force'], 'Its Psychic Terrain powers up Expanding Force');
+	if (ab === 'Grassy Surge') seed(['Grassy Glide'], 'Its Grassy Terrain gives Grassy Glide priority');
+	if (ab === 'Regenerator' || ab === 'Intimidate') seed(best(['Parting Shot', 'U-turn', 'Flip Turn', 'Volt Switch', 'Teleport', 'Shed Tail'], 1), `${ab}: switch out and come back for more`);
+	if (ab === 'Unaware') seed([...best(recovery, 1), ...best(['Toxic', 'Will-O-Wisp', 'Haze'], 1)], 'Unaware: ignores their boosts, so it walls setup sweepers');
+	if (['Multiscale', 'Shadow Shield', 'Sturdy'].includes(ab)) seed([...best(sideSetup, 1), ...best(recovery, 1)], `${ab}: takes the first hit, so it can set up safely`);
+	if (ab === 'Gale Wings') seed(best(['Brave Bird', 'Roost', 'Swords Dance', 'Dual Wingbeat'], 3), 'Gale Wings: Flying moves first at full HP');
+	if (ab === 'Triage') seed(best(['Drain Punch', 'Draining Kiss', 'Giga Drain', 'Horn Leech', 'Leech Life', 'Drain Punch', 'Strength Sap'], 2), 'Triage: healing moves go first');
+	if (ab === 'Wonder Guard') seed(best(['Protect', 'Will-O-Wisp', 'Toxic', 'Substitute'], 3), 'Wonder Guard: only super effective hits land');
+	if (ab === 'Purifying Salt' || ab === 'Comatose') seed(best(['Salt Cure', 'Recover', 'Iron Defense', 'Body Press', 'Rest'], 3), `${ab}: can't be statused, so it walls`);
+	if (ab === 'Parental Bond') seed(best(['Power-Up Punch', 'Seismic Toss', 'Body Slam'], 1), 'Parental Bond: hits twice');
+	if (ab === 'Libero' || ab === 'Protean') out.push({ force: [], allAttacks: true, why: `${ab}: every attack gets same-type power` });
+	// moves (any ability)
+	if (has('Belly Drum') && physical && ab !== 'Contrary') seed(['Belly Drum', ...pool.filter(m => (mm(m.n).p || 0) > 0 && m.c === 'Physical').slice(0, 1).map(m => m.n)], 'Belly Drum: maximum Attack in one turn', ab === 'Gluttony' || ab === 'Ripen' || ab === 'Unburden' ? 'Sitrus Berry' : 'Sitrus Berry');
+	if (has('Shell Smash') && ab !== 'Contrary') seed(['Shell Smash'], 'Shell Smash: +2 Attack, Sp. Atk and Speed', 'White Herb');
+	if (has('Geomancy')) seed(['Geomancy'], 'Geomancy: +2 Sp. Atk, Sp. Def and Speed', 'Power Herb');
+	if (has('Meteor Beam') || has('Electro Shot')) seed(best(['Meteor Beam', 'Electro Shot'], 1), 'Hits at once with Power Herb, and boosts Sp. Atk', 'Power Herb');
+	if (has('Body Press') && P.st[2] >= 100) seed(['Body Press', ...best(['Iron Defense', 'Cosmic Power'], 1), ...best(recovery, 1)], 'Body Press with its Defense: boosting Defense boosts its damage too');
+	if (has('Stored Power') || has('Power Trip')) seed([...best(['Stored Power', 'Power Trip'], 1), ...best(['Calm Mind', 'Cosmic Power', 'Quiver Dance', 'Nasty Plot', 'Dragon Dance', 'Swords Dance', 'Iron Defense'], 2)], 'Stored Power gets stronger with every boost');
+	if (has('Acrobatics') && physical) out.push({ force: [['Acrobatics', 'Acrobatics: double power with no item']], item: '', why: 'Acrobatics with no item' });
+	return out;
+}
+
+// ---------- 1v1 fights with the real damage calculator ----------
+function searchReady(ctx) { return typeof DraftCalc !== 'undefined' && DraftCalc && DraftCalc.damage && (ctx.oppEntries || []).length > 0; }
+function calcSpec(entry, o) {
+	const ov = entry.mega ? { types: entry.final.t.slice(0, 2), baseStats: Object.fromEntries(STAT_KEYS.map((k, i) => [k, entry.final.st[i]])) }
+		: entry.fusion ? { types: entry.final.t.slice(0, 2) } : undefined;
+	return { species: entry.final.n, opts: { ...o, ...(ov ? { overrides: ov } : {}) } };
+}
+const statAt = (base, ev, iv, nat, lvl = 50, hp = false) => hp ? Math.floor((2 * base + iv + Math.floor(ev / 4)) * lvl / 100) + lvl + 10 : Math.floor((Math.floor((2 * base + iv + Math.floor(ev / 4)) * lvl / 100) + 5) * nat);
+// what we assume about an opponent's Pokémon (their sets are hidden): a full-power attacker, fast ones invest Speed
+function foeModel(e, idx, level) {
+	const st = e.final.st, phys = st[1] >= st[3], fast = st[5] >= 80;
+	const off = Math.max(st[1], st[3]), bulk = Math.sqrt(st[0] * (st[2] + st[4]) / 2);
+	const wall = off < 95 && bulk >= 90; // walls invest in bulk and keep themselves healthy
+	const evs = wall ? { hp: 252, atk: 0, def: 128, spa: 0, spd: 128, spe: 0 } : { hp: fast ? 4 : 252, atk: phys ? 252 : 0, def: 0, spa: phys ? 0 : 252, spd: 0, spe: fast ? 252 : 0 };
+	const nature = wall ? 'Serious' : phys ? (fast ? 'Jolly' : 'Adamant') : (fast ? 'Timid' : 'Modest');
+	const ab = e.ability && e.ability.n;
+	const spe = statAt(st[5], evs.spe, 31, fast ? 1.1 : 1, level);
+	// its likely attacks: the best one of each type it learns, for its better attacking side (and its strongest other-side one)
+	const learn = learnSet(e), byT = {};
+	for (const m of BD.moves) {
+		if (!learn.has(m.n) || m.c === 'Status' || !m.p || m.p < 40 || tagged(m, 'J') || tagged(m, 'G') || tagged(m, 'O') || ['Focus Punch', 'Dream Eater', 'Last Resort', 'Belch', 'Fake Out', 'Synchronoise', 'Steel Roller', 'Future Sight', 'Doom Desire', 'Sky Attack', 'Hyper Beam', 'Giga Impact'].includes(m.n)) continue;
+		const stat = m.c === 'Physical' ? st[1] : st[3];
+		const v = m.p * (m.a ? m.a / 100 : 1) * (e.final.t.includes(m.t) ? 1.5 : 1) * stat * (tagged(m, 'N') ? 0.85 : 1) * (tagged(m, 'r') ? 0.92 : 1);
+		if (!byT[m.t] || byT[m.t].v < v) byT[m.t] = { m, v };
+	}
+	const moves = Object.values(byT).sort((a, b) => b.v - a.v).slice(0, 7).map(x => x.m);
+	const prio = BD.moves.filter(m => learn.has(m.n) && m.c !== 'Status' && (mm(m.n).p || 0) > 0 && m.n !== 'Fake Out' && m.p >= 40).sort((a, b) => b.p * (e.final.t.includes(b.t) ? 1.5 : 1) - a.p * (e.final.t.includes(a.t) ? 1.5 : 1))[0];
+	const heal = ['Recover', 'Roost', 'Slack Off', 'Soft-Boiled', 'Milk Drink', 'Shore Up', 'Synthesis', 'Morning Sun', 'Moonlight', 'Strength Sap', 'Wish'].some(n => learn.has(n));
+	return { idx, e, n: e.final.n, ab, spe, phys, moves, prio, heal, lefties: wall || bulk >= 100, regen: ab === 'Regenerator', spec: o => calcSpec(e, { level, ability: ab, nature, evs, ivs: {}, ...o }), weather: ab && (PRIMAL_W[ab] || CALC_W[WEATHER_AB[ab]]) };
+}
+// a candidate set's numbers for the fights
+function candModel(entry, P, c, level) {
+	const set = c.spread, ab = P.ab, item = c.item || '';
+	const spe = statAt(entry.final.st[5], set.evs.spe || 0, set.ivs.spe ?? 31, natMul(set.nature, 'spe'), level) * (item === 'Choice Scarf' ? 1.5 : 1) * (P.weatherSpeed ? 2 : 1);
+	const orb = item === 'Flame Orb' ? 'brn' : item === 'Toxic Orb' ? 'tox' : null;
+	return { entry, P, c, ab, item, spe, orb, key: `${ab}|${item}|${set.nature}|${STAT_KEYS.map(k => set.evs[k] || 0).join(',')}|${set.ivs.atk ?? 31}`,
+		spec: o => calcSpec(entry, { level, ability: ab, item: item || undefined, nature: set.nature, evs: set.evs, ivs: set.ivs, ...o }) };
+}
+function makeSim(ctx, level) {
+	const cache = new Map();
+	const calc = (key, a, d, move, field) => {
+		if (cache.has(key)) return cache.get(key);
+		const r = DraftCalc.damage(a, d, move, field);
+		const v = r && r.hp ? (r.min + r.max) / 2 / r.hp : r ? 0 : null;
+		cache.set(key, v);
+		return v;
+	};
+	// our expected damage (fraction of their HP) with a move, at our current boosts
+	const ourDmg = (C, F, m, b, status, field, fkey) => calc(`o|${C.key}|${F.idx}|${m.n}|${b.atk},${b.spa},${b.def}|${status || ''}|${fkey}`,
+		C.spec({ boosts: { atk: b.atk, spa: b.spa, def: b.def }, status: status || undefined }), F.spec({}), m.n, field);
+	const foeDmg = (C, F, m, b, fstatus, field, fkey) => calc(`f|${C.key}|${F.idx}|${m.n}|${b.def},${b.spd}|${fstatus || ''}|${fkey}`,
+		F.spec({ status: fstatus || undefined }), C.spec({ boosts: { def: b.def, spd: b.spd } }), m.n, field);
+	// one fight: returns { score, note }
+	function fight(C, F, policy) {
+		const P = C.P, moves = C.c.picked;
+		const ourW = WEATHER_AB[C.ab] ? (PRIMAL_W[C.ab] || CALC_W[WEATHER_AB[C.ab]]) : null;
+		// whose weather is up: the slower setter's (it comes in / acts last); the team's otherwise
+		let weather = ctx.weather ? (PRIMAL_W[ctx.weatherAb] || CALC_W[ctx.weather]) : undefined;
+		if (F.weather && ourW) weather = C.spe <= F.spe ? ourW : F.weather; else if (F.weather) weather = F.weather; else if (ourW) weather = ourW;
+		const terrain = TERRAIN_AB[C.ab] || ctx.terrain || undefined;
+		const field = { gameType: ctx.doubles ? 'Doubles' : 'Singles', weather, terrain };
+		const fkey = `${weather || ''}${terrain || ''}`;
+		const contrary = C.ab === 'Contrary', simple = C.ab === 'Simple' ? 2 : 1;
+		const b = { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
+		let us = 1, them = 1, status = null, fstatus = null, sleep = 0, ftox = 0, tox = 0, whiteHerb = C.item === 'White Herb', usedItem = false;
+		let sashUs = C.item === 'Focus Sash' || C.ab === 'Sturdy', sashThem = F.ab === 'Sturdy', setups = 0, protectedLast = false, note = '', fheals = 0;
+		const boost = (delta, k) => { for (const [s, v] of Object.entries(delta)) { if (!(s in b)) continue; let d = v * simple * (contrary ? -1 : 1); if (d < 0 && whiteHerb) { whiteHerb = false; usedItem = true; continue; } b[s] = Math.max(-6, Math.min(6, b[s] + d)); } };
+		const powerHerb = C.item === 'Power Herb';
+		const attacks = moves.filter(m => m.c !== 'Status');
+		const setupsAvail = moves.filter(m => m.c === 'Status' && (mm(m.n).b || m.n === 'Belly Drum') && !(contrary && Object.values(mm(m.n).b || {}).some(v => v > 0)));
+		const recov = moves.find(m => m.c === 'Status' && tagged(m, 'H') && m.n !== 'Rest' && m.n !== 'Wish');
+		const statusMv = moves.find(m => STATUS_MOVES[m.n]);
+		const protect = moves.find(m => PROTECTS.has(m.n));
+		const immune = (st, m) => {
+			const T = F.e.final.t;
+			if (st === 'brn') return T.includes('Fire') || ['Water Veil', 'Water Bubble', 'Comatose', 'Thermal Exchange', 'Purifying Salt', 'Good as Gold', 'Magic Bounce'].includes(F.ab);
+			if (st === 'par') return T.includes('Electric') || (m.n === 'Thunder Wave' && T.includes('Ground')) || ['Limber', 'Comatose', 'Purifying Salt', 'Good as Gold', 'Magic Bounce'].includes(F.ab);
+			if (st === 'tox' || st === 'psn') return (T.includes('Poison') || T.includes('Steel')) && C.ab !== 'Corrosion' || ['Immunity', 'Comatose', 'Purifying Salt', 'Good as Gold', 'Magic Bounce', 'Poison Heal'].includes(F.ab);
+			if (st === 'slp') return ((mm(m.n).t || '').includes('w') || /Spore|Powder/.test(m.n)) && T.includes('Grass') || ['Insomnia', 'Vital Spirit', 'Sweet Veil', 'Comatose', 'Purifying Salt', 'Good as Gold', 'Magic Bounce'].includes(F.ab);
+			return false;
+		};
+		const acc = m => C.ab === 'No Guard' || F.ab === 'No Guard' ? 1 : !m.a ? 1 : Math.min(1, m.a / 100 * (C.ab === 'Compound Eyes' ? 1.3 : 1) * (C.ab === 'Hustle' && m.c === 'Physical' ? 0.8 : 1) * ((weather === 'Rain' || weather === 'Heavy Rain') && ['Thunder', 'Hurricane'].includes(m.n) ? 100 / m.a : 1) * (weather === 'Snow' && m.n === 'Blizzard' ? 100 / m.a : 1));
+		const charge = m => tagged(m, 'J') && !powerHerb && !((weather === 'Sun' || weather === 'Harsh Sunshine') && ['Solar Beam', 'Solar Blade'].includes(m.n)) && !(m.n === 'Electro Shot' && (weather === 'Rain' || weather === 'Heavy Rain'));
+		const dmgOf = m => { const d = ourDmg(C, F, m, b, status, field, fkey); if (d == null) return 0; return d * acc(m) * (charge(m) ? 0.5 : 1) * (tagged(m, 'G') ? 0.5 : 1); };
+		const foeBest = () => { let best = 0; for (const m of F.moves) { const d = foeDmg(C, F, m, b, fstatus, field, fkey); if (d != null) best = Math.max(best, d * (m.a ? Math.min(1, m.a / 100) : 1)); } return best * (fstatus === 'par' ? 0.75 : 1); };
+		const speedOf = () => C.spe * stageMul(b.spe) * (C.ab === 'Unburden' && usedItem ? 2 : 1) * (status === 'par' && C.ab !== 'Quick Feet' ? 0.5 : 1);
+		const foeSpe = () => F.spe * (fstatus === 'par' ? 0.5 : 1);
+		let first = '';
+		for (let t = 1; t <= 8; t++) {
+			const hit = foeBest();
+			// our choice
+			let act = null, best = null, bestD = 0;
+			for (const m of attacks) { const d = dmgOf(m); const pr = mm(m.n).p || 0; const score = d + (d >= them ? 1 + pr : 0); if (!best || score > bestD) { best = m; bestD = score; } }
+			const killNow = best && dmgOf(best) >= them;
+			const weFirst = m => (mm(m ? m.n : '').p || 0) > 0 || speedOf() > foeSpe();
+			const prioKill = attacks.find(m => (mm(m.n).p || 0) > 0 && dmgOf(m) >= them);
+			if (prioKill && !weFirst(best)) act = prioKill;
+			else if (killNow) act = best;
+			else if (policy === 'protect' && protect && !protectedLast && (C.ab === 'Speed Boost' || C.ab === 'Moody' || C.ab === 'Poison Heal' && status || ftox)) act = protect;
+			else if (policy === 'status' && statusMv && !fstatus && !sleep && !immune(STATUS_MOVES[statusMv.n], statusMv)) act = statusMv;
+			else if (policy === 'setup' && setupsAvail.length && setups < (setupsAvail.some(m => m.n === 'Belly Drum' || m.n === 'Shell Smash') ? 1 : 2) && us - hit * (weFirst(null) ? 1 : 2) > 0.05) act = setupsAvail[0];
+			else if (recov && us <= 0.5 && hit < 0.45) act = recov;
+			else act = best || recov || statusMv || moves[0];
+			if (!act) break;
+			if (t === 1) first = act.n;
+			protectedLast = PROTECTS.has(act.n);
+			const ourTurn = () => {
+				if (act.c !== 'Status') {
+					const d = dmgOf(act);
+					let dealt = Math.min(them, d);
+					if (sashThem && them >= 1 && d >= 1) { dealt = them - 0.01; sashThem = false; }
+					them -= dealt;
+					const rc = RECOIL[act.n];
+					if (rc && !['Rock Head', 'Magic Guard'].includes(C.ab)) us -= dealt * rc;
+					if (HALF_HP_COST.has(act.n) && C.ab !== 'Magic Guard') us -= 0.5;
+					if (C.item === 'Life Orb' && C.ab !== 'Magic Guard' && !(C.ab === 'Sheer Force' && tagged(act, 'e'))) us -= 0.1;
+					if (SELF_DROP[act.n]) boost(SELF_DROP[act.n]);
+					else if (tagged(act, 'N') && !SELF_DROP[act.n]) boost(act.c === 'Physical' ? { atk: -1 } : { spa: -1 });
+					if (SELF_UP[act.n]) boost(SELF_UP[act.n]);
+					if (tagged(act, 'D')) us = Math.min(1, us + dealt * 0.5 * 0.7);
+					if (act.n === 'Acrobatics' && !C.item) { /* full power already in the calc (no item) */ }
+				} else if (PROTECTS.has(act.n)) { /* blocks their hit below */ }
+				else if (act.n === 'Belly Drum') { if (us > 0.5) { us -= 0.5; b.atk = 6; if (C.item === 'Sitrus Berry') { us += 0.25; usedItem = true; } } }
+				else if (mm(act.n).b) { boost(mm(act.n).b); setups++; if (act.n === 'Clangorous Soul') us -= 0.33; }
+				else if (tagged(act, 'H')) us = Math.min(1, us + 0.5);
+				else if (STATUS_MOVES[act.n]) { const st = STATUS_MOVES[act.n]; if (!immune(st, act)) { if (st === 'slp') sleep = 2; else fstatus = st; } }
+			};
+			const theirTurn = () => {
+				if (sleep > 0) { sleep--; return; }
+				if (PROTECTS.has(act.n)) return;
+				if (F.heal && them <= 0.5 && them > 0 && fheals < 3) { const ours = best ? dmgOf(best) : 0; if (ours < 0.5) { them = Math.min(1, them + 0.5); fheals++; return; } }
+				let d = foeBest();
+				if (sashUs && us >= 1 && d >= 1) { d = us - 0.01; sashUs = false; }
+				us -= d;
+				if (C.item === 'Sitrus Berry' && !usedItem && us > 0 && us <= 0.5) { us += 0.25; usedItem = true; }
+			};
+			// their priority move finishes us before we move
+			const fp = F.prio && (mm(act.n).p || 0) <= (mm(F.prio.n).p || 0) ? foeDmg(C, F, F.prio, b, fstatus, field, fkey) : null;
+			if (fp != null && fp >= us && sleep <= 0 && !PROTECTS.has(act.n)) { us -= fp; break; }
+			if (weFirst(act)) { ourTurn(); if (them <= 0) break; theirTurn(); }
+			else { theirTurn(); if (us <= 0) break; ourTurn(); if (them <= 0) break; }
+			if (us <= 0) break;
+			// end of turn
+			if (C.orb && !status) status = C.orb;
+			if (status === 'tox') { tox++; if (C.ab === 'Poison Heal') us = Math.min(1, us + 0.125); else if (C.ab !== 'Magic Guard') us -= tox / 16; }
+			else if (status === 'brn' && C.ab !== 'Magic Guard') us -= 1 / 16;
+			if (C.item === 'Leftovers' || C.item === 'Black Sludge' && P.types.includes('Poison')) us = Math.min(1, us + 1 / 16);
+			if (C.ab === 'Speed Boost') boost({ spe: 1 });
+			if (fstatus === 'tox') { ftox++; if (F.ab !== 'Magic Guard') them -= ftox / 16; } else if ((fstatus === 'brn' || fstatus === 'psn') && F.ab !== 'Magic Guard') them -= 1 / 16;
+			if (F.lefties && them > 0) them = Math.min(1, them + 1 / 16);
+			if (them <= 0 || us <= 0) break;
+		}
+		const win = them <= 0 && us > 0;
+		const score = win ? 1 + 0.5 * Math.max(0, us) : us > 0 && them > 0 ? 0.4 * (1 - them) + 0.2 * us : 0.6 * (1 - Math.max(0, them));
+		return { score, note: win ? `beats ${F.n} 1v1${first && setupsAvail.some(m => m.n === first) ? ` (after ${first})` : ''}` : '' };
+	}
+	function matchup(C, F) {
+		let best = { score: -1, note: '' };
+		for (const pol of ['attack', 'setup', 'status', 'protect']) {
+			if (pol === 'setup' && !C.c.picked.some(m => m.c === 'Status' && (mm(m.n).b || m.n === 'Belly Drum'))) continue;
+			if (pol === 'status' && !C.c.picked.some(m => STATUS_MOVES[m.n])) continue;
+			if (pol === 'protect' && !C.c.picked.some(m => PROTECTS.has(m.n))) continue;
+			const r = fight(C, F, pol);
+			if (r.score > best.score) best = r;
+		}
+		return best;
+	}
+	return { matchup };
+}
+
+// ---------- team value of a set beyond 1v1s ----------
+function utilityOf(c, P, ctx) {
+	const ms = c.picked, has = f => ms.some(f), u = {};
+	if (has(m => m.n === 'Stealth Rock')) u.rocks = 0.14;
+	if (has(m => ['Spikes', 'Toxic Spikes', 'Sticky Web'].includes(m.n))) u.spikes = 0.05;
+	if (!ctx.doubles && has(m => tagged(m, 'C'))) u.removal = 0.07;
+	if (has(m => isPivot(m))) u.pivot = P.ab === 'Regenerator' ? 0.07 : 0.04;
+	if (has(m => m.n === 'Trick Room') && ctx.trickRoom) u.tr = 0.12;
+	if (ctx.doubles && has(m => m.n === 'Fake Out')) u.fakeout = 0.07;
+	if (ctx.doubles && has(m => m.n === 'Tailwind')) u.tailwind = 0.08;
+	if (has(m => tagged(m, 'L')) && P.ab === 'Prankster') u.screens = 0.06;
+	if (has(m => m.n === 'Knock Off')) u.knock = 0.02;
+	if (ctx.doubles && has(m => mm(m.n).sp)) u.spread = 0.04;
+	// the drafted ability is the point: a status ability without its Orb is wasted
+	const orbFor = { Guts: 'Flame Orb', 'Flare Boost': 'Flame Orb', 'Toxic Boost': 'Toxic Orb', 'Poison Heal': 'Toxic Orb', 'Quick Feet': 'Flame Orb', 'Marvel Scale': 'Flame Orb' }[P.ab];
+	if (orbFor && c.item !== orbFor && !(P.ab === 'Guts' && c.item === 'Toxic Orb')) u.penalty = -0.1;
+	if (P.ab === 'Magic Guard' && c.item !== 'Life Orb' && !c.picked.some(m => HALF_HP_COST.has(m.n))) u.penalty = (u.penalty || 0) - 0.03;
+	return u;
+}
+function kitRole(c, P) {
+	const ms = c.picked, has = f => ms.some(f), it = c.item || '';
+	const setup = has(m => m.c === 'Status' && (mm(m.n).b || m.n === 'Belly Drum')) || P.ab === 'Contrary' && has(m => SELF_DROP[m.n]);
+	const parts = [];
+	if (/^Choice Scarf/.test(it)) parts.push('revenge killer (Scarf)');
+	else if (/^Choice (Band|Specs)/.test(it)) parts.push('wallbreaker');
+	else if (setup && ms.filter(m => m.c !== 'Status').length >= 2) parts.push('setup sweeper');
+	else if (has(m => tagged(m, 'H')) && has(m => STATUS_MOVES[m.n] || tagged(m, 'K'))) parts.push('wall');
+	else if (P.ab === 'Prankster' || ms.filter(m => m.c === 'Status').length >= 2) parts.push('support');
+	else parts.push('attacker');
+	if (has(m => tagged(m, 'K'))) parts.push('hazard setter');
+	if (has(m => tagged(m, 'C'))) parts.push('hazard remover');
+	if (has(m => isPivot(m))) parts.push('pivot');
+	return parts.join(', ');
+}
+
+// sets that make sense as a whole: a Choice item's attacks match it, setup moves have attacks they boost
+function coherent(picked, item, P, ctx) {
+	const atks = picked.filter(m => m.c !== 'Status');
+	const sun = ctx && ctx.weather === 'sun' || ['Drought', 'Desolate Land', 'Orichalcum Pulse'].includes(P.ab);
+	// two-turn moves only when something makes them one turn
+	if (picked.some(m => tagged(m, 'J') && !(item === 'Power Herb') && !(sun && ['Solar Beam', 'Solar Blade'].includes(m.n)) && !(m.n === 'Electro Shot' && ctx && ctx.weather === 'rain'))) return false;
+	if (item === 'Power Herb' && !picked.some(m => tagged(m, 'J'))) return false;
+	// boosting a stat and then throwing it away with a self-lowering move of the same stat
+	if (P.ab !== 'Contrary') for (const m of picked) { const b = m.c === 'Status' && mm(m.n).b; if (!b) continue; for (const x of picked) { const d = SELF_DROP[x.n]; if (d && Object.keys(d).some(k => (b[k] || 0) > 0 && d[k] < 0)) return false; } }
+	const phys = atks.filter(m => m.c === 'Physical' && !tagged(m, 'U') && !tagged(m, 'Y') && !tagged(m, 'Z'));
+	const spec = atks.filter(m => m.c === 'Special' && !tagged(m, 'Z'));
+	if (item === 'Choice Band' && (spec.length || atks.some(m => tagged(m, 'U')))) return false;
+	if (item === 'Choice Specs' && phys.length) return false;
+	if (/^Choice|Assault Vest/.test(item) && picked.some(m => m.c === 'Status')) return false;
+	for (const m of picked) {
+		const b = m.c === 'Status' && mm(m.n).b;
+		if (!b || P.ab === 'Contrary') continue;
+		const up = k => (b[k] || 0) > 0;
+		if (up('atk') && !up('spa') && !phys.length && !atks.some(x => tagged(x, 'U') || ['Stored Power', 'Power Trip'].includes(x.n))) return false;
+		if (up('spa') && !up('atk') && !spec.length && !atks.some(x => ['Stored Power', 'Power Trip'].includes(x.n))) return false;
+		if ((up('def') || up('spd')) && !up('atk') && !up('spa') && !up('spe') && !picked.some(x => tagged(x, 'H') || tagged(x, 'U') || ['Stored Power', 'Power Trip'].includes(x.n))) return false;
+	}
+	// one main side unless it's a real mixed attacker
+	const mixedOk = Math.min(P.atk, P.spa) >= 0.85 * Math.max(P.atk, P.spa);
+	if (!mixedOk && phys.length && spec.length && (P.atk >= P.spa ? spec.length : phys.length) > 1) return false;
+	return true;
+}
+// team scoring weights (tuned on simulated battles: tools/rec-eval.js)
+const REC_W = { cap1: 1.3, second: 0.35, cap2: 1.2, mean: 0.25, keep: 12 };
+// ---------- the search ----------
+function recommendTeam(which) {
+	const base = recommendClassic(which);
+	const I = base._in;
+	const opp = typeof S !== 'undefined' && S.players[1 - BUILD.seat];
+	I.ctx.oppEntries = opp ? (opp.team || []).filter(e => e.final && e.final.st && !e.hidden) : [];
+	if (!searchReady(I.ctx)) return base;
+	try { return searchTeam(base, I); } catch (e) { if (typeof console !== 'undefined') console.error('✨ search failed, rules only:', e); return base; }
+}
+function searchTeam(base, I) {
+	const { plans, profiles, ctx, pools, learns, roles, itemOf, keepIdx, which, team } = I;
+	const level = n => (BUILD.sets[n] && BUILD.sets[n].level) || 50;
+	ctx.weatherAb = (profiles.find(P => WEATHER_AB[P.ab]) || {}).ab;
+	const foes = ctx.oppEntries.map((e, k) => foeModel(e, k, 50)).filter(F => F.moves.length);
+	if (!foes.length) return base;
+	const sim = makeSim(ctx, 50);
+	const W = { ...REC_W, ...((typeof globalThis !== 'undefined' && globalThis.__recW) || {}) };
+	const cands = {};
+	const t0 = Date.now();
+	// candidates for each Pokémon we're building
+	for (const i of which) {
+		const P = profiles[i], entry = team[i], pool = pools[i], slotLists = slotListsFor(entry);
+		const hasN = n => learns[i].has(n) && pool.some(m => m.n === n);
+		const list = [], seen = new Set();
+		const push = (plan, item, why, tag) => {
+			if (!plan || !plan.picked || !plan.picked.length) return;
+			if (slotLists && !assignable(plan.picked, slotLists)) return;
+			if (!coherent(plan.picked, item, P, ctx)) return;
+			const key = plan.picked.map(m => m.n).sort().join('/') + '|' + (item || '');
+			if (seen.has(key)) return; seen.add(key);
+			const spread = plan.smogon ? plan.spread : spreadFor(P, plan.picked, ctx, item);
+			list.push({ i, P, picked: plan.picked, attacks: plan.attacks || [], moves: plan.smogon ? plan.moves : toSlots(plan.picked, slotLists), item: item || '', spread, why: [...(why ? [why] : []), ...(plan.why || [])], tag, smogon: plan.smogon, planWhy: plan.why || [] });
+		};
+		// 1) the rules' own set (Smogon's when there is one), with its item
+		push(plans[i], itemOf[i] ? itemOf[i].n : '', null, 'rules');
+		// 2) variants and combos, each with its best items
+		const r = roles[i] || {};
+		const seeds = [{ why: null }, { allAttacks: true, why: null }];
+		const add1 = (names, why) => { const n = names.find(hasN); if (n) seeds.push({ force: [[n, why]], why: null }); };
+		for (const n of ['Swords Dance', 'Dragon Dance', 'Nasty Plot', 'Calm Mind', 'Quiver Dance', 'Bulk Up', 'Shell Smash', 'Shift Gear', 'Coil', 'Victory Dance', 'Tidy Up', 'Tail Glow', 'Agility', 'Iron Defense'].filter(hasN).slice(0, 2)) seeds.push({ force: [[n, `${n}: boosts it, then it sweeps`]], why: null });
+		add1(['Recover', 'Roost', 'Slack Off', 'Soft-Boiled', 'Milk Drink', 'Shore Up', 'Strength Sap', 'Synthesis', 'Morning Sun', 'Moonlight'], 'Recovery: stays healthy');
+		for (const n of ['Will-O-Wisp', 'Thunder Wave', 'Toxic', 'Spore', 'Sleep Powder', 'Glare', 'Hypnosis'].filter(hasN).slice(0, 2)) seeds.push({ force: [[n, `${n}: cripples a foe`]], why: null });
+		const prio = pool.filter(m => (mm(m.n).p || 0) > 0 && m.c !== 'Status' && m.n !== 'Fake Out').sort((a, b) => attackValue(b, P, ctx) - attackValue(a, P, ctx))[0];
+		if (prio) seeds.push({ force: [[prio.n, `${prio.n}: priority to finish off faster foes`]], why: null });
+		const piv = pool.filter(m => isPivot(m)).sort((a, b) => (b.c !== 'Status' ? attackValue(b, P, ctx) : 20) - (a.c !== 'Status' ? attackValue(a, P, ctx) : 20))[0];
+		if (piv) seeds.push({ force: [[piv.n, `${piv.n}: keeps momentum`]], why: null });
+		if (!ctx.doubles) add1(['Stealth Rock', 'Spikes'], 'Hazards: chip every switch-in');
+		for (const sd of comboSeeds(P, hasN, pool)) seeds.push(sd);
+		for (const sd of seeds) {
+			// the team's planned roles (hazards, removal…) only on the plain seeds: the others explore freely
+			const plain = !sd.force || !sd.force.length;
+			const plan = chooseMoves(P, pool, slotLists, ctx, { ...(plain ? r : {}), allAttacks: !!sd.allAttacks, force: sd.force || [] });
+			plan.P = P;
+			if (sd.item !== undefined) { push(plan, sd.item, sd.why, 'combo'); continue; }
+			plan.spread = spreadFor(P, plan.picked, ctx);
+			const items = itemCandidates(P, plan, ctx).slice(0, 3).map(x => x.n);
+			for (const it of items) {
+				// a Choice item or Assault Vest: attacks only
+				if (/^Choice|Assault Vest/.test(it) && plan.picked.some(m => m.c === 'Status')) continue;
+				push(plan, it, sd.why, sd.force && sd.force.length ? 'variant' : 'rules');
+			}
+		}
+		cands[i] = list;
+	}
+	// kept Pokémon (not being rebuilt): their sets as they are
+	for (const i of keepIdx) {
+		const set = BUILD.sets[i], P = profiles[i];
+		const picked = (set.moves || []).map(n => BD.moveByName.get(String(n).toLowerCase())).filter(Boolean);
+		cands[i] = [{ i, P, picked, attacks: [], moves: set.moves, item: set.item || '', spread: { evs: set.evs, ivs: set.ivs, nature: set.nature }, why: [], tag: 'kept' }];
+	}
+	// score every candidate against every foe
+	const members = [...which, ...keepIdx];
+	for (const i of members) {
+		for (const c of cands[i]) {
+			const C = candModel(team[i], profiles[i], c, level(i));
+			c.m = foes.map(F => { if (Date.now() - t0 > 6000) return { score: 0.3, note: '' }; const r = sim.matchup(C, F); return r; });
+			c.mean = c.m.reduce((a, x) => a + x.score, 0) / foes.length;
+			c.util = utilityOf(c, profiles[i], ctx);
+		}
+		cands[i].sort((a, b) => b.mean - a.mean);
+		if (which.includes(i)) cands[i] = cands[i].slice(0, W.keep);
+	}
+	// the team: every foe answered (and ideally twice), plus roles nobody else covers
+	const teamScore = pick => {
+		let s = 0;
+		for (let f = 0; f < foes.length; f++) {
+			const sc = members.map(i => pick[i].m[f].score).sort((a, b) => b - a);
+			s += Math.min(sc[0] || 0, W.cap1) + W.second * Math.min(sc[1] || 0, W.cap2);
+		}
+		s /= foes.length;
+		s += W.mean * members.reduce((a, i) => a + pick[i].mean, 0) / members.length;
+		const u = {};
+		let pen = 0;
+		for (const i of members) for (const [k, v] of Object.entries(pick[i].util)) { if (v < 0) { pen += v; continue; } u[k] = Math.max(u[k] || 0, v) + (u[k] ? v * 0.15 : 0); }
+		s += pen;
+		s += Object.values(u).reduce((a, v) => a + v, 0);
+		for (const i of members) if (!pick[i].item && !pick[i].picked.some(m => m.n === 'Acrobatics') && pick[i].tag !== 'kept') s -= 0.05;
+		// one of each item
+		const items = members.map(i => pick[i].item).filter(Boolean);
+		if (new Set(items).size < items.length) s -= 5;
+		return s;
+	};
+	const pick = {};
+	const takenItems = new Set();
+	for (const i of keepIdx) { pick[i] = cands[i][0]; if (pick[i].item) takenItems.add(pick[i].item); }
+	for (const i of [...which].sort((a, b) => (cands[b][0] ? cands[b][0].mean : 0) - (cands[a][0] ? cands[a][0].mean : 0))) {
+		pick[i] = cands[i].find(c => !c.item || !takenItems.has(c.item)) || cands[i][0];
+		if (pick[i] && pick[i].item) takenItems.add(pick[i].item);
+	}
+	if (which.some(i => !pick[i])) return base;
+	let cur = teamScore(pick);
+	for (let pass = 0; pass < 6; pass++) {
+		let improved = false;
+		for (const i of which) {
+			for (const c of cands[i]) {
+				if (c === pick[i]) continue;
+				const old = pick[i]; pick[i] = c;
+				const sc = teamScore(pick);
+				if (sc > cur + 1e-6) { cur = sc; improved = true; } else pick[i] = old;
+			}
+		}
+		if (!improved) break;
+	}
+	// the result, in the same shape as the rules' (Tera planned for the chosen sets)
+	const chosen = {};
+	for (const i of which) { const c = pick[i]; chosen[i] = { P: profiles[i], picked: c.picked, attacks: c.attacks.length ? c.attacks : c.picked.filter(m => m.c !== 'Status').map(m => ({ m, type: moveType(m, profiles[i]), v: attackValue(m, profiles[i], ctx) })), moves: c.moves, spread: c.spread, why: c.why, smogon: c.smogon }; }
+	const teras = teraTeam(chosen, which, ctx, keepIdx.map(i => BUILD.sets[i].tera).filter(Boolean));
+	const out = { sets: {}, why: {}, searched: true };
+	for (const i of which) {
+		const c = pick[i], old = BUILD.sets[i];
+		const answers = foes.filter((F, f) => c.m[f].score >= 1 && members.every(j => j === i || pick[j].m[f].score <= c.m[f].score)).map(F => F.n);
+		const beats = foes.filter((F, f) => c.m[f].score >= 1).length;
+		const itemWhy = c.item ? (itemCandidates(profiles[i], { ...chosen[i], spread: c.spread }, ctx).find(x => x.n === c.item) || { why: `${c.item}` }).why : null;
+		out.sets[i] = { ...old, item: c.item || '', moves: c.moves, evs: c.spread.evs, ivs: c.spread.ivs, nature: c.spread.nature, tera: teras[i].tera, level: old.level || 50 };
+		out.why[i] = [
+			`Team role: ${kitRole(c, profiles[i])}${answers.length ? ` · the team's answer to ${answers.join(', ')}` : ''}`,
+			`Wins ${beats} of ${foes.length} 1v1s against their team (damage calc)`,
+			c.spread.label, ...c.why.filter((w, k, a) => w && a.indexOf(w) === k), itemWhy, teras[i].why,
+		].filter(Boolean);
+	}
+	return out;
 }

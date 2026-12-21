@@ -82,7 +82,7 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		const items = rec.sets.map(s => s.item).filter(Boolean);
 		const thin = await page.evaluate(() => BUILD.sets.map((s, i) => [BUILD.team[i].final.n, s.moves.filter(Boolean).length, (learnableMoves(BUILD.team[i].final.s) || []).length]).filter(([, n, l]) => n < Math.min(4, l)));
 		ok(thin.length === 0, `recommend: every Pokémon gets 4 moves (or all it can learn)${thin.length ? ': ' + JSON.stringify(thin) + ' ' + JSON.stringify(rec.sets.map(s => s.moves)) : ''}`);
-		ok(new Set(items).size === items.length && items.length === rec.sets.length, `recommend: an item each, no repeats (${items.join(', ')})`);
+		ok(new Set(items).size === items.length && rec.sets.every(s => s.item || s.moves.includes('Acrobatics')), `recommend: an item each (none only for Acrobatics), no repeats (${items.join(', ')})`);
 		ok(rec.sets.every(s => Object.values(s.evs).every(v => v <= 252) && Object.values(s.evs).reduce((a, b) => a + b, 0) <= 510), 'recommend: EVs within 252 / 510');
 		ok(rec.problems.length === 0, `recommend: team passes the builder's checks${rec.problems.length ? ': ' + rec.problems.join(' | ') : ''}`);
 		ok(Object.keys(rec.why).length === rec.sets.length, 'recommend: every Pokémon has reasons');
