@@ -4,7 +4,8 @@
 const { spawn } = require('child_process'), path = require('path');
 const configs = JSON.parse(process.argv[2] || '[{}]'), N = Number(process.argv[3] || 25), BASE = Number(process.argv[4] || 200);
 const runs = [];
-for (const cfg of configs) for (const [mode, seed] of [['standard', BASE + 1], ['random', BASE + 2]]) runs.push({ cfg, mode, seed });
+const MODES = (process.env.MODES || 'standard,random').split(',');
+for (const cfg of configs) MODES.forEach((mode, k) => runs.push({ cfg, mode, seed: BASE + k + 1 }));
 const out = new Map();
 let next = 0, active = 0;
 function start() {

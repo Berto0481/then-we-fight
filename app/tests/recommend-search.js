@@ -29,7 +29,7 @@ const team = [mon('Serperior', 'Contrary'), mon('Clefable', 'Magic Guard'), mon(
 const r = build(team, foes);
 const by = n => r.rows[team.findIndex(e => e.final.n === n)];
 ok(r.searched, 'the search runs when the damage calc and their team are there');
-ok(r.ms < 4000, `fast enough (${r.ms} ms for a team of 6)`);
+ok(r.ms < 9000, `fast enough (${r.ms} ms for a team of 6)`);
 const items = r.rows.map(x => x.set.item).filter(Boolean);
 ok(new Set(items).size === items.length, `one of each item (${items.join(', ')})`);
 ok(r.rows.every((x, i) => x.set.moves.filter(Boolean).every(m => learnable(team[i], m))), 'every move is learnable');

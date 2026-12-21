@@ -489,7 +489,8 @@ function itemCandidates(P, plan, ctx) {
 	if (ab === 'Protosynthesis' || ab === 'Quark Drive') add('Booster Energy', 85, `Booster Energy: turns on ${ab} right away`);
 	if (ab === 'Harvest' || ab === 'Gluttony' || ab === 'Cheek Pouch' || ab === 'Ripen') add('Sitrus Berry', 80, `Sitrus Berry: works with ${ab}`);
 	if (ab === 'Unburden') add(setup ? 'White Herb' : 'Sitrus Berry', 75, 'Consumable item: using it doubles speed with Unburden');
-	if (P.nfe) add('Eviolite', 96, 'Eviolite: not fully evolved, so its defenses get 50%');
+	if (/^Pikachu/.test(P.name || (P.entry && P.entry.final && P.entry.final.n) || '')) add('Light Ball', 99, 'Light Ball: doubles Pikachu\'s Attack and Sp. Atk');
+	else if (P.nfe) add('Eviolite', 96, 'Eviolite: not fully evolved, so its defenses get 50%');
 	if (picked.some(m => m.n === 'Shell Smash')) add('White Herb', 78, 'White Herb: undoes Shell Smash\'s defense drops');
 	if (picked.some(m => m.c !== 'Status' && mm(m.n).mh && mm(m.n).mh[0] !== mm(m.n).mh[1]) && ab !== 'Skill Link') add('Loaded Dice', 76, 'Loaded Dice: multi-hit moves hit 4-5 times');
 	if (picked.some(m => tagged(m, 'L'))) add('Light Clay', 72, 'Light Clay: screens last 8 turns');
@@ -1040,10 +1041,10 @@ function comboSeeds(P, has, pool) {
 // the search's settings (tuned on simulated battles: tools/rec-eval.js)
 const REC_W = {
 	cap1: 1.3, second: 0.35, cap2: 1.2, mean: 0.25, keep: 12, uScale: 1, rulesBonus: 0, // team scoring
-	winHp: 0.5, loseChip: 0.6, drawChip: 0.4, drawHp: 0.2, turns: 8, plainMix: 0, // a fight's score; plainMix: weight of just attacking (no setup/status plan)
+	winHp: 0.5, loseChip: 0.6, drawChip: 0.4, drawHp: 0.2, turns: 16, plainMix: 0, // a fight's score; plainMix: weight of just attacking (no setup/status plan)
 	wallOff: 95, wallBulk: 90, fastSpe: 80, foeHeal: 1, foePrio: 1, foeLefties: 1, roll: 0.5, // what we assume about their Pokémon; roll: 0 min damage … 1 max
 	setupMargin: 0.05, setupMax: 2, combos: 1, itemsPer: 3, predict: 1, learn: 0.1, // learn: weight of REC_LEARN in the team score
-	learnSort: 0, // predict: their sets as ✨ Recommend would build them
+	learnSort: 0, hc: 1, hcStarts: 2, hcPasses: 2, hcMs: 2500, hcPrior: 0.4, swMix: 0.3, teraFights: 1, // predict: their sets as ✨ Recommend would build them
 };
 // learned from ~17,600 simulated battles (tools/rec-learn.js + rec-fit.js): how much each set feature adds to a team's
 // chance to win beyond what the 1v1 fights show (log-odds per set; shrunk toward 0 when uncertain)
@@ -1109,12 +1110,12 @@ function foeModel(e, idx, level, set) {
 	return { idx, e, n: e.final.n, ab, spe, phys, moves, prio: W.foePrio ? prio : null, heal: W.foeHeal && heal, lefties: W.foeLefties && (wall || bulk >= 100), regen: ab === 'Regenerator', spec: o => calcSpec(e, { level, ability: ab, nature, evs, ivs: {}, ...o }), weather: ab && (PRIMAL_W[ab] || CALC_W[WEATHER_AB[ab]]) };
 }
 // a candidate set's numbers for the fights
-function candModel(entry, P, c, level) {
+function candModel(entry, P, c, level, tera) {
 	const set = c.spread, ab = P.ab, item = c.item || '';
 	const spe = statAt(entry.final.st[5], set.evs.spe || 0, set.ivs.spe ?? 31, natMul(set.nature, 'spe'), level) * (item === 'Choice Scarf' ? 1.5 : 1) * (P.weatherSpeed ? 2 : 1);
 	const orb = item === 'Flame Orb' ? 'brn' : item === 'Toxic Orb' ? 'tox' : null;
-	return { entry, P, c, ab, item, spe, orb, key: `${ab}|${item}|${set.nature}|${STAT_KEYS.map(k => set.evs[k] || 0).join(',')}|${set.ivs.atk ?? 31}`,
-		spec: o => calcSpec(entry, { level, ability: ab, item: item || undefined, nature: set.nature, evs: set.evs, ivs: set.ivs, ...o }) };
+	return { entry, P, c, ab, item, spe, orb, tera, key: `${ab}|${item}|${set.nature}|${STAT_KEYS.map(k => set.evs[k] || 0).join(',')}|${set.ivs.atk ?? 31}|${tera || ''}`,
+		spec: o => calcSpec(entry, { level, ability: ab, item: item || undefined, nature: set.nature, evs: set.evs, ivs: set.ivs, ...(tera ? { teraType: tera } : {}), ...o }) };
 }
 function makeSim(ctx, level) {
 	const W = recW();
@@ -1172,6 +1173,12 @@ function makeSim(ctx, level) {
 		const speedOf = () => C.spe * stageMul(b.spe) * (C.ab === 'Unburden' && usedItem ? 2 : 1) * (status === 'par' && C.ab !== 'Quick Feet' ? 0.5 : 1);
 		const foeSpe = () => F.spe * (fstatus === 'par' ? 0.5 : 1);
 		let first = '';
+		if (init && init.preHit) { // it switched in on their attack: takes that hit first
+			let d = foeBest();
+			if (sashUs && us >= 1 && d >= 1) { d = us - 0.01; sashUs = false; }
+			us -= d;
+			if (us <= 0) return { score: 0, us: 0, them, b: { ...b }, status, usedItem, note: '' };
+		}
 		for (let t = 1; t <= W.turns; t++) {
 			const hit = foeBest();
 			// our choice
@@ -1185,7 +1192,8 @@ function makeSim(ctx, level) {
 			else if (policy === 'protect' && protect && !protectedLast && (C.ab === 'Speed Boost' || C.ab === 'Moody' || C.ab === 'Poison Heal' && status || ftox)) act = protect;
 			else if (policy === 'status' && statusMv && !fstatus && !sleep && !immune(STATUS_MOVES[statusMv.n], statusMv)) act = statusMv;
 			else if (policy === 'setup' && setupsAvail.length && setups < (setupsAvail.some(m => m.n === 'Belly Drum' || m.n === 'Shell Smash') ? 1 : W.setupMax) && us - hit * (weFirst(null) ? 1 : 2) > W.setupMargin) act = setupsAvail[0];
-			else if (recov && us <= 0.5 && hit < 0.45) act = recov;
+			// heal before it's in range of the next hit (a faster foe hits first, so two hits)
+			else if (recov && hit < 0.48 && us < 1 && us <= (weFirst(recov) ? hit + 0.04 : 2 * hit + 0.02) + (W.healPad || 0)) act = recov;
 			else act = best || recov || statusMv || moves[0];
 			if (!act) break;
 			if (t === 1) first = act.n;
@@ -1278,7 +1286,12 @@ function makeSim(ctx, level) {
 		const ourKO = foes.filter((F, k) => fh[k] <= 0).length, theirKO = st.filter(x => x.us <= 0).length;
 		return (ourKO - theirKO) / foes.length + 0.1 * (st.reduce((a, x) => a + x.us, 0) / ours.length - fh.reduce((a, x) => a + x, 0) / foes.length);
 	}
-	return { matchup, chain };
+	function switchIn(C, F) {
+		let best = 0;
+		for (const pol of policies(C)) { const r = fight(C, F, pol, { us: 1, them: 1, preHit: true }); if (r.score > best) best = r.score; }
+		return best;
+	}
+	return { matchup, chain, switchIn };
 }
 
 // ---------- team value of a set beyond 1v1s ----------
@@ -1353,6 +1366,22 @@ function predictOpp(entries) {
 		return entries.map((e, i) => r.sets[i]);
 	} catch (e) { return null; } finally { BUILD = saveB; }
 }
+// spread options to try: the rules' own, plus the classic shapes
+function spreadOptions(P, picked, ctx, item) {
+	const base = spreadFor(P, picked, ctx, item);
+	const ph = picked.filter(m => m.c === 'Physical' && !tagged(m, 'U')).length, sp = picked.filter(m => m.c === 'Special').length;
+	const phys = ph > sp || ph === sp && P.atk >= P.spa, a = phys ? 'atk' : 'spa', A = phys ? 'Atk' : 'SpA';
+	const ivs = { ...base.ivs };
+	const mk = (evs, nature, label) => ({ evs: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0, ...evs }, ivs, nature, label });
+	return [base,
+		mk({ [a]: 252, spe: 252, hp: 4 }, phys ? 'Jolly' : 'Timid', `Fast attacker: ${A} 252, Spe 252 (${phys ? 'Jolly' : 'Timid'})`),
+		mk({ [a]: 252, spe: 252, hp: 4 }, phys ? 'Adamant' : 'Modest', `All-out attacker: ${A} 252 (${phys ? 'Adamant' : 'Modest'}), Spe 252`),
+		mk({ [a]: 252, hp: 252, spd: 4 }, phys ? 'Adamant' : 'Modest', `Bulky attacker: HP 252, ${A} 252 (${phys ? 'Adamant' : 'Modest'})`),
+		mk({ hp: 252, def: 252, spd: 4 }, phys ? 'Impish' : 'Bold', `Physically bulky: HP 252, Def 252 (${phys ? 'Impish' : 'Bold'})`),
+		mk({ hp: 252, spd: 252, def: 4 }, phys ? 'Careful' : 'Calm', `Specially bulky: HP 252, SpD 252 (${phys ? 'Careful' : 'Calm'})`),
+	];
+}
+const HC_ITEMS = ['Life Orb', 'Leftovers', 'Choice Scarf', 'Choice Band', 'Choice Specs', 'Focus Sash', 'Assault Vest', 'Expert Belt', 'Sitrus Berry', 'Heavy-Duty Boots', 'Rocky Helmet', 'Weakness Policy', 'Lum Berry', 'Black Sludge', 'Flame Orb', 'Toxic Orb', 'Eviolite', 'Loaded Dice', 'White Herb', 'Power Herb', 'Throat Spray'];
 // ---------- the search ----------
 function recommendTeam(which) {
 	const base = recommendClassic(which);
@@ -1437,12 +1466,69 @@ function searchTeam(base, I) {
 		cands[i].sort((a, b) => b.mean + W.learnSort * b.prior - a.mean - W.learnSort * a.prior);
 		if (which.includes(i)) cands[i] = cands[i].slice(0, W.keep);
 	}
+	// tuning: from the best few sets, swap one move, the item or the spread at a time and keep what wins more fights
+	const evalC = (i, c) => {
+		const C = candModel(team[i], profiles[i], c, level(i));
+		c.m = foes.map(F => sim.matchup(C, F));
+		c.mean = c.m.reduce((a, x) => a + x.score, 0) / foes.length;
+		c.prior = setPrior(c); c.util = utilityOf(c, profiles[i], ctx);
+		return c.mean + W.hcPrior * c.prior;
+	};
+	if (W.hc) {
+		const tEnd = Date.now() + W.hcMs, per = W.hcMs / Math.max(1, which.length);
+		for (const i of which) {
+			const P = profiles[i], entry = team[i], pool = pools[i], slotLists = slotListsFor(entry), tStop = Math.min(tEnd, Date.now() + per);
+			// the moves worth trying: its strongest attacks (two per type) and the useful status moves it learns
+			const byType = {};
+			for (const m of pool) if (m.c !== 'Status') { const v = attackValue(m, P, ctx); (byType[m.t] = byType[m.t] || []).push({ m, v }); }
+			const atkPool = Object.values(byType).flatMap(l => l.sort((a, b) => b.v - a.v).slice(0, 2)).sort((a, b) => b.v - a.v).slice(0, 12).map(x => x.m);
+			const stNames = ['Swords Dance', 'Dragon Dance', 'Nasty Plot', 'Calm Mind', 'Quiver Dance', 'Bulk Up', 'Shell Smash', 'Coil', 'Victory Dance', 'Tidy Up', 'Belly Drum', 'Agility', 'Iron Defense',
+				'Recover', 'Roost', 'Slack Off', 'Soft-Boiled', 'Milk Drink', 'Shore Up', 'Strength Sap', 'Synthesis', 'Morning Sun', 'Moonlight', 'Will-O-Wisp', 'Thunder Wave', 'Toxic', 'Spore', 'Sleep Powder', 'Glare', 'Protect', 'Stealth Rock', 'Substitute'];
+			const stPool = pool.filter(m => m.c === 'Status' && stNames.includes(m.n));
+			const movePool = [...new Set([...atkPool, ...stPool])];
+			const itemPool = [...new Set([...itemCandidates(P, { P, picked: cands[i][0].picked, attacks: cands[i][0].attacks || [], spread: cands[i][0].spread }, ctx).slice(0, 6).map(x => x.n), ...HC_ITEMS])].filter(n => BD.itemByName.get(n.toLowerCase()));
+			const starts = cands[i].slice(0, W.hcStarts);
+			for (const start of starts) {
+				if (Date.now() > tStop) break;
+				let cur = start, curV = cur.mean + W.hcPrior * cur.prior;
+				const tryC = c => { if (Date.now() > tStop) return false; const v = evalC(i, c); if (v > curV + 1e-4) { cur = c; curV = v; return true; } return false; };
+				for (let pass = 0; pass < W.hcPasses; pass++) {
+					let improved = false;
+					for (let k = 0; k < cur.picked.length; k++) for (const mv of movePool) {
+						if (cur.picked.includes(mv)) continue;
+						const picked = cur.picked.slice(); picked[k] = mv;
+						if (slotLists && !assignable(picked, slotLists)) continue;
+						if (!coherent(picked, cur.item, P, ctx)) continue;
+						if (tryC({ ...cur, picked, moves: toSlots(picked, slotLists), attacks: [], tag: 'tuned', smogon: false })) improved = true;
+					}
+					for (const it of itemPool) {
+						if (it === cur.item || !coherent(cur.picked, it, P, ctx)) continue;
+						if (tryC({ ...cur, item: it, tag: 'tuned', smogon: false })) improved = true;
+					}
+					for (const sp of spreadOptions(P, cur.picked, ctx, cur.item)) {
+						if (sp.nature === cur.spread.nature && STAT_KEYS.every(k => (sp.evs[k] || 0) === (cur.spread.evs[k] || 0))) continue;
+						if (tryC({ ...cur, spread: sp, tag: 'tuned', smogon: false })) improved = true;
+					}
+					if (!improved || Date.now() > tStop) break;
+				}
+				if (cur !== start) {
+					const removed = start.picked.filter(m => !cur.picked.includes(m)).map(m => m.n);
+					cur.why = ['Tuned: move, item and spread swaps tested in fights against their team', ...cur.why.filter(w => w && !removed.some(n => w.includes(n)))];
+					cands[i].push(cur);
+				}
+			}
+			cands[i].sort((a, b) => b.mean + W.learnSort * b.prior - a.mean - W.learnSort * a.prior);
+			cands[i] = cands[i].filter((c, k, a) => a.findIndex(x => x.item === c.item && x.picked.map(m => m.n).sort().join() === c.picked.map(m => m.n).sort().join() && x.spread.nature === c.spread.nature) === k).slice(0, W.keep);
+		}
+	}
+	// switching in: how it does after taking their hit on the way in
+	if (W.swMix) for (const i of members) for (const c of cands[i]) { const C = candModel(team[i], profiles[i], c, level(i)); c.sw = foes.map(F => sim.switchIn(C, F)); }
 	if (typeof globalThis !== 'undefined' && globalThis.__recExport) globalThis.__recExport({ cands, foes, members, which });
 	// the team: every foe answered (and ideally twice), plus roles nobody else covers
 	const teamScore = pick => {
 		let s = 0;
 		for (let f = 0; f < foes.length; f++) {
-			const sc = members.map(i => pick[i].m[f].score).sort((a, b) => b - a);
+			const sc = members.map(i => W.swMix && pick[i].sw ? Math.max(pick[i].m[f].score * (1 - W.swMix) + pick[i].sw[f] * W.swMix, 0) : pick[i].m[f].score).sort((a, b) => b - a);
 			s += Math.min(sc[0] || 0, W.cap1) + W.second * Math.min(sc[1] || 0, W.cap2);
 		}
 		s /= foes.length;
@@ -1484,6 +1570,20 @@ function searchTeam(base, I) {
 	const chosen = {};
 	for (const i of which) { const c = pick[i]; chosen[i] = { P: profiles[i], picked: c.picked, attacks: c.attacks.length ? c.attacks : c.picked.filter(m => m.c !== 'Status').map(m => ({ m, type: moveType(m, profiles[i]), v: attackValue(m, profiles[i], ctx) })), moves: c.moves, spread: c.spread, why: c.why, smogon: c.smogon }; }
 	const teras = teraTeam(chosen, which, ctx, keepIdx.map(i => BUILD.sets[i].tera).filter(Boolean));
+	if (W.teraFights && !ctx.noTera) for (const i of which) {
+		// Tera, chosen in the fights: the type that turns the most fights around (it only Terastallizes when that helps)
+		const c = pick[i], base = c.m.map(x => x.score);
+		const tryTypes = [...new Set([teras[i].tera, ...profiles[i].types, ...c.picked.filter(m => m.c !== 'Status').map(m => moveType(m, profiles[i])), 'Fairy', 'Steel', 'Ghost', 'Water', 'Flying', 'Normal', 'Fire', 'Dragon', 'Ground', 'Dark', 'Grass', 'Electric', 'Poison', 'Fighting', 'Ice', 'Bug', 'Rock', 'Psychic'])].filter(Boolean);
+		let bestT = teras[i].tera, bestV = -1, bestFlips = [];
+		for (const t of tryTypes) {
+			const C = candModel(team[i], profiles[i], c, level(i), t);
+			const sc = foes.map((F, f) => Math.max(base[f], sim.matchup(C, F).score));
+			const v = sc.reduce((a, x) => a + x, 0) + (t === teras[i].tera ? 0.02 : 0);
+			if (v > bestV) { bestV = v; bestT = t; bestFlips = foes.filter((F, f) => base[f] < 1 && sc[f] >= 1).map(F => F.n); }
+		}
+		if (bestT !== teras[i].tera) teras[i] = { tera: bestT, why: `Tera ${bestT}: ${bestFlips.length ? `turns ${bestFlips.join(', ')} into a win` : 'helps most in the fights against their team'}` };
+		else if (bestFlips.length) teras[i] = { ...teras[i], why: `${teras[i].why || `Tera ${bestT}`}${bestFlips.length ? ` (turns ${bestFlips.join(', ')} into a win)` : ''}` };
+	}
 	const out = { sets: {}, why: {}, searched: true };
 	for (const i of which) {
 		const c = pick[i], old = BUILD.sets[i];

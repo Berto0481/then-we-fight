@@ -29,10 +29,33 @@ const ctx = makeCtx(PUB + 'recommend.js', process.env.RECW ? JSON.parse(process.
 const baseCtx = process.env.BASE ? makeCtx(process.env.BASE, process.env.BASEW ? JSON.parse(process.env.BASEW) : null) : null;
 
 // ---- drafts
-const POOL = data.pokemon.filter(p => !p.m && !p.x && !(p.v || []).length && !(p.e || []).length && !/[LMUP]/.test(p.tag || '') && !/-(Totem|Gmax)/.test(p.n) && data.learnsets.by[p.s] !== undefined);
+// fully evolved only, plus the few not-fully-evolved Pokémon people really use (Eviolite, Light Ball)
+const NICHE = ['Chansey', 'Porygon2', 'Dusclops', 'Pikachu', 'Scyther', 'Gligar', 'Doublade', 'Rhydon', 'Piloswine', 'Magneton', 'Sneasel'];
+const POOL = data.pokemon.filter(p => (NICHE.includes(p.n) || !p.m && !p.x && !(p.v || []).length && !(p.e || []).length && !/[LMUP]/.test(p.tag || '') && !/-(Totem|Gmax)/.test(p.n)) && data.learnsets.by[p.s] !== undefined);
 const ABIL = data.abilities.map(a => a.n).filter(n => !['Wonder Guard', 'Imposter', 'Truant', 'Slow Start', 'Defeatist', 'Comatose', 'Shadow Tag', 'Arena Trap', 'Moody', 'Huge Power', 'Pure Power', 'Power Construct', 'Shields Down', 'Zen Mode', 'Schooling', 'Disguise', 'Battle Bond', 'Stance Change', 'Multitype', 'RKS System', 'Gulp Missile', 'Ice Face', 'Hunger Switch', 'Zero to Hero', 'Commander', 'Tera Shift', 'Poison Puppeteer', 'As One (Glastrier)', 'As One (Spectrier)', 'Neutralizing Gas', 'Emergency Exit', 'Wimp Out', 'Illusion', 'Forecast', 'Flower Gift', 'Receiver', 'Power of Alchemy', 'Trace'].includes(n));
 const entry = (p, ab) => ({ mon: p, final: p, ability: { n: ab, d: '' } });
+const STONES = JSON.parse(fs.readFileSync(PUB + 'data/stones.json', 'utf8'));
+const brief = m => ({ n: m.n, s: m.s, t: m.t, st: m.st });
 function draft() {
+	if (MODE === 'fusion') { // like Fusion Draft: body (stats), type, ability from three different Pokémon
+		const mons = pickN(POOL, 36), out = [];
+		for (let k = 0; k < 12; k++) {
+			const [B, T, A] = mons.slice(k * 3, k * 3 + 3), ab = A.a[Math.floor(rnd() * A.a.length)];
+			out.push({ mon: brief(B), final: { ...brief(B), t: T.t.slice() }, ability: { n: ab, d: '' }, fusion: { body: B.n, type: T.n, ab: A.n, donors: [brief(B), brief(T), brief(A)] } });
+		}
+		return [out.slice(0, 6), out.slice(6)];
+	}
+	if (MODE === 'megastone') { // like Mega Stone Draft: a Pokémon + a unique stone, a type from each, the Mega's stat gains
+		const mons = pickN(POOL, 12), stones = pickN(STONES, 12), out = [];
+		mons.forEach((m, k) => {
+			const s = stones[k], t1 = m.t[Math.floor(rnd() * m.t.length)], t2 = s.t[Math.floor(rnd() * s.t.length)];
+			const abs = [...new Set([...m.a, ...s.a])], ab = abs[Math.floor(rnd() * abs.length)];
+			const st = m.st.map((v, i) => Math.max(1, Math.min(255, v + s.d[i])));
+			out.push({ mon: brief(m), final: { n: m.n, s: m.s, t: t1 === t2 ? [t1] : [t1, t2], st }, ability: { n: ab, d: '' },
+				mega: { stone: s.n, mega: s.mega, from: s.b, d: s.d, types: [t1, t2], donors: [brief(m), { n: s.b, s: s.bs, t: s.bt }] } });
+		});
+		return [out.slice(0, 6), out.slice(6)];
+	}
 	const mons = pickN(POOL, 12);
 	const ab = p => MODE === 'random' ? ABIL[Math.floor(rnd() * ABIL.length)] : p.a[Math.floor(rnd() * p.a.length)];
 	return [mons.slice(0, 6).map(p => entry(p, ab(p))), mons.slice(6).map(p => entry(p, ab(p)))];
@@ -43,7 +66,8 @@ function build(team, opp, fn, c = ctx) {
 		S = { settings: { format: 'singles' }, players: [{ team: __t }, { team: __o }] };
 		BUILD = { seat: 0, team: __t, sets: __t.map(e => ({ item: '', moves: ['', '', '', ''], nature: 'Serious', level: 50, tera: e.final.t[0], evs: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 }, ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 } })) };
 		const r = ${fn}();
-		return __t.map((e, i) => ({ name: '', species: e.final.n, item: r.sets[i].item || '', ability: e.ability.n, moves: r.sets[i].moves.filter(Boolean), nature: r.sets[i].nature, evs: r.sets[i].evs, ivs: r.sets[i].ivs, level: 50, gender: '' }));
+		return __t.map((e, i) => ({ name: e.mega ? e.mega.stone : '', species: e.final.n, item: r.sets[i].item || '', ability: e.ability.n, moves: r.sets[i].moves.filter(Boolean), nature: r.sets[i].nature, evs: r.sets[i].evs, ivs: r.sets[i].ivs, level: 50, gender: '', teraType: r.sets[i].tera || e.final.t[0],
+			...(e.fusion || e.mega ? { fusionTypes: e.final.t.slice() } : {}), ...(e.mega ? { megaStats: e.final.st.slice(), megaStone: e.mega.stone } : {}) }));
 	})()`, c);
 }
 
@@ -59,7 +83,7 @@ const HAZ = { stealthrock: 'stealthrock', spikes: 'spikes', toxicspikes: 'toxics
 function spec(p) {
 	const set = p.set, ov = set.fusionTypes || set.megaStats ? { types: (set.fusionTypes || p.getTypes()).slice(0, 2), ...(set.megaStats ? { baseStats: Object.fromEntries(['hp', 'atk', 'def', 'spa', 'spd', 'spe'].map((k, i) => [k, set.megaStats[i]])) } : {}) } : undefined;
 	return { species: p.species.name, opts: { level: p.level, ability: p.ability ? ctx.DraftBattleEngine.Dex.abilities.get(p.ability).name : undefined, item: p.item ? ctx.DraftBattleEngine.Dex.items.get(p.item).name : undefined,
-		nature: set.nature, evs: set.evs, ivs: set.ivs, boosts: { ...p.boosts }, status: p.status || undefined, curHP: p.hp, ...(ov ? { overrides: ov } : {}) } };
+		nature: set.nature, evs: set.evs, ivs: set.ivs, boosts: { ...p.boosts }, status: p.status || undefined, curHP: p.hp, teraType: p.terastallized || (p.__teraTry ? set.teraType : undefined), ...(ov ? { overrides: ov } : {}) } };
 }
 function dmg(a, d, moveName, field) {
 	const r = ctx.DraftCalc.damage(spec(a), spec(d), moveName, field);
@@ -89,7 +113,7 @@ function chooseMove(battle, side) {
 	if (AI === 'easy') { // Easy: rough power × type, lots of noise, status moves rarely, never switches by choice
 		for (const o of opts) { const m = MV.get(o.id); if (!m) continue; const eff = m.c === 'Status' ? 0 : dmg(me, foe, m.n, field) > 0 ? 1 : 0;
 			const v = m.c === 'Status' ? 0.3 * 40 * rnd() + rnd() * 20 : (m.p || 40) * eff * 0.5 + rnd() * 30; if (v > bestV) { bestV = v; best = o; } }
-		return `move ${best ? best.k : 1}`;
+		return `move ${best ? best.k : 1}${req.active[0].canTerastallize && rnd() < 0.15 ? ' terastallize' : ''}`;
 	}
 	for (const o of opts) {
 		const m = MV.get(o.id); if (!m) continue;
@@ -100,7 +124,7 @@ function chooseMove(battle, side) {
 		} else if (SETUP.has(o.id)) {
 			const total = Object.values(me.boosts).reduce((a, b) => a + Math.max(0, b), 0);
 			v = myHp > 0.6 && incoming < 0.4 && total < 4 ? 0.9 - total * 0.15 : 0;
-		} else if (HEAL.has(o.id)) v = myHp < 0.5 && incoming < 0.45 ? 0.85 : 0;
+		} else if (HEAL.has(o.id)) v = myHp < 1 && incoming < 0.48 && myHp <= (faster ? incoming + 0.04 : 2 * incoming + 0.02) ? 0.85 : 0; // heal before the next hit can KO
 		else if (STATUS[o.id]) v = !foe.status && incoming < 0.5 ? (o.id === 'thunderwave' && faster ? 0.1 : 0.6) : 0;
 		else if (HAZ[o.id]) v = !battle[side === 'p1' ? 'p2' : 'p1'].sideConditions[HAZ[o.id]] && incoming < 0.5 ? 0.55 : 0;
 		else if (['protect', 'detect'].includes(o.id)) v = me.ability === 'speedboost' && !me.volatiles.protect && me.activeTurns === 0 ? 0.95 : 0.02;
@@ -113,7 +137,16 @@ function chooseMove(battle, side) {
 		const sw = switchTo(battle, side, foe, field, req);
 		if (sw) return sw;
 	}
-	return `move ${best ? best.k : 1}`;
+	// Tera: when it turns a hit into a KO, or saves it from a KO (Hard always, Normal half the time)
+	let tera = '';
+	if (req.active[0].canTerastallize && best && (AI === 'hard' || rnd() < 0.5)) {
+		const m = MV.get(best.id), before = m && m.c !== 'Status' ? dmg(me, foe, m.n, field) : 0, inBefore = incoming;
+		me.__teraTry = true;
+		const after = m && m.c !== 'Status' ? dmg(me, foe, m.n, field) : 0, inAfter = bestHit(foe, me, field);
+		me.__teraTry = false;
+		if ((after >= foeHp && before < foeHp) || (inBefore >= myHp && inAfter < myHp) || (after > before * 1.3 && inAfter <= inBefore)) tera = ' terastallize';
+	}
+	return `move ${best ? best.k : 1}${tera}`;
 }
 function switchTo(battle, side, foe, field, req) {
 	let best = null, bestV = -Infinity;
@@ -143,7 +176,8 @@ function play(teamA, teamB, s) {
 			if (bt.choose(side, c)) bt.choose(side, 'default');
 		}
 	}
-	return B.winner === 'A' ? 'A' : B.winner === 'B' ? 'B' : null;
+	if (process.env.TERACOUNT) global.__tera = (global.__tera || 0) + B.log.filter(l => l.startsWith("|-terastallize|")).length;
+	return B.winner === "A" ? "A" : B.winner === "B" ? "B" : null;
 }
 
 if (process.env.LIBONLY) { module.exports = { ctx, vm, draft, build, play, setAI: l => { AI = l; }, rnd }; return; }
@@ -235,5 +269,6 @@ for (let d = 0; d < N; d++) {
 	if (!process.env.QUIET) process.stdout.write(`\rdraft ${d + 1}/${N}: ` + LEVELS.map(l => `${l} ${res[l].w}-${res[l].l}`).join(', ') + '   ');
 }
 const tot = LEVELS.reduce((a, l) => ({ w: a.w + res[l].w, l: a.l + res[l].l }), { w: 0, l: 0 });
+if (process.env.TERACOUNT) console.log("tera uses:", global.__tera);
 if (process.env.JSON) console.log(JSON.stringify({ mode: MODE, seed: process.argv[4], res, tot, ms: Math.round(msNew / (2 * N)) }));
 else console.log(`\n${MODE}: ` + LEVELS.map(l => `${l} ${Math.round(res[l].w / Math.max(1, res[l].w + res[l].l) * 100)}% (${res[l].w}/${res[l].w + res[l].l})`).join(', ') + ` | all ${Math.round(tot.w / Math.max(1, tot.w + tot.l) * 100)}% of ${tot.w + tot.l}. Search ${Math.round(msNew / (2 * N))} ms/team`);
