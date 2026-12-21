@@ -1,6 +1,6 @@
 // Builds public/data/stones.json for Mega Stone Draft from pokemon.json and items.json:
 //   node tools/build-stones.js
-// One entry per Mega Stone / Primal orb (and Dragon Ascent for Mega Rayquaza, which has no stone):
+// One entry per Mega Stone / Primal orb (Mega Rayquaza has no stone, so it isn't in):
 //   n stone, mega the form it gives, s its sprite, t its types, a its ability, b the Pokémon that holds it
 //   (bs sprite, ba abilities, bt types), d what the Mega adds to each base stat [hp,atk,def,spa,spd,spe]
 // Where one item covers several forms (Meowsticite, Tatsugirinite, Magearnite), the first form is used.
@@ -31,13 +31,12 @@ for (const it of items) {
 		}
 	} else continue;
 	if (!mega) { console.warn('no Mega for', it.n); continue; }
-	out.push({ stone: it.n, mega });
+	out.push({ stone: it.n, mega, i: it.i });
 }
-out.push({ stone: 'Dragon Ascent', mega: 'Rayquaza-Mega' }); // Mega Rayquaza needs the move, not a stone
-const stones = out.map(({ stone, mega }) => {
+const stones = out.map(({ stone, mega, i }) => {
 	const m = byName.get(mega), b = byName.get(FROM[mega] || mega.replace(/-(Mega(-[XYZ])?|Primal)$/, '')) || byName.get(m.b);
 	const from = STATS[FROM[mega]] || b.st;
-	return { n: stone, mega: m.n, s: m.s, t: m.t, a: m.a, st: m.st, b: b.n, bs: b.s, bt: b.t, ba: b.a, d: m.st.map((v, i) => v - from[i]) };
+	return { n: stone, i, mega: m.n, s: m.s, t: m.t, a: m.a, st: m.st, b: b.n, bs: b.s, bt: b.t, ba: b.a, d: m.st.map((v, i) => v - from[i]) };
 });
 const used = new Set(stones.map(s => s.mega));
 const left = megas.filter(m => !used.has(m.n)).map(m => m.n);

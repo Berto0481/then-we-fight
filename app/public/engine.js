@@ -220,6 +220,7 @@
 			if (s.mode === 'legendary') return !p.m && !p.x && /[LM]/.test(p.tag) && !(p.v || p.e || []).length; // final forms only
 			if (s.mode === 'mega') return !!p.m;
 			if (s.mode === 'fusion' && (p.v || p.e || []).length) return false; // fully evolved only, then the usual filters
+			if (s.mode === 'megastone' && ((p.v || p.e || []).length || p.m || p.x)) return false; // fully evolved, no Mega or Gigantamax forms: the stone does that
 			if (p.m) return s.megas; // Megas & Primals: only the Mega toggle matters
 			if (p.x) return s.gmax; // Gigantamax & Eternamax: only the Gigantamax toggle matters
 			return (s.legendary || !p.tag.includes('L')) && (s.mythical || !p.tag.includes('M')) &&

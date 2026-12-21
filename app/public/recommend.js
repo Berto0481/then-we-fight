@@ -326,6 +326,13 @@ function chooseMoves(P, pool, slotLists, ctx, opts) {
 		if (picked.length >= 4 - minAttacks) break;
 		if (add(m)) why.push(reason);
 	}
+	// slot-bound sets (Fusion / Mega Stone Draft): fill the attack-only slots first, so they're never left empty
+	if (slotLists && slotLists[0] && slotLists[1]) for (const k of [0, 1]) {
+		if (picked.some(m => slotLists[k].has(m.n))) continue;
+		const best = [...atkCands, ...cands].filter(a => slotLists[k].has(a.m.n) && (mm(a.m.n).p || 0) <= 0 && can(a.m)).sort((x, y) => y.v - x.v)[0]
+			|| cands.filter(a => slotLists[k].has(a.m.n) && can(a.m)).sort((x, y) => y.v - x.v)[0];
+		if (best) { attacks.push(best); add(best.m); }
+	}
 	// 2) attacks: its best same-type attack of each of its types first (if it's a decent one)…
 	const top = Math.max(0, ...atkCands.map(a => a.v));
 	for (const t of P.types) {

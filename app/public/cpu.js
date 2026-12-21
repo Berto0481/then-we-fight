@@ -650,7 +650,7 @@ CPU.teamFor = picks => {
 	return picks.map(i => {
 		const e = team[i], set = CPU.sets[i];
 		return {
-			name: '', species: e.final.n, item: set.item || '', ability: e.ability.n,
+			name: e.mega ? e.mega.stone : '', species: e.final.n, item: set.item || '', ability: e.ability.n, // Mega Stone Draft: nicknamed after its stone
 			moves: set.moves.map(m => m.trim()).filter(Boolean), nature: set.nature || 'Serious',
 			evs: { ...set.evs }, ivs: { ...set.ivs }, level: set.level || 50, gender: '',
 			shiny: !!e.final.shiny, teraType: set.tera || e.final.t[0],

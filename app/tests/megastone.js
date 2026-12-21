@@ -43,13 +43,25 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			const me = await page.evaluate(() => [0, 1].find(s => S.players[s].stage === 'roll')), them = 1 - me;
 			await seatView(me);
 			await page.click('#rollBtn');
-			await page.waitForSelector('[data-msas]');
+			await page.waitForSelector('.sttray [data-msdrag]');
 			ok(await page.locator('#msAssign').isDisabled(), `turn ${round + 1}: "give out" waits for all three stones`);
-			for (let k = 0; k < 3; k++) await page.click(`[data-msas="${k}:${(k + 1) % 3}"]`);
+			ok(await page.evaluate(() => S.players.find(p => p.stage === 'assign').ms.mons.every(m => { const f = DATA.mons.find(x => x.n === m.n); return f && !(f.v || f.e || []).length && !f.m; })), `turn ${round + 1}: only fully evolved Pokémon are rolled`);
+			// stone 0: dragged onto Pokémon 1's slot
+			const from = await page.locator('.sttray [data-msdrag="0"]').boundingBox(), to = await page.locator('[data-msslot="1"]').boundingBox();
+			await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2); await page.mouse.down();
+			await page.mouse.move(from.x + 40, from.y + 20, { steps: 4 }); await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 }); await page.mouse.up();
+			ok(await page.evaluate(() => megaSel.assign[1] === 0 && !!document.querySelector('[data-msslot="1"] [data-msdrag="0"]') && !!document.querySelector('.card .stats.gains')), `turn ${round + 1}: dragging a stone onto a slot gives it to that Pokémon and its stats show the gains`);
+			// stones 1 and 2: tapped, then "Give to …" in the pop-up
+			for (const [j, k] of [[1, 2], [2, 0]]) {
+				await page.click(`.sttray [data-msdrag="${j}"]`);
+				await page.waitForSelector('.stpop .stonepanel');
+				if (j === 1) ok(/Stat gains/.test(await page.textContent('.stpop')), `turn ${round + 1}: tapping a stone opens its details`);
+				await page.click(`#msgive${k}`);
+			}
 			await page.click('#msAssign');
 			await seatView(them);
 			await page.waitForSelector('[data-mslook]');
-			const hidden = await page.evaluate(() => { const t = document.querySelector('.stones').textContent; return !/\(on |\bon [A-Z]/.test(t.replace(/Dragon Ascent/g, '')) && !document.querySelector('.stones .mon'); });
+			const hidden = await page.evaluate(() => { const t = document.querySelector('.stones').textContent; return !/\(on |\bon [A-Z]/.test(t) && !document.querySelector('.stones .mon'); });
 			await page.click('[data-mslook="2"]');
 			const info = await page.evaluate(() => document.querySelector('.stonepanel').textContent);
 			ok(hidden && /Stat gains/.test(info) && /Types it offers/.test(info) && /Abilities it offers/.test(info) && /Cancel/.test(info), `turn ${round + 1}: the other player sees the stones (not the Pokémon), and a stone's gains, types and abilities before banning`);
@@ -91,7 +103,7 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		ok(b.okSlots && b.n0 + b.n1 > 0, `builder: slots 1 and 2 only list attacks of the kept types (${b.n0} / ${b.n1})`);
 		ok(/isn't a/.test(b.bad), `builder: a wrong move in slot 1 is flagged (${b.bad})`);
 		ok(!/isn't|needs a/.test(b.good), `builder: the right moves pass (${b.good || 'no problems'})`);
-		ok(JSON.stringify(b.set.megaStats) === JSON.stringify(b.st) && JSON.stringify(b.set.fusionTypes) === JSON.stringify(b.t) && b.set.megaStone, 'battle sets carry the Mega stats and the chosen types');
+		ok(JSON.stringify(b.set.megaStats) === JSON.stringify(b.st) && JSON.stringify(b.set.fusionTypes) === JSON.stringify(b.t) && b.set.megaStone && b.set.name === b.set.megaStone, 'battle sets carry the Mega stats and the chosen types, nicknamed after the stone');
 		// the battle engine gives it those stats and types
 		const sim = await page.evaluate(async set => {
 			await loadBattleEngine();

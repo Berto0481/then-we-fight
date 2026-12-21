@@ -319,7 +319,7 @@ function battleSets(picks) { // the team builder's sets for the Pokémon you bri
 		const e = BUILD.team[i];
 		const set = BUILD.sets[i];
 		return {
-			name: '', species: e.final.n, item: set.item || '', ability: e.ability.n,
+			name: e.mega ? e.mega.stone : '', species: e.final.n, item: set.item || '', ability: e.ability.n, // Mega Stone Draft: nicknamed after its stone
 			moves: set.moves.map(m => m.trim()).filter(Boolean), nature: set.nature || 'Serious',
 			evs: { ...set.evs }, ivs: { ...set.ivs }, level: set.level || 50, gender: '',
 			shiny: !!e.final.shiny, teraType: set.tera || e.final.t[0],
@@ -768,10 +768,13 @@ function calcHTML(m, slot) {
 	const rows = (vb[foe].active || []).filter(f => f && f.hp > 0).map(f => {
 		const tc = f.volatiles && f.volatiles.typechange;
 		const types = tc && tc[1] ? String(tc[1]).split('/').filter(Boolean) : null;
+		// Mega Stone Draft: the opponent's stone is public, so its types and stat gains are too
+		const fe = teamEntries(1 - seat).find(e => e.mega && e.final && (e.final.n === f.speciesForme || e.mega.stone === f.name));
+		const megaOv = fe ? { types: fe.final.t.slice(0, 2), baseStats: Object.fromEntries(['hp', 'atk', 'def', 'spa', 'spd', 'spe'].map((k, i) => [k, fe.final.st[i]])) } : null;
 		const base = {
 			level: f.level || 100, ability: f.ability || 'No Ability', item: f.item || undefined,
 			boosts: { ...f.boosts }, status: CALC_STATUS[f.status], teraType: f.terastallized || undefined,
-			overrides: types && !f.terastallized ? { types } : undefined,
+			overrides: megaOv ? { ...megaOv, ...(types && !f.terastallized ? { types } : {}) } : types && !f.terastallized ? { types } : undefined,
 		};
 		const bulk = m.c === 'Physical' ? 'def' : 'spd';
 		const mo = mine.terastallized === 'Stellar' ? { isStellarFirstUse: !stellarUsed(vb, me, vMine).has(m.t) } : undefined;

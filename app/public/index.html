@@ -189,6 +189,10 @@ main.home #stage { background: none; border: 0; box-shadow: none; padding: 0; }
 .stats .bar { height: 7px; border-radius: 4px; background: #404a66; border: 1px solid var(--frame); overflow: hidden; }
 .stats .bar i { display: block; height: 100%; }
 .stats .num { color: var(--ink); text-align: right; }
+.stats.gains { grid-template-columns: 30px 28px 30px 1fr; }
+.stats .bar i { float: left; }
+.stats .bar i.mg { background: repeating-linear-gradient(135deg, #c77dff 0 4px, #9d4edd 4px 8px); }
+.gn { font-size: 10px; font-weight: 800; } .gn.up { color: #c77dff; } .gn.down { color: #f85838; }
 .bst { font: 400 12px 'Silkscreen'; color: var(--dim); }
 .ability-card { --tc: var(--yellow); align-items: stretch; text-align: left; background: var(--box); border-top-width: 8px; border-top-color: var(--yellow); }
 .ability-card h3 { color: var(--ink); }
@@ -533,6 +537,19 @@ button.ghost { background: transparent; box-shadow: none; border-color: var(--di
 .stonecard .stspr img { width: 72px; height: 72px; object-fit: contain; }
 .stonecard .stgain { font-size: 12px; font-weight: 700; margin-top: 4px; }
 .stonepanel { max-width: 620px; margin: 10px auto; }
+.sticon { flex: none; }
+.stname { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.sttray { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 8px 0 14px; }
+.stchip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 4px 6px; border-radius: 999px; background: var(--panel); border: 2px solid var(--frame); box-shadow: 0 3px 0 rgba(0,0,0,.2); font-weight: 800; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.stchip.small { cursor: pointer; padding: 2px 10px 2px 2px; font-size: 13px; margin-top: 6px; }
+.stchip.ghost { opacity: .35; cursor: default; box-shadow: none; }
+.stchip.dragging { opacity: .4; }
+.stchip.dragghost { position: fixed; z-index: 50; pointer-events: none; transform: translate(-50%, -50%) scale(1.08); box-shadow: 0 10px 24px rgba(0,0,0,.35); }
+.msslot { width: 100%; box-sizing: border-box; min-height: 62px; display: flex; align-items: center; justify-content: center; margin-bottom: 8px; border: 2px dashed color-mix(in srgb, var(--dim) 60%, transparent); border-radius: 16px; transition: background .12s, border-color .12s; }
+.msslot.full { border-style: solid; border-color: var(--hi); }
+.msslot.over { background: color-mix(in srgb, var(--hi) 25%, transparent); border-color: var(--hi); }
+.stpop .modal-card { width: min(520px, calc(94vw / var(--ui, 1))); max-width: none; }
+.stbtns { padding-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 .stinfo { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
 .stinfo .stspr img { width: 120px; height: 120px; object-fit: contain; }
 .stgains { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -718,10 +735,16 @@ function nextSprite(img) {
 	img.dataset.i = i; img.dataset.g = spriteGame(list[i]); img.src = list[i];
 }
 const types = t => `<div class="types">${t.map(x => `<span class="type" style="background:${TYPE_COLORS[x] || '#777'}">${x}</span>`).join('')}</div>`;
-function statBars(st) {
+function statBars(st, d) { // d: Mega Stone gains (already in st): shown as +N and a purple end of the bar
 	const color = v => v >= 90 ? '#58d858' : v >= 60 ? '#f8d030' : '#f85838'; // HP-bar colours
-	return `<div class="stats">${st.map((v, i) => `<span>${STAT_NAMES[i]}</span><span class="num">${v}</span><span class="bar"><i style="width:${Math.min(100, v / 1.8)}%;background:${color(v)}"></i></span>`).join('')}</div>
+	if (!d) return `<div class="stats">${st.map((v, i) => `<span>${STAT_NAMES[i]}</span><span class="num">${v}</span><span class="bar"><i style="width:${Math.min(100, v / 1.8)}%;background:${color(v)}"></i></span>`).join('')}</div>
 		<div class="bst">BST ${st.reduce((a, b) => a + b, 0)}</div>`;
+	const bst = st.reduce((a, b) => a + b, 0), gain = d.reduce((a, b) => a + b, 0);
+	return `<div class="stats gains">${st.map((v, i) => {
+		const g = d[i] || 0, base = Math.min(v, Math.max(1, v - g));
+		return `<span>${STAT_NAMES[i]}</span><span class="num">${v}</span><span class="gn ${g > 0 ? 'up' : g < 0 ? 'down' : ''}">${g ? (g > 0 ? '+' : '') + g : ''}</span><span class="bar"><i style="width:${Math.min(100, base / 1.8)}%;background:${color(v)}"></i>${v > base ? `<i class="mg" style="width:${Math.min(100, (v - base) / 1.8)}%"></i>` : ''}</span>`;
+	}).join('')}</div>
+		<div class="bst">BST ${bst} <span class="gn ${gain >= 0 ? 'up' : 'down'}">(${gain >= 0 ? '+' : ''}${gain})</span></div>`;
 }
 
 function toast(msg) {
@@ -824,7 +847,7 @@ function teamSlot(entry, k, seat, mySeat) {
 }
 function monCard(p, i, clickable) {
 	const later = p.v || p.e || [];
-	let evo = types(p.t), stats = statBars(p.st);
+	let evo = types(p.t), stats = statBars(p.st, p.gains);
 	if (later.length) stats += `<div class="branches"><div><small>Can become:</small></div>${later.map(f => `<div>${esc(f.n)}: ${f.t.join('/')}, BST ${f.st.reduce((a, b) => a + b, 0)}</div>`).join('')}</div>`;
 	const tint = TYPE_COLORS[p.t[0]] || '#9aa3b8';
 	return `<div class="card ${clickable ? 'clickable' : ''} ${p.shiny ? 'shiny' : ''}" data-mon="${i}" style="--tc:${tint};animation-delay:${i * 90}ms">
@@ -976,7 +999,7 @@ function lobbyHTML(seat) {
 		`<button class="mode ${k === mode ? 'on' : ''}" data-mode="${k}" aria-pressed="${k === mode}"><b>${name}</b><span>${desc}</span></button>`).join('')}</div>`;
 	return html + roomBoxHTML() + modePicker + `<div class="form-grid">
 			<label>Rounds (Pokémon per player)</label><input type="number" id="s_rounds" min="1" max="20" value="${st.rounds}">
-			${mode === 'megastone' ? '<div class="hint">Up to 11 rounds (each round uses 8 of the 95 stones).</div>' : ''}
+			${mode === 'megastone' ? '<div class="hint">Up to 11 rounds (each round uses 8 of the 94 stones).</div>' : ''}
 			${fixedRolls ? '' : `<label>Pokémon per roll (round 1)</label><input type="number" id="s_monOptions" min="1" max="30" value="${st.monOptions}">
 			<label>Add per round (incremental)</label><input type="number" id="s_increment" min="-10" max="10" value="${st.increment}">
 			<div class="hint">0 = always the same. 1 = round 1 rolls ${st.monOptions}, round 2 rolls ${st.monOptions + 1}, and so on.</div>
@@ -1242,12 +1265,14 @@ function megaState(P) {
 	if (megaSel.sig !== sig) megaSel = { sig, assign: [null, null, null], look: null, pick: null, t1: null, t2: null, ab: null };
 	return megaSel;
 }
+// the stone's item picture (Showdown's item sheet, 2× size)
+const stoneIcon = (s, px = 48) => s && s.i != null ? `<span class="iicon sticon" style="width:${px}px;height:${px}px;background-size:${px * 16}px auto;background-position:-${(s.i % 16) * px}px -${Math.floor(s.i / 16) * px}px"></span>` : '<span class="sticon">💎</span>';
 // a stone, as everyone can see it: the Mega it comes from, its types, abilities and stat gains
 function stoneCard(name, extra = '', attrs = '') {
 	const s = stoneOf(name);
 	if (!s) return `<div class="stonecard" ${attrs}><b>${esc(name)}</b>${extra}</div>`;
 	return `<div class="stonecard" ${attrs} style="--tc:${TYPE_COLORS[s.t[0]] || '#9aa3b8'}">
-		<div class="stspr">${sprite(s.s)}</div><div class="stbody"><b>💎 ${esc(s.n)}</b><div class="note">${esc(s.mega)}</div>${types(s.t)}
+		<div class="stspr">${sprite(s.s)}</div><div class="stbody"><div class="stname">${stoneIcon(s)}<b>${esc(s.n)}</b></div><div class="note">${esc(s.mega)}</div>${types(s.t)}
 		<div class="stgain">${esc(megaGains(s.d))}</div>${extra}</div></div>`;
 }
 function stoneInfo(name) {
@@ -1255,7 +1280,7 @@ function stoneInfo(name) {
 	if (!s) return '';
 	const abil = [...new Set([...s.ba, ...s.a])];
 	return `<div class="stinfo"><div class="stspr big">${sprite(s.s)}</div><div>
-		<h3 style="margin:0">💎 ${esc(s.n)}</h3><div class="note">From ${esc(s.mega)} (held by ${esc(s.b)})</div>
+		<h3 class="stname" style="margin:0">${stoneIcon(s)}${esc(s.n)}</h3><div class="note">From ${esc(s.mega)} (held by ${esc(s.b)})</div>
 		<div class="note" style="margin-top:6px">Stat gains</div><div class="stgains">${s.d.map((v, i) => !v ? '' : `<span class="${v > 0 ? 'up' : v < 0 ? 'down' : ''}">${STAT_NAMES[i]} ${v > 0 ? '+' : ''}${v}</span>`).join('')}</div>
 		<div class="note" style="margin-top:6px">Types it offers</div>${types(s.t)}
 		<div class="note" style="margin-top:6px">Abilities it offers (plus the Pokémon's own)</div>
@@ -1277,14 +1302,15 @@ function megaHTML(P, seat, other) {
 	}
 	if (P.stage === 'assign') {
 		const done = f.assign.every(x => x !== null);
+		const chip = j => { const sn = ms.stones[j], z = stoneOf(sn); return `<div class="stchip" data-msdrag="${j}" title="Drag onto a Pokémon, or tap for details">${stoneIcon(z)}<span>${esc(sn)}</span></div>`; };
 		return `${title}<h3 class="display">Give each Pokémon a stone</h3>
-			<div class="sub">Click a stone under each Pokémon. ${esc(other.name)} sees the stones, not who has them, and bans one.</div>
+			<div class="sub">Drag a stone onto the slot above a Pokémon, or tap a stone to see what it gives. ${esc(other.name)} sees the stones, not who has them, and bans one.</div>
+			<div class="sttray">${ms.stones.map((n, j) => f.assign.includes(j) ? `<div class="stchip ghost">${stoneIcon(stoneOf(n))}<span>${esc(n)}</span></div>` : chip(j)).join('')}</div>
 			<div class="cards fuse3">${ms.mons.map((m, k) => {
-				const sn = f.assign[k] !== null ? ms.stones[f.assign[k]] : null, s = sn && stoneOf(sn);
-				const prev = s ? { ...m, st: megaBuff(m.st, s.d) } : m;
-				return `<div class="abwrap ${s ? 'role-type' : ''}">${s ? `<div class="rolebadge">💎 ${esc(sn)}</div>` : ''}${monCard(prev, k, false)}
-					${s ? `<div class="note center">Types: one of ${esc(m.t.join('/'))} + one of ${esc(s.t.join('/'))}</div>` : ''}
-					<div class="rolebtns">${ms.stones.map((n, j) => `<button data-msas="${k}:${j}" class="${f.assign[k] === j ? 'on' : ''}">${esc(n)}</button>`).join('')}</div></div>`;
+				const j = f.assign[k], s = j !== null ? stoneOf(ms.stones[j]) : null;
+				const prev = s ? { ...m, st: megaBuff(m.st, s.d), gains: s.d } : m;
+				return `<div class="abwrap ${s ? 'role-type' : ''}"><div class="msslot ${s ? 'full' : ''}" data-msslot="${k}">${s ? chip(j) : '<span class="note">Drop a stone here</span>'}</div>${monCard(prev, k, false)}
+					${s ? `<div class="note center">Types: one of ${esc(m.t.join('/'))} + one of ${esc(s.t.join('/'))}</div>` : ''}</div>`;
 			}).join('')}</div>
 			<div class="center" style="padding:10px 0"><button class="primary" id="msAssign" ${done ? '' : 'disabled'}>Give out the stones</button></div>`;
 	}
@@ -1293,10 +1319,8 @@ function megaHTML(P, seat, other) {
 	if (P.stage === 'ban') {
 		const slots = oms && oms.slots || [];
 		return `${title}<h3 class="display">Ban one of ${esc(other.name)}'s stones</h3>
-			<div class="sub">Each one is on a Pokémon you can't see. Click a stone to look at it, then ban it. You'll see the Pokémon it was on.</div>
-			<div class="stones">${slots.map((x, k) => stoneCard(x.stone, '', `data-mslook="${k}" class="stonecard clickable ${f.look === k ? 'on' : ''}"`)).join('')}</div>
-			${f.look !== null && slots[f.look] ? `<div class="panel stonepanel">${stoneInfo(slots[f.look].stone)}
-				<div class="center" style="padding-top:8px"><button id="msBanNo">Cancel</button> <button class="primary" id="msBanYes">Ban ${esc(slots[f.look].stone)}</button></div></div>` : ''}`;
+			<div class="sub">Each one is on a Pokémon you can't see. Tap a stone to look at it, then ban it. You'll see the Pokémon it was on.</div>
+			<div class="stones">${slots.map((x, k) => stoneCard(x.stone, '', `data-mslook="${k}" class="stonecard clickable"`)).join('')}</div>`;
 	}
 	if (P.stage === 'megaPick') {
 		const k = f.pick, x = k !== null ? ms.slots[k] : null, s = x && stoneOf(x.stone), abs = k !== null ? ms.abilities[k] : [];
@@ -1305,7 +1329,7 @@ function megaHTML(P, seat, other) {
 			const t = f.t1 && f.t2 ? (f.t1 === f.t2 ? [f.t1] : [f.t1, f.t2]) : x.mon.t;
 			preview = `<div class="fusebox">
 				<div class="card" style="--tc:${TYPE_COLORS[t[0]] || '#9aa3b8'};width:min(300px,100%)"><div class="big">${sprite(x.mon.s)}</div><h3>${esc(x.mon.n)}</h3>
-					<div class="note">with ${esc(s.n)}</div>${types(t)}${statBars(megaBuff(x.mon.st, s.d))}</div>
+					<div class="note">with ${esc(s.n)}</div>${types(t)}${statBars(megaBuff(x.mon.st, s.d), s.d)}</div>
 				<div class="fuseside">
 					<h3 class="display" style="margin:0">Type from ${esc(x.mon.n)}</h3><div class="rolebtns">${x.mon.t.map(ty => `<button data-mst1="${esc(ty)}" class="${f.t1 === ty ? 'on' : ''}">${esc(ty)}</button>`).join('')}</div>
 					<h3 class="display" style="margin:6px 0 0">Type from ${esc(s.mega)}</h3><div class="rolebtns">${s.t.map(ty => `<button data-mst2="${esc(ty)}" class="${f.t2 === ty ? 'on' : ''}">${esc(ty)}</button>`).join('')}</div>
@@ -1317,11 +1341,46 @@ function megaHTML(P, seat, other) {
 		return `${title}<h3 class="display">Keep one</h3>
 			${ms.banned ? `<div class="sub">${esc(other.name)} banned <b>${esc(ms.banned.stone)}</b> (on ${esc(ms.banned.mon.n)}). In its place: <b>${esc(ms.slots[ms.banned.slot].mon.n)}</b> with <b>${esc(ms.slots[ms.banned.slot].stone)}</b>.</div>` : ''}
 			<div class="cards fuse3">${ms.slots.map((y, j) => { const z = stoneOf(y.stone); return `<div class="abwrap ${f.pick === j ? 'role-body' : ''}" data-mspick="${j}" style="cursor:pointer">${y.fresh ? '<div class="rolebadge">New</div>' : ''}
-				${monCard(z ? { ...y.mon, st: megaBuff(y.mon.st, z.d) } : y.mon, j, false)}<div class="note center">💎 ${esc(y.stone)}</div></div>`; }).join('')}</div>${preview}`;
+				${monCard(z ? { ...y.mon, st: megaBuff(y.mon.st, z.d), gains: z.d } : y.mon, j, false)}<div class="center"><span class="stchip small" data-msinfo="${esc(y.stone)}">${stoneIcon(z, 24)}<span>${esc(y.stone)}</span></span></div></div>`; }).join('')}</div>${preview}`;
 	}
 	return title;
 }
 
+// a stone's details in a pop-up; buttons: [[label, onclick, primary, id]]
+function stonePopup(name, buttons = [], extraClass = '') {
+	document.querySelectorAll('.modal.stpop').forEach(m => m.remove());
+	const box = document.createElement('div');
+	box.className = 'modal stpop';
+	box.innerHTML = `<div class="panel modal-card stonepanel ${extraClass}" role="dialog" aria-label="${esc(name)}">${stoneInfo(name)}
+		<div class="center stbtns">${buttons.map(([l, , pri, id], i) => `<button data-b="${i}" ${id ? `id="${id}"` : ''} class="${pri ? 'primary' : ''}">${esc(l)}</button>`).join(' ')}</div></div>`;
+	box.onclick = e => { if (e.target === box) box.remove(); };
+	document.body.appendChild(box);
+	box.querySelectorAll('[data-b]').forEach(b => b.onclick = () => { box.remove(); (buttons[Number(b.dataset.b)][1] || (() => {}))(); });
+	return box;
+}
+// drag a stone chip onto a slot (mouse or finger); a tap without moving opens its details
+function bindStoneDrag(el, onDrop, onTap) {
+	el.onpointerdown = e => {
+		if (e.button) return;
+		const x0 = e.clientX, y0 = e.clientY; let ghost = null, over = null;
+		const target = ev => { if (ghost) ghost.style.display = 'none'; const t = document.elementFromPoint(ev.clientX, ev.clientY); if (ghost) ghost.style.display = ''; return t && t.closest('[data-msslot]'); };
+		const move = ev => {
+			if (!ghost && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
+			if (!ghost) { ghost = el.cloneNode(true); ghost.classList.add('dragghost'); document.body.appendChild(ghost); el.classList.add('dragging'); }
+			ghost.style.left = ev.clientX + 'px'; ghost.style.top = ev.clientY + 'px';
+			const t = target(ev); if (t !== over) { if (over) over.classList.remove('over'); over = t; if (over) over.classList.add('over'); }
+			ev.preventDefault();
+		};
+		const up = ev => {
+			window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+			if (over) over.classList.remove('over');
+			if (!ghost) return onTap();
+			ghost.remove(); el.classList.remove('dragging');
+			const t = target(ev); onDrop(t ? Number(t.dataset.msslot) : null);
+		};
+		window.addEventListener('pointermove', move, { passive: false }); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+	};
+}
 function bindStage(seat) {
 	const q = s => document.querySelectorAll(s);
 	if ($('toBattle')) $('toBattle').onclick = () => { if (typeof BT !== 'undefined') BT.watchClosed = false; openBattle(); };
@@ -1367,11 +1426,24 @@ function bindStage(seat) {
 		if (q('#lockAb').length) q('#lockAb')[0].onclick = () => act('lockAbilities', {});
 		q('[data-role]').forEach(b => b.onclick = () => { const [r, i] = b.dataset.role.split(':'); setRole(S.players[seat], r, Number(i)); });
 		// Mega Stone Draft
-		q('[data-msas]').forEach(b => b.onclick = () => { const [k, j] = b.dataset.msas.split(':').map(Number); megaState(S.players[seat]); megaSel.assign = megaSel.assign.map((x, i) => i === k ? j : x === j ? null : x); render(); });
+		const giveStone = (j, k) => { megaState(S.players[seat]); megaSel.assign = megaSel.assign.map((x, i) => i === k ? j : x === j ? null : x); render(); };
+		q('[data-msdrag]').forEach(c => {
+			const j = Number(c.dataset.msdrag), P = S.players[seat], sn = P.ms.stones[j], held = megaSel.assign.indexOf(j);
+			bindStoneDrag(c, k => {
+				if (k !== null) return giveStone(j, k);
+				if (held >= 0) { megaSel.assign = megaSel.assign.map(x => x === j ? null : x); render(); } // dragged off its Pokémon
+			}, () => stonePopup(sn, [
+				...P.ms.mons.map((m, k) => [`${held === k ? '✓ ' : ''}Give to ${m.n}`, () => giveStone(j, k), held !== k, `msgive${k}`]),
+				...(held >= 0 ? [['Take it back', () => { megaSel.assign = megaSel.assign.map(x => x === j ? null : x); render(); }]] : []),
+				['Close'],
+			]));
+		});
 		if ($('msAssign')) $('msAssign').onclick = () => act('assignStones', { stones: megaSel.assign });
-		q('[data-mslook]').forEach(c => c.onclick = () => { megaState(S.players[seat]); megaSel.look = Number(c.dataset.mslook); render(); });
-		if ($('msBanNo')) $('msBanNo').onclick = () => { megaSel.look = null; render(); };
-		if ($('msBanYes')) $('msBanYes').onclick = () => act('banStone', { slot: megaSel.look });
+		q('[data-mslook]').forEach(c => c.onclick = () => {
+			const k = Number(c.dataset.mslook), x = (S.players[1 - seat].ms.slots || [])[k];
+			stonePopup(x.stone, [['Cancel', null, false, 'msBanNo'], [`Ban ${x.stone}`, () => act('banStone', { slot: k }), true, 'msBanYes']]);
+		});
+		q('[data-msinfo]').forEach(c => c.onclick = e => { e.stopPropagation(); stonePopup(c.dataset.msinfo, [['Close']]); });
 		q('[data-mspick]').forEach(c => c.onclick = () => { megaState(S.players[seat]); const j = Number(c.dataset.mspick); if (megaSel.pick !== j) { const y = S.players[seat].ms.slots[j], z = stoneOf(y.stone); megaSel.pick = j; megaSel.t1 = y.mon.t.length === 1 ? y.mon.t[0] : null; megaSel.t2 = z && z.t.length === 1 ? z.t[0] : null; megaSel.ab = null; } render(); });
 		q('[data-mst1]').forEach(b => b.onclick = () => { megaSel.t1 = b.dataset.mst1; render(); });
 		q('[data-mst2]').forEach(b => b.onclick = () => { megaSel.t2 = b.dataset.mst2; render(); });
