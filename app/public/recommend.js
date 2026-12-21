@@ -1037,6 +1037,32 @@ function comboSeeds(P, has, pool) {
 	return out;
 }
 
+// the search's settings (tuned on simulated battles: tools/rec-eval.js)
+const REC_W = {
+	cap1: 1.3, second: 0.35, cap2: 1.2, mean: 0.25, keep: 12, uScale: 1, rulesBonus: 0, // team scoring
+	winHp: 0.5, loseChip: 0.6, drawChip: 0.4, drawHp: 0.2, turns: 8, plainMix: 0, // a fight's score; plainMix: weight of just attacking (no setup/status plan)
+	wallOff: 95, wallBulk: 90, fastSpe: 80, foeHeal: 1, foePrio: 1, foeLefties: 1, roll: 0.5, // what we assume about their Pokémon; roll: 0 min damage … 1 max
+	setupMargin: 0.05, setupMax: 2, combos: 1, itemsPer: 3, predict: 1, learn: 0.1, // learn: weight of REC_LEARN in the team score
+	learnSort: 0, // predict: their sets as ✨ Recommend would build them
+};
+// learned from ~17,600 simulated battles (tools/rec-learn.js + rec-fit.js): how much each set feature adds to a team's
+// chance to win beyond what the 1v1 fights show (log-odds per set; shrunk toward 0 when uncertain)
+const REC_LEARN = {"setup": 0.078, "recovery": 0.067, "priority": -0.086, "hazard": 0.041, "statusMv": 0.02, "protect": -0.148, "attacks": 0.423, "bandSpecs": -0.065, "lifeOrb": -0.028, "boots": -0.131, "typeItem": -0.034, "noItem": -0.123, "combo": 0.042, "smogon": 0.154, "maxSpe": -0.069, "bulkHP": -0.026};
+function setFeatures(c) {
+	const ms = c.picked, has = f => ms.some(f), it = c.item || '', ev = (c.spread && c.spread.evs) || {};
+	return {
+		setup: +has(m => m.c === 'Status' && (mm(m.n).b || m.n === 'Belly Drum')), recovery: +has(m => m.c === 'Status' && tagged(m, 'H')),
+		priority: +has(m => m.c !== 'Status' && (mm(m.n).p || 0) > 0), pivot: +has(m => isPivot(m)), hazard: +has(m => tagged(m, 'K')),
+		statusMv: +has(m => !!STATUS_MOVES[m.n]), protect: +has(m => PROTECTS.has(m.n)), attacks: ms.filter(m => m.c !== 'Status').length / 4,
+		scarf: +(it === 'Choice Scarf'), bandSpecs: +/^Choice (Band|Specs)/.test(it), lifeOrb: +(it === 'Life Orb'), lefties: +/Leftovers|Black Sludge/.test(it),
+		sash: +(it === 'Focus Sash'), boots: +(it === 'Heavy-Duty Boots'), av: +(it === 'Assault Vest'), orb: +(/Orb$/.test(it) && it !== 'Life Orb'), berry: +/Berry$/.test(it),
+		typeItem: +/Plate$|Charcoal|Mystic Water|Magnet|Miracle Seed|Never-Melt|Black Belt|Poison Barb|Soft Sand|Sharp Beak|Twisted Spoon|Silver Powder|Hard Stone|Spell Tag|Dragon Fang|Black Glasses|Metal Coat|Silk Scarf|Fairy Feather/.test(it),
+		expertBelt: +(it === 'Expert Belt'), noItem: +!it, combo: +(c.tag === 'combo'), rulesSet: +(c.tag === 'rules'), smogon: +!!c.smogon,
+		maxSpe: +((ev.spe || 0) >= 200), bulkHP: +((ev.hp || 0) >= 200),
+	};
+}
+const setPrior = c => { const f = setFeatures(c); let v = 0; for (const [k, w] of Object.entries(REC_LEARN)) v += w * (f[k] || 0); return v; };
+const recW = () => ({ ...REC_W, ...((typeof globalThis !== 'undefined' && globalThis.__recW) || {}) });
 // ---------- 1v1 fights with the real damage calculator ----------
 function searchReady(ctx) { return typeof DraftCalc !== 'undefined' && DraftCalc && DraftCalc.damage && (ctx.oppEntries || []).length > 0; }
 function calcSpec(entry, o) {
@@ -1046,10 +1072,25 @@ function calcSpec(entry, o) {
 }
 const statAt = (base, ev, iv, nat, lvl = 50, hp = false) => hp ? Math.floor((2 * base + iv + Math.floor(ev / 4)) * lvl / 100) + lvl + 10 : Math.floor((Math.floor((2 * base + iv + Math.floor(ev / 4)) * lvl / 100) + 5) * nat);
 // what we assume about an opponent's Pokémon (their sets are hidden): a full-power attacker, fast ones invest Speed
-function foeModel(e, idx, level) {
-	const st = e.final.st, phys = st[1] >= st[3], fast = st[5] >= 80;
+function foeModel(e, idx, level, set) {
+	const W = recW();
+	if (W.predict && set && (set.moves || []).some(Boolean)) {
+		// their set as ✨ Recommend would build it for them (it's what most players bring)
+		const ms = set.moves.map(n => n && BD.moveByName.get(String(n).toLowerCase())).filter(Boolean);
+		const atk = ms.filter(m => m.c !== 'Status' && !['Fake Out'].includes(m.n));
+		if (atk.length) {
+			const ab = e.ability && e.ability.n, item = set.item || undefined, st = e.final.st;
+			const spe = statAt(st[5], (set.evs || {}).spe || 0, (set.ivs || {}).spe ?? 31, natMul(set.nature, 'spe'), level) * (item === 'Choice Scarf' ? 1.5 : 1);
+			return { idx, e, n: e.final.n, ab, spe, item, phys: atk.filter(m => m.c === 'Physical').length >= atk.length / 2, predicted: true,
+				moves: atk.filter(m => (mm(m.n).p || 0) <= 0 || atk.length === 1), prio: W.foePrio ? atk.find(m => (mm(m.n).p || 0) > 0) || null : null,
+				heal: ms.some(m => m.c === 'Status' && tagged(m, 'H') && m.n !== 'Wish'), lefties: item === 'Leftovers' || item === 'Black Sludge' && e.final.t.includes('Poison'),
+				lifeOrb: item === 'Life Orb', sash: item === 'Focus Sash', statusMove: ms.find(m => STATUS_MOVES[m.n]) || null,
+				spec: o => calcSpec(e, { level, ability: ab, item, nature: set.nature, evs: set.evs, ivs: set.ivs, ...o }), weather: ab && (PRIMAL_W[ab] || CALC_W[WEATHER_AB[ab]]) };
+		}
+	}
+	const st = e.final.st, phys = st[1] >= st[3], fast = st[5] >= W.fastSpe;
 	const off = Math.max(st[1], st[3]), bulk = Math.sqrt(st[0] * (st[2] + st[4]) / 2);
-	const wall = off < 95 && bulk >= 90; // walls invest in bulk and keep themselves healthy
+	const wall = off < W.wallOff && bulk >= W.wallBulk; // walls invest in bulk and keep themselves healthy
 	const evs = wall ? { hp: 252, atk: 0, def: 128, spa: 0, spd: 128, spe: 0 } : { hp: fast ? 4 : 252, atk: phys ? 252 : 0, def: 0, spa: phys ? 0 : 252, spd: 0, spe: fast ? 252 : 0 };
 	const nature = wall ? 'Serious' : phys ? (fast ? 'Jolly' : 'Adamant') : (fast ? 'Timid' : 'Modest');
 	const ab = e.ability && e.ability.n;
@@ -1065,7 +1106,7 @@ function foeModel(e, idx, level) {
 	const moves = Object.values(byT).sort((a, b) => b.v - a.v).slice(0, 7).map(x => x.m);
 	const prio = BD.moves.filter(m => learn.has(m.n) && m.c !== 'Status' && (mm(m.n).p || 0) > 0 && m.n !== 'Fake Out' && m.p >= 40).sort((a, b) => b.p * (e.final.t.includes(b.t) ? 1.5 : 1) - a.p * (e.final.t.includes(a.t) ? 1.5 : 1))[0];
 	const heal = ['Recover', 'Roost', 'Slack Off', 'Soft-Boiled', 'Milk Drink', 'Shore Up', 'Synthesis', 'Morning Sun', 'Moonlight', 'Strength Sap', 'Wish'].some(n => learn.has(n));
-	return { idx, e, n: e.final.n, ab, spe, phys, moves, prio, heal, lefties: wall || bulk >= 100, regen: ab === 'Regenerator', spec: o => calcSpec(e, { level, ability: ab, nature, evs, ivs: {}, ...o }), weather: ab && (PRIMAL_W[ab] || CALC_W[WEATHER_AB[ab]]) };
+	return { idx, e, n: e.final.n, ab, spe, phys, moves, prio: W.foePrio ? prio : null, heal: W.foeHeal && heal, lefties: W.foeLefties && (wall || bulk >= 100), regen: ab === 'Regenerator', spec: o => calcSpec(e, { level, ability: ab, nature, evs, ivs: {}, ...o }), weather: ab && (PRIMAL_W[ab] || CALC_W[WEATHER_AB[ab]]) };
 }
 // a candidate set's numbers for the fights
 function candModel(entry, P, c, level) {
@@ -1076,11 +1117,12 @@ function candModel(entry, P, c, level) {
 		spec: o => calcSpec(entry, { level, ability: ab, item: item || undefined, nature: set.nature, evs: set.evs, ivs: set.ivs, ...o }) };
 }
 function makeSim(ctx, level) {
+	const W = recW();
 	const cache = new Map();
 	const calc = (key, a, d, move, field) => {
 		if (cache.has(key)) return cache.get(key);
 		const r = DraftCalc.damage(a, d, move, field);
-		const v = r && r.hp ? (r.min + r.max) / 2 / r.hp : r ? 0 : null;
+		const v = r && r.hp ? (r.min * (1 - W.roll) + r.max * W.roll) / r.hp : r ? 0 : null;
 		cache.set(key, v);
 		return v;
 	};
@@ -1090,7 +1132,7 @@ function makeSim(ctx, level) {
 	const foeDmg = (C, F, m, b, fstatus, field, fkey) => calc(`f|${C.key}|${F.idx}|${m.n}|${b.def},${b.spd}|${fstatus || ''}|${fkey}`,
 		F.spec({ status: fstatus || undefined }), C.spec({ boosts: { def: b.def, spd: b.spd } }), m.n, field);
 	// one fight: returns { score, note }
-	function fight(C, F, policy) {
+	function fight(C, F, policy, init) {
 		const P = C.P, moves = C.c.picked;
 		const ourW = WEATHER_AB[C.ab] ? (PRIMAL_W[C.ab] || CALC_W[WEATHER_AB[C.ab]]) : null;
 		// whose weather is up: the slower setter's (it comes in / acts last); the team's otherwise
@@ -1100,9 +1142,9 @@ function makeSim(ctx, level) {
 		const field = { gameType: ctx.doubles ? 'Doubles' : 'Singles', weather, terrain };
 		const fkey = `${weather || ''}${terrain || ''}`;
 		const contrary = C.ab === 'Contrary', simple = C.ab === 'Simple' ? 2 : 1;
-		const b = { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
-		let us = 1, them = 1, status = null, fstatus = null, sleep = 0, ftox = 0, tox = 0, whiteHerb = C.item === 'White Herb', usedItem = false;
-		let sashUs = C.item === 'Focus Sash' || C.ab === 'Sturdy', sashThem = F.ab === 'Sturdy', setups = 0, protectedLast = false, note = '', fheals = 0;
+		const b = init && init.b ? { ...init.b } : { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
+		let us = init ? init.us : 1, them = init ? init.them : 1, status = init && init.status || null, fstatus = null, sleep = 0, ftox = 0, tox = 0, usedItem = !!(init && init.usedItem), whiteHerb = C.item === 'White Herb' && !usedItem;
+		let sashUs = C.item === 'Focus Sash' || C.ab === 'Sturdy', sashThem = F.ab === 'Sturdy' || !!F.sash, setups = 0, usleep = 0, fstatusUsed = false, protectedLast = false, note = '', fheals = 0;
 		const boost = (delta, k) => { for (const [s, v] of Object.entries(delta)) { if (!(s in b)) continue; let d = v * simple * (contrary ? -1 : 1); if (d < 0 && whiteHerb) { whiteHerb = false; usedItem = true; continue; } b[s] = Math.max(-6, Math.min(6, b[s] + d)); } };
 		const powerHerb = C.item === 'Power Herb';
 		const attacks = moves.filter(m => m.c !== 'Status');
@@ -1120,12 +1162,17 @@ function makeSim(ctx, level) {
 		};
 		const acc = m => C.ab === 'No Guard' || F.ab === 'No Guard' ? 1 : !m.a ? 1 : Math.min(1, m.a / 100 * (C.ab === 'Compound Eyes' ? 1.3 : 1) * (C.ab === 'Hustle' && m.c === 'Physical' ? 0.8 : 1) * ((weather === 'Rain' || weather === 'Heavy Rain') && ['Thunder', 'Hurricane'].includes(m.n) ? 100 / m.a : 1) * (weather === 'Snow' && m.n === 'Blizzard' ? 100 / m.a : 1));
 		const charge = m => tagged(m, 'J') && !powerHerb && !((weather === 'Sun' || weather === 'Harsh Sunshine') && ['Solar Beam', 'Solar Blade'].includes(m.n)) && !(m.n === 'Electro Shot' && (weather === 'Rain' || weather === 'Heavy Rain'));
-		const dmgOf = m => { const d = ourDmg(C, F, m, b, status, field, fkey); if (d == null) return 0; return d * acc(m) * (charge(m) ? 0.5 : 1) * (tagged(m, 'G') ? 0.5 : 1); };
+		const dmgOf = m => { const d = ourDmg(C, F, m, b, status, field, fkey); if (d == null) return 0; return d * acc(m) * (charge(m) ? 0.5 : 1) * (tagged(m, 'G') ? 0.5 : 1) * (status === 'par' && C.ab !== 'Quick Feet' ? 0.75 : 1); };
+		const T = P.types || C.entry.final.t;
+		const usImmune = st => st === 'brn' ? T.includes('Fire') || ['Water Veil', 'Water Bubble', 'Comatose', 'Thermal Exchange', 'Purifying Salt', 'Good as Gold', 'Magic Bounce', 'Guts'].includes(C.ab) || !!C.orb
+			: st === 'par' ? T.includes('Electric') || T.includes('Ground') || ['Limber', 'Comatose', 'Purifying Salt', 'Good as Gold', 'Magic Bounce'].includes(C.ab) || !!C.orb
+			: st === 'tox' || st === 'psn' ? T.includes('Poison') || T.includes('Steel') || ['Immunity', 'Comatose', 'Purifying Salt', 'Good as Gold', 'Magic Bounce', 'Poison Heal'].includes(C.ab) || !!C.orb
+			: st === 'slp' ? ['Insomnia', 'Vital Spirit', 'Sweet Veil', 'Comatose', 'Purifying Salt', 'Good as Gold', 'Magic Bounce'].includes(C.ab) || T.includes('Grass') : false;
 		const foeBest = () => { let best = 0; for (const m of F.moves) { const d = foeDmg(C, F, m, b, fstatus, field, fkey); if (d != null) best = Math.max(best, d * (m.a ? Math.min(1, m.a / 100) : 1)); } return best * (fstatus === 'par' ? 0.75 : 1); };
 		const speedOf = () => C.spe * stageMul(b.spe) * (C.ab === 'Unburden' && usedItem ? 2 : 1) * (status === 'par' && C.ab !== 'Quick Feet' ? 0.5 : 1);
 		const foeSpe = () => F.spe * (fstatus === 'par' ? 0.5 : 1);
 		let first = '';
-		for (let t = 1; t <= 8; t++) {
+		for (let t = 1; t <= W.turns; t++) {
 			const hit = foeBest();
 			// our choice
 			let act = null, best = null, bestD = 0;
@@ -1137,7 +1184,7 @@ function makeSim(ctx, level) {
 			else if (killNow) act = best;
 			else if (policy === 'protect' && protect && !protectedLast && (C.ab === 'Speed Boost' || C.ab === 'Moody' || C.ab === 'Poison Heal' && status || ftox)) act = protect;
 			else if (policy === 'status' && statusMv && !fstatus && !sleep && !immune(STATUS_MOVES[statusMv.n], statusMv)) act = statusMv;
-			else if (policy === 'setup' && setupsAvail.length && setups < (setupsAvail.some(m => m.n === 'Belly Drum' || m.n === 'Shell Smash') ? 1 : 2) && us - hit * (weFirst(null) ? 1 : 2) > 0.05) act = setupsAvail[0];
+			else if (policy === 'setup' && setupsAvail.length && setups < (setupsAvail.some(m => m.n === 'Belly Drum' || m.n === 'Shell Smash') ? 1 : W.setupMax) && us - hit * (weFirst(null) ? 1 : 2) > W.setupMargin) act = setupsAvail[0];
 			else if (recov && us <= 0.5 && hit < 0.45) act = recov;
 			else act = best || recov || statusMv || moves[0];
 			if (!act) break;
@@ -1167,16 +1214,20 @@ function makeSim(ctx, level) {
 			const theirTurn = () => {
 				if (sleep > 0) { sleep--; return; }
 				if (PROTECTS.has(act.n)) return;
+				// their status move first, when it's worth more than chip damage
+				if (F.statusMove && !fstatusUsed && !status && !usleep) { const st = STATUS_MOVES[F.statusMove.n]; if (!usImmune(st) && foeBest() < 0.4) { fstatusUsed = true; if (st === 'slp') usleep = 2; else status = st; return; } }
 				if (F.heal && them <= 0.5 && them > 0 && fheals < 3) { const ours = best ? dmgOf(best) : 0; if (ours < 0.5) { them = Math.min(1, them + 0.5); fheals++; return; } }
 				let d = foeBest();
 				if (sashUs && us >= 1 && d >= 1) { d = us - 0.01; sashUs = false; }
 				us -= d;
+				if (F.lifeOrb && d > 0) them -= 0.1;
 				if (C.item === 'Sitrus Berry' && !usedItem && us > 0 && us <= 0.5) { us += 0.25; usedItem = true; }
 			};
 			// their priority move finishes us before we move
 			const fp = F.prio && (mm(act.n).p || 0) <= (mm(F.prio.n).p || 0) ? foeDmg(C, F, F.prio, b, fstatus, field, fkey) : null;
 			if (fp != null && fp >= us && sleep <= 0 && !PROTECTS.has(act.n)) { us -= fp; break; }
-			if (weFirst(act)) { ourTurn(); if (them <= 0) break; theirTurn(); }
+			if (usleep > 0) { const real = act; act = { n: '(asleep)', c: 'Status' }; usleep--; theirTurn(); act = real; if (us <= 0) break; }
+			else if (weFirst(act)) { ourTurn(); if (them <= 0) break; theirTurn(); }
 			else { theirTurn(); if (us <= 0) break; ourTurn(); if (them <= 0) break; }
 			if (us <= 0) break;
 			// end of turn
@@ -1190,8 +1241,8 @@ function makeSim(ctx, level) {
 			if (them <= 0 || us <= 0) break;
 		}
 		const win = them <= 0 && us > 0;
-		const score = win ? 1 + 0.5 * Math.max(0, us) : us > 0 && them > 0 ? 0.4 * (1 - them) + 0.2 * us : 0.6 * (1 - Math.max(0, them));
-		return { score, note: win ? `beats ${F.n} 1v1${first && setupsAvail.some(m => m.n === first) ? ` (after ${first})` : ''}` : '' };
+		const score = win ? 1 + W.winHp * Math.max(0, us) : us > 0 && them > 0 ? W.drawChip * (1 - them) + W.drawHp * us : W.loseChip * (1 - Math.max(0, them));
+		return { score, us: Math.max(0, us), them: Math.max(0, them), b: { ...b }, status, usedItem, note: win ? `beats ${F.n} 1v1${first && setupsAvail.some(m => m.n === first) ? ` (after ${first})` : ''}` : '' };
 	}
 	function matchup(C, F) {
 		let best = { score: -1, note: '' };
@@ -1202,9 +1253,32 @@ function makeSim(ctx, level) {
 			const r = fight(C, F, pol);
 			if (r.score > best.score) best = r;
 		}
+		if (W.plainMix && best.score > 0) { const plain = fight(C, F, 'attack').score; best = { ...best, score: best.score * (1 - W.plainMix) + plain * W.plainMix }; }
 		return best;
 	}
-	return { matchup };
+	const policies = C => ['attack', 'setup', 'status', 'protect'].filter(pol => pol === 'attack' || pol === 'setup' && C.c.picked.some(m => m.c === 'Status' && (mm(m.n).b || m.n === 'Belly Drum')) || pol === 'status' && C.c.picked.some(m => STATUS_MOVES[m.n]) || pol === 'protect' && C.c.picked.some(m => PROTECTS.has(m.n)));
+	// a whole 6v6 as a chain of 1v1s: HP, boosts and status carry over; each side sends in its best answer to what's out
+	// ours: [{ C, m: [scores vs each foe] }], foes: [F]. Returns the KO margin from our side (+1: we KO all, they KO none).
+	function chain(ours, foes, lead) {
+		const st = ours.map(() => ({ us: 1, b: null, status: null, usedItem: false })), fh = foes.map(() => 1);
+		const pickOur = f => { let bi = -1, bv = -1; ours.forEach((o, i) => { if (st[i].us <= 0) return; const v = o.m[f] * (0.4 + 0.6 * st[i].us); if (v > bv) { bv = v; bi = i; } }); return bi; };
+		const pickFoe = o => { let bi = -1, bv = Infinity; foes.forEach((F, k) => { if (fh[k] <= 0) return; const v = ours[o].m[k] * (0.4 + 0.6 * fh[k]); if (v < bv) { bv = v; bi = k; } }); return bi; };
+		let f = lead, o = pickOur(f);
+		for (let g = 0; g < 14 && o >= 0 && f >= 0; g++) {
+			let best = null;
+			for (const pol of policies(ours[o].C)) { const r = fight(ours[o].C, foes[f], pol, { us: st[o].us, them: fh[f], b: st[o].b, status: st[o].status, usedItem: st[o].usedItem }); if (!best || r.score > best.score) best = r; }
+			st[o] = { us: best.us, b: best.b, status: best.status, usedItem: best.usedItem }; fh[f] = best.them;
+			if (fh[f] > 0 && st[o].us > 0) { // nobody fell in the turn limit: whoever is lower switches out
+				if (fh[f] <= st[o].us) { const n = foes.findIndex((F, k) => k !== f && fh[k] > 0); if (n < 0) break; f = n; } else { const n = pickOur(f); if (n < 0 || n === o) break; o = n; }
+				continue;
+			}
+			if (fh[f] <= 0) f = pickFoe(o);
+			if (st[o].us <= 0) o = f >= 0 ? pickOur(f) : -1;
+		}
+		const ourKO = foes.filter((F, k) => fh[k] <= 0).length, theirKO = st.filter(x => x.us <= 0).length;
+		return (ourKO - theirKO) / foes.length + 0.1 * (st.reduce((a, x) => a + x.us, 0) / ours.length - fh.reduce((a, x) => a + x, 0) / foes.length);
+	}
+	return { matchup, chain };
 }
 
 // ---------- team value of a set beyond 1v1s ----------
@@ -1270,13 +1344,22 @@ function coherent(picked, item, P, ctx) {
 	return true;
 }
 // team scoring weights (tuned on simulated battles: tools/rec-eval.js)
-const REC_W = { cap1: 1.3, second: 0.35, cap2: 1.2, mean: 0.25, keep: 12 };
+// their sets, as ✨ Recommend (the rules) would build them from their side
+function predictOpp(entries) {
+	const saveB = BUILD;
+	try {
+		BUILD = { seat: 1 - saveB.seat, team: entries, sets: entries.map(e => ({ item: '', moves: ['', '', '', ''], nature: 'Serious', level: 50, tera: e.final.t[0], evs: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 }, ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 } })) };
+		const r = recommendClassic();
+		return entries.map((e, i) => r.sets[i]);
+	} catch (e) { return null; } finally { BUILD = saveB; }
+}
 // ---------- the search ----------
 function recommendTeam(which) {
 	const base = recommendClassic(which);
 	const I = base._in;
 	const opp = typeof S !== 'undefined' && S.players[1 - BUILD.seat];
 	I.ctx.oppEntries = opp ? (opp.team || []).filter(e => e.final && e.final.st && !e.hidden) : [];
+	if (searchReady(I.ctx) && recW().predict) I.ctx.oppSets = predictOpp(I.ctx.oppEntries);
 	if (!searchReady(I.ctx)) return base;
 	try { return searchTeam(base, I); } catch (e) { if (typeof console !== 'undefined') console.error('✨ search failed, rules only:', e); return base; }
 }
@@ -1284,10 +1367,10 @@ function searchTeam(base, I) {
 	const { plans, profiles, ctx, pools, learns, roles, itemOf, keepIdx, which, team } = I;
 	const level = n => (BUILD.sets[n] && BUILD.sets[n].level) || 50;
 	ctx.weatherAb = (profiles.find(P => WEATHER_AB[P.ab]) || {}).ab;
-	const foes = ctx.oppEntries.map((e, k) => foeModel(e, k, 50)).filter(F => F.moves.length);
+	const foes = ctx.oppEntries.map((e, k) => foeModel(e, k, 50, ctx.oppSets && ctx.oppSets[k])).filter(F => F.moves.length);
 	if (!foes.length) return base;
 	const sim = makeSim(ctx, 50);
-	const W = { ...REC_W, ...((typeof globalThis !== 'undefined' && globalThis.__recW) || {}) };
+	const W = recW();
 	const cands = {};
 	const t0 = Date.now();
 	// candidates for each Pokémon we're building
@@ -1318,7 +1401,7 @@ function searchTeam(base, I) {
 		const piv = pool.filter(m => isPivot(m)).sort((a, b) => (b.c !== 'Status' ? attackValue(b, P, ctx) : 20) - (a.c !== 'Status' ? attackValue(a, P, ctx) : 20))[0];
 		if (piv) seeds.push({ force: [[piv.n, `${piv.n}: keeps momentum`]], why: null });
 		if (!ctx.doubles) add1(['Stealth Rock', 'Spikes'], 'Hazards: chip every switch-in');
-		for (const sd of comboSeeds(P, hasN, pool)) seeds.push(sd);
+		if (W.combos) for (const sd of comboSeeds(P, hasN, pool)) seeds.push(sd);
 		for (const sd of seeds) {
 			// the team's planned roles (hazards, removal…) only on the plain seeds: the others explore freely
 			const plain = !sd.force || !sd.force.length;
@@ -1326,7 +1409,7 @@ function searchTeam(base, I) {
 			plan.P = P;
 			if (sd.item !== undefined) { push(plan, sd.item, sd.why, 'combo'); continue; }
 			plan.spread = spreadFor(P, plan.picked, ctx);
-			const items = itemCandidates(P, plan, ctx).slice(0, 3).map(x => x.n);
+			const items = itemCandidates(P, plan, ctx).slice(0, W.itemsPer).map(x => x.n);
 			for (const it of items) {
 				// a Choice item or Assault Vest: attacks only
 				if (/^Choice|Assault Vest/.test(it) && plan.picked.some(m => m.c === 'Status')) continue;
@@ -1347,12 +1430,14 @@ function searchTeam(base, I) {
 		for (const c of cands[i]) {
 			const C = candModel(team[i], profiles[i], c, level(i));
 			c.m = foes.map(F => { if (Date.now() - t0 > 6000) return { score: 0.3, note: '' }; const r = sim.matchup(C, F); return r; });
-			c.mean = c.m.reduce((a, x) => a + x.score, 0) / foes.length;
+			c.mean = c.m.reduce((a, x) => a + x.score, 0) / foes.length + (c.tag === 'rules' ? W.rulesBonus : 0);
+			c.prior = setPrior(c);
 			c.util = utilityOf(c, profiles[i], ctx);
 		}
-		cands[i].sort((a, b) => b.mean - a.mean);
+		cands[i].sort((a, b) => b.mean + W.learnSort * b.prior - a.mean - W.learnSort * a.prior);
 		if (which.includes(i)) cands[i] = cands[i].slice(0, W.keep);
 	}
+	if (typeof globalThis !== 'undefined' && globalThis.__recExport) globalThis.__recExport({ cands, foes, members, which });
 	// the team: every foe answered (and ideally twice), plus roles nobody else covers
 	const teamScore = pick => {
 		let s = 0;
@@ -1366,7 +1451,8 @@ function searchTeam(base, I) {
 		let pen = 0;
 		for (const i of members) for (const [k, v] of Object.entries(pick[i].util)) { if (v < 0) { pen += v; continue; } u[k] = Math.max(u[k] || 0, v) + (u[k] ? v * 0.15 : 0); }
 		s += pen;
-		s += Object.values(u).reduce((a, v) => a + v, 0);
+		s += W.uScale * Object.values(u).reduce((a, v) => a + v, 0);
+		if (W.learn) s += W.learn * members.reduce((a, i) => a + (pick[i].prior || 0), 0);
 		for (const i of members) if (!pick[i].item && !pick[i].picked.some(m => m.n === 'Acrobatics') && pick[i].tag !== 'kept') s -= 0.05;
 		// one of each item
 		const items = members.map(i => pick[i].item).filter(Boolean);

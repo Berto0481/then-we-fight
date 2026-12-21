@@ -12,15 +12,21 @@ let seed = Number(process.argv[4] || 1);
 const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
 const pickN = (arr, n) => { const a = arr.slice(), out = []; while (out.length < n && a.length) out.push(a.splice(Math.floor(rnd() * a.length), 1)[0]); return out; };
 
-const ctx = { console, localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, __d: data, Math, Date, JSON };
-vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(PUB + 'battle/calc.js', 'utf8'), ctx);
-vm.runInContext(fs.readFileSync(PUB + 'battle/battle-engine.js', 'utf8'), ctx);
-if (process.env.RECW) ctx.__recW = JSON.parse(process.env.RECW);
-vm.runInContext(fs.readFileSync(PUB + 'builder.js', 'utf8'), ctx);
-vm.runInContext(fs.readFileSync(PUB + 'recommend.js', 'utf8'), ctx);
-vm.runInContext(`BD = { moves: __d.moves, items: __d.items, learn: __d.learnsets, moveByName: new Map(__d.moves.map(m => [m.n.toLowerCase(), m])), itemByName: new Map(__d.items.map(i => [i.n.toLowerCase(), i])) };
-	REC = { meta: __d.recommend.meta, sets: __d.recommend.sets, nfe: new Set(__d.recommend.nfe) };`, ctx);
+// the version being tested, and (BASE=path) another recommend.js to play against
+function makeCtx(recPath, recw) {
+	const c = { console, localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, __d: data, Math, Date, JSON };
+	vm.createContext(c);
+	vm.runInContext(fs.readFileSync(PUB + 'battle/calc.js', 'utf8'), c);
+	vm.runInContext(fs.readFileSync(PUB + 'battle/battle-engine.js', 'utf8'), c);
+	if (recw) c.__recW = recw;
+	vm.runInContext(fs.readFileSync(PUB + 'builder.js', 'utf8'), c);
+	vm.runInContext(fs.readFileSync(recPath, 'utf8'), c);
+	vm.runInContext(`BD = { moves: __d.moves, items: __d.items, learn: __d.learnsets, moveByName: new Map(__d.moves.map(m => [m.n.toLowerCase(), m])), itemByName: new Map(__d.items.map(i => [i.n.toLowerCase(), i])) };
+		REC = { meta: __d.recommend.meta, sets: __d.recommend.sets, nfe: new Set(__d.recommend.nfe) };`, c);
+	return c;
+}
+const ctx = makeCtx(PUB + 'recommend.js', process.env.RECW ? JSON.parse(process.env.RECW) : null);
+const baseCtx = process.env.BASE ? makeCtx(process.env.BASE, process.env.BASEW ? JSON.parse(process.env.BASEW) : null) : null;
 
 // ---- drafts
 const POOL = data.pokemon.filter(p => !p.m && !p.x && !(p.v || []).length && !(p.e || []).length && !/[LMUP]/.test(p.tag || '') && !/-(Totem|Gmax)/.test(p.n) && data.learnsets.by[p.s] !== undefined);
@@ -31,14 +37,14 @@ function draft() {
 	const ab = p => MODE === 'random' ? ABIL[Math.floor(rnd() * ABIL.length)] : p.a[Math.floor(rnd() * p.a.length)];
 	return [mons.slice(0, 6).map(p => entry(p, ab(p))), mons.slice(6).map(p => entry(p, ab(p)))];
 }
-function build(team, opp, fn) {
-	ctx.__t = team; ctx.__o = opp;
+function build(team, opp, fn, c = ctx) {
+	c.__t = team; c.__o = opp;
 	return vm.runInContext(`(() => {
 		S = { settings: { format: 'singles' }, players: [{ team: __t }, { team: __o }] };
 		BUILD = { seat: 0, team: __t, sets: __t.map(e => ({ item: '', moves: ['', '', '', ''], nature: 'Serious', level: 50, tera: e.final.t[0], evs: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 }, ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 } })) };
 		const r = ${fn}();
 		return __t.map((e, i) => ({ name: '', species: e.final.n, item: r.sets[i].item || '', ability: e.ability.n, moves: r.sets[i].moves.filter(Boolean), nature: r.sets[i].nature, evs: r.sets[i].evs, ivs: r.sets[i].ivs, level: 50, gender: '' }));
-	})()`, ctx);
+	})()`, c);
 }
 
 // ---- the battle AI (the same for both sides): best damage, KOs first, sets up / heals / statuses when it's safe,
@@ -69,6 +75,7 @@ function fieldOf(battle) {
 }
 const bestHit = (a, d, field) => Math.max(0, ...a.moveSlots.map(s => { const m = MV.get(s.id); return m && m.c !== 'Status' ? dmg(a, d, m.n, field) : 0; }));
 const speedOf = p => p.getStat('spe', false, false);
+let AI = 'hard'; // easy / normal / hard, like Claudio's levels
 function chooseMove(battle, side) {
 	const me = battle[side].active[0], foe = battle[side === 'p1' ? 'p2' : 'p1'].active[0];
 	const field = fieldOf(battle), req = battle[side].activeRequest;
@@ -79,6 +86,11 @@ function chooseMove(battle, side) {
 	const incoming = bestHit(foe, me, field);
 	const faster = speedOf(me) > speedOf(foe) * (battle.field.pseudoWeather.trickroom ? -1 : 1);
 	let best = null, bestV = -1;
+	if (AI === 'easy') { // Easy: rough power × type, lots of noise, status moves rarely, never switches by choice
+		for (const o of opts) { const m = MV.get(o.id); if (!m) continue; const eff = m.c === 'Status' ? 0 : dmg(me, foe, m.n, field) > 0 ? 1 : 0;
+			const v = m.c === 'Status' ? 0.3 * 40 * rnd() + rnd() * 20 : (m.p || 40) * eff * 0.5 + rnd() * 30; if (v > bestV) { bestV = v; best = o; } }
+		return `move ${best ? best.k : 1}`;
+	}
 	for (const o of opts) {
 		const m = MV.get(o.id); if (!m) continue;
 		let v;
@@ -93,10 +105,11 @@ function chooseMove(battle, side) {
 		else if (HAZ[o.id]) v = !battle[side === 'p1' ? 'p2' : 'p1'].sideConditions[HAZ[o.id]] && incoming < 0.5 ? 0.55 : 0;
 		else if (['protect', 'detect'].includes(o.id)) v = me.ability === 'speedboost' && !me.volatiles.protect && me.activeTurns === 0 ? 0.95 : 0.02;
 		else v = 0.05;
+		if (AI === 'normal') v = v * (0.85 + rnd() * 0.3) + rnd() * 0.08; // Normal: same ideas, noisier
 		if (v > bestV) { bestV = v; best = o; }
 	}
 	// a matchup it clearly loses: switch to the teammate that takes the least from this foe
-	if (bestV < 0.35 && incoming >= myHp && !faster && !me.trapped && req.side) {
+	if (bestV < 0.35 && incoming >= myHp && !faster && !me.trapped && req.side && (AI === 'hard' || AI === 'normal' && rnd() < 0.5)) {
 		const sw = switchTo(battle, side, foe, field, req);
 		if (sw) return sw;
 	}
@@ -125,7 +138,7 @@ function play(teamA, teamB, s) {
 			if (!req || req.wait) continue;
 			let c = 'default';
 			if (req.teamPreview) c = 'team 123456';
-			else if (req.forceSwitch) { const foe = B[side === 'p1' ? 'p2' : 'p1'].active[0]; c = switchTo(B, side, foe, fieldOf(B), req) || 'default'; }
+			else if (req.forceSwitch) { const foe = B[side === 'p1' ? 'p2' : 'p1'].active[0]; c = AI === 'easy' ? 'default' : switchTo(B, side, foe, fieldOf(B), req) || 'default'; }
 			else c = chooseMove(B, side);
 			if (bt.choose(side, c)) bt.choose(side, 'default');
 		}
@@ -133,19 +146,94 @@ function play(teamA, teamB, s) {
 	return B.winner === 'A' ? 'A' : B.winner === 'B' ? 'B' : null;
 }
 
-let newWins = 0, oldWins = 0, ties = 0, msNew = 0;
+if (process.env.LIBONLY) { module.exports = { ctx, vm, draft, build, play, setAI: l => { AI = l; }, rnd }; return; }
+if (process.env.CALIB) {
+// ---- calibration: predicted 1v1 (the search's fight model) vs real 1v1 battles in the simulator
+const MOVES = data.moves;
+function oneVone(setA, setB, s) { return play([setA], [setB], s); }
+let agree = 0, total = 0, sqErr = 0; const cats = {};
 for (let d = 0; d < N; d++) {
 	const [A, B] = draft();
-	const aOld = build(A, B, 'recommendClassic'), bOld = build(B, A, 'recommendClassic');
+	const aSets = build(A, B, 'recommendClassic'), bSets = build(B, A, 'recommendClassic');
+	ctx.__A = A; ctx.__B = B; ctx.__aS = aSets; ctx.__bS = bSets;
+	const preds = vm.runInContext(`(() => {
+		S = { settings: { format: 'singles' }, players: [{ team: __A }, { team: __B }] };
+		const ctx = { weather: null, terrain: null, doubles: false };
+		const sim = makeSim(ctx, 50), out = [];
+		__A.forEach((e, i) => {
+			const P = profile(e), set = __aS[i];
+			const picked = set.moves.map(n => BD.moveByName.get(n.toLowerCase())).filter(Boolean);
+			const C = candModel(e, P, { picked, item: set.item, spread: { evs: set.evs, ivs: set.ivs, nature: set.nature } }, 50);
+			__B.forEach((f, k) => { const F = foeModel(f, k, 50, __bS[k]); out.push({ i, k, s: F.moves.length ? sim.matchup(C, F).score : null, tags: [P.ab, set.item, picked.some(m => m.c === 'Status' && (mm(m.n).b)) ? 'setup' : '', picked.some(m => STATUS_MOVES[m.n]) ? 'status' : ''].filter(Boolean) }); });
+		});
+		return out;
+	})()`, ctx);
+	for (const p of preds) {
+		if (p.s == null) continue;
+		let w = 0; for (let k = 0; k < 4; k++) if (oneVone(aSets[p.i], bSets[p.k], d * 100 + k * 7 + p.i * 13 + p.k) === 'A') w++;
+		const actual = w / 4, pred = p.s >= 1 ? 1 : 0;
+		total++; if ((actual >= 0.5) === (pred === 1)) agree++; sqErr += (actual - (p.s >= 1 ? 1 : 0)) ** 2;
+		const cat = p.s >= 1 ? 'predicted win' : 'predicted loss';
+		cats[cat] = cats[cat] || { n: 0, act: 0 }; cats[cat].n++; cats[cat].act += actual;
+		for (const t of ['setup', 'status']) if (p.tags.includes(t)) { const c2 = `${cat} [${t}]`; cats[c2] = cats[c2] || { n: 0, act: 0 }; cats[c2].n++; cats[c2].act += actual; }
+		if (process.env.SHOW && (actual >= 0.5) !== (pred === 1)) console.log(`MISS pred ${p.s.toFixed(2)} actual ${actual}: ${A[p.i].final.n}[${A[p.i].ability.n}] @${aSets[p.i].item} ${aSets[p.i].moves.join('/')}  vs  ${B[p.k].final.n}[${B[p.k].ability.n}] @${bSets[p.k].item} ${bSets[p.k].moves.join('/')}`);
+	}
+}
+if (process.env.CALIB) {
+	console.log(`agreement ${(agree / total * 100).toFixed(1)}% of ${total} 1v1s`);
+	for (const [k, v] of Object.entries(cats)) console.log(`  ${k}: ${v.n} fights, actually won ${(v.act / v.n * 100).toFixed(0)}%`);
+	process.exit(0);
+}
+}
+if (process.env.CHAINTEST) {
+	// does a 6v6 chain of 1v1s predict real battle winners better than the answer-each-foe team score?
+	const judge = (T1, X, T2, Y) => { ctx.__T1 = T1; ctx.__X = X; ctx.__T2 = T2; ctx.__Y = Y; return vm.runInContext(`(() => {
+		S = { settings: { format: 'singles' }, players: [{ team: __T1 }, { team: __T2 }] };
+		const sim = makeSim({ weather: null, terrain: null, doubles: false }, 50);
+		const ours = __T1.map((e, i) => { const set = __X[i], picked = set.moves.map(n => BD.moveByName.get(n.toLowerCase())).filter(Boolean);
+			return { C: candModel(e, profile(e), { picked, item: set.item, spread: { evs: set.evs, ivs: set.ivs, nature: set.nature } }, 50) }; });
+		const foes = __T2.map((f, k) => foeModel(f, k, 50, { ...__Y[k], moves: __Y[k].moves }));
+		for (const o of ours) o.m = foes.map(F => F.moves.length ? sim.matchup(o.C, F).score : 0.5);
+		let ch = 0; foes.forEach((F, k) => ch += sim.chain(ours, foes, k)); ch /= foes.length;
+		let ts = 0; foes.forEach((F, k) => { const sc = ours.map(o => o.m[k]).sort((a, b) => b - a); ts += Math.min(sc[0], 1.3) + 0.35 * Math.min(sc[1], 1.2); }); ts /= foes.length;
+		const mean = ours.reduce((a, o) => a + o.m.reduce((x, y) => x + y, 0) / o.m.length, 0) / ours.length;
+		return { ch, ts, mean };
+	})()`, ctx); };
+	const acc = { ch: 0, ts: 0, mean: 0, n: 0 }; AI = process.env.AIL || 'hard';
+	for (let d = 0; d < N; d++) {
+		const [A, B] = draft();
+		const sets = { aO: build(A, B, 'recommendClassic'), bO: build(B, A, 'recommendClassic'), aN: build(A, B, 'recommendTeam'), bN: build(B, A, 'recommendTeam') };
+		for (const [x, y] of [['aN', 'bO'], ['aO', 'bN'], ['aO', 'bO'], ['aN', 'bN']]) {
+			const j1 = judge(A, sets[x], B, sets[y]), j2 = judge(B, sets[y], A, sets[x]);
+			for (let k = 0; k < 2; k++) {
+				const w = play(sets[x], sets[y], d * 100 + k * 17 + 3); if (!w) continue;
+				const aWon = w === 'A'; acc.n++;
+				for (const key of ['ch', 'ts', 'mean']) if ((j1[key] > j2[key]) === aWon) acc[key]++;
+			}
+		}
+		process.stdout.write(`\r${d + 1}/${N}: chain ${(acc.ch / acc.n * 100).toFixed(1)}%  teamScore ${(acc.ts / acc.n * 100).toFixed(1)}%  mean ${(acc.mean / acc.n * 100).toFixed(1)}%  (${acc.n})   `);
+	}
+	console.log(); process.exit(0);
+}
+const LEVELS = (process.env.LEVELS || 'easy,normal,hard').split(','), SEEDS = Number(process.env.SEEDS || 2);
+const res = Object.fromEntries(LEVELS.map(l => [l, { w: 0, l: 0, t: 0 }]));
+let msNew = 0;
+for (let d = 0; d < N; d++) {
+	const [A, B] = draft();
+	const aOld = baseCtx ? build(A, B, 'recommendTeam', baseCtx) : build(A, B, 'recommendClassic'), bOld = baseCtx ? build(B, A, 'recommendTeam', baseCtx) : build(B, A, 'recommendClassic');
 	const t = Date.now();
 	const aNew = build(A, B, 'recommendTeam'), bNew = build(B, A, 'recommendTeam');
 	msNew += Date.now() - t;
-	for (const [x, y, newSide] of [[aNew, bOld, 'A'], [aOld, bNew, 'B']]) {
-		for (const s of [11, 29]) {
-			const w = play(x, y, d * 100 + s);
-			if (!w) ties++; else if (w === newSide) newWins++; else oldWins++;
+	for (const lvl of LEVELS) {
+		AI = lvl;
+		for (const [x, y, newSide] of [[aNew, bOld, 'A'], [aOld, bNew, 'B']]) for (let k = 0; k < SEEDS; k++) {
+			const w = play(x, y, d * 1000 + k * 37 + 11);
+			const r = res[lvl];
+			if (!w) r.t++; else if (w === newSide) r.w++; else r.l++;
 		}
 	}
-	process.stdout.write(`\rdraft ${d + 1}/${N}: new ${newWins} – old ${oldWins} (ties ${ties})   `);
+	if (!process.env.QUIET) process.stdout.write(`\rdraft ${d + 1}/${N}: ` + LEVELS.map(l => `${l} ${res[l].w}-${res[l].l}`).join(', ') + '   ');
 }
-console.log(`\n${MODE}: new search won ${newWins} of ${newWins + oldWins} decided battles (${Math.round(newWins / Math.max(1, newWins + oldWins) * 100)}%), ${ties} unfinished. Search time per team: ${Math.round(msNew / (2 * N))} ms`);
+const tot = LEVELS.reduce((a, l) => ({ w: a.w + res[l].w, l: a.l + res[l].l }), { w: 0, l: 0 });
+if (process.env.JSON) console.log(JSON.stringify({ mode: MODE, seed: process.argv[4], res, tot, ms: Math.round(msNew / (2 * N)) }));
+else console.log(`\n${MODE}: ` + LEVELS.map(l => `${l} ${Math.round(res[l].w / Math.max(1, res[l].w + res[l].l) * 100)}% (${res[l].w}/${res[l].w + res[l].l})`).join(', ') + ` | all ${Math.round(tot.w / Math.max(1, tot.w + tot.l) * 100)}% of ${tot.w + tot.l}. Search ${Math.round(msNew / (2 * N))} ms/team`);
