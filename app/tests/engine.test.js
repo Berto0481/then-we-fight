@@ -315,6 +315,7 @@ test('Mega Stone Draft: a whole draft, turn by turn, with the rules', () => {
 		banSeen.push(after.slots[1].stone);
 		const ms = d.view(turn).players[turn].ms, x = ms.slots[1], ab = ms.abilities[1];
 		const st = STONES.find(s => s.n === x.stone);
+		assert.deepStrictEqual(new Set(ab), new Set([...(x.mon.a || []), ...st.a]), 'abilities: the rolled Pokémon\'s own and the Mega\'s only');
 		d.act('megaPick', { slot: 1, types: [x.mon.t[0], st.t[st.t.length - 1]], ability: ab[ab.length - 1] }, turn);
 		const e = d.view(turn).players[turn].team.slice(-1)[0];
 		assert.deepStrictEqual(e.final.st, x.mon.st.map((v, i) => Math.max(1, Math.min(255, v + st.d[i]))), 'the Mega\'s stat gains, max 255');

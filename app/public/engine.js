@@ -286,7 +286,7 @@
 		// ---------- Mega Stone Draft ----------
 		// Each turn one player rolls 3 Pokémon (hidden) and 3 stones (public), gives a stone to each, the other player
 		// bans one pair (and gets to see that Pokémon), a new Pokémon + stone takes its place, and the player keeps one
-		// pair: one type from the Pokémon and one from the Mega, an ability from either (or the Mega's), and the
+		// pair: one type from the Pokémon and one from the Mega, an ability from the Pokémon's own or the Mega's, and the
 		// Mega's stat gains on the Pokémon's stats (max 255). Host first each round.
 		const stoneByName = n => STONES.find(s => s.n === n);
 		function megaDraw(nMons, nStones) {
@@ -300,9 +300,9 @@
 			return { mons: mons.map(m => ({ n: m.n, s: m.s, t: m.t, st: m.st, a: m.a })), stones: stones.map(s => s.n) };
 		}
 		const megaStats = (st, d) => st.map((v, i) => Math.max(1, Math.min(255, v + ((d && d[i]) || 0))));
-		function megaAbilities(mon, stone) { // the Pokémon's, the stone Pokémon's and the Mega's, once each
+		function megaAbilities(mon, stone) { // the rolled Pokémon's own and the Mega's (not the stone Pokémon's regular ones)
 			const s = stoneByName(stone);
-			return [...new Set([...(mon.a || []), ...(s ? s.ba : []), ...(s ? s.a : [])])].filter(Boolean);
+			return [...new Set([...(mon.a || []), ...(s ? s.a : [])])].filter(Boolean);
 		}
 		const other = seat => 1 - seat;
 		const unassigned = seat => P(seat).team.map((e, i) => e.ability ? -1 : i).filter(i => i >= 0);
@@ -590,7 +590,7 @@
 					seat: other(me), k: 'opt', ban: { seat: me, t: `${P(me).name} banned ${x.stone}: it was on ${x.mon.n}. In its place: a new Pokémon with ${stones[0]}.` },
 				});
 			},
-			// keep one pair: one type from the Pokémon, one from the Mega, and an ability from any of the three
+			// keep one pair: one type from the Pokémon, one from the Mega, and the Pokémon's own ability or the Mega's
 			megaPick({ slot, types, ability }, me) {
 				requireStage(me, 'megaPick');
 				const p = P(me), x = p.ms.slots[Number(slot)];
