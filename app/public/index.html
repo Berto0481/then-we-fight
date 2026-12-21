@@ -742,7 +742,7 @@ function statBars(st, d) { // d: Mega Stone gains (already in st): shown as +N a
 	const bst = st.reduce((a, b) => a + b, 0), gain = d.reduce((a, b) => a + b, 0);
 	return `<div class="stats gains">${st.map((v, i) => {
 		const g = d[i] || 0, base = Math.min(v, Math.max(1, v - g));
-		return `<span>${STAT_NAMES[i]}</span><span class="num">${v}</span><span class="gn ${g > 0 ? 'up' : g < 0 ? 'down' : ''}">${g ? (g > 0 ? '+' : '') + g : ''}</span><span class="bar"><i style="width:${Math.min(100, base / 1.8)}%;background:${color(v)}"></i>${v > base ? `<i class="mg" style="width:${Math.min(100, (v - base) / 1.8)}%"></i>` : ''}</span>`;
+		return `<span>${STAT_NAMES[i]}</span><span class="num">${v}</span><span class="gn ${g > 0 ? 'up' : g < 0 ? 'down' : ''}">${g ? (g > 0 ? '+' : '') + g : ''}</span><span class="bar"><i style="width:${Math.min(100, base / 1.8)}%;background:${color(v)}"></i>${v > base ? `<i class="mg" style="width:${Math.max(0, Math.min(100, v / 1.8) - Math.min(100, base / 1.8))}%"></i>` : ''}</span>`;
 	}).join('')}</div>
 		<div class="bst">BST ${bst} <span class="gn ${gain >= 0 ? 'up' : 'down'}">(${gain >= 0 ? '+' : ''}${gain})</span></div>`;
 }
@@ -1426,7 +1426,14 @@ function bindStage(seat) {
 		if (q('#lockAb').length) q('#lockAb')[0].onclick = () => act('lockAbilities', {});
 		q('[data-role]').forEach(b => b.onclick = () => { const [r, i] = b.dataset.role.split(':'); setRole(S.players[seat], r, Number(i)); });
 		// Mega Stone Draft
-		const giveStone = (j, k) => { megaState(S.players[seat]); megaSel.assign = megaSel.assign.map((x, i) => i === k ? j : x === j ? null : x); render(); };
+		const giveStone = (j, k) => { // onto an empty slot, or swap with the stone already there
+			megaState(S.players[seat]);
+			const a = megaSel.assign.slice(), from = a.indexOf(j), prev = a[k];
+			if (from === k) return;
+			a[k] = j;
+			if (from >= 0) a[from] = prev; // it came from another Pokémon: that one gets the stone it was dropped on
+			megaSel.assign = a; render();
+		};
 		q('[data-msdrag]').forEach(c => {
 			const j = Number(c.dataset.msdrag), P = S.players[seat], sn = P.ms.stones[j], held = megaSel.assign.indexOf(j);
 			bindStoneDrag(c, k => {

@@ -51,6 +51,8 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2); await page.mouse.down();
 			await page.mouse.move(from.x + 40, from.y + 20, { steps: 4 }); await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 }); await page.mouse.up();
 			ok(await page.evaluate(() => megaSel.assign[1] === 0 && !!document.querySelector('[data-msslot="1"] [data-msdrag="0"]') && !!document.querySelector('.card .stats.gains')), `turn ${round + 1}: dragging a stone onto a slot gives it to that Pokémon and its stats show the gains`);
+			// a big stat with a big gain still shows the gain on its bar
+			ok(await page.evaluate(() => { const d = document.createElement('div'); d.innerHTML = statBars([68, 185, 105, 65, 125, 70], [0, 60, 40, 0, 10, -10]); const bars = [...d.querySelectorAll('.bar')]; return bars.every(b => [...b.children].reduce((t, i) => t + parseFloat(i.style.width), 0) <= 100.01) && parseFloat(bars[1].querySelector('.mg').style.width) > 30; }), 'the purple gain fits in the bar, even for big stats');
 			// stones 1 and 2: tapped, then "Give to …" in the pop-up
 			for (const [j, k] of [[1, 2], [2, 0]]) {
 				await page.click(`.sttray [data-msdrag="${j}"]`);
@@ -58,6 +60,13 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 				if (j === 1) ok(/Stat gains/.test(await page.textContent('.stpop')), `turn ${round + 1}: tapping a stone opens its details`);
 				await page.click(`#msgive${k}`);
 			}
+			// dragging a stone onto a Pokémon that already has one swaps them
+			const before = await page.evaluate(() => megaSel.assign.slice());
+			const fromS = await page.locator('[data-msslot="0"] [data-msdrag]').boundingBox(), toS = await page.locator('[data-msslot="2"]').boundingBox();
+			await page.mouse.move(fromS.x + fromS.width / 2, fromS.y + fromS.height / 2); await page.mouse.down();
+			await page.mouse.move(fromS.x + 40, fromS.y + 20, { steps: 4 }); await page.mouse.move(toS.x + toS.width / 2, toS.y + toS.height / 2, { steps: 8 }); await page.mouse.up();
+			const after = await page.evaluate(() => megaSel.assign.slice());
+			ok(after[0] === before[2] && after[2] === before[0] && after[1] === before[1], `turn ${round + 1}: dropping a stone on another swaps them (${before} → ${after})`);
 			await page.click('#msAssign');
 			await seatView(them);
 			await page.waitForSelector('[data-mslook]');
