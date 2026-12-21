@@ -103,17 +103,18 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		const b = await page.evaluate(() => {
 			const e = BUILD.team[0], l0 = slotMoves(e, 0), l1 = slotMoves(e, 1), l2 = slotMoves(e, 2);
 			const labels = [...document.querySelectorAll('.bcard')[0].querySelectorAll('.mfrom')].map(x => x.textContent);
-			const okSlots = l0.every(m => m.t === e.mega.types[0] && m.c !== 'Status') && l1.every(m => m.t === e.mega.types[1] && m.c !== 'Status');
+			const L = s => new Set((learnableMoves(s) || []).map(m => m.n)), L0 = L(e.mega.donors[0].s), L1 = L(e.mega.donors[1].s);
+			const okSlots = l0.length === L0.size && l0.every(m => L0.has(m.n)) && l1.length === L1.size && l1.every(m => L1.has(m.n)) && l0.some(m => m.c === 'Status');
 			// a wrong move in slot 1 is flagged; the right ones are fine
-			BUILD.sets[0].moves = [l2.find(m => m.t !== e.mega.types[0]).n, '', '', ''];
+			BUILD.sets[0].moves = [(BD.moves.find(m => !L0.has(m.n)) || {}).n, '', '', ''];
 			const bad = problems([0]).join(' | ');
 			BUILD.sets[0].moves = [l0[0] ? l0[0].n : '', l1[0] ? l1[0].n : '', l2[0].n, l2[1].n];
 			const good = problems([0]).join(' | ');
 			const sets = battleSets([0]);
 			return { labels, okSlots, n0: l0.length, n1: l1.length, bad, good, set: sets[0], st: e.final.st, t: e.final.t, item: !!document.querySelector('.bcard input[data-item], .bcard [data-item]') };
 		});
-		ok(b.labels.length === 4 && /attack from/.test(b.labels[0]) && /attack from/.test(b.labels[1]) && / or /.test(b.labels[2]), `builder: the 4 slots say where their moves come from (${b.labels.join(' / ')})`);
-		ok(b.okSlots && b.n0 + b.n1 > 0, `builder: slots 1 and 2 only list attacks of the kept types (${b.n0} / ${b.n1})`);
+		ok(b.labels.length === 4 && /^From /.test(b.labels[0]) && /^From Mega /.test(b.labels[1]) && / or /.test(b.labels[2]), `builder: the 4 slots say where their moves come from (${b.labels.join(' / ')})`);
+		ok(b.okSlots && b.n0 + b.n1 > 0, `builder: slot 1 lists every move the Pokémon learns, slot 2 every move the Mega learns, status moves included (${b.n0} / ${b.n1})`);
 		ok(/isn't a/.test(b.bad), `builder: a wrong move in slot 1 is flagged (${b.bad})`);
 		ok(!/isn't|needs a/.test(b.good), `builder: the right moves pass (${b.good || 'no problems'})`);
 		ok(JSON.stringify(b.set.megaStats) === JSON.stringify(b.st) && JSON.stringify(b.set.fusionTypes) === JSON.stringify(b.t) && b.set.megaStone && b.set.name === b.set.megaStone, 'battle sets carry the Mega stats and the chosen types, nicknamed after the stone');

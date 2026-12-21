@@ -54,12 +54,11 @@ function slotMoves(entry, k) { // the moves this slot may use (null = no data)
 	if (lists.some(l => !l)) return null;
 	let all = [...new Set(lists.flat())];
 	// (a Pokémon with no attack of that type, like Magikarp and Water: any of its moves)
-	if (entry.mega && k < 2) { const t = entry.mega.types[k], typed = all.filter(m => m.t === t && m.c !== 'Status'); if (typed.length) all = typed; }
 	return all.sort((a, b) => a.n.localeCompare(b.n));
 }
 const slotLabel = (entry, k) => {
 	const s = slotSource(entry, k);
-	if (entry.mega) { const l = k < 2 && slotMoves(entry, k); return k < 2 ? (l && l.length && !l.every(m => m.t === entry.mega.types[k] && m.c !== 'Status') ? `Any move from ${s[0].n} (no ${entry.mega.types[k]} attacks)` : `${entry.mega.types[k]} attack from ${s[0].n}`) : `From ${entry.mega.donors[0].n} or ${entry.mega.donors[1].n}`; }
+	if (entry.mega) return k === 0 ? `From ${s[0].n}` : k === 1 ? `From Mega ${s[0].n}` : `From ${entry.mega.donors[0].n} or Mega ${entry.mega.donors[1].n}`;
 	return s ? (k < 3 ? `From ${s[0].n}` : 'From any of the 3') : `Move ${k + 1}`;
 };
 const fusionCmd = e => `/fusion ${e.final.n}, ${e.fusion.type}`;
@@ -263,8 +262,9 @@ function problems(only) { // only: the team indices you're bringing (default: ev
 		for (const m of moves) if (!BD.moveByName.has(m.trim().toLowerCase())) out.push(`${n}: "${m}" isn't a move.`);
 		if (e.mega) set.moves.forEach((m, k) => {
 			const mv = BD.moveByName.get(m.trim().toLowerCase()), ok = slotMoves(e, k);
-			if (k < 2 && !m.trim()) out.push(`${n}: move ${k + 1} needs a ${slotLabel(e, k)}.`);
-			else if (mv && ok && !ok.includes(mv)) out.push(`${n}: ${mv.n} isn't ${k < 2 ? `a ${slotLabel(e, k)}` : `a move ${e.mega.donors[0].n} or ${e.mega.donors[1].n} learns`}.`);
+			const who = k === 0 ? e.mega.donors[0].n : k === 1 ? `Mega ${e.mega.donors[1].n}` : `${e.mega.donors[0].n} or Mega ${e.mega.donors[1].n}`;
+			if (k < 2 && !m.trim()) out.push(`${n}: move ${k + 1} needs a move ${who} learns.`);
+			else if (mv && ok && !ok.includes(mv)) out.push(`${n}: ${mv.n} isn't a move ${who} learns.`);
 		});
 		if (e.fusion) set.moves.forEach((m, k) => {
 			const mv = BD.moveByName.get(m.trim().toLowerCase()), ok = slotMoves(e, k);
