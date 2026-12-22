@@ -60,7 +60,7 @@ jobs:
           mkdir -p out
           if [ "${{ inputs.base }}" != "old" ]; then git show "${{ inputs.base }}:app/public/recommend.js" > /tmp/base-recommend.js; export BASE=/tmp/base-recommend.js; fi
           for k in 0 1 2 3; do
-            node tools/exp-run.js $(( ${{ matrix.job }} * 4 + k )) 80 '${{ inputs.configs }}' ${{ inputs.modes }} ${{ inputs.drafts }} ${{ inputs.blocks }} ${{ inputs.seed }} > out/r-$k.jsonl 2> out/e-$k.log &
+            node tools/exp-run.js $(( ${{ matrix.job }} * 4 + k )) 80 '${{ inputs.configs }}' ${{ inputs.modes }} ${{ inputs.drafts }} ${{ inputs.blocks }} ${{ inputs.seed }} > out/r-${{ matrix.job }}-$k.jsonl 2> out/e-${{ matrix.job }}-$k.log &
           done
           wait
           cat out/e-*.log | tail -20; wc -l out/r-*.jsonl
