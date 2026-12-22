@@ -101,7 +101,9 @@ function fieldOf(battle) {
 }
 const bestHit = (a, d, field) => Math.max(0, ...a.moveSlots.map(s => { const m = MV.get(s.id); return m && m.c !== 'Status' ? dmg(a, d, m.n, field) : 0; }));
 const speedOf = p => p.getStat('spe', false, false);
-let AI = 'hard'; // easy / normal / hard, like Claudio's levels
+let AI = 'hard'; // easy / normal / hard, like Claudio's levels; expert = the look-ahead AI (public/battle-ai.js)
+let AI1 = process.env.AI1 || null, AI2 = process.env.AI2 || null; // per side (p1 = team A)
+const EXPERT = require(PUB + 'battle-ai.js')({ clone: b => ctx.DraftBattleEngine.cloneBattle(b), dmg: (a, d, m, f) => dmg(a, d, m, f), field: b => fieldOf(b), move: id => MV.get(id) || null });
 function chooseMove(battle, side) {
 	const me = battle[side].active[0], foe = battle[side === 'p1' ? 'p2' : 'p1'].active[0];
 	const field = fieldOf(battle), req = battle[side].activeRequest;
@@ -167,22 +169,31 @@ function play(teamA, teamB, s) {
 	let winner = null;
 	const bt = new ctx.DraftBattleEngine.DraftBattle({ doubles: false, seed: [s, s + 1, s + 2, s + 3], p1: { name: 'A', team: teamA }, p2: { name: 'B', team: teamB }, onEnd: () => {} });
 	const B = bt.battle;
+	const levelOf = side => (side === 'p1' ? AI1 : AI2) || AI;
 	for (let turn = 0; turn < 400 && !B.ended; turn++) {
+		// both sides decide from the same position, then both choices go in (nobody sees the other's choice)
+		const picks = [];
 		for (const side of ['p1', 'p2']) {
 			const req = B[side].activeRequest;
 			if (!req || req.wait) continue;
+			const lvl = levelOf(side), save = AI;
+			AI = lvl === 'expert' ? 'hard' : lvl;
 			let c = 'default';
 			if (req.teamPreview) c = 'team 123456';
+			else if (lvl === "expert") { c = EXPERT.choose(B, side) || "default"; if (process.env.TRACE) { const me = B[side].active[0], foe = B[side === "p1" ? "p2" : "p1"].active[0]; console.log(`T${B.turn} ${side} ${me && me.name}(${me && Math.round(me.hp / me.maxhp * 100)}%) vs ${foe && foe.name}(${foe && Math.round(foe.hp / foe.maxhp * 100)}%): ${c} [${(me.moveSlots || []).map(m => m.id).join(",")}]`); } }
 			else if (req.forceSwitch) { const foe = B[side === 'p1' ? 'p2' : 'p1'].active[0]; c = AI === 'easy' ? 'default' : switchTo(B, side, foe, fieldOf(B), req) || 'default'; }
 			else c = chooseMove(B, side);
-			if (bt.choose(side, c)) bt.choose(side, 'default');
+			AI = save;
+			picks.push([side, c]);
 		}
+		if (!picks.length) break;
+		for (const [side, c] of picks) if (bt.choose(side, c)) bt.choose(side, 'default');
 	}
 	if (process.env.TERACOUNT) global.__tera = (global.__tera || 0) + B.log.filter(l => l.startsWith("|-terastallize|")).length;
 	return B.winner === "A" ? "A" : B.winner === "B" ? "B" : null;
 }
 
-if (process.env.LIBONLY) { module.exports = { ctx, vm, draft, build, play, setAI: l => { AI = l; }, rnd, POOL, ABIL, data, entry, reseed: v => { seed = v; } }; return; }
+if (process.env.LIBONLY) { module.exports = { ctx, vm, draft, build, play, setAI: l => { AI = l; }, setSides: (a, b) => { AI1 = a; AI2 = b; }, rnd, POOL, ABIL, data, entry, reseed: v => { seed = v; } }; return; }
 if (process.env.CALIB) {
 // ---- calibration: predicted 1v1 (the search's fight model) vs real 1v1 battles in the simulator
 const MOVES = data.moves;

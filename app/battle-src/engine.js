@@ -1,6 +1,13 @@
 // And Then We Fight battles: Showdown's battle simulator (@pkmn/sim) running in the browser.
 // The host runs the battle; each player gets their own view of it (hidden info stays hidden).
-import { Battle, Dex, extractChannelMessages, Teams, PRNG, Pokemon } from '@pkmn/sim';
+import { Battle, Dex, extractChannelMessages, Teams, PRNG, Pokemon, State } from '@pkmn/sim';
+
+// our formats by id, so a saved battle can be restored (cloneBattle, for the battle AI's look-ahead)
+const FORMATS = {};
+{
+	const get = Dex.formats.get.bind(Dex.formats);
+	Dex.formats.get = (name, trusted) => { const id = typeof name === 'string' ? name.toLowerCase().replace(/[^a-z0-9]/g, '') : name && name.id; return FORMATS[id] || get(name, trusted); };
+}
 
 // [Gen 9] Custom Game rules (anything goes, like the Fusion Showdown server), plus fusion types:
 // a set with `fusionTypes` keeps its stats but uses those types (Fusion Draft); one with `megaStats` also gets those
@@ -24,6 +31,7 @@ function makeFormat(doubles) {
 		if (target.set.megaStats) { const st = target.set.megaStats; s.baseStats = { hp: st[0], atk: st[1], def: st[2], spa: st[3], spd: st[4], spe: st[5] }; }
 		return s;
 	};
+	FORMATS[fmt.id] = fmt;
 	fmt.onSwitchIn = function (pokemon) {
 		const shown = pokemon.illusion || pokemon;
 		if (!shown.set.fusionTypes) return;
@@ -108,4 +116,7 @@ export class DraftBattle {
 
 // Showdown paste <-> sets
 export const importTeam = text => Teams.import(text);
+// A full copy of a running battle (same state, same random numbers) that can be played forward without touching the
+// real one: the battle AI tries each option on copies.
+export function cloneBattle(battle) { const c = State.deserializeBattle(State.serializeBattle(battle)); c.send = () => {}; c.sentLogPos = c.log.length; return c; }
 export { Dex };

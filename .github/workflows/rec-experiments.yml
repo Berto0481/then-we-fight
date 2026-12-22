@@ -1,0 +1,91 @@
+# Recommend experiments: battles new-built teams (with each setting in `configs`) against a base, on many machines.
+# Free on a public repository. The results table is in the "sum" job's log and summary.
+name: Recommend experiments
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Commit to run
+        default: main
+        required: true
+      configs:
+        description: JSON list of setting overrides to try, e.g. [{},{"hcMs":5000}]
+        default: '[{}]'
+        required: true
+      base:
+        description: "What they play against: old (the rules only), or a commit whose Recommend is the base"
+        default: old
+        required: true
+      baseConfig:
+        description: JSON setting overrides for the base (when base is a commit)
+        default: '{}'
+      modes:
+        default: standard,random,fusion,megastone
+      levels:
+        description: AI levels, comma separated (easy,normal,hard,expert)
+        default: expert
+      drafts:
+        description: Drafts per unit
+        default: '6'
+      blocks:
+        description: Units per setting and mode (each with its own drafts)
+        default: '20'
+      seed:
+        default: '5000'
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.version }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Battles
+        working-directory: app
+        env:
+          LEVELS: ${{ inputs.levels }}
+          SEEDS: '1'
+          BASEW: ${{ inputs.baseConfig }}
+        run: |
+          mkdir -p out
+          if [ "${{ inputs.base }}" != "old" ]; then git show "${{ inputs.base }}:app/public/recommend.js" > /tmp/base-recommend.js; export BASE=/tmp/base-recommend.js; fi
+          for k in 0 1 2 3; do
+            node tools/exp-run.js $(( ${{ matrix.job }} * 4 + k )) 80 '${{ inputs.configs }}' ${{ inputs.modes }} ${{ inputs.drafts }} ${{ inputs.blocks }} ${{ inputs.seed }} > out/r-$k.jsonl 2> out/e-$k.log &
+          done
+          wait
+          cat out/e-*.log | tail -20; wc -l out/r-*.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exp-${{ matrix.job }}
+          path: app/out/*.jsonl
+          retention-days: 7
+  sum:
+    needs: run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.version }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: exp-*
+          path: app/res
+          merge-multiple: true
+      - name: Results
+        working-directory: app
+        run: |
+          echo "RESULTS (vs ${{ inputs.base }}, levels ${{ inputs.levels }})"
+          node tools/exp-sum.js res/*.jsonl | tee -a $GITHUB_STEP_SUMMARY
