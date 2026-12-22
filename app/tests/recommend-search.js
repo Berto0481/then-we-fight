@@ -30,6 +30,7 @@ const team = [mon('Serperior', 'Contrary'), mon('Clefable', 'Magic Guard'), mon(
 const r = build(team, foes);
 const by = n => r.rows[team.findIndex(e => e.final.n === n)];
 ok(r.searched, 'the search runs when the damage calc and their team are there');
+ok(vm.runInContext(`(() => { const W = recW(); return W.hc === 1 && W.teraFights === 1 && W.swMix > 0 && W.hcMs > 0 && W.turns === 16 && W.hcStarts > 0 && W.hcPasses > 0; })()`, ctx), 'the search settings are all there (tuning, Tera in fights, switch-ins, 16-turn fights)');
 ok(r.ms < 9000, `fast enough (${r.ms} ms for a team of 6)`);
 const items = r.rows.map(x => x.set.item).filter(Boolean);
 ok(new Set(items).size === items.length, `one of each item (${items.join(', ')})`);

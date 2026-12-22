@@ -1061,7 +1061,8 @@ const REC_W = {
 	winHp: 0.5, loseChip: 0.6, drawChip: 0.4, drawHp: 0.2, turns: 16, plainMix: 0, // a fight's score; plainMix: weight of just attacking (no setup/status plan)
 	wallOff: 95, wallBulk: 90, fastSpe: 80, foeHeal: 1, foePrio: 1, foeLefties: 1, roll: 0.5, // what we assume about their Pokémon; roll: 0 min damage … 1 max
 	setupMargin: 0.05, setupMax: 2, combos: 1, itemsPer: 3, predict: 1, learn: 0.1, // learn: weight of REC_LEARN in the team score
-	learnSort: 0, library: 0, libBonus: 0, libClassic: 0, hc: 1, // library/libClassic: also use it in the search / always (both tested: no gain) hcStarts: 2, hcPasses: 2, hcMs: 2500, hcPrior: 0.4, swMix: 0.3, teraFights: 1, // predict: their sets as ✨ Recommend would build them
+	// library / libClassic: also use the proven-sets library in the search / always (both tested: no gain)
+	learnSort: 0, library: 0, libBonus: 0, libClassic: 0, hc: 1, hcStarts: 2, hcPasses: 2, hcMs: 2500, hcPrior: 0.4, swMix: 0.3, teraFights: 1, // predict: their sets as ✨ Recommend would build them
 };
 // learned from ~17,600 simulated battles (tools/rec-learn.js + rec-fit.js): how much each set feature adds to a team's
 // chance to win beyond what the 1v1 fights show (log-odds per set; shrunk toward 0 when uncertain)
@@ -1413,7 +1414,7 @@ function recommendTeam(which) {
 	I.ctx.oppEntries = oppEntries;
 	if (searchReady(I.ctx) && recW().predict) I.ctx.oppSets = predictOpp(I.ctx.oppEntries);
 	if (!searchReady(I.ctx)) return base;
-	try { return searchTeam(base, I); } catch (e) { if (typeof console !== 'undefined') console.error('✨ search failed, rules only:', e); return base; }
+	try { return searchTeam(base, I); } catch (e) { if (typeof console !== 'undefined') console.error('✨ search failed, rules only:', e, e.stack); return base; }
 }
 function searchTeam(base, I) {
 	const { plans, profiles, ctx, pools, learns, roles, itemOf, keepIdx, which, team } = I;
@@ -1433,7 +1434,7 @@ function searchTeam(base, I) {
 		const push = (plan, item, why, tag) => {
 			if (!plan || !plan.picked || !plan.picked.length) return;
 			if (slotLists && !assignable(plan.picked, slotLists)) return;
-			if (!coherent(plan.picked, item, P, ctx)) return;
+			if (tag !== 'rules' && !coherent(plan.picked, item, P, ctx)) return; // the rules' own set always stays in (so there's at least one)
 			const key = plan.picked.map(m => m.n).sort().join('/') + '|' + (item || '');
 			if (seen.has(key)) return; seen.add(key);
 			const spread = plan.smogon ? plan.spread : spreadFor(P, plan.picked, ctx, item);
