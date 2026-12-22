@@ -18,11 +18,11 @@
 const TCG = {
 	// Dec 2026: every price and reward doubled (so the cheapest card sells for 5 BP); balances were doubled in the back pay
 	PACK_PRICE: 100, STARTER: 1000, DAILY_BONUS: 400, CPU_DAY_CAP: Infinity, // no daily limit on Claudio
-	WIN: 400, LOSS: 200, CPU: { easy: [100, 50], normal: [200, 80], hard: [300, 120] }, // [win, loss]
+	WIN: 400, LOSS: 200, CPU: { easy: [100, 50], normal: [200, 80], hard: [300, 120], expert: [450, 150] }, // [win, loss]
 	OLD_PAY: { online: [200, 100], easy: [60, 30], normal: [120, 40], hard: [200, 50] }, // the old pay in today's BP (doubled), for the back pay
 	// win streaks, kept apart for friend matches and each Claudio level; a loss there resets it.
 	// Wins 1–2 give the normal amount; wins 3 and 4 in a row add the first bonus; win 5 and on add the bigger one.
-	STREAK: { online: [50, 100], easy: [10, 30], normal: [30, 60], hard: [50, 100] },
+	STREAK: { online: [50, 100], easy: [10, 30], normal: [30, 60], hard: [50, 100], expert: [75, 150] },
 	SELL: { C: 5, U: 10, R: 20, H: 40, 1: 70, 2: 120, 3: 300, 4: 500 }, // 4: the RGB Mews and Mega Hyper Rares (500 since Dec 20 2026; 1,000 before)
 	TIER_NAME: { C: 'Common', U: 'Uncommon', R: 'Rare', H: 'Holo rare', 1: 'Hit', 2: 'Ultra rare', 3: 'Secret rare', 4: 'Chase rare' },
 	SHOWCASE_MAX: 3, TRADE_MAX: 5000, // cards a side (the database rules allow the same)
@@ -184,7 +184,7 @@ TCG.reward = async (match) => {
 		bp += base; why.push(`${won ? 'win' : 'match'} vs Claudio`);
 		led.earnCpu = base;
 		cpuSet = { cpuDay: today, cpuBP: used + base + extra };
-		if (won && kind === 'hard') { led.freeBank = 1; led.packsHard = 1; why.push('🎁 a free pack'); } // a Hard win also gives a free pack
+		if (won && (kind === 'hard' || kind === 'expert')) { led.freeBank = 1; led.packsHard = 1; why.push('🎁 a free pack'); } // a Hard or Expert win also gives a free pack
 	} else { bp += won ? TCG.WIN : TCG.LOSS; why.push(won ? 'win' : 'match played'); led.earnBattle = bp; }
 	if (gotExtra) { bp += gotExtra; why.push(`🔥 ${run}-win streak`); led.earnStreak = gotExtra; }
 	const bonus = st.bonusDay !== today;
@@ -681,7 +681,7 @@ TCG.adminHTML = (data, nameOf) => {
 		${denied ? `<div class="note">Couldn't read ${denied} collection${denied === 1 ? '' : 's'} (database rules).</div>` : ''}
 		${best.length ? `<h4>Top pulls</h4><div class="tcgadmbest">${best.map(({ r, c }) => `<figure><img src="${e(c.img)}" alt="${e(c.n)}" loading="lazy"><figcaption>${e(c.n)}<br><span class="note">${e(nameOf(r.name, r.uid))} · ${TCG.sellValue(c)} BP</span></figcaption></figure>`).join('')}</div>` : ''}
 		<h4>Rates now</h4>
-		<div class="note">Pack ${TCG.PACK_PRICE} BP · friend match ${TCG.WIN} win / ${TCG.LOSS} loss · first match of the day +${TCG.DAILY_BONUS} · Claudio ${Object.entries(TCG.CPU).map(([k, [w, l]]) => `${k} ${w}/${l}`).join(', ')} (no daily limit; Hard win +1 free pack) · streak bonus (wins 3–4 / 5+): ${Object.entries(TCG.STREAK).map(([k, [a, b]]) => `${k} +${a}/+${b}`).join(', ')} · ${TCG.FREE_DAY} free packs daily · booster box ${TCG.BOX.packs} for ${TCG.BOX.price} · set of the week ${TCG.WEEK_PRICE} · crafting ${TCG.CRAFT_X}× sell price · starter ${TCG.STARTER}.</div>`;
+		<div class="note">Pack ${TCG.PACK_PRICE} BP · friend match ${TCG.WIN} win / ${TCG.LOSS} loss · first match of the day +${TCG.DAILY_BONUS} · Claudio ${Object.entries(TCG.CPU).map(([k, [w, l]]) => `${k} ${w}/${l}`).join(', ')} (no daily limit; Hard or Expert win +1 free pack) · streak bonus (wins 3–4 / 5+): ${Object.entries(TCG.STREAK).map(([k, [a, b]]) => `${k} +${a}/+${b}`).join(', ')} · ${TCG.FREE_DAY} free packs daily · booster box ${TCG.BOX.packs} for ${TCG.BOX.price} · set of the week ${TCG.WEEK_PRICE} · crafting ${TCG.CRAFT_X}× sell price · starter ${TCG.STARTER}.</div>`;
 };
 
 // ---------- what the group sees ----------
@@ -796,7 +796,7 @@ TCG.draw = async () => {
 			${free ? '<span class="tcgfree">🎁 Free pack ready: pick any set</span>' : ''}</div>
 		${TCG.test() ? `<div class="tcgtest"><b>Test collection</b> · preview link only, unlimited free packs. Your real collection, BP and the group's Cards tab aren't touched. <button id="tcgReset">Empty test collection</button></div>` : ''}
 		<div class="tcgbody">${body}</div>
-		<div class="note tcgfoot">Battle Points: ${TCG.WIN} a win, ${TCG.LOSS} a loss vs friends; vs Claudio ${Object.entries(TCG.CPU).map(([k, [w, l]]) => `${k} ${w}/${l}`).join(', ')} (win/loss; a Hard win adds a free pack), +${TCG.DAILY_BONUS} for your first match each day. Daily check-in, your partner Pokémon, finished sets and every 100 cards pay too. A pack is ${TCG.PACK_PRICE} BP, and you get ${TCG.FREE_DAY} free a day (they save up). Every ${TCG.PITY_NEW}th pack of a set has a card you're missing; long runs without a special card end with one; any missing card can be crafted.</div>${TCG.streakHTML()}`;
+		<div class="note tcgfoot">Battle Points: ${TCG.WIN} a win, ${TCG.LOSS} a loss vs friends; vs Claudio ${Object.entries(TCG.CPU).map(([k, [w, l]]) => `${k} ${w}/${l}`).join(', ')} (win/loss; a Hard or Expert win adds a free pack), +${TCG.DAILY_BONUS} for your first match each day. Daily check-in, your partner Pokémon, finished sets and every 100 cards pay too. A pack is ${TCG.PACK_PRICE} BP, and you get ${TCG.FREE_DAY} free a day (they save up). Every ${TCG.PITY_NEW}th pack of a set has a card you're missing; long runs without a special card end with one; any missing card can be crafted.</div>${TCG.streakHTML()}`;
 	card.querySelector('.tcgbody').scrollTop = keepScroll;
 	const q = s => card.querySelectorAll(s);
 	card.querySelector('#tcgClose').onclick = TCG.close;

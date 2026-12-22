@@ -11,6 +11,10 @@ const careEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '
 
 // ---------- what's new (newest first; ids are dates, keep them increasing) ----------
 CARE.NEWS = [
+	{ id: '2026-12-22a', items: [
+		'<b>🧠 Expert Claudio</b> (new 4th level): he builds his team with the full battle-tested ✨ Recommend and, in singles, plays each turn forward a few ways against your likely replies before choosing. He still plays fair: anything you haven\'t shown yet (moves, item, EVs, Tera type) he only guesses. A win pays 450 BP plus a free pack.',
+		'<b>Claudio\'s levels, retuned:</b> Easy stays as it is. Normal is gentler now (more mistakes, stays in bad matchups more often, sets up less), a real step between Easy and Hard. Hard keeps his brain but goes back to the classic builds. Your ✨ Recommend button keeps the new smarter builds.',
+	] },
 	{ id: '2026-12-21a', items: [
 		'<b>✨ Smarter Recommend:</b> it now tries many sets for each Pokémon (including combos built around its ability, like Contrary + Leaf Storm or Magic Guard + Life Orb), tests each one in fights against the other team\'s actual Pokémon with the real damage calculator, and picks the six that work best together. Each set says its role on the team and which of their Pokémon it beats. It also fine-tunes each set (swapping moves, items and EV spreads and keeping what wins), picks Tera types the same way, and learned from tens of thousands of simulated battles. In test battles across every draft mode, teams built this way beat the old builds about 2 out of 3 times. Claudio (Hard) builds this way too.',
 	] },

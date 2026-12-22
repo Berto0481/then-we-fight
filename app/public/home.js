@@ -15,7 +15,7 @@ HOME.cardsHTML = () => {
 	const test = TCG.test(), free = test ? 0 : TCG.freeCount(), inbox = (TCG.incoming || []).length;
 	const unique = Object.keys(st.cards || {}).length;
 	const show = ((st.showcaseCards || []).filter(c => st.cards[c.i]).concat(st.best || [])).filter((c, i, a) => a.findIndex(x => x.i === c.i) === i).slice(0, 3);
-	const sk = st.streak || {}, name = { online: 'Friends', easy: 'Easy', normal: 'Normal', hard: 'Hard' };
+	const sk = st.streak || {}, name = { online: 'Friends', easy: 'Easy', normal: 'Normal', hard: 'Hard', expert: 'Expert' };
 	const streaks = Object.keys(TCG.STREAK).filter(k => sk[k] > 0);
 	return `<section class="panel homecard hcards">
 		<h3 class="hometitle">🃏 Cards${test ? ' <span class="note">(test collection)</span>' : ''}</h3>

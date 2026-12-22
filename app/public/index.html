@@ -1789,7 +1789,7 @@ function menuHTML() {
 	try { saved = JSON.parse(localStorage.getItem('dr-host') || 'null'); } catch {}
 	const resumable = saved && saved.state && Date.now() - saved.at < 12 * 3600 * 1000 && saved.state.phase !== 'lobby';
 	const cpu = typeof CPU !== 'undefined', lvl = cpu ? CPU.level : 'normal';
-	const LEVEL_NOTE = { easy: 'Loose picks, goes for his hardest hit.', normal: 'Good picks, reads type matchups.', hard: 'Builds for synergy, runs damage calcs, bans smart.' };
+	const LEVEL_NOTE = { easy: 'Loose picks, goes for his hardest hit.', normal: 'Good picks, reads type matchups, still makes mistakes.', hard: 'Builds for synergy, runs damage calcs, bans smart.', expert: 'Battle-tested builds, thinks a turn ahead. For players who beat Hard.' };
 	const name = ACCOUNT.profile ? ACCOUNT.profile.name : '';
 	const hour = new Date().getHours(), hello = hour < 5 ? 'Up late' : hour < 12 ? 'Good morning' : hour < 19 ? 'Good afternoon' : 'Good evening';
 	return `<div class="hometop">
@@ -1814,7 +1814,7 @@ function menuHTML() {
 					<div class="note">No partner around? He drafts and battles on his own, and only sees what a real opponent would.</div></div>
 				${CPU.saved() ? `<div class="cpuresume"><div><b>Unfinished match</b><div class="note">${esc(CPU.savedSummary(CPU.saved()))}</div>
 					<div class="seat-row" style="justify-content:flex-start;margin-top:6px"><button class="primary" id="cpuResume">Resume</button><button id="cpuAbandon">Abandon</button></div></div></div>` : ''}
-				<div class="homelvls" role="radiogroup" aria-label="Claudio's level">${['easy', 'normal', 'hard'].map(l => `<button class="chip ${lvl === l ? 'on primary' : ''}" data-homelvl="${l}" role="radio" aria-checked="${lvl === l}">${l[0].toUpperCase() + l.slice(1)}</button>`).join('')}</div>
+				<div class="homelvls" role="radiogroup" aria-label="Claudio's level">${CPU.LEVELS.map(l => `<button class="chip ${lvl === l ? 'on primary' : ''}" data-homelvl="${l}" role="radio" aria-checked="${lvl === l}">${l[0].toUpperCase() + l.slice(1)}</button>`).join('')}</div>
 				<div class="note homelvlnote">${LEVEL_NOTE[lvl]}</div>
 				<button id="cpuBtn" class="homebig cpubtn">⚔ Play vs Claudio</button>
 				${CPU.teams().length ? `<button id="cpuTeams" class="homelink">📁 My saved teams (${CPU.teams().length})</button>` : ''}
@@ -1917,6 +1917,7 @@ boot();
 <script src="recommend.js?v=__BUILD__"></script>
 <script src="typehelp.js?v=__BUILD__"></script>
 <script src="battles.js?v=__BUILD__"></script>
+<script src="battle-ai.js?v=__BUILD__"></script>
 <script src="cpu.js?v=__BUILD__"></script>
 <script src="emotes.js?v=__BUILD__"></script>
 <script src="tcg.js?v=__BUILD__"></script>

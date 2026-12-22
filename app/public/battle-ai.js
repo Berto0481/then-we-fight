@@ -143,6 +143,57 @@
 		}
 		return { choose, value };
 	}
+	// Fair play: in a copy of the battle, replace what `foeSide` hasn't shown yet with guesses, so the look-ahead
+	// never uses the other player's real hidden moves, item, ability, spread or Tera type, nor their choice this
+	// turn, nor the battle's future random numbers.
+	// info[k] (k = index in c[foeSide].pokemon) = { moves: [shown move names], item: shown?, ability: shown?,
+	//   guess: { moves: [names], item, ability, evs, ivs, nature, tera } }
+	function hideUnknown(c, foeSide, info) {
+		const id = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+		const side = c[foeSide];
+		c.prng = new c.prng.constructor(); // fresh dice
+		if (side.clearChoice) side.clearChoice();
+		side.team = side.team.slice();
+		side.pokemon.forEach((p, k) => {
+			const g = info[k];
+			if (!g || !g.guess) return;
+			const G = g.guess, known = new Set((g.moves || []).map(id));
+			if (!p.transformed && G.moves && G.moves.length) {
+				const keep = p.baseMoveSlots.filter(s => known.has(s.id));
+				for (const n of G.moves) {
+					if (keep.length >= 4) break;
+					const m = c.dex.moves.get(n);
+					if (!m || !m.exists || keep.some(s => s.id === m.id)) continue;
+					const pp = c.calculatePP ? c.calculatePP(m, m.noPPBoosts ? 0 : 3) : Math.floor(m.pp * 8 / 5);
+					keep.push({ move: m.name, id: m.id, pp, maxpp: pp, target: m.target, disabled: false, disabledSource: '', used: false });
+				}
+				if (keep.length) { p.baseMoveSlots = keep; p.moveSlots = keep.slice(); }
+			}
+			if (!g.item && p.item && G.item !== undefined) { p.item = id(G.item); p.itemState = c.initEffectState({ id: p.item, target: p }); }
+			if (!g.ability && G.ability && p.ability === p.baseAbility && c.dex.abilities.get(G.ability).exists) {
+				p.baseAbility = p.ability = id(G.ability); p.abilityState = c.initEffectState({ id: p.ability, target: p });
+			}
+			if (G.evs && G.nature) {
+				const ti = side.team.indexOf(p.set); // the copy shares set objects with the real battle: swap in a new one, never edit it
+				const ns = { ...p.set, evs: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0, ...G.evs }, ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31, ...(G.ivs || {}) }, nature: G.nature };
+				p.set = ns; if (ti >= 0) side.team[ti] = ns;
+				const st = c.spreadModify(p.species.baseStats, p.set);
+				if (p.species.maxHP) st.hp = p.species.maxHP;
+				const frac = p.maxhp ? p.hp / p.maxhp : 1;
+				p.baseStoredStats = st;
+				if (!p.transformed) for (const s in p.storedStats) p.storedStats[s] = st[s];
+				if (!p.volatiles.dynamax) { p.baseMaxhp = p.maxhp = st.hp; if (p.hp > 0) p.hp = Math.max(1, Math.min(st.hp, Math.round(frac * st.hp))); }
+				p.speed = p.storedStats.spe;
+			}
+			if (!p.terastallized && !g.tera && G.tera) { p.teraType = G.tera; if (p.canTerastallize) p.canTerastallize = G.tera; }
+		});
+		if (c.requestState && side.activeRequest) { // their options as they'd look with the guessed sets
+			const r = c.getRequests(c.requestState)[c.sides.indexOf(side)];
+			if (r) side.activeRequest = r;
+		}
+		return c;
+	}
+	makeExpertAI.hideUnknown = hideUnknown;
 	root.makeExpertAI = makeExpertAI;
 	if (typeof module !== 'undefined') module.exports = makeExpertAI;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

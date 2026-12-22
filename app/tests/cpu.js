@@ -38,12 +38,13 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			['innate', 'easy', 'singles'], ['innate', 'normal', 'singles'], ['innate', 'hard', 'singles'],
 			['standard', 'hard', 'singles'], ['standard', 'normal', 'doubles'], ['legendary', 'hard', 'singles'],
 			['mega', 'normal', 'singles'], ['generations', 'hard', 'singles'], ['fusion', 'hard', 'singles'], ['innate', 'hard', 'doubles'],
+			['standard', 'expert', 'singles'], ['mega', 'expert', 'singles'], ['fusion', 'expert', 'singles'], ['standard', 'expert', 'doubles'],
 		];
 		for (const [mode, level, format] of games) {
 			refused.length = 0;
 			const r = await page.evaluate(async ([mode, level, format]) => {
 				const sleep = ms => new Promise(r => setTimeout(r, ms));
-				CPU.fast = true; CPU.setLevel(level);
+				CPU.fast = true; CPU.setLevel(level); CPU.thinkMs = null; CPU.thinkMax = 0;
 				await CPU.start('Ash');
 				LOCAL.act('settings', { settings: { mode, rounds: 7, format, shinyOdds: 10, showPicks: false } }, 0); localRefresh();
 				LOCAL.act('start', {}, 0); localRefresh();
@@ -99,13 +100,14 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 					await sleep(2);
 				}
 				const st = BT.status;
-				return { done: st && (st.matchWinner === 0 || st.matchWinner === 1), winner: st && st.matchWinner, score: st && st.score, turns, hisTeam, allMoves, hiddenFromHim, bans: (st.bans[0].length + st.bans[1].length) };
+				return { done: st && (st.matchWinner === 0 || st.matchWinner === 1), winner: st && st.matchWinner, score: st && st.score, turns, hisTeam, allMoves, hiddenFromHim, bans: (st.bans[0].length + st.bans[1].length), think: CPU.thinkMs, thinkMax: CPU.thinkMax };
 			}, [mode, level, format]);
 			const tag = `${mode}/${level}/${format}`;
 			if (r.err) { ok(false, `${tag}: ${r.err}`); continue; }
 			ok(r.done, `${tag}: full match vs Claudio (${r.score.join('–')}, ${r.winner === 1 ? 'Claudio' : 'Ash'} wins, ${r.turns} turns, ${r.bans} bans)`);
 			ok(r.allMoves, `${tag}: Claudio built every Pokémon (${r.hisTeam.slice(0, 3).join(', ')}…)`);
 			ok(r.hiddenFromHim, `${tag}: your picks stayed hidden from him during the draft`);
+			if (level === 'expert' && format === 'singles') ok(r.think != null, `${tag}: the look-ahead brain played (slowest turn ${r.thinkMax} ms)`);
 			ok(!refused.length, `${tag}: no refused choices${refused.length ? ': ' + refused.slice(0, 3).join(' | ') : ''}`);
 		}
 		// forfeiting vs Claudio: no Battle Points (no farming by forfeiting), and quitting a match ends that level's streak

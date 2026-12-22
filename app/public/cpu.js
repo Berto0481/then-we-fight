@@ -2,21 +2,25 @@
 // He plays fair: in the draft he sees only his own seat's view (your hidden picks stay hidden from him), and in battle
 // only public information (species, HP %, boosts, status, field, abilities that have been revealed), never your
 // moves, items or spreads. His team is built with the same ✨ Recommend logic players have.
-// Difficulty: easy (loose picks, mostly his hardest-hitting move), normal (good picks, type matchups, switches out of
-// bad spots, finishes weakened Pokémon), hard (synergy drafting, damage calcs, set-ups, tera, smarter bans and leads).
+// Difficulty: easy (loose picks, mostly his hardest-hitting move), normal (good picks, type matchups, sometimes switches
+// out of bad spots, finishes weakened Pokémon), hard (synergy drafting, damage calcs, set-ups, tera, smarter bans and
+// leads), expert (hard's draft, plus the full ✨ Recommend search for his builds and the look-ahead battle brain in
+// singles: it plays each option forward against your likely replies, with guesses in place of anything you haven't shown).
+// Easy, Normal and Hard build with the rules-based Recommend (the one before the battle-tested search).
 'use strict';
 
 const CPU = {
 	name: 'Claudio',
 	seat: 1,
-	level: ['easy', 'normal', 'hard'].includes(localStorage.getItem('dr-cpu-level')) ? localStorage.getItem('dr-cpu-level') : 'normal',
+	level: ['easy', 'normal', 'hard', 'expert'].includes(localStorage.getItem('dr-cpu-level')) ? localStorage.getItem('dr-cpu-level') : 'normal',
 	timer: null, busy: false,
 	sets: null, // his built team (builder format), once his draft is done
 	built: null, // which draft it was built for
 	seen: { abilities: {} }, // battle: abilities he has seen revealed, by foe species
 };
 CPU.on = () => typeof MODE !== 'undefined' && MODE === 'cpu';
-CPU.lv = () => ({ easy: 0, normal: 1, hard: 2 })[CPU.level];
+CPU.lv = () => ({ easy: 0, normal: 1, hard: 2, expert: 3 })[CPU.level];
+CPU.LEVELS = ['easy', 'normal', 'hard', 'expert'];
 CPU.setLevel = lvl => { CPU.level = lvl; localStorage.setItem('dr-cpu-level', lvl); };
 const cpuRand = n => Math.floor(Math.random() * n);
 const cpuDex = () => window.DraftBattleEngine && DraftBattleEngine.Dex;
@@ -405,7 +409,7 @@ CPU.oppTypes = () => {
 };
 // pick the best by score; Easy adds a lot of noise, Normal a little
 CPU.best = (items, score) => {
-	const noise = [60, 12, 3][CPU.lv()];
+	const noise = [60, 30, 3, 3][CPU.lv()];
 	let best = null, bs = -Infinity;
 	items.forEach((x, i) => { const s = score(x, i) + Math.random() * noise; if (s > bs) { bs = s; best = i; } });
 	return best;
@@ -580,7 +584,7 @@ CPU.pickAbility = (v, me) => {
 	let best = null;
 	me.options.forEach((a, i) => targets.forEach(({ e, k }) => {
 		const live = (a.liveFor || []).includes(e.final.n);
-		const s = (live ? 0 : -300) + CPU.abFit(a.n, e.final, me.team) + (a.sig && live ? 60 : 0) + Math.random() * [60, 12, 3][CPU.lv()];
+		const s = (live ? 0 : -300) + CPU.abFit(a.n, e.final, me.team) + (a.sig && live ? 60 : 0) + Math.random() * [60, 30, 3, 3][CPU.lv()];
 		if (!best || s > best.s) best = { s, i, k };
 	}));
 	return CPU.act('pickAbility', { index: best.i, slot: best.k });
@@ -595,7 +599,7 @@ CPU.fuse = (me, team) => {
 			const dead = (ab.deadOn || []).includes(B.n);
 			const body = { ...B, t: T.t };
 			// STAB that matches the body's better attacking stat is worth a bit more
-			const s = (dead ? -300 : 0) + CPU.monValue(B, { types: T.t }) + CPU.abFit(ab.n, body, team) + CPU.teamFit(body, team, opp) + Math.random() * [80, 15, 3][CPU.lv()];
+			const s = (dead ? -300 : 0) + CPU.monValue(B, { types: T.t }) + CPU.abFit(ab.n, body, team) + CPU.teamFit(body, team, opp) + Math.random() * [80, 35, 3, 3][CPU.lv()];
 			if (!best || s > best.s) best = { s, body: b, type: t, ability: a, abilityName: ab.n };
 		}
 	}
@@ -618,14 +622,14 @@ CPU.build = async () => {
 	await Promise.all([loadBuilderData(), loadRecommendData(), loadBattleEngine().catch(() => {})]);
 	if (!CPU.on()) return;
 	CPU.withHisView(() => {
-		const r = recommendTeam();
+		const r = CPU.lv() >= 3 ? recommendTeam() : recommendClassic(); // Expert: the full search; the others: the rules
 		CPU.sets = BUILD.team.map((e, i) => r.sets[i] || BUILD.sets[i]);
 	});
 	CPU.sets = CPU.plainer(CPU.sets, LOCAL.state.players[CPU.seat].team);
 	CPU.built = LOCAL.state.players[CPU.seat].team.map(e => e.final && e.final.n).join(',');
 	if (LOCAL.state.settings.mode !== 'innate') CPU.say('built');
 };
-// Hard keeps the full ✨ Recommend builds (EVs tuned to your team, a team Tera plan). Normal builds the simple way:
+// Hard and Expert keep their full ✨ Recommend builds (EVs tuned to your team, a team Tera plan). Normal builds the simple way:
 // max attack and Speed, Tera in its own type. Easy does that too and also leaves some items off.
 CPU.plainer = (sets, team) => {
 	const lv = CPU.lv();
@@ -671,7 +675,7 @@ CPU.ready = async () => {
 	}
 	picks = picks.slice().sort((a, b) => a - b);
 	CPU.picks = picks;
-	CPU.seen = { abilities: {} };
+	CPU.seen = { abilities: {} }; CPU.guess = null;
 	const err = await hbAction(CPU.seat, 'ready', { team: CPU.teamFor(picks), picks, avatar: 'claudio' });
 	if (err) console.warn('Claudio ready:', err);
 };
@@ -732,6 +736,10 @@ CPU.readLog = () => {
 		if (a[1] === '-ability' && a[2] && a[2].startsWith('p1')) { const sp = CPU.speciesOf(a[2]); if (sp) CPU.seen.abilities[sp] = a[3]; }
 		const from = line.match(/\[from\] ability: ([^|]+)\|\[of\] (p1[ab]?: [^|]+)/);
 		if (from) { const sp = CPU.speciesOf(from[2]); if (sp) CPU.seen.abilities[sp] = from[1]; }
+		// items your Pokémon have shown (Expert's look-ahead guesses the rest)
+		if (['-item', '-enditem'].includes(a[1]) && a[2] && a[2].startsWith('p1')) { const sp = CPU.speciesOf(a[2]); if (sp) (CPU.seen.items = CPU.seen.items || {})[sp] = true; }
+		const it = line.match(/\[from\] item: [^|]+(?:\|\[of\] (p[12][ab]?: [^|]+))?/);
+		if (it) { const who = it[1] || a[2]; if (who && who.startsWith('p1')) { const sp = CPU.speciesOf(who); if (sp) (CPU.seen.items = CPU.seen.items || {})[sp] = true; } }
 		// the moves your Pokémon have used (Hard plans around them)
 		if (a[1] === 'move' && a[2] && a[2].startsWith('p1') && a[3]) {
 			const sp = CPU.speciesOf(a[2]);
@@ -887,7 +895,7 @@ CPU.options = (req, slot, board, used) => {
 			const mon = board.myTeam[k];
 			const val = CPU.matchup(mon, foes.map(x => x.f), board);
 			const stay = CPU.matchup(me, foes.map(x => x.f), board);
-			let s = (val - stay) * [0, 0.8, 1][CPU.lv()] - 22 - (board.mySide.includes('stealthrock') ? 8 : 0);
+			let s = (val - stay) * [0, 0.55, 1, 1][CPU.lv()] - (CPU.lv() === 1 ? 32 : 22) - (board.mySide.includes('stealthrock') ? 8 : 0);
 			if (threat >= myHp && !faster) s += 20; // he'd go down before moving
 			if (CPU.lv() === 0) s = -100;
 			out.push({ choice: `switch ${k + 1}`, s, k });
@@ -901,7 +909,7 @@ CPU.statusValue = (mv, me, f, board, myHp, threat, faster) => {
 	if (CPU_SETUP[id]) {
 		const already = Math.max(me.boosts.atk || 0, me.boosts.spa || 0, me.boosts.spe || 0);
 		if (already >= 4) return 2;
-		return (safe ? 28 + 14 * CPU_SETUP[id] : 4) - already * 10 + (lv >= 2 && safe && myHp > 0.7 ? 10 : 0);
+		return ((safe ? 28 + 14 * CPU_SETUP[id] : 4) - already * 10 + (lv >= 2 && safe && myHp > 0.7 ? 10 : 0)) * (lv === 1 ? 0.6 : 1); // Normal sets up less
 	}
 	if (CPU_HEAL.includes(id)) return myHp < 0.45 ? 55 : myHp < 0.65 ? 25 : 1;
 	if (id === 'wish') return myHp < 0.6 ? 30 : 6;
@@ -963,7 +971,12 @@ CPU.choose = async () => {
 	const board = CPU.board();
 	if (!board) return;
 	let choice;
-	if (req.teamPreview) choice = CPU.preview(req, board);
+	// Expert (singles): the look-ahead brain; anything it can't handle falls back to Hard's
+	if (CPU.lv() >= 3 && !board.doubles && !req.teamPreview) {
+		try { choice = await CPU.expertChoice(); } catch (e) { console.warn('Claudio expert:', e); choice = null; }
+	}
+	if (choice) { /* decided */ }
+	else if (req.teamPreview) choice = CPU.preview(req, board);
 	else if (req.forceSwitch) {
 		const used = new Set();
 		choice = req.forceSwitch.map((must, slot) => {
@@ -996,6 +1009,77 @@ CPU.choose = async () => {
 		err = await hbAction(CPU.seat, 'choose', { choice: 'default' });
 		if (err) console.warn('Claudio default refused:', err);
 	}
+};
+// ---------- Expert: the look-ahead brain (public/battle-ai.js) ----------
+// It plays each of his options forward on copies of the battle. In those copies, everything of yours he hasn't seen
+// (moves you haven't used, item, ability if the draft hid it, EVs/nature, Tera type) is swapped for what ✨ Recommend
+// would build for your Pokémon, your choice this turn is wiped, and the dice are re-rolled: no peeking.
+CPU.toId = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+CPU.guessFoes = () => {
+	const foe = 1 - CPU.seat, full = LOCAL.state.players[foe].team, view = (LOCAL.view(CPU.seat).players[foe] || {}).team || [];
+	const firstAb = n => { const m = DATA && (DATA.mons.find(x => x.n === n) || DATA.allMons.find(x => x.n === n)); return m && m.a && m.a[0]; };
+	const entries = full.map((e, i) => {
+		const v = view[i] || {};
+		const shown = v.ability && v.ability.n;
+		return { mon: e.mon, final: e.final, fusion: e.fusion, mega: e.mega, abilityShown: !!shown,
+			ability: shown ? v.ability : { n: CPU.seen.abilities[e.final.n] || firstAb(e.final.n) || firstAb(e.mon && e.mon.n) || 'Pressure', d: '' } };
+	});
+	const sets = CPU.withHisView(() => predictOpp(entries)) || [];
+	const out = {};
+	entries.forEach((e, i) => {
+		const s = sets[i];
+		if (s) out[e.final.n] = { moves: (s.moves || []).filter(Boolean), item: s.item || '', ability: e.ability.n, abilityShown: e.abilityShown,
+			evs: s.evs, ivs: s.ivs, nature: s.nature, tera: s.tera || e.final.t[0] };
+	});
+	return out;
+};
+CPU.expertEnv = () => {
+	if (CPU._env) return CPU._env;
+	const D = cpuDex(), id = CPU.toId;
+	const MV = new Map(BD.moves.map(m => [id(m.n), m]));
+	const spec = p => {
+		const set = p.set, ov = set.fusionTypes || set.megaStats ? { types: (set.fusionTypes || p.getTypes()).slice(0, 2), ...(set.megaStats ? { baseStats: Object.fromEntries(['hp', 'atk', 'def', 'spa', 'spd', 'spe'].map((k, i) => [k, set.megaStats[i]])) } : {}) } : undefined;
+		return { species: p.species.name, opts: { level: p.level, ability: p.ability ? D.abilities.get(p.ability).name : undefined, item: p.item ? D.items.get(p.item).name : undefined,
+			nature: set.nature, evs: set.evs, ivs: set.ivs, boosts: { ...p.boosts }, status: p.status || undefined, curHP: p.hp, teraType: p.terastallized || undefined, ...(ov ? { overrides: ov } : {}) } };
+	};
+	const dmg = (a, d, moveName, field) => {
+		const r = DraftCalc.damage(spec(a), spec(d), moveName, field);
+		if (!r || !d.maxhp) return 0;
+		const m = MV.get(id(moveName));
+		return (r.min + r.max) / 2 / d.maxhp * (m && m.a ? m.a / 100 : 1);
+	};
+	const field = b => ({ gameType: 'Singles', weather: CALC_WEATHER[b.field.weather] || undefined,
+		terrain: { electricterrain: 'Electric', grassyterrain: 'Grassy', psychicterrain: 'Psychic', mistyterrain: 'Misty' }[b.field.terrain] || undefined });
+	const clone = b => { const c = DraftBattleEngine.cloneBattle(b); c.prng = new c.prng.constructor(); return c; };
+	CPU._env = { clone, dmg: (a, d, m, f) => { try { return dmg(a, d, m, f); } catch (e) { return 0; } }, field, move: x => MV.get(x) || null };
+	return CPU._env;
+};
+CPU.expertChoice = async () => {
+	if (typeof makeExpertAI === 'undefined' || !DraftBattleEngine.cloneBattle) return null;
+	await Promise.all([loadBuilderData(), loadRecommendData(), window.DraftCalc ? null : loadCalc().catch(() => {})]);
+	if (!window.DraftCalc) return null;
+	const B = HB && HB.battle && HB.battle.battle;
+	if (!B || B.gameType !== 'singles') return null;
+	if (!CPU.guess) CPU.guess = CPU.guessFoes();
+	const env = CPU.expertEnv();
+	CPU._ai = CPU._ai || makeExpertAI(env);
+	const seen = CPU.seen, has = (o, keys) => keys.some(k => o && o[k]);
+	const info = B.p1.pokemon.map(p => {
+		const keys = [p.species.name, p.baseSpecies.name, p.set.species];
+		const g = keys.map(k => CPU.guess[k]).find(Boolean);
+		if (!g) return null;
+		const moves = [...new Set(keys.flatMap(k => (seen.moves && seen.moves[k]) || []))];
+		return { moves, item: has(seen.items, keys), ability: g.abilityShown || has(seen.abilities, keys), tera: !!p.terastallized,
+			guess: { ...g, ability: keys.map(k => seen.abilities[k]).find(Boolean) || g.ability } };
+	});
+	const base = env.clone(B);
+	if (!base.p2.activeRequest) base.p2.activeRequest = base.getRequests(base.requestState)[1];
+	makeExpertAI.hideUnknown(base, 'p1', info);
+	await new Promise(r => setTimeout(r, 0)); // let the page draw before the heavy part
+	const t0 = Date.now();
+	const choice = CPU._ai.choose(base, 'p2');
+	CPU.thinkMs = Date.now() - t0; CPU.thinkMax = Math.max(CPU.thinkMax || 0, CPU.thinkMs);
+	return choice && choice !== 'default' ? choice : null;
 };
 // team preview: Hard leads with the best answer to what you brought, Normal with a hazard setter or his fastest
 CPU.preview = (req, board) => {
@@ -1030,7 +1114,8 @@ CPU.preview = (req, board) => {
 CPU.talks = () => localStorage.getItem('dr-cpu-talk') !== '0';
 CPU.LINES = {
 	draftStart: { all: ['Alright, let\'s see what the dice give us.', 'Good luck. You\'ll need a little.', 'I\'ve been looking forward to this.', 'Draft time. May the rolls be kind.'],
-		easy: ['Take your time, no rush!', 'Let\'s have fun with this one.'], hard: ['I\'ve already run the numbers. Have you?', 'Every pick matters. Choose wisely.'] },
+		easy: ['Take your time, no rush!', 'Let\'s have fun with this one.'], hard: ['I\'ve already run the numbers. Have you?', 'Every pick matters. Choose wisely.'],
+		expert: ['Expert mode. I\'ll be thinking a few turns ahead.', 'I\'ve simulated this draft a thousand times. Mostly.'] },
 	pickStrong: { all: ['Oh, {mon}. Yes please.', 'I\'ll take {mon}, thank you very much.', '{mon}! That\'s a keeper.', 'Can\'t say no to {mon}.'],
 		hard: ['{mon}. Write that one down.', 'You let {mon} get to me? Bold.'] },
 	pickHidden: { all: ['Ooh, I like this one.', 'That one\'s staying a secret.', 'You\'ll meet this one in battle.', 'Nice. Very nice.'] },
@@ -1055,9 +1140,9 @@ CPU.LINES = {
 	built: { all: ['Team built. I went with the recommended sets, like a pro.', 'My builds are done. Take your time.'] },
 	welcome: { all: ['Welcome back. I kept your seat warm.', 'Oh, you\'re back! Where were we?', 'There you are. Shall we continue?', 'Back for more? Let\'s pick up where we left off.'] },
 	winMatch: { all: ['Match goes to Claudio! Rematch?', 'GG! That was a great match.', 'I win this time. Come back anytime.'],
-		easy: ['GG! You\'re getting better, I can tell.'], hard: ['Hard mode stays hard. Rematch?'] },
+		easy: ['GG! You\'re getting better, I can tell.'], hard: ['Hard mode stays hard. Rematch?'], expert: ['Expert holds. Want to try Hard first?'] },
 	loseMatch: { all: ['You beat me! Well played. Seriously.', 'GG. I\'ll be studying this one.', 'Okay, you win this round. Rematch?'],
-		hard: ['You beat Hard Claudio. That\'s worth bragging about.'] },
+		hard: ['You beat Hard Claudio. That\'s worth bragging about.'], expert: ['You beat Expert Claudio?! Screenshot that.', 'Expert, beaten. I need to rethink everything.'] },
 };
 CPU.said = new Set();
 CPU.lastSay = 0;
@@ -1067,7 +1152,7 @@ CPU.say = (event, vars = {}, force) => {
 	if (!force && now - CPU.lastSay < 3500) return; // he doesn't talk over himself
 	const p = CPU.LINES[event];
 	if (!p) return;
-	const pool = [...(p.all || []), ...(p[CPU.level] || [])].filter(l => !CPU.said.has(l));
+	const pool = [...(p.all || []), ...(p[CPU.level] || (CPU.level === 'expert' && p.hard) || [])].filter(l => !CPU.said.has(l));
 	if (!pool.length) return;
 	const line = pool[cpuRand(pool.length)];
 	CPU.said.add(line);
@@ -1123,7 +1208,7 @@ CPU.onEmote = id => {
 	if (!r || !CPU.on() || !CPU.talks()) return;
 	if (Date.now() - (CPU.lastEmoteReply || 0) < 5000) return; // he doesn't answer every single one
 	CPU.lastEmoteReply = Date.now();
-	const pool = r[CPU.level] || r.normal, line = pool[cpuRand(pool.length)];
+	const pool = r[CPU.level] || (CPU.level === 'expert' && r.hard) || r.normal, line = pool[cpuRand(pool.length)];
 	setTimeout(() => { if (typeof EMOTE !== 'undefined' && EMOTE.muted()) return; CPU.lastSay = Date.now(); CPU.bubble(line, false, r.f); }, 900 + cpuRand(900));
 };
 CPU.bubble = (text, glitch, face) => {
@@ -1281,7 +1366,7 @@ CPU.teamsDialog = () => {
 		const teams = CPU.teams();
 		box.querySelector('.stcard').innerHTML = `<h2>My saved teams</h2>
 			<div class="sub">Play Claudio again with a team you saved. Same rules as when you drafted it; he drafts a fresh team. Only the difficulty changes.</div>
-			<div class="seat-row" style="margin:10px 0 4px">${['easy', 'normal', 'hard'].map(l => `<button class="chip ${lvl === l ? 'on primary' : ''}" data-stlvl="${l}" aria-pressed="${lvl === l}">${l[0].toUpperCase() + l.slice(1)}</button>`).join('')}</div>
+			<div class="seat-row" style="margin:10px 0 4px">${CPU.LEVELS.map(l => `<button class="chip ${lvl === l ? 'on primary' : ''}" data-stlvl="${l}" aria-pressed="${lvl === l}">${l[0].toUpperCase() + l.slice(1)}</button>`).join('')}</div>
 			${teams.length ? teams.map(t => `<div class="stitem">
 				<div class="stteam">${CPU.teamSprites(t)}</div>
 				<div class="stmeta"><b>${esc(t.name)}</b><span class="note">${esc(CPU.teamSummary(t))} · saved ${new Date(t.saved).toLocaleDateString()}</span></div>

@@ -118,5 +118,5 @@ export class DraftBattle {
 export const importTeam = text => Teams.import(text);
 // A full copy of a running battle (same state, same random numbers) that can be played forward without touching the
 // real one: the battle AI tries each option on copies.
-export function cloneBattle(battle) { const c = State.deserializeBattle(State.serializeBattle(battle)); c.send = () => {}; c.sentLogPos = c.log.length; return c; }
+export function cloneBattle(battle) { const c = State.deserializeBattle(State.serializeBattle(battle)); c.log = c.log.slice(); c.send = () => {}; c.sentLogPos = c.log.length; return c; } // own log: the copy must never write into the real battle's
 export { Dex };

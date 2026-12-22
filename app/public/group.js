@@ -253,7 +253,7 @@ GROUP.draw = box => {
 };
 
 // ---------- Claudio: everyone's record against the computer ----------
-GROUP.CPU_LEVELS = [['hard', 'Hard'], ['normal', 'Normal'], ['easy', 'Easy']];
+GROUP.CPU_LEVELS = [['expert', 'Expert'], ['hard', 'Hard'], ['normal', 'Normal'], ['easy', 'Easy']];
 GROUP.cpuLine = cpu => {
 	if (!cpu) return '';
 	const parts = GROUP.CPU_LEVELS.filter(([k]) => cpu[k] && (cpu[k].w || cpu[k].l)).map(([k, n]) => `<span><b>${cpu[k].w}–${cpu[k].l}</b> ${n}</span>`);
