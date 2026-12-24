@@ -11,6 +11,10 @@ const careEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '
 
 // ---------- what's new (newest first; ids are dates, keep them increasing) ----------
 CARE.NEWS = [
+	{ id: '2026-12-23a', items: [
+		'<b>✨ New card foils:</b> every shiny card now has its own finish that catches the light as you move your finger (or tilt your phone): glitter on reverse holos, rainbow bands on holo rares, etched lines on full arts, a prism on special illustration rares and gold on each set\'s chase card. Open a card up close to play with it.',
+		'<b>💥 Bigger pulls:</b> a hit now arrives face down with light leaking round its edges, then spins over and lands with an anime-style impact frame, a shockwave and a screen shake. The rarer the card, the bigger the moment.',
+	] },
 	{ id: '2026-12-22a', items: [
 		'<b>🧠 Expert Claudio</b> (new 4th level): he builds his team with the full battle-tested ✨ Recommend and, in singles, plays each turn forward a few ways against your likely replies before choosing. He still plays fair: anything you haven\'t shown yet (moves, item, EVs, Tera type) he only guesses. A win pays 450 BP plus a free pack.',
 		'<b>Claudio\'s levels, retuned:</b> Easy stays as it is. Normal is gentler now (more mistakes, stays in bad matchups more often, sets up less), a real step between Easy and Hard. Hard keeps his brain but goes back to the classic builds. Your ✨ Recommend button keeps the new smarter builds.',

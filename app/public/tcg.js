@@ -875,12 +875,13 @@ TCG.zoom = async (id, opts = {}) => {
 	const z = document.createElement('div');
 	z.className = 'tcgzoom';
 	const foil = TCG.rank(c.t) >= 3 || (opts.rev && n);
+	const fk = n && TCG.foil ? TCG.foil.kind(opts.rev ? { ...c, rev: true } : c, set) : ''; // its foil finish (tcg-foil.js)
 	// top: what it is · middle: the card, and what it's worth (tcg-prices.js) · bottom: friends who have it, links, buttons
 	z.innerHTML = `<div class="tcgzoomin zv2">
 		<div class="tcgzhead"><h3>${tcgEsc(c.n)}</h3>
 			<div class="note">${tcgEsc(set.name)} · #${tcgEsc(c.no)} · ${tcgEsc(c.r)} · <span class="tcgzhave">${n ? `You have <b>${n}</b>` : 'Not in your binder yet'}</span></div></div>
 		<div class="tcgzmid">
-			<div class="tcgtilt ${n ? '' : 'miss'} ${foil ? 'foil' : ''}" style="background-image:url('${tcgEsc(c.img).replace(/'/g, '%27')}')"><img class="tcgbig" src="${tcgEsc(TCG.big(c.img))}" alt="${tcgEsc(c.n)}" draggable="false"><i class="tcgtiltshine"></i></div>
+			<div class="tcgtilt ${n ? '' : 'miss'} ${foil ? 'foil' : ''}" style="background-image:url('${tcgEsc(c.img).replace(/'/g, '%27')}')"><img class="tcgbig" src="${tcgEsc(TCG.big(c.img))}" alt="${tcgEsc(c.n)}" draggable="false">${fk ? TCG.foil.html(fk) : '<i class="tcgtiltshine"></i>'}</div>
 			${TCG.priceHTML ? '<div class="tcgprice"><span class="note">Loading prices…</span></div>' : ''}
 		</div>
 		${holders.length ? `<div class="tcgholders"><div class="note">Friends who have it:</div>${holders.map(h => `<button data-zask="${tcgEsc(h.p.uid)}">🤝 ${tcgEsc(h.p.name || 'Player')} <span class="note">${h.x > 1 ? `${h.x} (spare)` : 'their only copy'}</span></button>`).join('')}</div>` : ''}
@@ -902,11 +903,21 @@ TCG.zoom = async (id, opts = {}) => {
 		const r = tilt.getBoundingClientRect(), px = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), py = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
 		tilt.style.setProperty('--ry', ((px - 0.5) * 24).toFixed(1) + 'deg'); tilt.style.setProperty('--rx', ((0.5 - py) * 20).toFixed(1) + 'deg');
 		tilt.style.setProperty('--sx', (px * 100).toFixed(0) + '%'); tilt.style.setProperty('--sy', (py * 100).toFixed(0) + '%'); tilt.classList.add('on');
+		if (TCG.foil) TCG.foil.point(tilt, px, py);
 	};
 	const rest = () => { tilt.style.setProperty('--ry', '0deg'); tilt.style.setProperty('--rx', '0deg'); tilt.classList.remove('on'); };
 	if (!(typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
 		tilt.addEventListener('pointermove', move); tilt.addEventListener('pointerdown', move);
 		tilt.addEventListener('pointerleave', rest); tilt.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') rest(); });
+	}
+	// phones: tilting the phone tilts the card and moves its foil
+	if (TCG.foil) {
+		TCG.foil.askMotion(); TCG.foil.makeGlitter();
+		const off = TCG.foil.gyro((x, y) => {
+			if (!tilt.isConnected) return off();
+			tilt.style.setProperty('--ry', (x * 14).toFixed(1) + 'deg'); tilt.style.setProperty('--rx', (-y * 12).toFixed(1) + 'deg');
+			TCG.foil.point(tilt, 0.5 + x * 0.5, 0.5 + y * 0.5);
+		});
 	}
 	z.querySelector('#zClose').onclick = close;
 	// ask a friend for it: a new trade with this card already in "you ask for"

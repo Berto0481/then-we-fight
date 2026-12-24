@@ -247,6 +247,7 @@ TCG.marks = c => {
 TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 	if (TCG.opening) return;
 	TCG.sfx.unlock(); // still inside the tap: browsers only allow sound that starts here
+	if (TCG.foil) TCG.foil.askMotion(); // (iPhones: tilting the phone moves the foils, if allowed)
 	TCG.opening = true; TCG.atResults = false;
 	let got = null;
 	try { got = await TCG.buyMany(setId, n, free, opts); } finally { if (!got) TCG.opening = false; }
@@ -419,6 +420,7 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 	const card = j => {
 		if (j < 0 || j >= order.length) return results();
 		const { c, k, i } = order[j], pack = packs[k], rank = TCG.pullRank(c), hit = rank >= 4, holo = set.foil || c.rev || rank >= 3;
+		const fk = TCG.foil ? TCG.foil.kind(c, set) : '', down = hit && !TCG.reduced(); // a hit arrives face down, light leaking out
 		// a god pack: its entrance first; while its cards show, the god theme, the rainbow sky and the glitter stay on
 		if (i === 0 && pack.god && !pack.entered) { pack.entered = true; return godCine(pack.god, () => card(j)); }
 		const sky = pack.god ? 'tcgrare on god' : 'tcgrare';
@@ -428,8 +430,8 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 		clearTimeout(calmTimer); rareBg.className = sky;
 		stage.innerHTML = `<div class="tcgreveal">
 			<div class="tcgpile"><div class="tcgstack">${pack.slice(i + 1).slice(0, 14).map((b, m) => `<i class="tcgedge e-${edgeOf(b)}" style="--z:${m + 1};background-image:url('${tcgEsc(b.img).replace(/'/g, '%27')}')"></i>`).join('')}
-				<div class="tcgflip up t${c.t} ${hit ? 'hit' : ''} ${j === 0 ? 'rise' : 'settle'}" tabindex="0" role="button" aria-label="${tcgEsc(c.n)}: next card">
-					<div class="tcgfront ${holo ? 'holo' : ''}" style="background-image:url('${tcgEsc(c.img).replace(/'/g, '%27')}')"><img src="${tcgEsc(TCG.big(c.img))}" alt="${tcgEsc(c.n)}" draggable="false"><i class="tcgsheen"></i></div>
+				<div class="tcgflip ${down ? '' : 'up'} t${c.t} ${hit ? 'hit' : ''} ${j === 0 ? 'rise' : 'settle'}" tabindex="0" role="button" aria-label="${tcgEsc(c.n)}: next card">
+					<div class="tcgfront ${holo ? 'holo' : ''}" style="background-image:url('${tcgEsc(c.img).replace(/'/g, '%27')}')"><img src="${tcgEsc(TCG.big(c.img))}" alt="${tcgEsc(c.n)}" draggable="false">${fk ? TCG.foil.html(fk) : '<i class="tcgsheen"></i>'}</div>
 					<div class="tcgback"></div>
 					${c.nw ? '<b class="tcgnewtag">NEW</b>' : ''}
 				</div></div>
@@ -466,13 +468,15 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 				if (!f.isConnected) return;
 				rareBg.className = `tcgrare on ${rank >= 7 ? 'rgb' : rank >= 6 ? 'rainbow' : 'sunset'}`;
 				reveal.classList.add(`build`, `r${Math.min(rank, 7)}`);
+				f.classList.remove('rise', 'settle'); // (or its entrance would play again once the build ends)
 				lead = mus.on() ? mus.fanfare(rank) : 0.7;
 				if (!mus.on() && sfx.on()) sfx.hit(rank, 0.62); // no music: the effects' own riser and impact
 				const spinAt = Math.max(0, lead - 0.62) * 1000, hitAt = lead * 1000 + 30;
-				if (!TCG.reduced()) setTimeout(() => { if (f.isConnected) f.classList.add('spin'); }, spinAt);
+				if (!TCG.reduced()) setTimeout(() => { if (f.isConnected) f.classList.add(down ? 'spinup' : 'spin'); }, spinAt);
 				setTimeout(() => {
 					if (!f.isConnected) return;
-					f.classList.remove('spin'); f.classList.add('rim'); reveal.classList.remove('build'); reveal.classList.add('landed');
+					f.classList.remove('spin', 'spinup'); f.classList.add('up', 'rim'); reveal.classList.remove('build'); reveal.classList.add('landed');
+					if (TCG.foil) { TCG.foil.impact(ov, f, rel(f), rank); TCG.foil.sweep(f); }
 					const fl = document.createElement('div'); fl.className = `tcgflash t${c.t}`; ov.appendChild(fl); setTimeout(() => fl.remove(), 1400);
 					const r = rel(f);
 					fx.reveal(r, rank >= 7 ? 150 : rank >= 6 ? 110 : rank >= 5 ? 80 : 55, rank >= 7 ? 30 : rank >= 6 ? 22 : 14, rank >= 7 ? TCG_RGB : rank >= 6 ? TCG_RAINBOW : TCG_GOLD);
@@ -533,6 +537,7 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 			if (busy || TCG.reduced()) return;
 			const r = f.getBoundingClientRect(), px = (e.clientX - r.left) / r.width - 0.5, py = (e.clientY - r.top) / r.height - 0.5;
 			stack.style.setProperty('--hy', (px * 10).toFixed(1) + 'deg'); stack.style.setProperty('--hx', (-py * 8).toFixed(1) + 'deg'); f.style.setProperty('--sx', ((px + 0.5) * 100).toFixed(0) + '%');
+			if (TCG.foil) TCG.foil.point(f, px + 0.5, py + 0.5);
 		});
 		pile.addEventListener('pointerleave', () => { if (!d) { stack.style.setProperty('--hy', '0deg'); stack.style.setProperty('--hx', '0deg'); } });
 		const up = e => {
@@ -554,6 +559,16 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 		const sp = stage.querySelector('.tcgskippack');
 		if (sp) sp.onclick = e => { e.stopPropagation(); done = true; card(order.findIndex(o => o.k === k + 1)); };
 		setTimeout(() => TCG.focus(f), 60);
+		// foils: a shine runs across as the card arrives; tilting the phone moves the light (and tilts the card a little)
+		if (TCG.foil && fk) {
+			if (!down) setTimeout(() => { if (f.isConnected) TCG.foil.sweep(f); }, j === 0 ? 380 : 120);
+			const off = TCG.foil.gyro((x, y) => {
+				if (!f.isConnected) return off();
+				if (busy || d) return;
+				stack.style.setProperty('--hy', (x * 9).toFixed(1) + 'deg'); stack.style.setProperty('--hx', (-y * 7).toFixed(1) + 'deg');
+				TCG.foil.point(f, 0.5 + x * 0.5, 0.5 + y * 0.5);
+			});
+		}
 	};
 
 	// ---- the results: the best pulls, then pack by pack
