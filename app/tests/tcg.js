@@ -415,11 +415,11 @@ const MOCK = ([uid, name]) => {
 			document.querySelector('#cGo').click();
 			await wait('.tcgpack');
 			const hint = document.querySelector('.tcgpackhint').textContent;
-			const stacked = document.querySelectorAll('.tcgbehind').length;
+			const stacked = document.querySelectorAll('.tcgpk:not(.front)').length;
 			await new Promise(r => setTimeout(r, 950)); // the packs gather into a stack
-			const popsBefore = document.querySelectorAll('.tcgbehind:not(.gone)').length;
+			const popsBefore = document.querySelectorAll('.tcgpk:not(.open)').length;
 			document.querySelector('.tcgmain').click();
-			await new Promise(r => setTimeout(r, 900)); const popping = document.querySelectorAll('.tcgpop').length, fewer = document.querySelectorAll('.tcgbehind:not(.gone)').length < popsBefore;
+			await new Promise(r => setTimeout(r, 900)); const popping = document.querySelectorAll('.tcgpk.open').length, fewer = document.querySelectorAll('.tcgpk:not(.open)').length < popsBefore;
 			await wait('.tcgflip', 6000);
 			const nextPack = !!document.querySelector('.tcgskippack');
 			const first = /Pack 1 of 10/.test(document.querySelector('.tcgpos').textContent);
@@ -440,7 +440,7 @@ const MOCK = ([uid, name]) => {
 			r.tooMany = await TCG.buyMany('sv1', 5, false);
 			return r;
 		});
-		ok(multi.max === 10 && /10 packs · 1000 BP/.test(multi.cost) && /10 packs/.test(multi.hint) && multi.stacked === 6, `choose how many packs: up to what you can afford, total cost shown (${JSON.stringify(multi)})`);
+		ok(multi.max === 10 && /10 packs · 1000 BP/.test(multi.cost) && /10 packs/.test(multi.hint) && multi.stacked === 9, `choose how many packs: up to what you can afford, total cost shown (${JSON.stringify(multi)})`);
 		ok(multi.bp === 20 && multi.opened === 10 && multi.got >= 90 && multi.title.includes('10 packs'), 'one purchase: 1,000 BP, 10 packs into the binder');
 		ok(multi.popping > 0 && multi.fewer, `after your cut, the packs open one after another, each popping its own top, and the stack shrinks (${multi.popping} popping, stack ${multi.popsBefore} → fewer)`);
 		ok(multi.nextPack && multi.second, 'all 10 packs are cut at once; the cards run through them, "Next pack" jumps to the next one');
