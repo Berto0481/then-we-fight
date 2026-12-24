@@ -292,7 +292,7 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 				<div class="tcgpack ${art ? 'art' : ''} tcgpbody${v ? '' : ' tcgmain'}" ${v ? 'aria-hidden="true"' : `tabindex="0" role="button" aria-label="Open the ${tcgEsc(set.name)} pack${many ? 's' : ''}"`}>${face}${v ? '' : '<div class="tcgpackfoil"></div>'}</div>
 				<div class="tcgpack ${art ? 'art' : ''} tcgpstrip" aria-hidden="true">${face}</div></div>`;
 		stage.innerHTML = `<div class="tcgpackwrap">
-			<div class="tcgpackhold ${aura} ${quick ? '' : 'fly'}" style="--v:${V}">
+			<div class="tcgpackhold zoom ${aura} ${quick ? '' : 'fly'}" style="--v:${V}">
 				<div class="tcgrow">${Array.from({ length: V }, (_, j) => pkHTML(V - 1 - j)).join('')}</div>
 				<div class="tcgbeams ${auraOf(packs[0])}"></div>
 				<div class="tcgcutline"><i class="tcgcutdot"></i><b class="tcgcutfill"></b></div>
@@ -304,17 +304,7 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 		// a god pack inside: the pack won't sit still, and light leaks out of it in every colour
 		if (packs.some(p => p.god) && !quick) { hold.classList.add('godhold'); hold.insertAdjacentHTML('afterbegin', '<div class="gcaura"></div>'); stage.querySelector('.tcgpackhint').insertAdjacentHTML('afterbegin', '<b class="tcggodhint">…is it shaking?</b> '); }
 		// they fly in from the side, swing round to face you, and the view moves in close to the top of the front one
-		// (the pictures are decoded first and the flight starts on a fresh frame, so its first moments don't stutter)
-		if (!quick) {
-			hold.classList.remove('fly'); hold.style.visibility = 'hidden';
-			const imgs = [...hold.querySelectorAll('img')].slice(0, 2);
-			const start = () => requestAnimationFrame(() => requestAnimationFrame(() => {
-				if (!hold.isConnected || cut) { hold.style.visibility = ''; return; }
-				hold.style.visibility = ''; hold.classList.add('fly'); sfx.slide();
-				setTimeout(() => { if (hold.isConnected) { hold.classList.remove('fly'); hold.classList.add('zoom'); } }, 1000);
-			}));
-			Promise.race([Promise.all(imgs.map(i => i.decode ? i.decode().catch(() => {}) : null)), new Promise(r => setTimeout(r, 600))]).then(start);
-		} else hold.classList.add('zoom');
+		if (!quick) { sfx.slide(); setTimeout(() => { if (hold.isConnected) hold.classList.remove('fly'); }, 1200); }
 		let cut = false, drag = null, moved = false, glowing = false, pending = false;
 		const glow = () => { // something good inside: it starts to shine as you cut
 			dim.classList.add('on');
@@ -357,31 +347,42 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 			packEl.onclick = packEl.onkeydown = null;
 			fill.style.left = '0'; fill.style.width = '100%';
 			frontRect = rel(packEl);
-			hold.classList.remove('fly'); hold.classList.add('cut', 'zoom');
+			hold.classList.add('cut');
 			sfx.rip(); mus.start('full');
 			openPk(pks[0], auraOf(packs[0]), true);
 			const left = stage.querySelector('.tcgleft');
 			if (left) left.textContent = packs.length - 1;
 			// several packs: the view glides to the next one, which pops, and on down the row
-			const gap = quick ? 0 : Math.max(170, Math.min(320, 2800 / V));
+			// several packs: the view glides down the row in one steady move, and each pack tears as the view reaches it
 			const steps = many && !quick ? V - 1 : 0;
+			const per = Math.max(150, Math.min(260, 2400 / V)), T = steps * per, lead = 280;
 			let opened = 1;
-			for (let v = 1; v <= steps; v++) {
-				setTimeout(() => {
-					if (!hold.isConnected) return;
-					row.style.transform = `translateZ(${v * 85}px) translateY(${v * 7}px)`;
+			if (steps) {
+				row.getAnimations().forEach(an => { if (an.animationName === 'tcgflyin') an.finish(); });
+				hold.classList.remove('fly');
+				const glide = row.animate([{ transform: 'translateZ(0) translateY(0)' }, { transform: `translateZ(${steps * 85}px) translateY(${steps * 7}px)` }],
+					{ duration: T, delay: lead, easing: 'cubic-bezier(.35,0,.65,1)', fill: 'forwards' });
+				// when the view reaches pack v (with that easing): find the time by sampling the curve once
+				const ease = x => { // the same curve, sampled: cubic-bezier(.35,0,.65,1)
+					let lo = 0, hi = 1; const bx = t => 3 * (1 - t) * (1 - t) * t * .35 + 3 * (1 - t) * t * t * .65 + t * t * t, by = t => 3 * (1 - t) * t * t + t * t * t;
+					for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (bx(m) < x) lo = m; else hi = m; }
+					return by((lo + hi) / 2);
+				};
+				const timeAt = prog => { let lo = 0, hi = 1; for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (ease(m) < prog) lo = m; else hi = m; } return lead + (lo + hi) / 2 * T; };
+				for (let v = 1; v <= steps; v++) {
 					const a = auraGroup(v);
-					if (a) pks[v].classList.add('lit'); // a hit inside: it glows as it comes forward
+					if (a) setTimeout(() => { if (hold.isConnected) pks[v].classList.add('lit'); }, timeAt(Math.max(0, (v - 1.6) / steps)));
 					setTimeout(() => {
 						if (!hold.isConnected) return;
 						openPk(pks[v], a, false);
 						sfx.popCut(v, V);
 						opened += groupOf(v).length;
 						if (left) left.textContent = Math.max(0, packs.length - opened);
-					}, Math.min(150, gap * 0.55));
-				}, 380 + (v - 1) * gap);
+					}, timeAt(Math.max(0, (v - 0.45) / steps)));
+				}
+				hold.__glide = glide;
 			}
-			const allOpen = steps ? 380 + (steps - 1) * gap + 160 + 200 : 0;
+			const allOpen = steps ? lead + T + 120 : 0;
 			setTimeout(() => { sfx.rise(); dim.classList.remove('on'); }, quick ? 0 : 260 + allOpen);
 			setTimeout(() => card(0), quick ? 150 : 560 + allOpen);
 		};
@@ -755,26 +756,27 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 @keyframes tcgshinet { from { transform: translateX(-75%); } to { transform: translateX(0); } }
 /* the row of packs: one behind another, seen from a little above (so the tops of the ones behind peek out) */
 .tcgpackhold { perspective: 1300px; perspective-origin: 50% -40%; }
-.tcgrow { position: relative; transform-style: preserve-3d; transform: translateZ(0); transition: transform .3s cubic-bezier(.3,.7,.3,1); animation: tcgbob 3s ease-in-out 1s infinite; }
+.tcgrow { position: relative; transform-style: preserve-3d; transform: translateZ(0); animation: tcgbob 3s ease-in-out 1.15s infinite; }
 @keyframes tcgbob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -7px; } }
 .tcgpk { position: absolute; inset: 0; transform-style: preserve-3d; transform: translateZ(calc(var(--k) * -85px)) translateY(calc(var(--k) * -7px)); }
 .tcgpk.front { position: relative; }
 .tcgpk .tcgpbody { position: relative; }
 .tcgpk:not(.front) .tcgpbody { position: absolute; inset: 0; pointer-events: none; }
 .tcgpk .tcgpstrip { position: absolute; inset: 0; pointer-events: none; clip-path: inset(0 0 87% 0); opacity: 0; box-shadow: none; }
-.tcgpk.open .tcgpbody { animation: tcgpkdrop .34s cubic-bezier(.5,0,.85,.4) .04s forwards; }
+.tcgpk.open .tcgpbody { animation: tcgpkdrop .3s cubic-bezier(.45,0,.85,.45) .02s forwards; }
 .tcgpk.front.open .tcgpbody { animation-duration: .5s; animation-delay: .15s; }
-@keyframes tcgpkdrop { 0% { translate: 0 0; } 55% { opacity: .7; } 100% { translate: 0 160%; opacity: 0; } }
+@keyframes tcgpkdrop { 0% { translate: 0 0; } 45% { opacity: .75; } 100% { translate: 0 170%; opacity: 0; } }
 .tcgpk.open .tcgpstrip { opacity: 1; animation: tcgpkstrip .75s cubic-bezier(.25,.7,.4,1) forwards; }
 @keyframes tcgpkstrip { 0% { transform: none; } 18% { transform: translateY(-14%) rotate(-4deg); } 100% { transform: translate(var(--sx, 65%), -110%) rotate(38deg); opacity: 0; } }
 .tcgpk.lit .tcgpbody { box-shadow: 0 0 26px 8px rgba(255,214,64,.8), 0 0 70px 20px rgba(255,214,64,.4); }
 .tcgpk.lit.a-rainbow .tcgpbody { animation: tcgrainbow .8s linear infinite; }
 /* entering: the row flies in from the upper left, turned side-on so you see the packs one behind another, and swings round */
-.tcgpackhold.fly .tcgrow { animation: tcgflyin 1s cubic-bezier(.2,.75,.25,1) both; }
+/* one unbroken move: it comes in from the upper left already turned side-on and eases round into place, no stops */
+.tcgpackhold.fly .tcgrow { animation: tcgflyin 1.15s cubic-bezier(.16,.84,.3,1) both, tcgfadein .25s ease-out both; }
+@keyframes tcgfadein { from { opacity: 0; } to { opacity: 1; } }
 .tcgpackhold.fly .tcgcutline { opacity: 0; } .tcgpackhold .tcgcutline { transition: opacity .3s; }
-@keyframes tcgflyin { 0% { transform: translate3d(-85%, -65%, -500px) rotateY(70deg) rotateX(14deg) rotateZ(-16deg); opacity: 0; } 15% { opacity: 1; } 55% { transform: translate3d(-12%, -8%, -120px) rotateY(32deg) rotateX(6deg) rotateZ(-5deg); } 100% { transform: translateZ(0); } }
+@keyframes tcgflyin { from { transform: translate3d(-95%, -75%, -420px) rotateY(68deg) rotateX(12deg) rotateZ(-14deg); } to { transform: translateZ(0); } }
 /* then the view moves in close on the top of the front pack */
-.tcgpackhold { transition: scale .6s cubic-bezier(.3,.7,.3,1), translate .6s cubic-bezier(.3,.7,.3,1); }
 .tcgpackhold.zoom { scale: 1.12; translate: 0 6%; }
 .tcgpackhint, .tcgskipall { position: relative; z-index: 3; }
 .tcgpackhint { background: rgba(255,255,255,.75); padding: 3px 12px; border-radius: 999px; }

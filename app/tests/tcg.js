@@ -465,6 +465,7 @@ const MOCK = ([uid, name]) => {
 		await ash.waitForTimeout(120);
 		const plainSparks = await ash.evaluate(() => ({ n: TCG.fxNow.count(), beams: getComputedStyle(document.querySelector('.tcgbeams')).display }));
 		await ash.waitForSelector('.tcgflip:not(.ghost)', { timeout: 3000 });
+		await ash.evaluate(async () => { for (let i = 0; i < 60; i++) { const f = document.querySelector('.tcgreveal .tcgflip'); if (f && !f.getAnimations().some(an => an.playState === 'running')) break; await new Promise(r => setTimeout(r, 25)); } }); // (its entrance done)
 		const fb = await ash.locator('.tcgreveal .tcgflip').boundingBox();
 		await ash.mouse.move(fb.x + fb.width / 2, fb.y + fb.height / 2); await ash.mouse.down();
 		await ash.mouse.move(fb.x + fb.width / 2 + 160, fb.y + fb.height / 2, { steps: 6 }); await ash.mouse.up();
