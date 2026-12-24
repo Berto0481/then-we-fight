@@ -260,7 +260,12 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 	// background layers: the soft sky, the colors a hit brings, the dim while cutting
 	ov.innerHTML = '<div class="tcgsky"></div><div class="tcgrare"></div><div class="tcgdim"></div><div class="tcgstage"></div>';
 	const stage = ov.querySelector('.tcgstage'), rareBg = ov.querySelector('.tcgrare'), dim = ov.querySelector('.tcgdim');
-	const fx = TCG.reduced() ? { fountain() {}, motes() {}, reveal() {}, count: () => 0, destroy() {} } : TCG.fx.make(ov);
+	const noop = () => {};
+	let fx = TCG.reduced() ? { fountain: noop, motes: noop, reveal: noop, rain: noop, count: () => 0, destroy: noop } : null;
+	if (!fx && TCG.gl && TCG.gl.ok()) { try { fx = TCG.gl.make(ov); } catch (e) { console.warn('sparkles (GPU):', e); fx = null; } }
+	if (fx && fx.gl) ov.classList.add('glb'); // the drawn light beams replace the CSS ones
+	if (!fx) fx = TCG.fx.make(ov);
+	for (const k of ['beams', 'beamsFlash', 'embers']) if (!fx[k]) fx[k] = noop;
 	TCG.fxNow = fx; // (for the tests)
 	const mus = TCG.music;
 	// 🎵 / 🔊: each opens the volume sliders (the same levels as everywhere on the site)
@@ -297,8 +302,11 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 			dim.classList.add('on');
 			if (glowing || !aura) return; glowing = true;
 			hold.classList.add('glowing'); sfx.shimmer(aura === 'rainbow');
-			const spray = () => { if (!hold.isConnected || cut) return; const r = rel(hold); fx.motes(r.x, r.y + r.h * 0.1, r.w, aura === 'rainbow' ? 4 : 2, aura === 'rainbow' ? TCG_RAINBOW : TCG_GOLD); setTimeout(spray, 90); };
+			const cols = aura === 'rainbow' ? TCG_RAINBOW : TCG_GOLD;
+			const spray = () => { if (!hold.isConnected || cut) return; const r = rel(hold); fx.motes(r.x, r.y + r.h * 0.1, r.w, aura === 'rainbow' ? 4 : 2, cols); fx.embers(r, aura === 'rainbow' ? 3 : 2, cols); setTimeout(spray, 90); };
 			spray();
+			// light leaking out of the top of the pack
+			const r = rel(hold); fx.beams(aura === 'rainbow' ? 0.55 : 0.4, r.x + r.w / 2, r.y + r.h * 0.12, aura === 'rainbow' ? 1 : 0, r.w * 1.1, 0.9);
 		};
 		const doCut = () => {
 			if (cut) return; cut = true;
@@ -309,6 +317,9 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 			const r = rel(hold), x = r.x + r.w / 2, y = r.y + r.h * 0.12;
 			const burst = (a, big) => { if (a) fx.fountain(x, y, r.w * 0.8, a === 'rainbow' ? (big ? 120 : 70) : (big ? 70 : 40), a === 'rainbow' ? TCG_RAINBOW : TCG_GOLD); }; // no hit inside: just a soft glow, no sparkles
 			burst(auraOf(packs[0]), true);
+			// beams out of the cut: a blast, then they fade
+			const a0 = auraOf(packs[0]);
+			if (a0) { fx.beams(0.9, x, y, a0 === 'rainbow' ? 1 : 0, r.w * 1.3, 1.0); fx.beamsFlash(a0 === 'rainbow' ? 2.2 : 1.6); setTimeout(() => fx.beams(0), 650); }
 			const left = stage.querySelector('.tcgleft');
 			if (left) left.textContent = packs.length - 1;
 			// several packs: each one steps forward and pops its own top, one after another
@@ -329,6 +340,7 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 					requestAnimationFrame(() => pop.classList.add('go'));
 					sfx.popCut(k, packs.length);
 					burst(a, false);
+					if (a) { const pr = rel(pop); fx.beams(0.8, pr.x + pr.w / 2, pr.y + pr.h * 0.12, a === 'rainbow' ? 1 : 0, pr.w * 1.2, 1.0); fx.beamsFlash(1.2); setTimeout(() => fx.beams(0), 350); }
 					if (left) left.textContent = Math.max(0, packs.length - 1 - k);
 					setTimeout(() => pop.remove(), 1100);
 				}, 380 + (k - 1) * gap);
@@ -426,7 +438,7 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 		if (!pack.god && (rainT || mus.state() === 'god')) { rainOn(false); if (mus.state() === 'god') mus.start('full'); }
 		const godHits = pack.god ? pack.filter(x => x.god) : [], godN = c.god ? godHits.indexOf(c) + 1 : 0;
 		const left = order.length - j - 1;
-		clearTimeout(calmTimer); rareBg.className = sky;
+		clearTimeout(calmTimer); rareBg.className = sky; fx.beams(0);
 		stage.innerHTML = `<div class="tcgreveal">
 			<div class="tcgpile"><div class="tcgstack">${pack.slice(i + 1).slice(0, 14).map((b, m) => `<i class="tcgedge e-${edgeOf(b)}" style="--z:${m + 1};background-image:url('${tcgEsc(b.img).replace(/'/g, '%27')}')"></i>`).join('')}
 				<div class="tcgflip ${down ? '' : 'up'} t${c.t} ${hit ? 'hit' : ''} ${j === 0 ? 'rise' : 'settle'}" tabindex="0" role="button" aria-label="${tcgEsc(c.n)}: next card">
@@ -468,6 +480,8 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 				rareBg.className = `tcgrare on ${rank >= 7 ? 'rgb' : rank >= 6 ? 'rainbow' : 'sunset'}`;
 				reveal.classList.add(`build`, `r${Math.min(rank, 7)}`);
 				f.classList.remove('rise', 'settle'); // (or its entrance would play again once the build ends)
+				const bmode = rank >= 7 ? 2 : rank >= 6 ? 1 : 0, br = () => { const q = rel(f); return [q.x + q.w / 2, q.y + q.h / 2, q.h * 1.25]; };
+				{ const [bx, by, bs] = br(); fx.beams(0.7, bx, by, bmode, bs); }
 				lead = mus.on() ? mus.fanfare(rank) : 0.7;
 				if (!mus.on() && sfx.on()) sfx.hit(rank, 0.62); // no music: the effects' own riser and impact
 				const spinAt = Math.max(0, lead - 0.62) * 1000, hitAt = lead * 1000 + 30;
@@ -478,10 +492,11 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 					if (TCG.foil) TCG.foil.impact(ov, f, rel(f), rank);
 					const fl = document.createElement('div'); fl.className = `tcgflash t${c.t}`; ov.appendChild(fl); setTimeout(() => fl.remove(), 1400);
 					const r = rel(f);
+					fx.beams(rank >= 6 ? 1.25 : 1, r.x + r.w / 2, r.y + r.h / 2, bmode, r.h * 1.35); fx.beamsFlash(rank >= 7 ? 3.2 : rank >= 6 ? 2.6 : 2);
 					fx.reveal(r, rank >= 7 ? 150 : rank >= 6 ? 110 : rank >= 5 ? 80 : 55, rank >= 7 ? 30 : rank >= 6 ? 22 : 14, rank >= 7 ? TCG_RGB : rank >= 6 ? TCG_RAINBOW : TCG_GOLD);
 					busy = false; reveal.classList.remove('hitting');
 					showMarks(420);
-					calmTimer = setTimeout(() => { rareBg.className = sky; f.classList.remove('rim'); reveal.classList.remove('landed'); }, rank >= 7 ? 3200 : 2200);
+					calmTimer = setTimeout(() => { rareBg.className = sky; f.classList.remove('rim'); reveal.classList.remove('landed'); fx.beams(0.35); }, rank >= 7 ? 3200 : 2200);
 					// the god pack's last card: fireworks from both corners
 					if (pack.god && i === pack.length - 1 && !TCG.reduced()) [0, 450, 900].forEach((d, q) => setTimeout(() => { if (!ov.isConnected) return; const o = rel(ov); fx.fountain(o.w * (q % 2 ? 0.92 : 0.08), o.h, o.w * 0.15, 80, TCG_RAINBOW); if (q === 1) fx.fountain(o.w / 2, o.h, o.w * 0.3, 90, TCG_RAINBOW); vib(60); }, 300 + d));
 				}, hitAt);

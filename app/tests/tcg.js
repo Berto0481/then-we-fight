@@ -662,12 +662,13 @@ const MOCK = ([uid, name]) => {
 			for (let i = 0; i < 40 && !document.querySelector('.tcgmain'); i++) await sleep(50);
 			const aura = document.querySelector('.tcgpackhold').className;
 			document.querySelector('.tcgmain').click();
-			await sleep(330); const fountain = TCG.fxNow.count(), beamsOn = getComputedStyle(document.querySelector('.tcgbeams')).display !== 'none';
+			await sleep(330); const fountain = TCG.fxNow.count(), beamsOn = getComputedStyle(document.querySelector('.tcgbeams')).display !== 'none' || (TCG.fxNow.beamTarget && TCG.fxNow.beamTarget() > 0);
 			for (let i = 0; i < 60 && !document.querySelector('.tcgreveal'); i++) await sleep(50);
 			const firstMarks = () => document.querySelectorAll('.tcgmarks i').length;
 			const plain = { up: document.querySelector('.tcgreveal .tcgflip').classList.contains('up'), marks: firstMarks() };
-			document.querySelector('.tcgreveal .tcgflip').click(); await sleep(350);
+			document.querySelector('.tcgreveal .tcgflip').click(); await sleep(250);
 			const f = document.querySelector('.tcgreveal .tcgflip');
+			for (let i = 0; i < 30 && !f.classList.contains('spin') && !f.classList.contains('spinup'); i++) await sleep(20);
 			const during = { spin: f.classList.contains('spin') || f.classList.contains('spinup'), bg: document.querySelector('.tcgrare').classList.contains('on'), stars: firstMarks() };
 			f.click(); await sleep(50);
 			const blocked = document.querySelector('.tcgreveal .tcgflip') === f; // a tap mid-spin doesn't skip it
