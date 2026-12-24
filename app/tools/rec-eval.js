@@ -35,6 +35,8 @@ const baseCtx = process.env.BASE ? makeCtx(process.env.BASE, process.env.BASEW ?
 const NICHE = ['Chansey', 'Porygon2', 'Dusclops', 'Pikachu', 'Scyther', 'Gligar', 'Doublade', 'Rhydon', 'Piloswine', 'Magneton', 'Sneasel'];
 const POOL = data.pokemon.filter(p => (NICHE.includes(p.n) || !p.m && !p.x && !(p.v || []).length && !(p.e || []).length && !/[LMUP]/.test(p.tag || '') && !/-(Totem|Gmax)/.test(p.n)) && data.learnsets.by[p.s] !== undefined);
 const ABIL = data.abilities.map(a => a.n).filter(n => !['Wonder Guard', 'Imposter', 'Truant', 'Slow Start', 'Defeatist', 'Comatose', 'Shadow Tag', 'Arena Trap', 'Moody', 'Huge Power', 'Pure Power', 'Power Construct', 'Shields Down', 'Zen Mode', 'Schooling', 'Disguise', 'Battle Bond', 'Stance Change', 'Multitype', 'RKS System', 'Gulp Missile', 'Ice Face', 'Hunger Switch', 'Zero to Hero', 'Commander', 'Tera Shift', 'Poison Puppeteer', 'As One (Glastrier)', 'As One (Spectrier)', 'Neutralizing Gas', 'Emergency Exit', 'Wimp Out', 'Illusion', 'Forecast', 'Flower Gift', 'Receiver', 'Power of Alchemy', 'Trace'].includes(n));
+const LEGENDS = data.pokemon.filter(p => /[LM]/.test(p.tag || '') && !p.m && !(p.e || []).length && !/-(Totem|Gmax)/.test(p.n) && !/^(Arceus|Silvally)-/.test(p.n) && data.learnsets.by[p.s] !== undefined);
+const MEGAS = data.pokemon.filter(p => p.m && data.learnsets.by[p.s] !== undefined);
 const entry = (p, ab) => ({ mon: p, final: p, ability: { n: ab, d: '' } });
 const STONES = JSON.parse(fs.readFileSync(PUB + 'data/stones.json', 'utf8'));
 const brief = m => ({ n: m.n, s: m.s, t: m.t, st: m.st });
@@ -57,6 +59,19 @@ function draft() {
 				mega: { stone: s.n, mega: s.mega, from: s.b, d: s.d, types: [t1, t2], donors: [brief(m), { n: s.b, s: s.bs, t: s.bt }] } });
 		});
 		return [out.slice(0, 6), out.slice(6)];
+	}
+	if (MODE === 'legendary') { // Legendary Draft: legendary and mythical Pokémon only, final forms, their own abilities
+		const mons = pickN(LEGENDS, 12), ab = p => p.a[Math.floor(rnd() * p.a.length)];
+		return [mons.slice(0, 6).map(p => entry(p, ab(p))), mons.slice(6).map(p => entry(p, ab(p)))];
+	}
+	if (MODE === 'mega') { // Mega Draft: Megas and Primals only (no two of one Pokémon on a team)
+		const ab = p => p.a[Math.floor(rnd() * p.a.length)], team = () => { const out = [], used = new Set(); for (const p of pickN(MEGAS, MEGAS.length)) { if (out.length >= 6) break; if (used.has(p.b)) continue; used.add(p.b); out.push(entry(p, ab(p))); } return out; };
+		return [team(), team()];
+	}
+	if (MODE === 'generations') { // Generations Draft: each player spins a wheel of Gens 1-9, one Pokémon from each gen rolled (it leaves the wheel)
+		const ab = p => p.a[Math.floor(rnd() * p.a.length)], taken = new Set();
+		const team = () => pickN([1, 2, 3, 4, 5, 6, 7, 8, 9], 6).map(g => { const p = pickN(POOL.filter(x => x.g === g && !taken.has(x.n)), 1)[0]; taken.add(p.n); return entry(p, ab(p)); });
+		return [team(), team()];
 	}
 	const mons = pickN(POOL, 12);
 	const ab = p => MODE === 'random' ? ABIL[Math.floor(rnd() * ABIL.length)] : p.a[Math.floor(rnd() * p.a.length)];
@@ -103,7 +118,20 @@ const bestHit = (a, d, field) => Math.max(0, ...a.moveSlots.map(s => { const m =
 const speedOf = p => p.getStat('spe', false, false);
 let AI = 'hard'; // easy / normal / hard, like Claudio's levels; expert = the look-ahead AI (public/battle-ai.js)
 let AI1 = process.env.AI1 || null, AI2 = process.env.AI2 || null; // per side (p1 = team A)
-const EXPERT = require(PUB + 'battle-ai.js')({ clone: b => ctx.DraftBattleEngine.cloneBattle(b), dmg: (a, d, m, f) => dmg(a, d, m, f), field: b => fieldOf(b), move: id => MV.get(id) || null });
+// FAIR=1: the expert plays like the live one: fresh dice in every copy, and (with FAIRG set) guesses in place of the
+// other side's hidden moves, item, spread and Tera type
+const FAIR = !!process.env.FAIR;
+const FAIRG = {};
+vm.runInContext(fs.readFileSync(PUB + 'battle-ai.js', 'utf8'), ctx);
+const toVm = o => vm.runInContext('(' + JSON.stringify(o) + ')', ctx);
+const fairBase = (B, side) => {
+	const foe = side === 'p1' ? 'p2' : 'p1', G = FAIRG[side];
+	const c = ctx.DraftBattleEngine.cloneBattle(B); c.prng = new c.prng.constructor();
+	if (!G) return c;
+	const info = B[foe].pokemon.map(p => { const g = G[p.set.species] || G[p.species.name]; return g ? { moves: p.baseMoveSlots.filter(m => m.used).map(m => m.move), item: !p.item, ability: true, tera: !!p.terastallized, guess: g } : null; });
+	return ctx.makeExpertAI.hideUnknown(c, foe, toVm(info));
+};
+const EXPERT = require(PUB + 'battle-ai.js')({ clone: b => { const c = ctx.DraftBattleEngine.cloneBattle(b); if (FAIR) c.prng = new c.prng.constructor(); return c; }, dmg: (a, d, m, f) => dmg(a, d, m, f), field: b => fieldOf(b), move: id => MV.get(id) || null });
 function chooseMove(battle, side) {
 	const me = battle[side].active[0], foe = battle[side === 'p1' ? 'p2' : 'p1'].active[0];
 	const field = fieldOf(battle), req = battle[side].activeRequest;
@@ -180,7 +208,7 @@ function play(teamA, teamB, s) {
 			AI = lvl === 'expert' ? 'hard' : lvl;
 			let c = 'default';
 			if (req.teamPreview) c = 'team 123456';
-			else if (lvl === "expert") { c = EXPERT.choose(B, side) || "default"; if (process.env.TRACE) { const me = B[side].active[0], foe = B[side === "p1" ? "p2" : "p1"].active[0]; console.log(`T${B.turn} ${side} ${me && me.name}(${me && Math.round(me.hp / me.maxhp * 100)}%) vs ${foe && foe.name}(${foe && Math.round(foe.hp / foe.maxhp * 100)}%): ${c} [${(me.moveSlots || []).map(m => m.id).join(",")}]`); } }
+			else if (lvl === "expert") { c = EXPERT.choose(FAIR ? fairBase(B, side) : B, side) || "default"; if (process.env.TRACE) { const me = B[side].active[0], foe = B[side === "p1" ? "p2" : "p1"].active[0]; console.log(`T${B.turn} ${side} ${me && me.name}(${me && Math.round(me.hp / me.maxhp * 100)}%) vs ${foe && foe.name}(${foe && Math.round(foe.hp / foe.maxhp * 100)}%): ${c} [${(me.moveSlots || []).map(m => m.id).join(",")}]`); } }
 			else if (req.forceSwitch) { const foe = B[side === 'p1' ? 'p2' : 'p1'].active[0]; c = AI === 'easy' ? 'default' : switchTo(B, side, foe, fieldOf(B), req) || 'default'; }
 			else c = chooseMove(B, side);
 			AI = save;
@@ -194,7 +222,7 @@ function play(teamA, teamB, s) {
 }
 
 function hardChoice(B, side) { const req = B[side].activeRequest; const save = AI; AI = 'hard'; try { if (req.forceSwitch) { const foe = B[side === 'p1' ? 'p2' : 'p1'].active[0]; return switchTo(B, side, foe, fieldOf(B), req) || 'default'; } return chooseMove(B, side); } finally { AI = save; } }
-if (process.env.LIBONLY) { module.exports = { ctx, vm, draft, build, play, hardChoice, expertChoose: (b, s) => EXPERT.choose(b, s), expertClone: b => { const c = ctx.DraftBattleEngine.cloneBattle(b); c.prng = new c.prng.constructor(); return c; }, setAI: l => { AI = l; }, setSides: (a, b) => { AI1 = a; AI2 = b; }, rnd, POOL, ABIL, data, entry, reseed: v => { seed = v; } }; return; }
+if (process.env.LIBONLY) { module.exports = { ctx, vm, draft, build, play, hardChoice, expertChoose: (b, s) => EXPERT.choose(b, s), expertClone: b => { const c = ctx.DraftBattleEngine.cloneBattle(b); c.prng = new c.prng.constructor(); return c; }, setAI: l => { AI = l; }, setSides: (a, b) => { AI1 = a; AI2 = b; }, rnd, POOL, ABIL, data, entry, reseed: v => { seed = v; }, MODE, EXPERT: () => EXPERT, FAIRG }; return; }
 if (process.env.CALIB) {
 // ---- calibration: predicted 1v1 (the search's fight model) vs real 1v1 battles in the simulator
 const MOVES = data.moves;

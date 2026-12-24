@@ -1,0 +1,73 @@
+# Expert vs Hard: fresh drafts in every mode, Expert (full ✨ Recommend + look-ahead brain, playing fair) against Hard
+# (rules builds + Hard's brain). Free on a public repository. The results table is in the "sum" job's log and summary.
+name: Expert vs Hard
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        default: main
+        required: true
+      modes:
+        default: standard,random,legendary,mega,generations,fusion,megastone
+      games:
+        description: Games per mode
+        default: '500'
+      seed:
+        default: '9000'
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.version }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Battles
+        working-directory: app
+        run: |
+          mkdir -p out
+          W=80
+          for k in 0 1 2 3; do
+            w=$(( ${{ matrix.job }} * 4 + k ))
+            ( for m in $(echo "${{ inputs.modes }}" | tr ',' ' '); do
+                n=$(( ${{ inputs.games }} / W + ( w < ${{ inputs.games }} % W ? 1 : 0 ) ))
+                [ $n -gt 0 ] && node tools/expert-vs-hard.js $n $m $(( ${{ inputs.seed }} + w ))
+              done ) > out/r-$w.jsonl 2> out/e-$w.log &
+          done
+          wait
+          tail -5 out/e-*.log; cat out/r-*.jsonl | wc -l
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ev-${{ matrix.job }}
+          path: app/out/*.jsonl
+          retention-days: 7
+  sum:
+    needs: run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: res
+      - name: Results
+        run: |
+          cat res/*/*.jsonl > all.jsonl
+          node -e '
+          const rows = require("fs").readFileSync("all.jsonl", "utf8").trim().split("\n").filter(Boolean).map(l => JSON.parse(l));
+          const by = {};
+          for (const r of rows) { const o = by[r.mode] = by[r.mode] || { e: 0, h: 0, t: 0 }; if (r.win === "expert") o.e++; else if (r.win === "hard") o.h++; else o.t++; }
+          const ci = (w, n) => { const p = w / n, z = 1.96, d = 1 + z * z / n, c = (p + z * z / (2 * n)) / d, m = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d; return [((c - m) * 100).toFixed(1), ((c + m) * 100).toFixed(1)]; };
+          let out = "| Mode | Expert wins | Hard wins | Ties | Expert win rate | 95% range |\n|---|---|---|---|---|---|\n", E = 0, H = 0, T = 0;
+          for (const [m, o] of Object.entries(by)) { const n = o.e + o.h; E += o.e; H += o.h; T += o.t; out += `| ${m} | ${o.e} | ${o.h} | ${o.t} | ${(o.e / n * 100).toFixed(1)}% | ${ci(o.e, n).join("–")}% |\n`; }
+          out += `| **all** | ${E} | ${H} | ${T} | ${(E / (E + H) * 100).toFixed(1)}% | ${ci(E, E + H).join("–")}% |\n`;
+          console.log(out); require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, out);
+          console.log("RESULTS " + JSON.stringify(by));
+          '
