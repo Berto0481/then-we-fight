@@ -12,8 +12,8 @@ const careEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '
 // ---------- what's new (newest first; ids are dates, keep them increasing) ----------
 CARE.NEWS = [
 	{ id: '2026-12-23a', items: [
-		'<b>💥 New pack openings:</b> the pack tears along a jagged edge with scraps of wrapper flying, and light pours out of the cut when there\'s a hit inside. Sparkles are now real light: streaks, glints and swirling embers. A hit arrives face down with light leaking round its edges while the screen darkens and leans in, then lands with an anime-style impact frame, light beams, a shockwave and a screen shake. The rarer the card, the bigger the moment.',
-		'<b>✨ God packs:</b> a star warp rushes out of the screen as rainbow beams turn behind GOD PACK, then it all bursts with an impact frame.',
+		'<b>💥 New pack openings:</b> the pack tears along a jagged edge with scraps of wrapper flying, and light pours out of the cut when there\'s a hit inside. Sparkles are now real light: streaks, glints and swirling embers. A hit arrives face down with light leaking round its edges while the screen darkens and leans in, then lands with light beams, a shockwave and a screen shake. The rarer the card, the bigger the moment.',
+		'<b>✨ God packs:</b> a star warp rushes out of the screen as rainbow beams turn behind GOD PACK, then it all bursts into light.',
 	] },
 	{ id: '2026-12-22a', items: [
 		'<b>🧠 Expert Claudio</b> (new 4th level): he builds his team with the full battle-tested ✨ Recommend and, in singles, plays each turn forward a few ways against your likely replies before choosing. He still plays fair: anything you haven\'t shown yet (moves, item, EVs, Tera type) he only guesses. A win pays 450 BP plus a free pack.',

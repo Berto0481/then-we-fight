@@ -1,50 +1,21 @@
-// Pull effects for pack openings: a hit arrives face down with light leaking out, then lands with an anime-style
-// impact frame (a high-contrast frame with speed lines), a shockwave, a screen shake and a colour split on the card.
+// Pull effects for pack openings: a hit arrives face down with light leaking out, then lands with a shockwave, a screen
+// shake and (the biggest pulls) a slow zoom.
 // Only for ex/V and up; off with "reduce motion".
 TCG.foil = (() => {
 	const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-	// ---- the impact frame. ov: the opening screen; r: the card's box in it; rank: how big the hit is
-	const speedLines = (W, H, cx, cy, clear, n) => {
-		const c = document.createElement('canvas'), dpr = Math.min(2, window.devicePixelRatio || 1);
-		c.width = W * dpr; c.height = H * dpr; c.className = 'tcgimpl';
-		const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = '#000';
-		const far = Math.hypot(W, H);
-		for (let i = 0; i < n; i++) {
-			const a = Math.random() * Math.PI * 2, w = 0.004 + Math.random() * 0.016, inner = clear * (1 + Math.random() * 0.9);
-			g.beginPath();
-			g.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
-			g.lineTo(cx + Math.cos(a - w) * far, cy + Math.sin(a - w) * far);
-			g.lineTo(cx + Math.cos(a + w) * far, cy + Math.sin(a + w) * far);
-			g.closePath(); g.fill();
-		}
-		return c;
-	};
+	// ---- a hit landing: a shockwave and a shake. ov: the opening screen; r: the card's box in it; rank: how big the hit is
 	const impact = (ov, f, r, rank) => {
 		if (reduced() || !ov || !f) return;
 		const o = ov.getBoundingClientRect(), W = o.width, H = o.height, cx = r.x + r.w / 2, cy = r.y + r.h / 2;
-		const big = rank >= 6, chase = rank >= 7;
-		const box = document.createElement('div');
-		box.className = `tcgimpact ${big ? 'big' : 'lite'}`;
-		box.appendChild(speedLines(W, H, cx, cy, Math.hypot(r.w, r.h) * 0.55, big ? 170 : 110));
-		// a stark copy of the card, right where it is
-		const img = f.querySelector('.tcgfront img');
-		if (big && img) {
-			const cp = document.createElement('img'); cp.src = img.currentSrc || img.src; cp.className = 'tcgimpc'; cp.alt = '';
-			Object.assign(cp.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
-			box.appendChild(cp);
-		}
+		const big = rank >= 6;
 		const ring = document.createElement('i'); ring.className = 'tcgshock'; ring.style.left = cx + 'px'; ring.style.top = cy + 'px';
 		const ring2 = ring.cloneNode(); ring2.classList.add('two');
-		ov.appendChild(box); ov.appendChild(ring); if (big) ov.appendChild(ring2);
-		// the frames: a white one, an inverted black one, then it melts back into colour (never more than 3 flashes a second)
-		const steps = big ? [['a', 0], ['b', chase ? 120 : 100], ['out', chase ? 250 : 210]] : [['a', 0], ['out', 140]];
-		steps.forEach(([k, t]) => setTimeout(() => { box.className = `tcgimpact ${big ? 'big' : 'lite'} ${k}`; }, t));
-		setTimeout(() => { box.remove(); ring.remove(); ring2.remove(); }, 1300);
-		// the screen shakes, the card splits into colours for a moment, and the biggest pulls land in slow motion
+		ov.appendChild(ring); if (big) ov.appendChild(ring2);
+		setTimeout(() => { ring.remove(); ring2.remove(); }, 1300);
+		// the screen shakes and the biggest pulls land with a slow zoom
 		ov.classList.remove('tcgquake', 'q2'); void ov.offsetWidth; ov.classList.add('tcgquake'); if (big) ov.classList.add('q2');
 		setTimeout(() => ov.classList.remove('tcgquake', 'q2'), 700);
-		f.classList.remove('chroma', 'slowmo'); void f.offsetWidth; f.classList.add('chroma'); if (big) f.classList.add('slowmo');
-		setTimeout(() => f.classList.remove('chroma'), 900); setTimeout(() => f.classList.remove('slowmo'), 1700);
+		if (big && f.classList) { f.classList.remove('slowmo'); void f.offsetWidth; f.classList.add('slowmo'); setTimeout(() => f.classList.remove('slowmo'), 1700); }
 	};
 	return { impact, reduced };
 })();
@@ -67,16 +38,6 @@ TCG.foil = (() => {
 .tcgflip.spinup { animation: tcgspinup .62s cubic-bezier(.45,.05,.35,1) forwards !important; }
 @keyframes tcgspinup { 0% { transform: rotateY(0) scale(1); } 60% { transform: rotateY(400deg) scale(1.12); } 100% { transform: rotateY(540deg) scale(1); } }
 
-/* the impact frame */
-.tcgimpact { position: absolute; inset: 0; z-index: 8; pointer-events: none; }
-.tcgimpact .tcgimpl { position: absolute; inset: 0; width: 100%; height: 100%; }
-.tcgimpact .tcgimpc { position: absolute; border-radius: 14px; object-fit: cover; }
-.tcgimpact.lite .tcgimpl { filter: invert(1); opacity: .9; }
-.tcgimpact.lite.out { opacity: 0; transition: opacity .35s ease-out; }
-.tcgimpact.big.a { background: #fff; } .tcgimpact.big.a .tcgimpc { filter: grayscale(1) contrast(7) brightness(.85); }
-.tcgimpact.big.b { background: #000; } .tcgimpact.big.b .tcgimpl { filter: invert(1); } .tcgimpact.big.b .tcgimpc { filter: grayscale(1) contrast(7) invert(1); }
-.tcgimpact.big.out { background: transparent; opacity: 0; transition: opacity .45s ease-out; }
-.tcgimpact.big.out .tcgimpl { filter: invert(1); }
 .tcgshock { position: absolute; z-index: 8; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; border: 6px solid #fff; pointer-events: none; box-shadow: 0 0 22px 6px rgba(255,255,255,.8), inset 0 0 18px 4px rgba(255,255,255,.7); animation: tcgshock .75s cubic-bezier(.1,.7,.3,1) forwards; }
 .tcgshock.two { animation-delay: .12s; border-width: 3px; opacity: 0; }
 @keyframes tcgshock { 0% { transform: scale(.3); opacity: 1; } 100% { transform: scale(22); opacity: 0; border-width: 1px; } }
@@ -84,10 +45,7 @@ TCG.foil = (() => {
 .tcgopen.tcgquake.q2 .tcgstage { animation: tcgquake2 .65s cubic-bezier(.36,.07,.19,.97); }
 @keyframes tcgquake { 10%, 90% { transform: translate(-2px, 1px); } 20%, 80% { transform: translate(4px, -2px); } 30%, 50%, 70% { transform: translate(-6px, 3px); } 40%, 60% { transform: translate(6px, -3px); } }
 @keyframes tcgquake2 { 0% { transform: scale(1.06); } 10%, 90% { transform: translate(-3px, 2px); } 20%, 80% { transform: translate(8px, -5px) rotate(.6deg); } 30%, 50%, 70% { transform: translate(-12px, 6px) rotate(-.8deg); } 40%, 60% { transform: translate(12px, -6px) rotate(.8deg); } }
-.tcgflip.chroma .tcgfront { animation: tcgchroma .9s ease-out; }
-@keyframes tcgchroma { 0% { filter: drop-shadow(7px 0 0 rgba(255,0,70,.85)) drop-shadow(-7px 0 0 rgba(0,210,255,.85)) brightness(1.4); } 100% { filter: none; } }
 .tcgpile .tcgflip.slowmo { scale: 1.1; transition: scale 1.6s cubic-bezier(.15,.85,.25,1); }
-.tcgpile .tcgflip.slowmo.chroma { scale: 1.16; }
 .tcgpile .tcgflip { scale: 1; transition: transform .25s ease, scale .9s cubic-bezier(.2,.8,.3,1); }
 
 `;
