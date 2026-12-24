@@ -265,6 +265,7 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 	if (!fx && TCG.gl && TCG.gl.ok()) { try { fx = TCG.gl.make(ov); } catch (e) { console.warn('sparkles (GPU):', e); fx = null; } }
 	if (fx && fx.gl) ov.classList.add('glb'); // the drawn light beams replace the CSS ones
 	if (!fx) fx = TCG.fx.make(ov);
+	if (window.Scene) Scene.setPaused(true); // the moving background behind is covered: stop drawing it
 	for (const k of ['beams', 'beamsFlash', 'embers']) if (!fx[k]) fx[k] = noop;
 	TCG.fxNow = fx; // (for the tests)
 	const mus = TCG.music;
@@ -303,8 +304,17 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 		// a god pack inside: the pack won't sit still, and light leaks out of it in every colour
 		if (packs.some(p => p.god) && !quick) { hold.classList.add('godhold'); hold.insertAdjacentHTML('afterbegin', '<div class="gcaura"></div>'); stage.querySelector('.tcgpackhint').insertAdjacentHTML('afterbegin', '<b class="tcggodhint">…is it shaking?</b> '); }
 		// they fly in from the side, swing round to face you, and the view moves in close to the top of the front one
-		if (!quick) { sfx.slide(); setTimeout(() => { if (hold.isConnected) { hold.classList.remove('fly'); hold.classList.add('zoom'); } }, 1000); }
-		else hold.classList.add('zoom');
+		// (the pictures are decoded first and the flight starts on a fresh frame, so its first moments don't stutter)
+		if (!quick) {
+			hold.classList.remove('fly'); hold.style.visibility = 'hidden';
+			const imgs = [...hold.querySelectorAll('img')].slice(0, 2);
+			const start = () => requestAnimationFrame(() => requestAnimationFrame(() => {
+				if (!hold.isConnected || cut) { hold.style.visibility = ''; return; }
+				hold.style.visibility = ''; hold.classList.add('fly'); sfx.slide();
+				setTimeout(() => { if (hold.isConnected) { hold.classList.remove('fly'); hold.classList.add('zoom'); } }, 1000);
+			}));
+			Promise.race([Promise.all(imgs.map(i => i.decode ? i.decode().catch(() => {}) : null)), new Promise(r => setTimeout(r, 600))]).then(start);
+		} else hold.classList.add('zoom');
 		let cut = false, drag = null, moved = false, glowing = false, pending = false;
 		const glow = () => { // something good inside: it starts to shine as you cut
 			dim.classList.add('on');
@@ -317,6 +327,9 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 			const r = rel(packEl); fx.beams(aura === 'rainbow' ? 0.55 : 0.4, r.x + r.w / 2, r.y + r.h * 0.12, aura === 'rainbow' ? 1 : 0, r.w * 1.1, 0.9, -Math.PI / 2, 1);
 		};
 		const SCRAP = ['#eef2fa', '#c9d2e4', '#ffffff', '#aeb9d2', '#dfe6f3'];
+		// each pack opens in the front pack's place, so its spot on screen is measured once (no measuring mid-motion)
+		let frontRect = null;
+		const jolt = () => { try { stage.animate([{ transform: 'translate(0,0)' }, { transform: 'translate(5px,-3px)' }, { transform: 'translate(-5px,3px)' }, { transform: 'translate(3px,-2px)' }, { transform: 'translate(0,0)' }], { duration: 260, easing: 'ease-out' }); } catch { /* old browser */ } };
 		// one pack opens: a jagged tear, its top flips away, its body drops; light and sparkles if there's a hit inside
 		const openPk = (el, a, first) => {
 			const body = el.querySelector('.tcgpbody'), strip = el.querySelector('.tcgpstrip');
@@ -329,20 +342,21 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 				strip.style.setProperty('--sx', (40 + Math.random() * 50).toFixed(0) + '%');
 			}
 			el.classList.remove('lit'); el.classList.add('open');
-			const r = rel(body), x = r.x + r.w / 2, y = r.y + r.h * 0.12;
+			const r = frontRect || rel(body), x = r.x + r.w / 2, y = r.y + r.h * 0.12;
 			fx.scraps && fx.scraps(r.x, r.x + r.w, y, first ? 34 : 18, SCRAP);
 			if (a) {
 				const big = first || a === 'rainbow';
 				fx.fountain(x, y, r.w * 0.8, a === 'rainbow' ? (big ? 120 : 80) : (big ? 70 : 45), a === 'rainbow' ? TCG_RAINBOW : TCG_GOLD);
 				fx.beams(0.9, x, y, a === 'rainbow' ? 1 : 0, r.w * 1.3, 1.0, -Math.PI / 2, 1); fx.beamsFlash(a === 'rainbow' ? 2.2 : 1.6);
 				setTimeout(() => fx.beams(0), first ? 650 : 300);
-				if (!first && !quick) { ov.classList.remove('tcgquake', 'q2'); void ov.offsetWidth; ov.classList.add('tcgquake'); setTimeout(() => ov.classList.remove('tcgquake'), 450); vib(30); }
+				if (!first && !quick) { jolt(); vib(30); }
 			}
 		};
 		const doCut = () => {
 			if (cut) return; cut = true;
 			packEl.onclick = packEl.onkeydown = null;
 			fill.style.left = '0'; fill.style.width = '100%';
+			frontRect = rel(packEl);
 			hold.classList.remove('fly'); hold.classList.add('cut', 'zoom');
 			sfx.rip(); mus.start('full');
 			openPk(pks[0], auraOf(packs[0]), true);
@@ -355,7 +369,7 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 			for (let v = 1; v <= steps; v++) {
 				setTimeout(() => {
 					if (!hold.isConnected) return;
-					row.style.setProperty('--adv', v);
+					row.style.transform = `translateZ(${v * 85}px) translateY(${v * 7}px)`;
 					const a = auraGroup(v);
 					if (a) pks[v].classList.add('lit'); // a hit inside: it glows as it comes forward
 					setTimeout(() => {
@@ -642,7 +656,7 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 		const pops = Math.min(stage.querySelectorAll('.tcgsumc').length, 12);
 		for (let q = 0; q < pops; q++) setTimeout(() => sfx.pop(q), q * 60);
 		TCG.atResults = true; if (TCG.revealed) TCG.revealed(); // now a finished set (or 100 more cards) can be celebrated
-		const close = () => { rainOn(false); fx.destroy(); ov.remove(); TCG.opening = false; TCG.atResults = false; if (TCG.revealed) TCG.revealed(); mus.stop(); document.querySelectorAll('.volpop').forEach(p => p.__close && p.__close()); };
+		const close = () => { rainOn(false); fx.destroy(); ov.remove(); if (window.Scene) Scene.setPaused(false); TCG.opening = false; TCG.atResults = false; if (TCG.revealed) TCG.revealed(); mus.stop(); document.querySelectorAll('.volpop').forEach(p => p.__close && p.__close()); };
 		stage.querySelector('#tDone').onclick = () => { close(); TCG.draw(); };
 		const again = stage.querySelector('#tAgain') || stage.querySelector('#tAgainFree');
 		again.onclick = () => { close(); TCG.openPacks(set.id, 1, again.id === 'tAgainFree'); };
@@ -733,9 +747,15 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 .tcgpackhold.fly, .tcgpackhold.zoom { animation: none; }
 @keyframes tcgpackin { from { transform: scale(.6) translateY(30px); opacity: 0; } to { transform: none; opacity: 1; } }
 .tcgpackhold .tcgpack { box-shadow: 0 18px 40px rgba(30,40,90,.35); }
+/* smooth motion: each pack is its own layer that only gets moved (never repainted); only the front pack has a shadow */
+.tcgrow, .tcgpk { will-change: transform; backface-visibility: hidden; }
+.tcgpk:not(.front) .tcgpack { box-shadow: none; }
+.tcgpk .tcgpstrip { visibility: hidden; } .tcgpk.open .tcgpstrip { visibility: visible; }
+.tcgpackhold .tcgpackfoil { inset: 0 auto 0 0; width: 400%; background: linear-gradient(115deg, transparent 40%, rgba(255,255,255,.5) 50%, transparent 60%); background-size: auto; mix-blend-mode: normal; opacity: .4; animation: tcgshinet 2.6s linear infinite; will-change: transform; }
+@keyframes tcgshinet { from { transform: translateX(-75%); } to { transform: translateX(0); } }
 /* the row of packs: one behind another, seen from a little above (so the tops of the ones behind peek out) */
 .tcgpackhold { perspective: 1300px; perspective-origin: 50% -40%; }
-.tcgrow { position: relative; transform-style: preserve-3d; --adv: 0; transform: translateZ(calc(var(--adv) * 85px)) translateY(calc(var(--adv) * 7px)); transition: transform .3s cubic-bezier(.3,.7,.3,1); animation: tcgbob 3s ease-in-out 1s infinite; }
+.tcgrow { position: relative; transform-style: preserve-3d; transform: translateZ(0); transition: transform .3s cubic-bezier(.3,.7,.3,1); animation: tcgbob 3s ease-in-out 1s infinite; }
 @keyframes tcgbob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -7px; } }
 .tcgpk { position: absolute; inset: 0; transform-style: preserve-3d; transform: translateZ(calc(var(--k) * -85px)) translateY(calc(var(--k) * -7px)); }
 .tcgpk.front { position: relative; }

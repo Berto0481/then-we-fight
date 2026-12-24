@@ -137,6 +137,9 @@ TCG.gl = (() => {
 		const bqb = gb.createBuffer(); gb.bindBuffer(gb.ARRAY_BUFFER, bqb); gb.bufferData(gb.ARRAY_BUFFER, quad, gb.STATIC_DRAW);
 		gb.enableVertexAttribArray(0); gb.vertexAttribPointer(0, 2, gb.FLOAT, false, 0, 0);
 		gb.enable(gb.BLEND); gb.blendFunc(gb.ONE, gb.ONE_MINUS_SRC_ALPHA);
+		// warm up both programs now (compiling on first use would stall the first burst)
+		g.useProgram(P); g.bindVertexArray(vao); g.uniform2f(uView, cv.width, cv.height); g.drawArraysInstanced(g.TRIANGLE_STRIP, 0, 4, 0);
+		gb.useProgram(B); gb.bindVertexArray(bvao); gb.uniform1f(bu.power, 0); gb.drawArrays(gb.TRIANGLE_STRIP, 0, 4); gb.clear(gb.COLOR_BUFFER_BIT);
 		const beam = { power: 0, target: 0, x: 0, y: 0, mode: 0, scale: 300, cone: 0, dir: -Math.PI / 2, core: 1 };
 
 		let ps = [], raf = 0, last = 0, T = 0, quality = 1, slow = 0, frames = 0;
@@ -147,9 +150,11 @@ TCG.gl = (() => {
 			// keep an eye on the speed
 			if (dt > 0.026) slow++; if (++frames % 40 === 0) { if (slow > 14 && quality > 0.35) quality *= 0.7; slow = 0; }
 			// particles
-			let m = 0;
-			ps = ps.filter(p => {
-				p.age += dt; if (p.age < 0) return true; if (p.age > p.life) return false;
+			let m = 0, keep = 0;
+			for (let i = 0; i < ps.length; i++) { // (in place: no new array every frame)
+				const p = ps[i];
+				p.age += dt; if (p.age > p.life) continue;
+				ps[keep++] = p; if (p.age < 0) continue;
 				const k = Math.pow(p.drag, dt * 60);
 				if (p.swirl) { // embers circling a point, drifting up
 					const dx = p.x - p.cx, dy = p.y - p.cy, r = Math.hypot(dx, dy) || 1;
@@ -169,8 +174,8 @@ TCG.gl = (() => {
 					inst[o + 8] = p.vx * dpr; inst[o + 9] = p.vy * dpr; inst[o + 10] = p.kind; inst[o + 11] = p.heat;
 					m++;
 				}
-				return true;
-			});
+			}
+			ps.length = keep;
 			g.viewport(0, 0, cv.width, cv.height); g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT);
 			if (m) {
 				g.useProgram(P); g.bindVertexArray(vao); g.uniform2f(uView, cv.width, cv.height);
