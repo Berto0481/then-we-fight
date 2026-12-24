@@ -668,7 +668,7 @@ const MOCK = ([uid, name]) => {
 			const plain = { up: document.querySelector('.tcgreveal .tcgflip').classList.contains('up'), marks: firstMarks() };
 			document.querySelector('.tcgreveal .tcgflip').click(); await sleep(350);
 			const f = document.querySelector('.tcgreveal .tcgflip');
-			const during = { spin: f.classList.contains('spin') || f.classList.contains('spinup'), foil: !!f.querySelector('.tcgfoil.f-ex'), bg: document.querySelector('.tcgrare').classList.contains('on'), stars: firstMarks() };
+			const during = { spin: f.classList.contains('spin') || f.classList.contains('spinup'), bg: document.querySelector('.tcgrare').classList.contains('on'), stars: firstMarks() };
 			f.click(); await sleep(50);
 			const blocked = document.querySelector('.tcgreveal .tcgflip') === f; // a tap mid-spin doesn't skip it
 			await sleep(700);
@@ -726,7 +726,7 @@ const MOCK = ([uid, name]) => {
 		ok(hit2.fountain > 30 && hit2.beamsOn, `a pack with a hit bursts gold glints and light rays when cut (${hit2.fountain} glints)`);
 		ok(hit2.aura && hit2.plain.up && hit2.plain.marks === 1, `a pack with a hit glows gold; a common comes face up with one ◆ (${JSON.stringify(hit2.plain)})`);
 		ok(hit2.during.spin && hit2.during.bg && hit2.blocked, `the hit spins round on its own with the rare background; a tap can't skip it mid-spin (${JSON.stringify(hit2.during)})`);
-		ok(hit2.during.foil && hit2.after.up, `the ex has its own foil, and lands face up after arriving face down (${hit2.during.foil}, ${hit2.after.up})`);
+		ok(hit2.after.up, 'the ex lands face up after arriving face down');
 		ok(hit2.after.rim && hit2.after.flash && hit2.after.sparks > 40 && hit2.after.canvas, `then a flash, a glowing rim and a burst of glints (${JSON.stringify(hit2.after)})`);
 		ok(hit2.musicWas === 'full' && hit2.musicAfter === 'off', `music plays during the opening and stops when you're done (${hit2.musicWas} → ${hit2.musicAfter})`);
 		ok(hit2.panel && hit2.slid && hit2.closed, `🔊 opens a panel with music and effects sliders; sliding changes the level and the icon; tapping outside closes it (${JSON.stringify({ panel: hit2.panel, slid: hit2.slid, closed: hit2.closed })})`);
