@@ -34,7 +34,7 @@ TCG.gl = (() => {
 		float s = posSize.z;
 		vec2 dir = vec2(cos(posSize.w), sin(posSize.w));
 		stretch = 1.0;
-		if (k > 1.5) { // a streak: long along its motion
+		if (k > 1.5 && k < 2.5) { // a streak: long along its motion
 			dir = sp > 1.0 ? v / sp : vec2(1.0, 0.0);
 			stretch = 1.0 + min(sp * 0.035, 7.0);
 			c.x *= stretch;
@@ -51,6 +51,14 @@ TCG.gl = (() => {
 		vec2 q = uv;
 		float d2 = dot(q, q);
 		float glow;
+		if (kind > 2.5) { // a scrap of foil wrapper, tumbling: heat holds how much it faces us (-1..1)
+			float f = heat, y = q.y / max(abs(f), 0.12);
+			float m = step(abs(q.x), 0.9) * step(abs(y), 0.55);
+			vec3 c = col.rgb * (0.5 + 0.55 * abs(f)) + vec3(pow(abs(f), 12.0)) * 0.9;
+			float a = m * col.a;
+			o = vec4(c * a, a);
+			return;
+		}
 		if (kind > 1.5) { // streak: soft along, sharp across
 			float a = q.x, b = q.y;
 			glow = exp(-b * b * 18.0) * smoothstep(1.0, 0.2, abs(a));
@@ -74,7 +82,7 @@ TCG.gl = (() => {
 	const BFS = `#version 300 es
 	precision highp float;
 	in vec2 px; out vec4 o;
-	uniform vec2 center; uniform float t, power, mode, scale, cone, coneDir;
+	uniform vec2 center; uniform float t, power, mode, scale, cone, coneDir, coreAmt;
 	float h(float n) { return fract(sin(n) * 43758.5453); }
 	float n1(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(h(i), h(i + 1.0), f); }
 	vec3 hue(float x) { return clamp(abs(fract(x + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }
@@ -95,7 +103,8 @@ TCG.gl = (() => {
 		else if (mode < 1.5) c = mix(hue(A * 2.0 + t * 0.06), vec3(1.0), 0.08); // rainbow
 		else c = mix(hue(A * 3.0 + t * 0.35), vec3(1.0), 0.05); // the chase card: colours running round
 		float L = (rays * pulse + core + streak) * power;
-		vec3 col = c * L + vec3(1.0) * core * core * power * 0.6;
+		L -= core * power * (1.0 - coreAmt);
+		vec3 col = c * L + vec3(1.0) * core * core * power * 0.6 * coreAmt;
 		o = vec4(col, clamp(L * 0.7, 0.0, 1.0));
 	}`;
 
@@ -123,12 +132,12 @@ TCG.gl = (() => {
 		g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA);
 		// beams program
 		const B = prog(gb, BVS, BFS), bU = n => gb.getUniformLocation(B, n);
-		const bu = { view: bU('view'), center: bU('center'), t: bU('t'), power: bU('power'), mode: bU('mode'), scale: bU('scale'), cone: bU('cone'), coneDir: bU('coneDir') };
+		const bu = { view: bU('view'), center: bU('center'), t: bU('t'), power: bU('power'), mode: bU('mode'), scale: bU('scale'), cone: bU('cone'), coneDir: bU('coneDir'), core: bU('coreAmt') };
 		const bvao = gb.createVertexArray(); gb.bindVertexArray(bvao);
 		const bqb = gb.createBuffer(); gb.bindBuffer(gb.ARRAY_BUFFER, bqb); gb.bufferData(gb.ARRAY_BUFFER, quad, gb.STATIC_DRAW);
 		gb.enableVertexAttribArray(0); gb.vertexAttribPointer(0, 2, gb.FLOAT, false, 0, 0);
 		gb.enable(gb.BLEND); gb.blendFunc(gb.ONE, gb.ONE_MINUS_SRC_ALPHA);
-		const beam = { power: 0, target: 0, x: 0, y: 0, mode: 0, scale: 300, cone: 0, dir: -Math.PI / 2 };
+		const beam = { power: 0, target: 0, x: 0, y: 0, mode: 0, scale: 300, cone: 0, dir: -Math.PI / 2, core: 1 };
 
 		let ps = [], raf = 0, last = 0, T = 0, quality = 1, slow = 0, frames = 0;
 		const R = (a, b) => a + Math.random() * (b - a);
@@ -146,7 +155,10 @@ TCG.gl = (() => {
 					const dx = p.x - p.cx, dy = p.y - p.cy, r = Math.hypot(dx, dy) || 1;
 					p.vx += (-dy / r * p.swirl - dx / r * 40) * dt; p.vy += (dx / r * p.swirl - dy / r * 40) * dt - 30 * dt;
 				}
+				if (p.warp) { const dx = p.x - p.cx, dy = p.y - p.cy, r = Math.hypot(dx, dy) || 1; p.vx += dx / r * p.warp * dt; p.vy += dy / r * p.warp * dt; }
+				if (p.flut) p.vx += Math.sin(p.age * p.flut + p.ph) * 220 * dt; // scraps flutter side to side
 				p.vx *= k; p.vy = p.vy * k + p.grav * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
+				if (p.kind === 3) { p.flip += p.vf * dt; p.heat = Math.cos(p.flip); }
 				const u = p.age / p.life, fadeIn = Math.min(1, p.age / 0.05), fadeOut = u > 0.55 ? 1 - (u - 0.55) / 0.45 : 1;
 				const tw = p.tw ? 0.5 + 0.5 * Math.sin(p.age * p.tw + p.ph) : 1;
 				const pop = p.pop ? Math.sin(Math.min(1, u * 1.15) * Math.PI) : 1 - u * 0.5;
@@ -172,7 +184,7 @@ TCG.gl = (() => {
 				gb.useProgram(B); gb.bindVertexArray(bvao);
 				gb.uniform2f(bu.view, bc.width, bc.height); gb.uniform2f(bu.center, beam.x * dpr, beam.y * dpr);
 				gb.uniform1f(bu.t, T); gb.uniform1f(bu.power, beam.power); gb.uniform1f(bu.mode, beam.mode); gb.uniform1f(bu.scale, beam.scale * dpr);
-				gb.uniform1f(bu.cone, beam.cone); gb.uniform1f(bu.coneDir, beam.dir);
+				gb.uniform1f(bu.cone, beam.cone); gb.uniform1f(bu.coneDir, beam.dir); gb.uniform1f(bu.core, beam.core);
 				gb.drawArrays(gb.TRIANGLE_STRIP, 0, 4);
 			}
 			raf = (ps.length || beam.power > 0.01 || beam.target > 0) ? requestAnimationFrame(frame) : 0;
@@ -183,7 +195,7 @@ TCG.gl = (() => {
 		const col = colors => hex(colors[Math.floor(Math.random() * colors.length)]);
 		const api = {
 			gl: true,
-			count: () => ps.length,
+			count: () => ps.filter(p => p.kind !== 3).length, // (sparkles only, not scraps of wrapper)
 			// a fountain out of the cut: streaks and glints up and outwards, falling back
 			fountain(x, y, w, k, colors) {
 				for (let i = 0, N = n(k); i < N; i++) {
@@ -223,6 +235,25 @@ TCG.gl = (() => {
 				for (let i = 0, N = n(60); i < N; i++) { const a = (i / N) * Math.PI * 2 + R(-0.05, 0.05), sp = R(900, 1200); add({ x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, drag: 0.93, life: R(0.35, 0.55), size: R(8, 12), c: [1, 1, 1], kind: 2, heat: 3 }); }
 				go();
 			},
+			// scraps of the wrapper flying off a tear (x0..x1 along y)
+			scraps(x0, x1, y, k, colors) {
+				for (let i = 0, N = n(k); i < N; i++) {
+					const a = R(-Math.PI * 0.95, -Math.PI * 0.05), sp = R(150, 520);
+					add({ x: R(x0, x1), y: y + R(-4, 4), vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, grav: R(500, 800), drag: R(0.955, 0.975), life: R(0.9, 1.6),
+						size: R(9, 20), c: col(colors), kind: 3, flip: R(0, 6), vf: R(8, 20) * (Math.random() < 0.5 ? -1 : 1), rot: R(0, 6), vr: R(-9, 9), flut: R(6, 12), heat: 1 });
+				}
+				go();
+			},
+			// a star warp: streaks rushing out of a point, speeding up
+			warp(x, y, k, colors) {
+				for (let i = 0, N = n(k); i < N; i++) {
+					const a = R(0, Math.PI * 2), r0 = R(6, 60);
+					add({ x: x + Math.cos(a) * r0, y: y + Math.sin(a) * r0, cx: x, cy: y, vx: Math.cos(a) * R(60, 160), vy: Math.sin(a) * R(60, 160), warp: R(1400, 2600), drag: 1, life: R(0.6, 1.1), size: R(5, 9), c: col(colors), kind: 2, heat: 2.5, a: R(0.6, 1) });
+				}
+				go();
+			},
+			// move the beams into another layer (the god pack's screen) and back
+			mountBeams(parent, before) { if (parent) parent.insertBefore(bc, before || null); else root.insertBefore(bc, root.querySelector('.tcgstage')); fit(); },
 			// glitter falling from the top of the screen (god packs)
 			rain(k, colors) {
 				for (let i = 0, N = n(k); i < N; i++) { const star = Math.random() < 0.35; add({ x: R(0, W), y: R(-30, -5), vx: R(-25, 25), vy: R(60, 170), grav: R(10, 40), drag: 0.996, life: R(3, 5.5), size: star ? R(18, 38) : R(7, 14), c: col(colors), kind: star ? 1 : 0, vr: R(-1.5, 1.5), tw: R(5, 12), a: 0.85 }); }
@@ -230,8 +261,10 @@ TCG.gl = (() => {
 			},
 			// light beams: power 0 turns them off (they fade). mode: 0 gold, 1 rainbow, 2 chase. cone: a spread in radians
 			// pointing `dir` (beams out of a pack's cut), or 0 for all the way round
-			beams(power, x, y, mode = 0, size = 300, cone = 0, dir = -Math.PI / 2) {
-				beam.target = power; if (x != null) { beam.x = x; beam.y = y; } beam.mode = mode; beam.scale = size; beam.cone = cone; beam.dir = dir;
+			// (anything left out keeps its last value, so beams(0.8) just changes the strength)
+			beams(power, x, y, mode, size, cone, dir, core) {
+				beam.target = power; if (x != null) { beam.x = x; beam.y = y; }
+				if (mode != null) beam.mode = mode; if (size != null) beam.scale = size; if (cone != null) beam.cone = cone; if (dir != null) beam.dir = dir; if (core != null) beam.core = core;
 				if (power > 0 && beam.power < 0.02) beam.power = 0.02;
 				go();
 			},
@@ -251,6 +284,8 @@ TCG.gl = (() => {
 .tcgglbeam { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .tcgopen.glb .tcgpile::before { display: none; } /* the drawn rays replace the old ones */
 .tcgopen.glb .tcgbeams { display: none !important; }
+.tcggodcine .tcgglbeam { z-index: 1; mix-blend-mode: screen; }
+.tcgopen.godon .tcgglfx { z-index: 45; }
 `;
 	document.head.appendChild(css);
 })();

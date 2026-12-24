@@ -258,7 +258,7 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 	ov.className = 'tcgopen';
 	TCG.box.appendChild(ov);
 	// background layers: the soft sky, the colors a hit brings, the dim while cutting
-	ov.innerHTML = '<div class="tcgsky"></div><div class="tcgrare"></div><div class="tcgdim"></div><div class="tcgstage"></div>';
+	ov.innerHTML = '<div class="tcgsky"></div><div class="tcgrare"></div><div class="tcgdim"></div><div class="tcgstage"></div><div class="tcgvig"></div>';
 	const stage = ov.querySelector('.tcgstage'), rareBg = ov.querySelector('.tcgrare'), dim = ov.querySelector('.tcgdim');
 	const noop = () => {};
 	let fx = TCG.reduced() ? { fountain: noop, motes: noop, reveal: noop, rain: noop, count: () => 0, destroy: noop } : null;
@@ -306,20 +306,29 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 			const spray = () => { if (!hold.isConnected || cut) return; const r = rel(hold); fx.motes(r.x, r.y + r.h * 0.1, r.w, aura === 'rainbow' ? 4 : 2, cols); fx.embers(r, aura === 'rainbow' ? 3 : 2, cols); setTimeout(spray, 90); };
 			spray();
 			// light leaking out of the top of the pack
-			const r = rel(hold); fx.beams(aura === 'rainbow' ? 0.55 : 0.4, r.x + r.w / 2, r.y + r.h * 0.12, aura === 'rainbow' ? 1 : 0, r.w * 1.1, 0.9);
+			const r = rel(hold); fx.beams(aura === 'rainbow' ? 0.55 : 0.4, r.x + r.w / 2, r.y + r.h * 0.12, aura === 'rainbow' ? 1 : 0, r.w * 1.1, 0.9, -Math.PI / 2, 1);
 		};
 		const doCut = () => {
 			if (cut) return; cut = true;
 			packEl.onclick = packEl.onkeydown = null;
 			fill.style.left = '0'; fill.style.width = '100%';
+			// a jagged tear: the strip and the pack share one zigzag edge
+			if (!TCG.reduced()) {
+				const pts = [], N = 22;
+				for (let q = 0; q <= N; q++) pts.push([q / N * 100, 13 + (q % 2 ? 1.6 : -1.2) * (0.5 + Math.random())]);
+				const edge = pts.map(([px, py]) => `${px.toFixed(1)}% ${py.toFixed(1)}%`);
+				packEl.style.clipPath = `polygon(${edge.join(',')}, 100% 100%, 0% 100%)`;
+				hold.querySelector('.tcgstrip').style.clipPath = `polygon(0% 0%, 100% 0%, ${edge.slice().reverse().join(',')})`;
+			}
 			hold.classList.remove('gather'); hold.classList.add('cut');
 			sfx.rip(); mus.start('full');
 			const r = rel(hold), x = r.x + r.w / 2, y = r.y + r.h * 0.12;
+			fx.scraps && fx.scraps(r.x, r.x + r.w, y, 34, ['#eef2fa', '#c9d2e4', '#ffffff', '#aeb9d2', '#dfe6f3']);
 			const burst = (a, big) => { if (a) fx.fountain(x, y, r.w * 0.8, a === 'rainbow' ? (big ? 120 : 70) : (big ? 70 : 40), a === 'rainbow' ? TCG_RAINBOW : TCG_GOLD); }; // no hit inside: just a soft glow, no sparkles
 			burst(auraOf(packs[0]), true);
 			// beams out of the cut: a blast, then they fade
 			const a0 = auraOf(packs[0]);
-			if (a0) { fx.beams(0.9, x, y, a0 === 'rainbow' ? 1 : 0, r.w * 1.3, 1.0); fx.beamsFlash(a0 === 'rainbow' ? 2.2 : 1.6); setTimeout(() => fx.beams(0), 650); }
+			if (a0) { fx.beams(0.9, x, y, a0 === 'rainbow' ? 1 : 0, r.w * 1.3, 1.0, -Math.PI / 2, 1); fx.beamsFlash(a0 === 'rainbow' ? 2.2 : 1.6); setTimeout(() => fx.beams(0), 650); }
 			const left = stage.querySelector('.tcgleft');
 			if (left) left.textContent = packs.length - 1;
 			// several packs: each one steps forward and pops its own top, one after another
@@ -340,7 +349,9 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 					requestAnimationFrame(() => pop.classList.add('go'));
 					sfx.popCut(k, packs.length);
 					burst(a, false);
-					if (a) { const pr = rel(pop); fx.beams(0.8, pr.x + pr.w / 2, pr.y + pr.h * 0.12, a === 'rainbow' ? 1 : 0, pr.w * 1.2, 1.0); fx.beamsFlash(1.2); setTimeout(() => fx.beams(0), 350); }
+					{ const pr = rel(pop); fx.scraps && fx.scraps(pr.x, pr.x + pr.w, pr.y + pr.h * 0.12, a ? 16 : 8, ['#eef2fa', '#c9d2e4', '#ffffff', '#aeb9d2']); }
+					if (a && !TCG.reduced()) { ov.classList.remove('tcgquake', 'q2'); void ov.offsetWidth; ov.classList.add('tcgquake'); setTimeout(() => ov.classList.remove('tcgquake'), 450); vib(30); }
+					if (a) { const pr = rel(pop); fx.beams(0.8, pr.x + pr.w / 2, pr.y + pr.h * 0.12, a === 'rainbow' ? 1 : 0, pr.w * 1.2, 1.0, -Math.PI / 2, 1); fx.beamsFlash(1.2); setTimeout(() => fx.beams(0), 350); }
 					if (left) left.textContent = Math.max(0, packs.length - 1 - k);
 					setTimeout(() => pop.remove(), 1100);
 				}, 380 + (k - 1) * gap);
@@ -399,18 +410,26 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 			<div class="gctitle${demi ? ' demi' : ''}"><b class="gcw">${words[0]}</b><b class="gcw">${words[1]}</b></div>
 			<div class="gcring"></div><div class="gcflash"></div><div class="gcskip">Tap to open it</div>`;
 		ov.appendChild(c);
+		// the drawn beams move into this screen (between the dark sky and the title); sparkles go over everything
+		if (fx.gl) { fx.mountBeams(c, c.querySelector('.gcrays')); ov.classList.add('godon'); c.classList.add('gl'); }
 		const t0 = performance.now(), T = [], later = (fn, s) => T.push(setTimeout(fn, s * 1000));
+		const mid = () => { const r = rel(c); return [r.x + r.w / 2, r.y + r.h / 2, Math.max(r.w, r.h)]; };
+		let warpT = null;
+		const warpOn = on => { clearInterval(warpT); warpT = null; if (on && fx.warp && !quick) warpT = setInterval(() => { if (!c.isConnected) return warpOn(false); const [mx, my] = mid(); fx.warp(mx, my, 10, ['#ffffff', '#cfe3ff', '#ffd6f5', '#fff3c4']); }, 60); };
 		const at = quick ? { god: 0.2, pack: 0.5, hit: 0.8 } : mus.on() ? mus.godIntro(demi) : { god: 1.25, pack: 1.95, hit: 2.7 };
 		if (!quick && !mus.on() && sfx.on()) sfx.hit(7, at.hit);
 		const shake = () => { if (quick) return; ov.classList.remove('gshake'); void ov.offsetWidth; ov.classList.add('gshake'); };
 		const burst = (x, n) => { const r = rel(c); fx.fountain(r.x + r.w * x, r.y + r.h * 0.66, r.w * 0.18, n, TCG_RAINBOW); };
 		const [w1, w2] = c.querySelectorAll('.gcw');
-		later(() => c.classList.add('rays'), 0.25);
-		later(() => { w1.classList.add('in'); shake(); burst(0.3, 45); vib(70); }, at.god);
-		later(() => { w2.classList.add('in'); shake(); burst(0.7, 45); vib(70); }, at.pack);
+		later(() => { c.classList.add('rays'); const [mx, my, ms] = mid(); fx.beams(0.45, mx, my, 1, ms * 0.35, 0, 0, 0.15); warpOn(true); }, 0.25);
+		later(() => { w1.classList.add('in'); shake(); burst(0.3, 45); vib(70); fx.beamsFlash(1.1); fx.beams(0.6); }, at.god);
+		later(() => { w2.classList.add('in'); shake(); burst(0.7, 45); vib(70); fx.beamsFlash(1.4); fx.beams(0.75); }, at.pack);
 		later(() => {
 			c.classList.add('hit'); shake(); vib([140, 70, 260]);
 			const r = rel(c);
+			warpOn(false);
+			{ const [mx, my, ms] = mid(); fx.beams(0.9, mx, my, 2, ms * 0.5, 0, 0, 0.2); fx.beamsFlash(2.4); if (fx.warp) fx.warp(mx, my, 160, TCG_RAINBOW); }
+			if (TCG.foil) { const t = c.querySelector('.gctitle'); TCG.foil.impact(ov, t, rel(t), 7); }
 			fx.reveal({ x: r.x + r.w * 0.3, y: r.y + r.h * 0.35, w: r.w * 0.4, h: r.h * 0.3 }, 240, 36, TCG_RAINBOW);
 			burst(0.08, 90); burst(0.92, 90); burst(0.5, 60);
 			rainOn(true);
@@ -419,7 +438,8 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 		let gone = false;
 		const finish = () => {
 			if (gone) return; gone = true;
-			T.forEach(clearTimeout); c.classList.add('out'); setTimeout(() => c.remove(), 650);
+			T.forEach(clearTimeout); warpOn(false); c.classList.add('out'); fx.beams(0);
+			setTimeout(() => { if (fx.gl) { fx.mountBeams(null); ov.classList.remove('godon'); } c.remove(); }, 650);
 			if (mus.on() && mus.state() !== 'god') mus.start('god');
 			rainOn(true); next();
 		};
@@ -438,7 +458,7 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 		if (!pack.god && (rainT || mus.state() === 'god')) { rainOn(false); if (mus.state() === 'god') mus.start('full'); }
 		const godHits = pack.god ? pack.filter(x => x.god) : [], godN = c.god ? godHits.indexOf(c) + 1 : 0;
 		const left = order.length - j - 1;
-		clearTimeout(calmTimer); rareBg.className = sky; fx.beams(0);
+		clearTimeout(calmTimer); rareBg.className = sky; fx.beams(0); ov.classList.remove('building', 'bg4', 'bg5', 'bg6', 'bg7');
 		stage.innerHTML = `<div class="tcgreveal">
 			<div class="tcgpile"><div class="tcgstack">${pack.slice(i + 1).slice(0, 14).map((b, m) => `<i class="tcgedge e-${edgeOf(b)}" style="--z:${m + 1};background-image:url('${tcgEsc(b.img).replace(/'/g, '%27')}')"></i>`).join('')}
 				<div class="tcgflip ${down ? '' : 'up'} t${c.t} ${hit ? 'hit' : ''} ${j === 0 ? 'rise' : 'settle'}" tabindex="0" role="button" aria-label="${tcgEsc(c.n)}: next card">
@@ -481,18 +501,20 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 				reveal.classList.add(`build`, `r${Math.min(rank, 7)}`);
 				f.classList.remove('rise', 'settle'); // (or its entrance would play again once the build ends)
 				const bmode = rank >= 7 ? 2 : rank >= 6 ? 1 : 0, br = () => { const q = rel(f); return [q.x + q.w / 2, q.y + q.h / 2, q.h * 1.25]; };
-				{ const [bx, by, bs] = br(); fx.beams(0.7, bx, by, bmode, bs); }
+				{ const [bx, by, bs] = br(); fx.beams(0.7, bx, by, bmode, bs, 0, 0, 1); }
+				ov.classList.add('building', `bg${Math.min(rank, 7)}`); // the world dims at the edges and the camera leans in
 				lead = mus.on() ? mus.fanfare(rank) : 0.7;
 				if (!mus.on() && sfx.on()) sfx.hit(rank, 0.62); // no music: the effects' own riser and impact
 				const spinAt = Math.max(0, lead - 0.62) * 1000, hitAt = lead * 1000 + 30;
 				if (!TCG.reduced()) setTimeout(() => { if (f.isConnected) f.classList.add(down ? 'spinup' : 'spin'); }, spinAt);
 				setTimeout(() => {
 					if (!f.isConnected) return;
+					ov.classList.remove('building', 'bg4', 'bg5', 'bg6', 'bg7');
 					f.classList.remove('spin', 'spinup'); f.classList.add('up', 'rim'); reveal.classList.remove('build'); reveal.classList.add('landed');
 					if (TCG.foil) TCG.foil.impact(ov, f, rel(f), rank);
 					const fl = document.createElement('div'); fl.className = `tcgflash t${c.t}`; ov.appendChild(fl); setTimeout(() => fl.remove(), 1400);
 					const r = rel(f);
-					fx.beams(rank >= 6 ? 1.25 : 1, r.x + r.w / 2, r.y + r.h / 2, bmode, r.h * 1.35); fx.beamsFlash(rank >= 7 ? 3.2 : rank >= 6 ? 2.6 : 2);
+					fx.beams(rank >= 6 ? 1.25 : 1, r.x + r.w / 2, r.y + r.h / 2, bmode, r.h * 1.35, 0, 0, 1); fx.beamsFlash(rank >= 7 ? 3.2 : rank >= 6 ? 2.6 : 2);
 					fx.reveal(r, rank >= 7 ? 150 : rank >= 6 ? 110 : rank >= 5 ? 80 : 55, rank >= 7 ? 30 : rank >= 6 ? 22 : 14, rank >= 7 ? TCG_RGB : rank >= 6 ? TCG_RAINBOW : TCG_GOLD);
 					busy = false; reveal.classList.remove('hitting');
 					showMarks(420);
@@ -727,6 +749,16 @@ TCG.openPacks = async (setId, n = 1, free = false, opts = {}) => {
 .tcgpop.go::after { animation: tcgsoftglow .6s ease-out forwards; }
 .tcgleft { display: inline-block; min-width: 1.4em; }
 .tcgfxc { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 6; }
+/* a hit building: the edges darken and the camera leans in, then snaps back as it lands */
+.tcgvig { position: absolute; inset: 0; pointer-events: none; z-index: 5; opacity: 0; transition: opacity .6s ease; background: radial-gradient(ellipse at 50% 45%, transparent 38%, rgba(10,6,30,.55) 80%, rgba(5,3,15,.85) 100%); }
+.tcgopen.building .tcgvig { opacity: 1; animation: tcgvigp .9s ease-in-out infinite alternate; }
+.tcgopen.building.bg6 .tcgvig, .tcgopen.building.bg7 .tcgvig { background: radial-gradient(ellipse at 50% 45%, transparent 30%, rgba(10,6,30,.7) 72%, rgba(0,0,0,.95) 100%); }
+@keyframes tcgvigp { from { opacity: .8; } to { opacity: 1; } }
+.tcgopen .tcgstage { transition: scale .3s cubic-bezier(.2,.9,.3,1.3); }
+.tcgopen.building .tcgstage { scale: 1.06; transition: scale 1.4s cubic-bezier(.4,0,.2,1); }
+.tcgopen.building.bg7 .tcgstage { scale: 1.1; }
+.tcgopen.building .tcgsky, .tcgopen.building .tcgrare { filter: saturate(1.35) contrast(1.08); }
+.tcggodcine.gl .gcrays { opacity: .35 !important; }
 .tcgbeams:not(.gold):not(.rainbow) { display: none; }
 .tcgpackhold::after { content: ''; position: absolute; left: -20%; right: -20%; top: 12%; height: 26%; translate: 0 -50%; pointer-events: none; opacity: 0;
 	background: radial-gradient(ellipse at 50% 50%, rgba(255,255,255,.95), rgba(255,255,255,.35) 40%, transparent 70%); }
