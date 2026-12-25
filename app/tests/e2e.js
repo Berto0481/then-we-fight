@@ -151,7 +151,7 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			}
 			await page.evaluate(() => { const me = sideOf(battleSeat()); if (!BT.req[me] || BT.req[me].wait || !BT.req[me].active) { testSeat = 1 - testSeat; renderBattle(); } });
 			// an attacking move (status moves have no damage calc)
-			const atkIdx = await page.evaluate(() => [...document.querySelectorAll('#bcontrols [data-tip-move]')].findIndex(b => !b.disabled && (BD.moveByName.get(b.dataset.tipMove.toLowerCase()) || {}).c !== 'Status'));
+			const atkIdx = await page.evaluate(() => [...document.querySelectorAll('#bcontrols [data-tip-move]')].findIndex(b => !b.disabled && (BD.moveByName.get(b.dataset.tipMove.toLowerCase()) || BD.moveByName.get(b.dataset.tipMove.toLowerCase().replace(/ \d+$/, '')) || {}).c !== 'Status'));
 			if (atkIdx < 0) continue;
 			const sel = `#bcontrols [data-tip-move] >> nth=${atkIdx}`;
 			const stub = async () => {

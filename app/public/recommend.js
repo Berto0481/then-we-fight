@@ -1689,6 +1689,7 @@ function searchTeam(base, I) {
 		const beats = foes.filter((F, f) => c.m[f].score >= 1).length;
 		const itemWhy = c.item ? (itemCandidates(profiles[i], { ...chosen[i], spread: c.spread }, ctx).find(x => x.n === c.item) || { why: `${c.item}` }).why : null;
 		out.sets[i] = { ...old, item: c.item || '', moves: c.moves, evs: c.spread.evs, ivs: c.spread.ivs, nature: c.spread.nature, tera: teras[i].tera, level: old.level || 50 };
+		if (!(c.moves || []).some(m => m && String(m).trim()) && base.sets[i]) { out.sets[i] = base.sets[i]; out.why[i] = base.why[i]; continue; } // never hand back a set with no moves
 		out.why[i] = [
 			`Team role: ${kitRole(c, profiles[i])}${answers.length ? ` · the team's answer to ${answers.join(', ')}` : ''}`,
 			`Wins ${beats} of ${foes.length} 1v1s against their team (damage calc)`,

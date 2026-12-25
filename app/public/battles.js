@@ -593,7 +593,7 @@ function choiceHTML(req, seat) {
 			<div class="center" style="padding-top:8px"><button id="btBackTarget">← Back</button></div>`;
 	}
 	const moves = (act.moves || []).map((m, k) => {
-		const info = (typeof BD !== 'undefined' && BD.moveByName && BD.moveByName.get(m.move.toLowerCase())) || null;
+		const info = (typeof BD !== 'undefined' && BD.moveByName && (BD.moveByName.get(m.move.toLowerCase()) || BD.moveByName.get(m.move.toLowerCase().replace(/ \d+$/, '')))) || null; // "Return 102": the name without its power
 		const type = info ? info.t : '';
 		const off = m.disabled || (m.pp === 0 && m.maxpp);
 		return `<button class="bmove-btn" data-mv="${k + 1}" data-tip-move="${esc(m.move)}" data-target-kind="${m.target || ''}" data-name="${esc(m.move)}" ${off ? 'disabled' : ''} style="--mc:${TYPE_COLORS[type] || '#9aa3b8'}">
@@ -687,7 +687,8 @@ function downloadReplay(lines, names, game) {
 
 // ---------- tooltips on the move and switch buttons (the battle itself has Showdown's own) ----------
 function moveTip(name, slot) {
-	const m = typeof BD !== 'undefined' && BD.moveByName && BD.moveByName.get(String(name).toLowerCase());
+	// the battle names some moves with their power ("Return 102", "Frustration 1"): look them up by the name alone
+	const m = typeof BD !== 'undefined' && BD.moveByName && (BD.moveByName.get(String(name).toLowerCase()) || BD.moveByName.get(String(name).toLowerCase().replace(/ \d+$/, '')));
 	if (!m) return `<b>${esc(name)}</b>`;
 	return `<div class="tt-head"><b>${esc(m.n)}</b><span class="type" style="background:${TYPE_COLORS[m.t] || '#777'}">${m.t}</span><span class="cat ${({ Physical: 'cat-p', Special: 'cat-s' })[m.c] || 'cat-x'}">${m.c}</span></div>
 		<div class="tt-row">Power <b>${m.p || '—'}</b> · Accuracy <b>${m.a ? m.a + '%' : '—'}</b> · PP <b>${Math.floor(m.pp * 8 / 5)}</b></div>
