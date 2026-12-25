@@ -1,0 +1,81 @@
+# Team audit: real-shaped Bo3 drafts (7 each), built with ✨ Recommend and Recommend 6 (tools/team-audit.js), then
+# tools/team-check.js reports team problems for game 1's six and for every ban. Teams saved on draft-ratings-data
+# (team-audit/<run>.jsonl.gz).
+name: Team audit
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        default: main
+        required: true
+      modes:
+        default: standard,random,legendary,mega,generations,fusion,megastone
+      drafts:
+        description: Drafts per mode (two teams each)
+        default: '720'
+      seed:
+        default: '70000'
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.version }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Builds
+        working-directory: app
+        run: |
+          mkdir -p out
+          W=80
+          for k in 0 1 2 3; do
+            w=$(( ${{ matrix.job }} * 4 + k ))
+            ( for m in $(echo "${{ inputs.modes }}" | tr ',' ' '); do
+                n=$(( ${{ inputs.drafts }} / W + ( w < ${{ inputs.drafts }} % W ? 1 : 0 ) ))
+                [ $n -gt 0 ] && node tools/team-audit.js $n $m $(( ${{ inputs.seed }} + w ))
+              done ) > out/b-$w.jsonl 2> out/e-$w.log &
+          done
+          wait
+          for f in out/e-*.log; do tail -n 3 "$f" || true; done; cat out/b-*.jsonl | wc -l || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ba-${{ matrix.job }}
+          path: app/out/*.jsonl
+          retention-days: 7
+  sum:
+    needs: run
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.version }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          path: res
+      - name: Report and save
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat res/*/*.jsonl | gzip -9 > /tmp/sets.jsonl.gz
+          echo "teams: $(zcat /tmp/sets.jsonl.gz | wc -l)"
+          (cd app && node tools/team-check.js /tmp/sets.jsonl.gz --ex 4) || true
+          git init -q d && cd d
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
+          git fetch -q origin draft-ratings-data && git checkout -q -b draft-ratings-data FETCH_HEAD || git checkout -q --orphan draft-ratings-data
+          mkdir -p team-audit && cp /tmp/sets.jsonl.gz team-audit/${{ github.run_id }}.jsonl.gz
+          git config user.name "github-actions" && git config user.email "actions@github.com"
+          git add team-audit && git commit -q -m "Team audit: teams from run ${{ github.run_id }}" && git push -q origin HEAD:draft-ratings-data

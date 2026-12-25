@@ -40,17 +40,18 @@ const MEGAS = data.pokemon.filter(p => p.m && data.learnsets.by[p.s] !== undefin
 const entry = (p, ab) => ({ mon: p, final: p, ability: { n: ab, d: '' } });
 const STONES = JSON.parse(fs.readFileSync(PUB + 'data/stones.json', 'utf8'));
 const brief = m => ({ n: m.n, s: m.s, t: m.t, st: m.st });
+const TN = +process.env.TEAM || 6; // team size (7: the real Bo3 draft, 6 brought and the loser of a game bans one)
 function draft() {
 	if (MODE === 'fusion') { // like Fusion Draft: body (stats), type, ability from three different Pokémon
-		const mons = pickN(POOL, 36), out = [];
-		for (let k = 0; k < 12; k++) {
+		const mons = pickN(POOL, 6 * TN), out = [];
+		for (let k = 0; k < 2 * TN; k++) {
 			const [B, T, A] = mons.slice(k * 3, k * 3 + 3), ab = A.a[Math.floor(rnd() * A.a.length)];
 			out.push({ mon: brief(B), final: { ...brief(B), t: T.t.slice() }, ability: { n: ab, d: '' }, fusion: { body: B.n, type: T.n, ab: A.n, donors: [brief(B), brief(T), brief(A)] } });
 		}
-		return [out.slice(0, 6), out.slice(6)];
+		return [out.slice(0, TN), out.slice(TN)];
 	}
 	if (MODE === 'megastone') { // like Mega Stone Draft: a Pokémon + a unique stone, a type from each, the Mega's stat gains
-		const mons = pickN(POOL, 12), stones = pickN(STONES, 12), out = [];
+		const mons = pickN(POOL, 2 * TN), stones = pickN(STONES, 2 * TN), out = [];
 		mons.forEach((m, k) => {
 			const s = stones[k], t1 = m.t[Math.floor(rnd() * m.t.length)], t2 = s.t[Math.floor(rnd() * s.t.length)];
 			const abs = [...new Set([...m.a, ...s.a])], ab = abs[Math.floor(rnd() * abs.length)];
@@ -58,24 +59,24 @@ function draft() {
 			out.push({ mon: brief(m), final: { n: m.n, s: m.s, t: t1 === t2 ? [t1] : [t1, t2], st }, ability: { n: ab, d: '' },
 				mega: { stone: s.n, mega: s.mega, from: s.b, d: s.d, types: [t1, t2], donors: [brief(m), { n: s.b, s: s.bs, t: s.bt }] } });
 		});
-		return [out.slice(0, 6), out.slice(6)];
+		return [out.slice(0, TN), out.slice(TN)];
 	}
 	if (MODE === 'legendary') { // Legendary Draft: legendary and mythical Pokémon only, final forms, their own abilities
-		const mons = pickN(LEGENDS, 12), ab = p => p.a[Math.floor(rnd() * p.a.length)];
-		return [mons.slice(0, 6).map(p => entry(p, ab(p))), mons.slice(6).map(p => entry(p, ab(p)))];
+		const mons = pickN(LEGENDS, 2 * TN), ab = p => p.a[Math.floor(rnd() * p.a.length)];
+		return [mons.slice(0, TN).map(p => entry(p, ab(p))), mons.slice(TN).map(p => entry(p, ab(p)))];
 	}
 	if (MODE === 'mega') { // Mega Draft: Megas and Primals only (no two of one Pokémon on a team)
-		const ab = p => p.a[Math.floor(rnd() * p.a.length)], team = () => { const out = [], used = new Set(); for (const p of pickN(MEGAS, MEGAS.length)) { if (out.length >= 6) break; if (used.has(p.b)) continue; used.add(p.b); out.push(entry(p, ab(p))); } return out; };
+		const ab = p => p.a[Math.floor(rnd() * p.a.length)], team = () => { const out = [], used = new Set(); for (const p of pickN(MEGAS, MEGAS.length)) { if (out.length >= TN) break; if (used.has(p.b)) continue; used.add(p.b); out.push(entry(p, ab(p))); } return out; };
 		return [team(), team()];
 	}
 	if (MODE === 'generations') { // Generations Draft: each player spins a wheel of Gens 1-9, one Pokémon from each gen rolled (it leaves the wheel)
 		const ab = p => p.a[Math.floor(rnd() * p.a.length)], taken = new Set();
-		const team = () => pickN([1, 2, 3, 4, 5, 6, 7, 8, 9], 6).map(g => { const p = pickN(POOL.filter(x => x.g === g && !taken.has(x.n)), 1)[0]; taken.add(p.n); return entry(p, ab(p)); });
+		const team = () => pickN([1, 2, 3, 4, 5, 6, 7, 8, 9], TN).map(g => { const p = pickN(POOL.filter(x => x.g === g && !taken.has(x.n)), 1)[0]; taken.add(p.n); return entry(p, ab(p)); });
 		return [team(), team()];
 	}
-	const mons = pickN(POOL, 12);
+	const mons = pickN(POOL, 2 * TN);
 	const ab = p => MODE === 'random' ? ABIL[Math.floor(rnd() * ABIL.length)] : p.a[Math.floor(rnd() * p.a.length)];
-	return [mons.slice(0, 6).map(p => entry(p, ab(p))), mons.slice(6).map(p => entry(p, ab(p)))];
+	return [mons.slice(0, TN).map(p => entry(p, ab(p))), mons.slice(TN).map(p => entry(p, ab(p)))];
 }
 function build(team, opp, fn, c = ctx) {
 	c.__t = team; c.__o = opp;
