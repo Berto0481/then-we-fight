@@ -13,7 +13,13 @@ const DHELP = (() => {
 	const tOf = e => ((e && (e.final || e.mon)) || e || {}).t || [];
 	const stOf = m => (m && (m.st || (CPU.full(m) || {}).st)) || [50, 50, 50, 50, 50, 50];
 	// Claudio's Hard scoring, borrowed (his level only switches parts of it on)
-	const asHard = fn => { const was = CPU.level; CPU.level = 'hard'; try { return fn(); } finally { CPU.level = was; } };
+	// (and his idea of "the other player" is swapped for yours: your opponent's Pokémon, no memory of past drafts)
+	let helpSeat = 0;
+	const asHard = fn => {
+		const was = CPU.level, opp = CPU.oppTypes, mem = CPU.mem;
+		CPU.level = 'hard'; CPU.oppTypes = () => theirTypes(helpSeat); CPU.mem = () => ({ drafted: {}, leads: {}, games: 0 });
+		try { return fn(); } finally { CPU.level = was; CPU.oppTypes = opp; CPU.mem = mem; }
+	};
 	const key = () => MODE === 'cpu' ? 'dr-help-cpu-' + CPU.level : 'dr-help-room';
 	const allowed = () => MODE === 'cpu' || MODE === 'test' || !S.settings || S.settings.draftHelp !== false;
 	const on = () => {
@@ -148,23 +154,31 @@ const DHELP = (() => {
 		const r = CPU.abRating(name);
 		return r >= 4 ? 'one of the strongest abilities' : r >= 3 ? 'a strong ability' : 'the best fit here';
 	};
+	const advInnate = (P, k) => {
+		const picks = P.innatePicks || [], e = P.team[k];
+		const mon = e.final, others = P.team.map((x, j) => j === k ? null : { final: x.final, ability: picks[j] !== null && picks[j] !== undefined ? (P.options[j] || [])[picks[j]] : null }).filter(Boolean);
+		const opts = P.options[k] || []; if (!opts.length) return null;
+		const rs = opts.map(a => ({ v: abScore(a.n, mon, others, a.dead) }));
+		return { b: bestOf(rs), rs, mon, others, opts };
+	};
 	const markInnate = P => {
-		const picks = P.innatePicks || [];
 		P.team.forEach((e, k) => {
-			const mon = e.final, others = P.team.map((x, j) => j === k ? null : { final: x.final, ability: picks[j] !== null && picks[j] !== undefined ? (P.options[j] || [])[picks[j]] : null }).filter(Boolean);
-			const opts = P.options[k] || []; if (!opts.length) return;
-			const rs = opts.map(a => ({ v: abScore(a.n, mon, others, a.dead) }));
-			const b = bestOf(rs), el = document.querySelector(`[data-islot="${k}"][data-iidx="${b}"]`);
+			const A = advInnate(P, k); if (!A) return;
+			const { b, mon, others, opts } = A, el = document.querySelector(`[data-islot="${k}"][data-iidx="${b}"]`);
 			if (el && !el.querySelector('.dh-mini')) { const s = document.createElement('em'); s.className = 'dh-mini'; s.textContent = '✨ ' + abWhy(opts[b].n, mon, others, false); el.appendChild(s); }
 		});
 	};
-	const markAbility = (P, seat) => {
+	const advAbility = P => {
 		const free = S.settings.freeAbilities, open = P.team.map((e, k) => ({ e, k })).filter(x => !x.e.ability && x.e.final);
 		const targets = free ? open : open.slice(0, 1);
-		if (!targets.length || !P.options.length) return;
+		if (!targets.length || !P.options.length) return null;
 		const team = P.team.filter(e => e.ability);
 		const rs = P.options.map(a => { let best = null; targets.forEach(({ e, k }) => { const live = !a.liveFor || a.liveFor.includes(e.final.n); const v = abScore(a.n, e.final, team, !live || a.dead, a.sig && live); if (!best || v > best.v) best = { v, k, mon: e.final }; }); return best; });
-		const b = bestOf(rs);
+		return { b: bestOf(rs), rs, team, targets, free };
+	};
+	const markAbility = (P, seat) => {
+		const A = advAbility(P); if (!A) return;
+		const { b, rs, team, targets, free } = A;
 		rs.forEach((r, i) => {
 			const el = document.querySelector(`[data-ab="${i}"]`); if (!el) return;
 			if (i === b) badge(el);
@@ -180,7 +194,7 @@ const DHELP = (() => {
 			if (btn && !btn.querySelector('.dh-mini')) btn.insertAdjacentHTML('beforeend', ' <em class="dh-mini">✨</em>');
 		}
 	};
-	const markFuse = (P, seat) => {
+	const advFuse = (P, seat) => {
 		const o = P.options, perms = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]], team = myTeam(P), opp = theirTypes(seat);
 		let best = null;
 		asHard(() => {
@@ -191,6 +205,10 @@ const DHELP = (() => {
 				if (!best || v > best.v) best = { v, b, t, a, ab: ab.n, why: f.why };
 			}
 		});
+		return best;
+	};
+	const markFuse = (P, seat) => {
+		const o = P.options, best = advFuse(P, seat);
 		if (!best) return;
 		const box = document.querySelector('.cards.fuse3');
 		if (!box || document.querySelector('.dh-fuse')) return;
@@ -198,13 +216,25 @@ const DHELP = (() => {
 		box.insertAdjacentHTML('beforebegin', `<div class="dh-fuse"><span>✨ Try <b>${esc(o[best.b].n)}</b>'s body, <b>${esc(o[best.t].n)}</b>'s ${esc(o[best.t].t.join('/'))} typing and <b>${esc(best.ab)}</b> from ${esc(o[best.a].n)}${pos ? `: ${esc(pos.t)}` : ''}.</span> <span class="dh-stars">${stars(best.v)}</span> <button id="dhFuse">Use this</button></div>`);
 		document.getElementById('dhFuse').onclick = () => { const f = fuseState(P); f.roles = { body: best.b, type: best.t, ability: best.a }; f.ab = best.ab; render(); };
 	};
+	const megaTeam = P => P.team.map(e => ({ final: e.final, ability: e.ability }));
+	const advMegaAssign = P => {
+		const ms = P.ms, team = megaTeam(P), perms = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+		let best = null;
+		asHard(() => perms.forEach(p => { const vs = ms.mons.map((m, k) => CPU.megaBest(m, ms.stones[p[k]], team).v).sort((a, b) => b - a); const v = vs[1] * 2 + vs[2]; if (!best || v > best.v) best = { v, p }; }));
+		return best;
+	};
+	const stoneGain = n => { const s = stoneOf(n); return s ? s.d.reduce((a, b) => a + Math.max(0, b), 0) + (/Primal|Rayquaza/.test(s.mega) ? 60 : 0) : 0; };
+	const advMegaBan = slots => slots.reduce((bi, x, i) => stoneGain(x.stone) > stoneGain(slots[bi].stone) ? i : bi, 0);
+	const advMegaPick = P => {
+		const ms = P.ms, team = megaTeam(P);
+		const rs = ms.slots.map((x, j) => asHard(() => { const mb = CPU.megaBest(x.mon, x.stone, team); return { v: mb.v + Math.max(...(ms.abilities[j] || ['']).map(a => CPU.abRating(a))) * 18, mb }; }));
+		return { rs, b: bestOf(rs) };
+	};
 	const markMega = (P, seat) => {
 		const ms = P.ms; if (!ms) return;
 		const team = P.team.map(e => ({ final: e.final, ability: e.ability }));
 		if (P.stage === 'assign' && ms.mons && ms.stones) {
-			const perms = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
-			let best = null;
-			asHard(() => perms.forEach(p => { const vs = ms.mons.map((m, k) => CPU.megaBest(m, ms.stones[p[k]], team).v).sort((a, b) => b - a); const v = vs[1] * 2 + vs[2]; if (!best || v > best.v) best = { v, p }; }));
+			const best = advMegaAssign(P);
 			if (!best || document.querySelector('.dh-fuse')) return;
 			const box = document.querySelector('.cards.fuse3');
 			box && box.insertAdjacentHTML('beforebegin', `<div class="dh-fuse"><span>✨ Spread your power: ${ms.mons.map((m, k) => `<b>${esc(ms.stones[best.p[k]])}</b> → ${esc(m.n)}`).join(', ')}. Your opponent bans one, so the two left should still be good.</span> <button id="dhMega">Use this</button></div>`);
@@ -212,15 +242,13 @@ const DHELP = (() => {
 		}
 		if (P.stage === 'ban') {
 			const other = S.players[1 - seat], slots = (other.ms && other.ms.slots) || [];
-			const gain = n => { const s = stoneOf(n); return s ? s.d.reduce((a, b) => a + Math.max(0, b), 0) + (/Primal|Rayquaza/.test(s.mega) ? 60 : 0) : 0; };
 			if (!slots.length) return;
-			const b = slots.reduce((bi, x, i) => gain(x.stone) > gain(slots[bi].stone) ? i : bi, 0);
+			const b = advMegaBan(slots);
 			const el = document.querySelector(`[data-mslook="${b}"]`);
 			if (el) { badge(el); tag(el, '<span>gives the biggest boost</span>'); }
 		}
 		if (P.stage === 'megaPick' && ms.slots) {
-			const rs = ms.slots.map((x, j) => asHard(() => { const mb = CPU.megaBest(x.mon, x.stone, team); return { v: mb.v + Math.max(...(ms.abilities[j] || ['']).map(a => CPU.abRating(a))) * 18, mb }; }));
-			const b = bestOf(rs);
+			const { rs, b } = advMegaPick(P);
 			rs.forEach((r, j) => { const el = document.querySelector(`[data-mspick="${j}"]`); if (!el) return; if (j === b) badge(el); tag(el, `<span class="dh-stars">${stars(r.mb.v)}</span>${j === b ? `<span>best as ${esc(r.mb.t.join('/'))}</span>` : ''}`); });
 			const f = megaState(P);
 			if (f.pick !== null && rs[f.pick]) {
@@ -237,6 +265,7 @@ const DHELP = (() => {
 		const stage = document.getElementById('stage');
 		if (!stage || !P || S.phase !== 'drafting' || P.stage === 'done' || MODE === 'watch' || !DATA) return;
 		if (!allowed()) return;
+		helpSeat = seat;
 		const isOn = on();
 		const head = document.createElement('div');
 		head.className = 'dh-head';
@@ -255,10 +284,11 @@ const DHELP = (() => {
 			else if (P.stage === 'fuse') markFuse(P, seat);
 		} catch (e) { console.warn('draft help:', e); }
 	};
-	return { decorate, on, allowed, toggle, _monScore: monScore };
+	return { decorate, on, allowed, toggle, setSeat: k => { helpSeat = k; }, monScore, advInnate, advAbility, advFuse, advMegaAssign, advMegaBan, advMegaPick, bestOf, abScore };
 })();
 
 (() => {
+	if (typeof document === 'undefined' || !document.head) return;
 	const css = document.createElement('style');
 	css.textContent = `
 .dh-head { display: flex; justify-content: flex-end; margin: -4px 0 6px; }
