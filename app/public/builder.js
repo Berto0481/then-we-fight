@@ -391,6 +391,7 @@ function renderBuilder() {
 			${typeof battleOK === 'function' && battleOK() ? (BT.status && BT.status.phase === 'battle' ? '<button class="primary" id="bBattle">⚔ Back to the battle</button>' : '<button class="primary" id="bBattle">⚔ Battle!</button>') : ''}
 			<label class="note"><input type="checkbox" id="bLearn" ${learnableOnly ? 'checked' : ''}> Only list moves each Pokémon can learn</label>
 		</div>
+		${typeof teamPlanHTML === 'function' ? teamPlanHTML() : ''}
 		<div class="bcards">${BUILD.team.map((e, i) => cardHTML(e, BUILD.sets[i], i)).join('')}</div>
 		<div class="panel">
 			<h3 class="display" style="margin-bottom:6px">Showdown paste</h3>
@@ -406,6 +407,8 @@ function renderBuilder() {
 		</div>` : ''}`;
 	bindBuilder();
 	renderProblems();
+	// the team plan panel needs the recommendation data: load it once, then draw the panel
+	if (typeof REC !== 'undefined' && !REC && typeof loadRecommendData === 'function' && !renderBuilder.asked) { renderBuilder.asked = true; loadRecommendData().then(() => { if ($('builder') && BUILD) renderBuilder(); }).catch(() => {}); }
 }
 function bindBuilder() {
 	$('bBack').onclick = closeBuilder;
