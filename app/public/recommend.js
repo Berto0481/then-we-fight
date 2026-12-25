@@ -1145,7 +1145,7 @@ const REC_W = {
 	// tbK: how much each part of the team score counts, fitted on 123,372 games (tools/team-fit.js): coverage of their team
 	// and shared weaknesses win; role moves that cost an attack slot (hazards, Haze, removal, Trick Room, weather) didn't
 	// …plus common-sense team rules that cost nothing in battle (the dup* parts, two weathers, a weather move without its weather)
-	tbK: { weak: 0.036, unresisted: 0.078, nohit: 0.336, oneSided: 0, noHazards: 0, noSpeed: 0, noAnti: 0, noPivot: 0, noRemoval: 0, dupRocks: 0.6, dupHazards: 0.5, dupRemoval: 0.5, noRecovery: 0, weather: 0, twoWeathers: 0.5, weatherNeed: 0.5, trickRoom: 0 }, // tb: the team builder (team scored as a unit, ban-proof 7); // sane: the audit's sanity rules (sane/spreadOk); predict: their sets as ✨ Recommend would build them
+	tbK: { weak: 0.036, unresisted: 0.078, nohit: 0.336, oneSided: 0, noHazards: 0, noSpeed: 0, noAnti: 0, noPivot: 0, noRemoval: 0, dupRocks: 0.6, dupHazards: 0.5, dupRemoval: 0.5, noRecovery: 0, weather: 0, twoWeathers: 0.5, weatherNeed: 0.5, trickRoom: 0, needRecovery: 0.6, needSetup: 0.6 }, // needRecovery/needSetup: house rule, keep some // tb: the team builder (team scored as a unit, ban-proof 7); // sane: the audit's sanity rules (sane/spreadOk); predict: their sets as ✨ Recommend would build them
 };
 // learned from ~17,600 simulated battles (tools/rec-learn.js + rec-fit.js): how much each set feature adds to a team's
 // chance to win beyond what the 1v1 fights show (log-odds per set; shrunk toward 0 when uncertain)
@@ -1622,6 +1622,8 @@ function tbFit(Fs, foeInfo, parts, wk) { // the team as a unit (higher is better
 	if (Fs.filter(f => f.hazard).length >= 3) note('dupHazards', -0.3);
 	if (Fs.filter(f => f.removal).length >= 2) note('dupRemoval', -0.2);
 	if (!Fs.some(f => f.recovery) && !Fs.some(f => f.setup)) note('noRecovery', -0.3);
+	if (!Fs.some(f => f.recovery)) note('needRecovery', -0.4); // house rule: the six keep some recovery (or Regenerator)…
+	if (!Fs.some(f => f.setup)) note('needSetup', -0.4); // …and a set-up move
 	const setters = new Set(Fs.map(f => f.weatherSet).filter(Boolean));
 	for (const f of Fs) if (f.weatherUse) note('weather', setters.has(f.weatherUse) ? 0.3 : -0.2);
 	for (const f of Fs) if (f.weatherNeed && !setters.has(f.weatherNeed)) note('weatherNeed', -0.5);
