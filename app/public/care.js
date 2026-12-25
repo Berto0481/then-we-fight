@@ -11,6 +11,11 @@ const careEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '
 
 // ---------- what's new (newest first; ids are dates, keep them increasing) ----------
 CARE.NEWS = [
+	{ id: '2026-12-26a', items: [
+		'<b>✨ Recommend team is now a team builder:</b> it builds the 7 as one team, not 7 Pokémon side by side. It picks game 1\'s six and builds the 7th to step in after a ban, makes sure their Pokémon all have someone who hits them super effectively, spreads out the team\'s weaknesses, and keeps roles from doubling up (one Stealth Rock, no clashing weathers). Tested in thousands of simulated Bo3 matches: it wins a bit more than before.',
+		'<b>Team plan panel</b> in the team builder: the game plan, game 1\'s six and the 7th, who brings each role (hazards, removal, speed control, an answer to set-up, a pivot, recovery), a weakness chart, and what each ban would cost the team.',
+		'<b>✨ Recommend 6</b> brings the six the team was built around. Sets are built once for the whole match: no editing between games.',
+	] },
 	{ id: '2026-12-25b', items: [
 		'<b>✨ Recommend builds make more sense:</b> after checking 60,000 of its sets from random drafts, it no longer picks two attacks of the same type, skips its own type\'s attacks, pairs Choice Specs with a defensive nature, or throws in an attack off its weaker stat. Natures, EVs and items now have to fit the moves. Tested in 5,000 battles: just as strong, and the sets read like a person built them.',
 	] },

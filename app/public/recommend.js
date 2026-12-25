@@ -882,6 +882,76 @@ const ABSORB_AB = { Levitate: 'Ground', 'Earth Eater': 'Ground', 'Flash Fire': '
 	'Storm Drain': 'Water', 'Dry Skin': 'Water', 'Volt Absorb': 'Electric', 'Lightning Rod': 'Electric', 'Motor Drive': 'Electric', 'Sap Sipper': 'Grass' };
 const WEATHER_USERS = { sun: ['Chlorophyll', 'Solar Power', 'Protosynthesis', 'Flower Gift', 'Harvest', 'Leaf Guard'], rain: ['Swift Swim', 'Rain Dish', 'Dry Skin', 'Hydration'],
 	sand: ['Sand Rush', 'Sand Force', 'Sand Veil'], snow: ['Slush Rush', 'Ice Body', 'Snow Cloak', 'Ice Face'] };
+// ---------- the team plan panel in the builder (read from the sets as they are now) ----------
+const TB_ROLE_LABEL = { hazard: 'Entry hazards', removal: 'Hazard removal', speed: 'Speed control', anti: 'Answer to set-up', pivot: 'Pivot', recovery: 'Recovery' };
+function teamParts(team, sets, oppTeam) { // for the tools: each part of tbFit for these six sets against their team
+	const profiles = team.map(profile);
+	const F = sets.map((x, i) => tbFeat({ picked: (x.moves || []).map(n => BD.moveByName.get(String(n).toLowerCase())).filter(Boolean), item: x.item || '' }, profiles[i]));
+	const foeInfo = { stab: R_TYPES.map(t => oppTeam.some(e => e.final.t.slice(0, 2).includes(t))), types: oppTeam.map(e => ({ n: e.final.n, t: e.final.t.slice(0, 2) })) };
+	const parts = {};
+	tbFit(F, foeInfo, parts);
+	return parts;
+}
+function teamPlanInfo() {
+	if (typeof BUILD === 'undefined' || !BUILD || !BUILD.team || !BUILD.team.length || typeof BD === 'undefined' || !BD.moveByName || typeof REC === 'undefined' || !REC) return null;
+	const profiles = BUILD.team.map(profile), sets = BUILD.sets;
+	const cs = sets.map(s => ({ picked: (s.moves || []).map(n => BD.moveByName.get(String(n).toLowerCase())).filter(Boolean), item: s.item || '' }));
+	if (cs.filter(c => c.picked.length).length < Math.min(3, cs.length)) return null;
+	const F = cs.map((c, i) => tbFeat(c, profiles[i]));
+	const n = BUILD.team.length, all = BUILD.team.map((e, i) => i);
+	const plan = BUILD.plan && BUILD.plan.fp === planFp(sets) && BUILD.plan.main ? BUILD.plan : null;
+	let main = all, flex = null;
+	if (plan) { main = plan.main; flex = plan.flex; }
+	else if (n > 6) { try { const r = recommendParty(all, 6); if (r && r.picks) { main = r.picks; flex = all.find(i => !main.includes(i)); } } catch (e) { main = all.slice(0, 6); flex = 6; } }
+	const name = i => BUILD.team[i].final.n;
+	const Fm = main.map(i => F[i]);
+	// the game plan
+	const setters = [...new Set(Fm.map(f => f.weatherSet).filter(Boolean))];
+	const users = Fm.filter(f => f.weatherUse && setters.includes(f.weatherUse)).length;
+	const slow = Fm.filter(f => f.slow).length;
+	const setupers = main.filter(i => F[i].setup || /^Choice (Band|Specs)$/.test(cs[i].item)).length, walls = main.filter(i => F[i].recovery && !F[i].setup).length;
+	const W_NAME = { sun: 'Sun', rain: 'Rain', sand: 'Sand', snow: 'Snow' };
+	const archetype = setters.length === 1 && users ? `${W_NAME[setters[0]]} team` : Fm.some(f => f.tr) && slow >= 3 ? 'Trick Room' : setupers >= 4 ? 'Hyper offense' : walls >= 3 ? 'Balance (bulky core)' : 'Bulky offense';
+	// roles: who brings each
+	const roles = Object.keys(TB_ROLE_LABEL).map(k => ({ k, label: TB_ROLE_LABEL[k], who: main.filter(i => F[i][k]).map(name), flex: flex !== null && F[flex] && F[flex][k] }));
+	const srw = main.filter(i => F[i].srWeak).length;
+	for (const r of roles) if (r.k === 'removal' && !r.who.length && srw < 2) r.notNeeded = true;
+	// weaknesses of game 1's six
+	const types = R_TYPES.map((t, k) => { const weak = main.filter(i => F[i].def[k] >= 2).length, res = main.filter(i => F[i].def[k] <= 0.5).length; return { t, weak, res, bad: weak - res >= 2 || (weak >= 3 && !res) }; });
+	// bans: what each of the six alone brings, and whether the 7th covers it (resists: only to the types their team has)
+	const opp = typeof S !== 'undefined' && S.players && S.players[1 - BUILD.seat];
+	const theirs = [...new Set(((opp && opp.team) || []).filter(e => e.final && e.final.t && !e.hidden).flatMap(e => e.final.t.slice(0, 2)))];
+	const bans = flex === null ? [] : main.map(b => {
+		const rest = main.filter(i => i !== b), lost = [], kept = [];
+		for (const r of roles) if (F[b][r.k] && !rest.some(i => F[i][r.k])) (F[flex][r.k] ? kept : lost).push(r.label.toLowerCase());
+		R_TYPES.forEach((t, k) => { if (theirs.length && !theirs.includes(t)) return; if (F[b].def[k] <= 0.5 && !rest.some(i => F[i].def[k] <= 0.5)) (F[flex].def[k] <= 0.5 ? kept : lost).push(`the only ${t} resist`); });
+		return { b: name(b), lost, kept };
+	});
+	return { archetype, main, flex, roles, types, bans, planned: !!plan, kits: all.map(i => cs[i].picked.length ? kitRole(cs[i], profiles[i]) : '') };
+}
+function teamPlanHTML() {
+	let I = null;
+	try { I = teamPlanInfo(); } catch (e) { console.error(e); return ''; }
+	if (!I) return '';
+	const name = i => esc(BUILD.team[i].final.n);
+	const chip = t => `<span class="type" style="background:${(typeof TYPE_COLORS !== 'undefined' && TYPE_COLORS[t]) || '#777'}">${t}</span>`;
+	const roleRow = r => `<li class="${r.who.length || r.notNeeded ? '' : 'tp-miss'}"><b>${r.label}:</b> ${r.who.length ? esc(r.who.join(', ')) : r.notNeeded ? '<span class="muted">not needed (few are hurt by Stealth Rock)</span>' : 'nobody'}${r.flex && !r.who.length ? ` <span class="muted">(only ${name(I.flex)}, who sits out)</span>` : ''}</li>`;
+	const bad = I.types.filter(x => x.bad), noRes = I.types.filter(x => !x.res);
+	const banLines = I.bans.filter(x => x.lost.length || x.kept.length).map(x => `<li>If <b>${esc(x.b)}</b> is banned: ${x.kept.length ? `${name(I.flex)} covers ${esc(x.kept.join(', '))}` : ''}${x.kept.length && x.lost.length ? '; ' : ''}${x.lost.length ? `<span class="tp-warn">loses ${esc(x.lost.join(', '))}</span>` : ''}</li>`);
+	return `<div class="panel tplan">
+		<div class="tp-head"><h3 class="display">Team plan</h3><span class="tp-arch">${esc(I.archetype)}</span>${I.planned ? '<span class="note">from ✨ Recommend team</span>' : ''}</div>
+		<div class="tp-grid">
+			<div><div class="tp-sub">Game 1's six${I.flex !== null ? ` · ${name(I.flex)} sits out and steps in after a ban` : ''}</div>
+				<ul class="tp-list">${I.main.map(i => `<li><b>${name(i)}</b> <span class="muted">${esc(I.kits[i] || 'no moves yet')}</span></li>`).join('')}${I.flex !== null ? `<li class="tp-flex"><b>${name(I.flex)}</b> <span class="muted">${esc(I.kits[I.flex] || 'no moves yet')} · the 7th</span></li>` : ''}</ul></div>
+			<div><div class="tp-sub">What the team needs</div><ul class="tp-list">${I.roles.map(roleRow).join('')}</ul></div>
+			<div><div class="tp-sub">Weaknesses (game 1's six)</div>
+				<div class="tp-types">${I.types.map(x => `<div class="tp-t${x.bad ? ' bad' : ''}" title="${x.weak} weak, ${x.res} resist or immune">${chip(x.t)}<span class="tp-w">${x.weak ? '−' + x.weak : ''}</span><span class="tp-r">${x.res ? '+' + x.res : ''}</span></div>`).join('')}</div>
+				<div class="note" style="margin-top:6px">${bad.length ? `Watch out for ${bad.map(x => x.t).join(', ')}: more of the team is weak to it than resists it.` : 'No weakness shared by most of the team.'}${noRes.length ? ` Nobody resists ${noRes.map(x => x.t).join(', ')}.` : ''}</div></div>
+			${I.flex !== null ? `<div><div class="tp-sub">If one gets banned (${name(I.flex)} comes in)</div><ul class="tp-list">${banLines.length ? banLines.join('') : '<li class="muted">Nothing only one of them brings: any ban leaves the team whole.</li>'}</ul></div>` : ''}
+		</div>
+	</div>`;
+}
+function planFp(sets) { return JSON.stringify((sets || []).map(x => [x.item || '', (x.moves || []).filter(Boolean)])); } // a team plan holds while the sets match
 function recommendParty(avail, n) {
 	const doubles = S.settings.format === 'doubles';
 	const ctx = teamContext(BUILD.team.map(profile), doubles);
@@ -945,9 +1015,18 @@ function recommendParty(avail, n) {
 	};
 	walk(0, []);
 	if (!best) return null;
+	// ✨ Recommend built the team around six of them: bring those (the 7th is the one built to step in after a ban)
+	const plan = typeof BUILD !== 'undefined' && BUILD.plan;
+	let planned = false;
+	if (plan && n === 6 && plan.main && plan.fp === planFp(BUILD.sets) && plan.main.every(i => avail.includes(i))) {
+		const key = plan.main.slice().sort((a, b) => a - b).join();
+		const hit = all.find(c => c.group.slice().sort((a, b) => a - b).join() === key);
+		if (hit) { best = hit; planned = true; }
+	}
 	// reasons
 	const g = best.group.map(i => info[i]);
 	const why = [];
+	if (planned) why.push(`The six the team was built around${plan.flex !== undefined && BUILD.team[plan.flex] ? `: ${BUILD.team[plan.flex].final.n} is built to step in if one gets banned` : ''}`);
 	const weakTypes = R_TYPES.filter(t => g.filter(x => x.def[t] >= 2).length - g.filter(x => x.def[t] <= 0.5).length >= 2);
 	const covered = opp.filter(f => g.some(x => x.attacks.some(a => effOf(a.type, f.t.slice(0, 2)) >= 2))).map(f => f.n);
 	if (opp.length) why.push(covered.length === opp.length ? `Has a super effective hit on all ${opp.length} of their Pokémon` : `Super effective hits on ${covered.length} of their ${opp.length} Pokémon${covered.length < opp.length ? ` (nothing for ${opp.filter(f => !covered.includes(f.n)).map(f => f.n).join(', ')})` : ''}`);
@@ -1062,7 +1141,11 @@ const REC_W = {
 	wallOff: 95, wallBulk: 90, fastSpe: 80, foeHeal: 1, foePrio: 1, foeLefties: 1, roll: 0.5, // what we assume about their Pokémon; roll: 0 min damage … 1 max
 	setupMargin: 0.05, setupMax: 2, combos: 1, itemsPer: 3, predict: 1, learn: 0.1, // learn: weight of REC_LEARN in the team score
 	// library / libClassic: also use the proven-sets library in the search / always (both tested: no gain)
-	learnSort: 0, library: 0, libBonus: 0, libClassic: 0, hc: 1, hcStarts: 2, hcPasses: 2, hcMs: 2500, hcPrior: 0.4, swMix: 0.3, teraFights: 1, sane: 1, // sane: the audit's sanity rules (sane/spreadOk); predict: their sets as ✨ Recommend would build them
+	learnSort: 0, library: 0, libBonus: 0, libClassic: 0, hc: 1, hcStarts: 2, hcPasses: 2, hcMs: 2500, hcPrior: 0.4, swMix: 0.3, teraFights: 1, sane: 1, tb: 1, tbFit: 3, tbBan: 0.5, tbBanL: 2, tbSeeds: 0, tbTune: 1, tbTuneMs: 2500, tbTuneRounds: 2,
+	// tbK: how much each part of the team score counts, fitted on 123,372 games (tools/team-fit.js): coverage of their team
+	// and shared weaknesses win; role moves that cost an attack slot (hazards, Haze, removal, Trick Room, weather) didn't
+	// …plus common-sense team rules that cost nothing in battle (the dup* parts, two weathers, a weather move without its weather)
+	tbK: { weak: 0.036, unresisted: 0.078, nohit: 0.336, oneSided: 0, noHazards: 0, noSpeed: 0, noAnti: 0, noPivot: 0, noRemoval: 0, dupRocks: 0.6, dupHazards: 0.5, dupRemoval: 0.5, noRecovery: 0, weather: 0, twoWeathers: 0.5, weatherNeed: 0.5, trickRoom: 0 }, // tb: the team builder (team scored as a unit, ban-proof 7); // sane: the audit's sanity rules (sane/spreadOk); predict: their sets as ✨ Recommend would build them
 };
 // learned from ~17,600 simulated battles (tools/rec-learn.js + rec-fit.js): how much each set feature adds to a team's
 // chance to win beyond what the 1v1 fights show (log-odds per set; shrunk toward 0 when uncertain)
@@ -1475,6 +1558,77 @@ function recommendTeam(which) {
 	if (!searchReady(I.ctx)) return base;
 	try { return searchTeam(base, I); } catch (e) { if (typeof console !== 'undefined') console.error('✨ search failed, rules only:', e, e.stack); return base; }
 }
+// ---------- team builder: the team as one unit (the Bo3 draft: 7 drafted, 6 brought, the loser of a game bans one) ----------
+// Each set is still chosen in fights against their team, but the whole team is scored together: shared weaknesses,
+// what nobody resists, their Pokémon nobody hits, the roles a team needs (hazards, removal, speed control, an answer to
+// set-up, a pivot, recovery), and game plans that work (weather setter + users, Trick Room on slow teams). With 7, it
+// scores game 1's six and every "one of the six banned, the 7th comes in" team, the likelier bans counting more.
+const TB_ANTI = new Set(['Haze', 'Clear Smog', 'Whirlwind', 'Roar', 'Dragon Tail', 'Circle Throw', 'Encore', 'Perish Song', 'Yawn', 'Taunt', 'Spectral Thief']);
+const TB_REMOVE = new Set(['Defog', 'Rapid Spin', 'Mortal Spin', 'Tidy Up', 'Court Change']);
+const TB_HAZ = new Set(['Stealth Rock', 'Spikes', 'Toxic Spikes', 'Sticky Web', 'Stone Axe', 'Ceaseless Edge']);
+const TB_SPEED = new Set(['Thunder Wave', 'Icy Wind', 'Electroweb', 'Trick Room', 'Tailwind', 'Sticky Web', 'Glare', 'Nuzzle']);
+const TB_WMOVE = { 'Sunny Day': 'sun', 'Rain Dance': 'rain', Sandstorm: 'sand', Snowscape: 'snow', 'Chilly Reception': 'snow' };
+const TB_WUSE = { Chlorophyll: 'sun', 'Solar Power': 'sun', Protosynthesis: 'sun', 'Flower Gift': 'sun', Harvest: 'sun', 'Swift Swim': 'rain', 'Rain Dish': 'rain', Hydration: 'rain',
+	'Sand Rush': 'sand', 'Sand Force': 'sand', 'Slush Rush': 'snow', 'Ice Body': 'snow' };
+const TB_TEAM_MOVES = ['Haze', 'Clear Smog', 'Whirlwind', 'Roar', 'Dragon Tail', 'Encore', 'Yawn', 'Taunt', 'Defog', 'Rapid Spin', 'Mortal Spin', 'Spikes', 'Toxic Spikes', 'Sticky Web',
+	'Trick Room', 'Parting Shot', 'Teleport', 'U-turn', 'Volt Switch', 'Flip Turn', 'Sunny Day', 'Rain Dance', 'Sandstorm', 'Snowscape', 'Knock Off', 'Wish'];
+function tbFeat(c, P) { // what the team needs to know about one set (cached per moves + item)
+	const k = c.picked.map(m => m.n).join('/') + '|' + (c.item || '');
+	if (c._tfk === k) return c._tf;
+	const ms = c.picked, has = n => ms.some(m => m.n === n), it = c.item || '';
+	const atk = ms.filter(m => m.c !== 'Status' && (m.p || 0) > 1);
+	const f = {
+		def: R_TYPES.map(t => t === 'Ground' && it === 'Air Balloon' ? 0 : takes(t, P.types, P.ab)),
+		atkTypes: [...new Set(atk.map(m => moveType(m, P)))],
+		phys: atk.some(m => m.c === 'Physical'), spec: atk.some(m => m.c === 'Special'),
+		hazard: ms.some(m => TB_HAZ.has(m.n)), rocks: has('Stealth Rock'),
+		removal: ms.some(m => TB_REMOVE.has(m.n)) || P.ab === 'Magic Bounce',
+		pivot: ms.some(m => isPivot(m)) || P.ab === 'Regenerator' || it === 'Eject Button',
+		speed: it === 'Choice Scarf' || ms.some(m => (mm(m.n).p || 0) > 0 && m.c !== 'Status' && (m.p || 0) > 1) || ms.some(m => TB_SPEED.has(m.n)) || ['Speed Boost', 'Gale Wings', 'Prankster', 'Quick Draw'].includes(P.ab) || !!P.weatherSpeed,
+		anti: ms.some(m => TB_ANTI.has(m.n)) || P.ab === 'Unaware',
+		setup: ms.some(m => m.c === 'Status' && (mm(m.n).b || m.n === 'Belly Drum')),
+		recovery: ms.some(m => tagged(m, 'H')) || P.ab === 'Regenerator',
+		weatherSet: WEATHER_AB[P.ab] || ms.map(m => TB_WMOVE[m.n]).find(Boolean) || null,
+		weatherUse: TB_WUSE[P.ab] || null,
+		weatherNeed: it !== 'Power Herb' && ms.some(m => ['Solar Beam', 'Solar Blade'].includes(m.n)) ? 'sun' : null, // a move that needs the team's weather
+		srWeak: takes('Rock', P.types, P.ab) >= 2 && it !== 'Heavy-Duty Boots' && P.ab !== 'Magic Guard',
+		tr: has('Trick Room'), slow: P.st[5] <= 60, fast: P.st[5] >= 90,
+	};
+	c._tfk = k; c._tf = f;
+	return f;
+}
+function tbFit(Fs, foeInfo, parts, wk) { // the team as a unit (higher is better); parts: what each part added; wk: a weight per part
+	let s = 0;
+	const note = (k, v) => { const c = k.split(':')[0]; if (wk && wk[c] !== undefined) v *= wk[c]; s += v; if (parts && v) parts[c] = (parts[c] || 0) + v; };
+	let unres = 0;
+	for (let t = 0; t < R_TYPES.length; t++) {
+		let weak = 0, res = 0;
+		for (const f of Fs) { const e = f.def[t]; if (e >= 2) weak++; else if (e <= 0.5) res++; }
+		const wt = foeInfo.stab[t] ? 1.5 : 1; // types their team attacks with count more
+		if (weak - res >= 2) note('weak:' + R_TYPES[t], -(weak - res - 1) * 0.5 * wt);
+		if (weak >= 3 && !res) note('weak:' + R_TYPES[t], -0.6 * wt);
+		if (!res) unres += wt;
+	}
+	note('unresisted', -Math.max(0, unres - 2) * 0.25);
+	for (const ft of foeInfo.types) if (!Fs.some(f => f.atkTypes.some(a => effOf(a, ft.t) >= 2))) note('nohit:' + ft.n, -0.4);
+	if (!Fs.some(f => f.phys) || !Fs.some(f => f.spec)) note('oneSided', -0.3);
+	if (!Fs.some(f => f.hazard)) note('noHazards', -0.5);
+	if (!Fs.some(f => f.speed)) note('noSpeed', -0.4);
+	if (!Fs.some(f => f.anti)) note('noAnti', -0.4);
+	if (!Fs.some(f => f.pivot)) note('noPivot', -0.2);
+	const srw = Fs.filter(f => f.srWeak).length;
+	if (srw >= 2 && !Fs.some(f => f.removal)) note('noRemoval', -0.4 * (srw - 1));
+	if (Fs.filter(f => f.rocks).length >= 2) note('dupRocks', -0.4);
+	if (Fs.filter(f => f.hazard).length >= 3) note('dupHazards', -0.3);
+	if (Fs.filter(f => f.removal).length >= 2) note('dupRemoval', -0.2);
+	if (!Fs.some(f => f.recovery) && !Fs.some(f => f.setup)) note('noRecovery', -0.3);
+	const setters = new Set(Fs.map(f => f.weatherSet).filter(Boolean));
+	for (const f of Fs) if (f.weatherUse) note('weather', setters.has(f.weatherUse) ? 0.3 : -0.2);
+	for (const f of Fs) if (f.weatherNeed && !setters.has(f.weatherNeed)) note('weatherNeed', -0.5);
+	if (setters.size >= 2) note('twoWeathers', -0.3);
+	if (Fs.some(f => f.tr)) note('trickRoom', Fs.filter(f => f.slow).length >= 3 ? 0.3 : Fs.filter(f => f.fast).length >= 4 ? -0.4 : 0);
+	return s;
+}
 function searchTeam(base, I) {
 	const { plans, profiles, ctx, pools, learns, roles, itemOf, keepIdx, which, team } = I;
 	const level = n => (BUILD.sets[n] && BUILD.sets[n].level) || 50;
@@ -1527,6 +1681,15 @@ function searchTeam(base, I) {
 		const piv = pool.filter(m => isPivot(m)).sort((a, b) => (b.c !== 'Status' ? attackValue(b, P, ctx) : 20) - (a.c !== 'Status' ? attackValue(a, P, ctx) : 20))[0];
 		if (piv) seeds.push({ force: [[piv.n, `${piv.n}: keeps momentum`]], why: null });
 		if (!ctx.doubles) add1(['Stealth Rock', 'Spikes'], 'Hazards: chip every switch-in');
+		if (W.tb && W.tbSeeds && !ctx.doubles) { // the moves a team needs, so the team can pick who brings them
+			add1(['Haze', 'Whirlwind', 'Roar', 'Dragon Tail', 'Encore', 'Clear Smog', 'Yawn'], 'Stops set-up sweepers');
+			add1(['Defog', 'Rapid Spin', 'Mortal Spin', 'Court Change'], 'Hazard removal for the team');
+			add1(['Spikes', 'Toxic Spikes'], 'Hazards: chip every switch-in');
+			const users = profiles.filter((Q, j) => j !== i && TB_WUSE[Q.ab]).map(Q => TB_WUSE[Q.ab]);
+			const setterOn = new Set(profiles.map(Q => WEATHER_AB[Q.ab]).filter(Boolean));
+			for (const [n, w] of Object.entries(TB_WMOVE)) if (users.includes(w) && !setterOn.has(w) && hasN(n)) { seeds.push({ force: [[n, `${n}: sets up the weather a teammate needs`]], why: null }); break; }
+			if (profiles.filter(Q => Q.st[5] <= 60).length >= 3) add1(['Trick Room'], 'Trick Room: the slow team moves first');
+		}
 		if (W.combos) for (const sd of comboSeeds(P, hasN, pool)) seeds.push(sd);
 		for (const sd of seeds) {
 			// the team's planned roles (hazards, removal…) only on the plain seeds: the others explore freely
@@ -1571,6 +1734,35 @@ function searchTeam(base, I) {
 		c.prior = setPrior(c); c.util = utilityOf(c, profiles[i], ctx);
 		return c.mean + W.hcPrior * c.prior;
 	};
+	// one move, the item or the spread at a time; a swap stays if value() goes up (one set's fights, or the whole team)
+	const hcPools = {};
+	const climb = (i, start, value, tStop, P, pool, slotLists, movePool, itemPool, startV) => {
+		movePool = movePool || (hcPools[i] || {}).movePool || []; itemPool = itemPool || (hcPools[i] || {}).itemPool || [];
+		if (value.team) movePool = [...new Set([...movePool, ...pool.filter(m => TB_TEAM_MOVES.includes(m.n))])]; // tuning for the team: the moves a team needs too
+		let cur = start, curV = startV !== undefined ? startV : value(start);
+		const tryC = c => { if (Date.now() > tStop) return false; const v = value(c); if (v > curV + 1e-4) { cur = c; curV = v; return true; } return false; };
+		for (let pass = 0; pass < W.hcPasses; pass++) {
+			let improved = false;
+			for (let k = 0; k < cur.picked.length; k++) for (const mv of movePool) {
+				if (cur.picked.includes(mv)) continue;
+				const picked = cur.picked.slice(); picked[k] = mv;
+				if (slotLists && !assignable(picked, slotLists)) continue;
+				if (!coherent(picked, cur.item, P, ctx) || !sane(picked, cur.item, P, pool, ctx) || !spreadOk(cur.spread, picked, cur.item, P)) continue;
+				if (tryC({ ...cur, picked, moves: toSlots(picked, slotLists), attacks: [], tag: 'tuned', smogon: false })) improved = true;
+			}
+			for (const it of itemPool) {
+				if (it === cur.item || !coherent(cur.picked, it, P, ctx) || !sane(cur.picked, it, P, pool, ctx) || !spreadOk(cur.spread, cur.picked, it, P)) continue;
+				if (tryC({ ...cur, item: it, tag: 'tuned', smogon: false })) improved = true;
+			}
+			for (const sp of spreadOptions(P, cur.picked, ctx, cur.item)) {
+				if (sp.nature === cur.spread.nature && STAT_KEYS.every(k => (sp.evs[k] || 0) === (cur.spread.evs[k] || 0))) continue;
+				if (!spreadOk(sp, cur.picked, cur.item, P)) continue;
+				if (tryC({ ...cur, spread: sp, tag: 'tuned', smogon: false })) improved = true;
+			}
+			if (!improved || Date.now() > tStop) break;
+		}
+		return cur;
+	};
 	if (W.hc) {
 		const tEnd = Date.now() + W.hcMs, per = W.hcMs / Math.max(1, which.length);
 		for (const i of which) {
@@ -1587,34 +1779,14 @@ function searchTeam(base, I) {
 			const starts = cands[i].slice(0, W.hcStarts);
 			for (const start of starts) {
 				if (Date.now() > tStop) break;
-				let cur = start, curV = cur.mean + W.hcPrior * cur.prior;
-				const tryC = c => { if (Date.now() > tStop) return false; const v = evalC(i, c); if (v > curV + 1e-4) { cur = c; curV = v; return true; } return false; };
-				for (let pass = 0; pass < W.hcPasses; pass++) {
-					let improved = false;
-					for (let k = 0; k < cur.picked.length; k++) for (const mv of movePool) {
-						if (cur.picked.includes(mv)) continue;
-						const picked = cur.picked.slice(); picked[k] = mv;
-						if (slotLists && !assignable(picked, slotLists)) continue;
-						if (!coherent(picked, cur.item, P, ctx) || !sane(picked, cur.item, P, pool, ctx) || !spreadOk(cur.spread, picked, cur.item, P)) continue;
-						if (tryC({ ...cur, picked, moves: toSlots(picked, slotLists), attacks: [], tag: 'tuned', smogon: false })) improved = true;
-					}
-					for (const it of itemPool) {
-						if (it === cur.item || !coherent(cur.picked, it, P, ctx) || !sane(cur.picked, it, P, pool, ctx) || !spreadOk(cur.spread, cur.picked, it, P)) continue;
-						if (tryC({ ...cur, item: it, tag: 'tuned', smogon: false })) improved = true;
-					}
-					for (const sp of spreadOptions(P, cur.picked, ctx, cur.item)) {
-						if (sp.nature === cur.spread.nature && STAT_KEYS.every(k => (sp.evs[k] || 0) === (cur.spread.evs[k] || 0))) continue;
-						if (!spreadOk(sp, cur.picked, cur.item, P)) continue;
-						if (tryC({ ...cur, spread: sp, tag: 'tuned', smogon: false })) improved = true;
-					}
-					if (!improved || Date.now() > tStop) break;
-				}
+				const cur = climb(i, start, c => evalC(i, c), tStop, P, pool, slotLists, movePool, itemPool, start.mean + W.hcPrior * start.prior);
 				if (cur !== start) {
 					const removed = start.picked.filter(m => !cur.picked.includes(m)).map(m => m.n);
 					cur.why = ['Tuned: move, item and spread swaps tested in fights against their team', ...cur.why.filter(w => w && !removed.some(n => w.includes(n)))];
 					cands[i].push(cur);
 				}
 			}
+			hcPools[i] = { movePool, itemPool };
 			cands[i].sort((a, b) => b.mean + W.learnSort * b.prior - a.mean - W.learnSort * a.prior);
 			cands[i] = cands[i].filter((c, k, a) => a.findIndex(x => x.item === c.item && x.picked.map(m => m.n).sort().join() === c.picked.map(m => m.n).sort().join() && x.spread.nature === c.spread.nature) === k).slice(0, W.keep);
 		}
@@ -1623,25 +1795,40 @@ function searchTeam(base, I) {
 	if (W.swMix) for (const i of members) for (const c of cands[i]) { const C = candModel(team[i], profiles[i], c, level(i)); c.sw = foes.map(F => sim.switchIn(C, F)); }
 	if (typeof globalThis !== 'undefined' && globalThis.__recExport) globalThis.__recExport({ cands, foes, members, which });
 	// the team: every foe answered (and ideally twice), plus roles nobody else covers
-	const teamScore = pick => {
+	const foeInfo = { stab: R_TYPES.map(t => ctx.oppEntries.some(e => e.final.t.slice(0, 2).includes(t))), types: ctx.oppEntries.map(e => ({ n: e.final.n, t: e.final.t.slice(0, 2) })) };
+	const teamScore = (pick, G = members) => {
 		let s = 0;
 		for (let f = 0; f < foes.length; f++) {
-			const sc = members.map(i => W.swMix && pick[i].sw ? Math.max(pick[i].m[f].score * (1 - W.swMix) + pick[i].sw[f] * W.swMix, 0) : pick[i].m[f].score).sort((a, b) => b - a);
+			const sc = G.map(i => W.swMix && pick[i].sw ? Math.max(pick[i].m[f].score * (1 - W.swMix) + pick[i].sw[f] * W.swMix, 0) : pick[i].m[f].score).sort((a, b) => b - a);
 			s += Math.min(sc[0] || 0, W.cap1) + W.second * Math.min(sc[1] || 0, W.cap2);
 		}
 		s /= foes.length;
-		s += W.mean * members.reduce((a, i) => a + pick[i].mean, 0) / members.length;
+		s += W.mean * G.reduce((a, i) => a + pick[i].mean, 0) / G.length;
 		const u = {};
 		let pen = 0;
-		for (const i of members) for (const [k, v] of Object.entries(pick[i].util)) { if (v < 0) { pen += v; continue; } u[k] = Math.max(u[k] || 0, v) + (u[k] ? v * 0.15 : 0); }
+		for (const i of G) for (const [k, v] of Object.entries(pick[i].util)) { if (v < 0) { pen += v; continue; } u[k] = Math.max(u[k] || 0, v) + (u[k] ? v * 0.15 : 0); }
 		s += pen;
 		s += W.uScale * Object.values(u).reduce((a, v) => a + v, 0);
-		if (W.learn) s += W.learn * members.reduce((a, i) => a + (pick[i].prior || 0), 0);
+		if (W.learn) s += W.learn * G.reduce((a, i) => a + (pick[i].prior || 0), 0);
+		if (W.tb) s += W.tbFit * tbFit(G.map(i => tbFeat(pick[i], profiles[i])), foeInfo, null, W.tbK);
 		for (const i of members) if (!pick[i].item && !pick[i].picked.some(m => m.n === 'Acrobatics') && pick[i].tag !== 'kept') s -= 0.05;
 		// one of each item
 		const items = members.map(i => pick[i].item).filter(Boolean);
 		if (new Set(items).size < items.length) s -= 5;
 		return s;
+	};
+	// with 7: game 1's best six, plus every "one of them banned, the 7th comes in" team (their likeliest bans count more)
+	let plan = null;
+	const total = pick => {
+		if (!W.tb || members.length <= 6) return teamScore(pick);
+		let best = null;
+		for (const out of members) { const G = members.filter(j => j !== out); const v = teamScore(pick, G); if (!best || v > best.v) best = { v, G, out }; }
+		if (members.length > 7) return best.v;
+		const th = best.G.map(b => Math.exp(W.tbBanL * (pick[b].mean || 0))), z = th.reduce((a, x) => a + x, 0);
+		let e = 0;
+		best.G.forEach((b, k) => { e += th[k] / z * teamScore(pick, best.G.filter(j => j !== b).concat(best.out)); });
+		plan = { main: best.G.slice(), flex: best.out };
+		return (1 - W.tbBan) * best.v + W.tbBan * e;
 	};
 	const pick = {};
 	const takenItems = new Set();
@@ -1651,19 +1838,36 @@ function searchTeam(base, I) {
 		if (pick[i] && pick[i].item) takenItems.add(pick[i].item);
 	}
 	if (which.some(i => !pick[i])) return base;
-	let cur = teamScore(pick);
+	let cur = total(pick);
 	for (let pass = 0; pass < 6; pass++) {
 		let improved = false;
 		for (const i of which) {
 			for (const c of cands[i]) {
 				if (c === pick[i]) continue;
 				const old = pick[i]; pick[i] = c;
-				const sc = teamScore(pick);
+				const sc = total(pick);
 				if (sc > cur + 1e-6) { cur = sc; improved = true; } else pick[i] = old;
 			}
 		}
 		if (!improved) break;
 	}
+	// tuning for the team: swap one move, the item or the spread of one Pokémon at a time, kept if the TEAM scores higher
+	if (W.tb && W.tbTune && which.length > 1) {
+		const tEnd = Date.now() + W.tbTuneMs, per = W.tbTuneMs / Math.max(1, which.length * W.tbTuneRounds);
+		for (let round = 0; round < W.tbTuneRounds; round++) for (const i of which) {
+			if (Date.now() > tEnd) break;
+			const P = profiles[i], pool = pools[i], slotLists = slotListsFor(team[i]), tStop = Math.min(tEnd, Date.now() + per);
+			const value = c => { evalC(i, c); if (W.swMix) { const C = candModel(team[i], profiles[i], c, level(i)); c.sw = foes.map(F => sim.switchIn(C, F)); } const o = pick[i]; pick[i] = c; const v = total(pick); pick[i] = o; return v; };
+			value.team = true;
+			const res = climb(i, pick[i], value, tStop, P, pool, slotLists, hcPools[i] ? null : pool.filter(m => m.c !== 'Status').slice(0, 12), hcPools[i] ? null : HC_ITEMS.filter(n => BD.itemByName.get(n.toLowerCase())));
+			if (res !== pick[i]) {
+				const removed = pick[i].picked.filter(m => !res.picked.includes(m)).map(m => m.n);
+				res.why = ['Tuned for the team: swaps kept when the whole team scored higher', ...res.why.filter(w => w && !/^Tuned/.test(w) && !removed.some(n => w.includes(n)))];
+				pick[i] = res; cur = total(pick);
+			}
+		}
+	}
+	if (W.tb) total(pick); // the plan (game 1's six and the 7th) for the final team
 	// the result, in the same shape as the rules' (Tera planned for the chosen sets)
 	const chosen = {};
 	for (const i of which) { const c = pick[i]; chosen[i] = { P: profiles[i], picked: c.picked, attacks: c.attacks.length ? c.attacks : c.picked.filter(m => m.c !== 'Status').map(m => ({ m, type: moveType(m, profiles[i]), v: attackValue(m, profiles[i], ctx) })), moves: c.moves, spread: c.spread, why: c.why, smogon: c.smogon }; }
@@ -1682,7 +1886,7 @@ function searchTeam(base, I) {
 		if (bestT !== teras[i].tera) teras[i] = { tera: bestT, why: `Tera ${bestT}: ${bestFlips.length ? `turns ${bestFlips.join(', ')} into a win` : 'helps most in the fights against their team'}` };
 		else if (bestFlips.length) teras[i] = { ...teras[i], why: `${teras[i].why || `Tera ${bestT}`}${bestFlips.length ? ` (turns ${bestFlips.join(', ')} into a win)` : ''}` };
 	}
-	const out = { sets: {}, why: {}, searched: true };
+	const out = { sets: {}, why: {}, searched: true, plan: plan && which.length === members.length ? plan : null };
 	for (const i of which) {
 		const c = pick[i], old = BUILD.sets[i];
 		const answers = foes.filter((F, f) => c.m[f].score >= 1 && members.every(j => j === i || pick[j].m[f].score <= c.m[f].score)).map(F => F.n);
