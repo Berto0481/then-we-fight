@@ -40,6 +40,24 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			['mega', 'normal', 'singles'], ['generations', 'hard', 'singles'], ['fusion', 'hard', 'singles'], ['innate', 'hard', 'doubles'],
 			['standard', 'expert', 'singles'], ['mega', 'expert', 'singles'], ['fusion', 'expert', 'singles'], ['standard', 'expert', 'doubles'],
 		];
+		// ✨ Draft help: on for Easy (a suggested pick, stars, the team panel), off by default on Hard, and a toggle
+		const help = await page.evaluate(async () => {
+			const sleep = ms => new Promise(r => setTimeout(r, ms));
+			const out = {};
+			for (const level of ['easy', 'hard']) {
+				localStorage.removeItem('dr-help-cpu-' + level);
+				CPU.fast = true; CPU.setLevel(level); await CPU.start('Ash');
+				LOCAL.act('settings', { settings: { mode: 'innate', rounds: 4, format: 'singles', shinyOdds: 0 } }, 0); localRefresh();
+				LOCAL.act('start', {}, 0); localRefresh();
+				for (let i = 0; i < 50 && LOCAL.view(0).players[0].stage !== 'pickMon'; i++) { try { LOCAL.act('roll', {}, 0); localRefresh(); } catch (e) { /* */ } await sleep(20); }
+				render();
+				out[level] = { toggle: !!document.querySelector('.dh-toggle'), panel: !!document.querySelector('.dh-panel'), badges: document.querySelectorAll('.dh-badge').length, stars: document.querySelectorAll('[data-mon] .dh-stars').length, options: document.querySelectorAll('[data-mon]').length };
+				if (level === 'hard') { document.querySelector('.dh-toggle').click(); out.hardOn = { panel: !!document.querySelector('.dh-panel'), badges: document.querySelectorAll('.dh-badge').length }; localStorage.removeItem('dr-help-cpu-hard'); }
+				CPU.stop();
+			}
+			return out;
+		});
+		ok(help.easy.panel && help.easy.badges === 1 && help.easy.stars === help.easy.options && !help.hard.panel && help.hard.toggle && help.hardOn.panel && help.hardOn.badges === 1, `✨ Draft help: on for Easy (1 suggestion, stars on all ${help.easy.options}), off on Hard until switched on (${JSON.stringify(help)})`);
 		for (const [mode, level, format] of games) {
 			refused.length = 0;
 			const r = await page.evaluate(async ([mode, level, format]) => {

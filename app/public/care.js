@@ -11,6 +11,10 @@ const careEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '
 
 // ---------- what's new (newest first; ids are dates, keep them increasing) ----------
 CARE.NEWS = [
+	{ id: '2026-12-24a', items: [
+		'<b>✨ Draft help:</b> while you draft, the option that fits your team best gets a ✨ <b>Suggested</b> tag with the reason, every option gets ★ stars, and a <b>Your team</b> panel shows weak spots piling up, speed, physical/special balance and missing roles (hazards, hazard removal, a pivot). It also helps in Fusion (which roles to give), Mega Stone (which stone goes where, what to ban, which to keep) and with abilities. Only you see your hints.',
+		'Against Claudio it\'s on for Easy and Normal and off for Hard and Expert: switch it with the <b>✨ Draft help</b> button on the draft screen. In rooms, the host can allow it or not in the draft settings.',
+	] },
 	{ id: '2026-12-23a', items: [
 		'<b>📦 Packs fly in:</b> your packs swoop in as a row, swing round to face you and the view moves in close. With several packs, one swipe opens them all: each one pops its top in turn as the view glides down the row, and the ones with a hit inside light up as they come forward.',
 		'<b>💥 New pack openings:</b> the pack tears along a jagged edge with scraps of wrapper flying, and light pours out of the cut when there\'s a hit inside. Sparkles are now real light: streaks, glints and swirling embers. A hit arrives face down with light leaking round its edges while the screen darkens and leans in, then lands with light beams, a shockwave and a screen shake. The rarer the card, the bigger the moment.',

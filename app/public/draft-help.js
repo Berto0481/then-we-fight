@@ -1,0 +1,282 @@
+// ✨ Draft help: hints while you draft, seen only by you (nothing is sent to the other player or saved in the draft).
+// - a ✨ suggested pick on the option that fits your team best, with a one-line reason
+// - ★ stars on every option, so they're easy to compare
+// - a "your team" panel: weak spots piling up, speed, physical/special balance, missing roles (hazards, removal, pivots)
+// - mode help: Fusion (which roles to give the three), Mega Stone (which stone on which Pokémon, which stone to ban,
+//   which pair to keep), abilities (which suits which Pokémon, weather combos), the evolution stage (Eviolite)
+// It scores like Claudio does on Hard (stats, typing, how the pick covers the team's weak spots, ability fits).
+// On or off: in rooms the host chooses whether it's allowed (a draft setting); against Claudio it starts on for Easy and
+// Normal, off for Hard and Expert. Everyone can switch it on or off for themselves.
+const DHELP = (() => {
+	const TYPES = ['Normal', 'Fire', 'Water', 'Electric', 'Grass', 'Ice', 'Fighting', 'Poison', 'Ground', 'Flying', 'Psychic', 'Bug', 'Rock', 'Ghost', 'Dragon', 'Dark', 'Steel', 'Fairy'];
+	const eff = (a, t) => effOf(a, t || []);
+	const tOf = e => ((e && (e.final || e.mon)) || e || {}).t || [];
+	const stOf = m => (m && (m.st || (CPU.full(m) || {}).st)) || [50, 50, 50, 50, 50, 50];
+	// Claudio's Hard scoring, borrowed (his level only switches parts of it on)
+	const asHard = fn => { const was = CPU.level; CPU.level = 'hard'; try { return fn(); } finally { CPU.level = was; } };
+	const key = () => MODE === 'cpu' ? 'dr-help-cpu-' + CPU.level : 'dr-help-room';
+	const allowed = () => MODE === 'cpu' || MODE === 'test' || !S.settings || S.settings.draftHelp !== false;
+	const on = () => {
+		if (!allowed()) return false;
+		const v = localStorage.getItem(key());
+		if (v === '1') return true; if (v === '0') return false;
+		return MODE === 'cpu' ? ['easy', 'normal'].includes(CPU.level) : true;
+	};
+	const toggle = () => { localStorage.setItem(key(), on() ? '0' : '1'); render(); };
+
+	// ---- scoring
+	const myTeam = P => P.team.map(e => e.final || e.mon).filter(Boolean);
+	const theirTypes = seat => { const o = S.players[1 - seat]; return ((o && o.team) || []).map(e => e.final && e.final.t).filter(Boolean); };
+	// how a Pokémon with these types and stats fits the team, with reasons (v: how much it counts)
+	const fit = (types, st, team, opp) => {
+		const why = []; let s = 0;
+		const teamT = team.map(m => m.t || []);
+		for (const a of TYPES) {
+			const weak = teamT.filter(t => eff(a, t) > 1).length, res = teamT.filter(t => eff(a, t) < 1).length, e = eff(a, types);
+			if (e > 1 && weak >= 2) { const v = -18 * (weak - 1); s += v; why.push({ v, t: `also weak to ${a}, like ${weak} of your team` }); }
+			if (e < 1 && weak >= 2 && res < weak) { const v = 12 + 5 * (weak - 2); s += v; why.push({ v, t: `${e === 0 ? 'immune to' : 'resists'} ${a}, which ${weak} of your team are weak to` }); }
+		}
+		if (team.length) {
+			const have = new Set(teamT.flat()), fresh = types.filter(t => !have.has(t));
+			if (fresh.length) { s += 8 * fresh.length; why.push({ v: 8 * fresh.length, t: `adds ${fresh.join('/')} attacks your team doesn't have` }); }
+			const fast = team.filter(m => stOf(m)[5] >= 95).length;
+			if (!fast && st[5] >= 100 && team.length >= 2) { s += 16; why.push({ v: 16, t: `fast (${st[5]} Speed), and your team has no fast Pokémon yet` }); }
+			const phys = team.filter(m => stOf(m)[1] > stOf(m)[3] + 10).length, spec = team.filter(m => stOf(m)[3] > stOf(m)[1] + 10).length;
+			if (phys >= 3 && !spec && st[3] > st[1] + 15) { s += 10; why.push({ v: 10, t: 'a special attacker to balance your physical ones' }); }
+			if (spec >= 3 && !phys && st[1] > st[3] + 15) { s += 10; why.push({ v: 10, t: 'a physical attacker to balance your special ones' }); }
+		}
+		for (const o of opp) if (types.some(t => eff(t, o) > 1)) { s += 5; why.push({ v: 5, t: 'hits the other team\'s Pokémon hard' }); break; }
+		return { s, why };
+	};
+	const strongWhy = (st, base) => {
+		const bst = st.reduce((a, b) => a + b, 0);
+		if (bst >= base + 120) return `very strong stats (${bst} total)`;
+		if (Math.max(st[1], st[3]) >= 120) return `hits very hard (${Math.max(st[1], st[3])} ${st[1] >= st[3] ? 'Attack' : 'Sp. Atk'})`;
+		if (st[5] >= 110) return `very fast (${st[5]} Speed)`;
+		return 'the best all-round option here';
+	};
+	// stars: by how good it is for a Pokémon in this mode (legendaries and Megas are all strong, so the bar is higher)
+	const modeBase = () => ['legendary', 'mega'].includes(S.settings.mode) ? 110 : 0;
+	const stars = v => { const b = modeBase(), n = v < 560 + b ? 1 : v < 640 + b ? 2 : v < 720 + b ? 3 : 4; return '★'.repeat(n) + '<span class="dh-off">' + '★'.repeat(4 - n) + '</span>'; };
+	// a Pokémon option: its value with its best later stage (you choose the stage next)
+	const monScore = (m, P, seat) => asHard(() => {
+		const team = myTeam(P), opp = theirTypes(seat), mode = S.settings.mode;
+		const one = x => { const st = stOf(x), f = fit(x.t || CPU.full(x).t || [], st, team, opp); return { v: CPU.monValue(x) + f.s, why: f.why, st, x }; };
+		let best = one(m);
+		const full = CPU.full(m), later = ['standard', 'innate', 'generations'].includes(mode) ? (full.e || []).filter(x => mode !== 'generations' || ((CPU.full(x).g || full.g) === full.g)) : [];
+		for (const x of later) { const o = one(CPU.full(x)); if (o.v > best.v) best = { ...o, evo: o.x.n }; }
+		if (mode === 'innate') { const abs = full.a || []; if (abs.length) best.v += Math.max(...abs.map(a => CPU.abRating(a))) * 18; }
+		return best;
+	});
+	const reason = (r, others) => {
+		const pos = r.why.filter(w => w.v > 0).sort((a, b) => b.v - a.v)[0];
+		const neg = r.why.filter(w => w.v < 0).sort((a, b) => a.v - b.v)[0];
+		const strong = others.every(o => o === r || stOf(o.x).reduce((a, b) => a + b, 0) <= r.st.reduce((a, b) => a + b, 0) - 30);
+		let t = pos && (!strong || pos.v >= 12) ? pos.t : strongWhy(r.st, modeBase());
+		if (r.evo) t += ` (as ${r.evo})`;
+		return { good: t, warn: neg && neg.v <= -18 ? neg.t : '' };
+	};
+
+	// ---- the "your team" panel
+	const MOVES = { hazards: ['stealthrock', 'spikes', 'toxicspikes', 'stickyweb'], removal: ['rapidspin', 'defog', 'courtchange', 'tidyup', 'mortalspin'], pivot: ['uturn', 'voltswitch', 'flipturn', 'partingshot', 'teleport', 'chillyreception', 'shedtail'] };
+	const mid = n => String(n).toLowerCase().replace(/[^a-z0-9]/g, '');
+	let dataAsked = false;
+	const roleCheck = P => {
+		if (typeof BD === 'undefined' || !BD || !BD.learn) {
+			if (!dataAsked && typeof loadBuilderData === 'function') { dataAsked = true; loadBuilderData().then(() => render()).catch(() => {}); }
+			return null;
+		}
+		const has = { hazards: 0, removal: 0, pivot: 0 };
+		for (const e of P.team) {
+			if (!e.final && !e.mon) continue;
+			let moves = null;
+			try { const ent = e.final ? e : { ...e, final: e.mon }; moves = (slotMoves(ent, 3) || []).map(m => mid(m.n)); } catch { moves = null; }
+			if (!moves) continue;
+			for (const k of Object.keys(MOVES)) if (MOVES[k].some(x => moves.includes(x))) has[k]++;
+		}
+		return has;
+	};
+	const panel = P => {
+		const team = myTeam(P);
+		if (!team.length) return '<div class="dh-panel"><b>✨ Your team</b> <span class="note">Pick your first Pokémon: anything strong works. Hints get sharper as your team grows.</span></div>';
+		const chips = [];
+		const teamT = team.map(m => m.t || []);
+		const weak = TYPES.map(a => ({ a, w: teamT.filter(t => eff(a, t) > 1).length, r: teamT.filter(t => eff(a, t) < 1).length })).filter(x => x.w >= 2 && x.w > x.r).sort((a, b) => b.w - a.w);
+		weak.slice(0, 3).forEach(x => chips.push(`<span class="dh-chip warn">⚠ ${x.w} weak to ${x.a}${x.r ? '' : ', nothing resists it'}</span>`));
+		if (!weak.length && team.length >= 2) chips.push('<span class="dh-chip ok">✓ No shared weak spots</span>');
+		const fast = team.filter(m => stOf(m)[5] >= 95).length;
+		chips.push(fast ? `<span class="dh-chip ok">⚡ ${fast} fast</span>` : `<span class="dh-chip ${team.length >= 3 ? 'warn' : ''}">⚡ No fast Pokémon yet</span>`);
+		const phys = team.filter(m => stOf(m)[1] > stOf(m)[3] + 10).length, spec = team.filter(m => stOf(m)[3] > stOf(m)[1] + 10).length;
+		chips.push(`<span class="dh-chip ${team.length >= 3 && (!phys || !spec) ? 'warn' : ''}">⚔ ${phys} physical · ${spec} special</span>`);
+		const roles = roleCheck(P);
+		if (roles) {
+			const L = { hazards: 'hazards (Stealth Rock, Spikes)', removal: 'hazard removal (Rapid Spin, Defog)', pivot: 'a pivot (U-turn, Volt Switch)' };
+			for (const k of Object.keys(L)) chips.push(roles[k] ? `<span class="dh-chip ok">✓ ${k === 'pivot' ? 'Pivot' : k === 'hazards' ? 'Hazards' : 'Hazard removal'}</span>` : `<span class="dh-chip ${team.length >= 4 ? 'warn' : ''}" title="None of your Pokémon learn ${L[k]}">✗ No ${L[k].split(' (')[0]}</span>`);
+		}
+		return `<div class="dh-panel"><b>✨ Your team</b> ${chips.join(' ')}</div>`;
+	};
+
+	// ---- marking up the options on screen
+	const tag = (el, html, cls = '') => { if (!el) return; const d = document.createElement('div'); d.className = 'dh-note ' + cls; d.innerHTML = html; el.appendChild(d); };
+	const badge = el => { if (!el || el.querySelector('.dh-badge')) return; const b = document.createElement('div'); b.className = 'dh-badge'; b.textContent = '✨ Suggested'; el.prepend(b); el.classList.add('dh-best'); };
+	const bestOf = arr => arr.reduce((b, x, i) => x.v > arr[b].v ? i : b, 0);
+
+	const markMons = (P, seat, sel) => {
+		const rs = P.options.map(m => monScore(m, P, seat));
+		const b = bestOf(rs);
+		rs.forEach((r, i) => {
+			const el = document.querySelector(`${sel}="${i}"]`); if (!el) return;
+			const rr = reason(r, rs);
+			if (i === b) badge(el);
+			tag(el, `<span class="dh-stars">${stars(r.v)}</span>${i === b ? `<span>${esc(rr.good)}</span>` : rr.warn ? `<span class="dh-w">${esc(rr.warn)}</span>` : ''}`);
+		});
+	};
+	const markEvo = P => {
+		const team = myTeam(P).slice(0, -1);
+		const rs = P.options.map(f => asHard(() => { const full = CPU.full(f), nfe = (full.e || []).length > 0; const plain = CPU.monValue(f), ev = nfe ? CPU.monValue(f, { eviolite: true }) : -Infinity; return { v: Math.max(plain - (nfe ? 40 : 0), ev), ev: nfe && ev > plain - 40 }; }));
+		const b = bestOf(rs);
+		rs.forEach((r, i) => { const el = document.querySelector(`[data-evo="${i}"]`); if (!el) return; if (i === b) badge(el); tag(el, `<span class="dh-stars">${stars(r.v)}</span>${i === b ? `<span>${r.ev ? 'with an Eviolite it gets much bulkier' : 'the strongest stage'}</span>` : ''}`); });
+	};
+	const abScore = (name, mon, team, dead, sig) => (dead ? -300 : 0) + (sig ? 60 : 0) + asHard(() => CPU.abFit(name, mon, team));
+	const abWhy = (name, mon, team, sig) => {
+		const W = typeof WEATHER_AB !== 'undefined' ? WEATHER_AB : {}, U = typeof WEATHER_USERS !== 'undefined' ? WEATHER_USERS : {};
+		for (const w of Object.keys(U)) {
+			if (U[w].includes(name) && team.some(e => e.ability && W[e.ability.n] === w)) return `uses your team's ${w}`;
+			if (W[name] === w && team.some(e => e.ability && U[w].includes(e.ability.n))) return `sets ${w} for your team`;
+		}
+		if (sig) return `${mon.n}'s signature ability`;
+		const r = CPU.abRating(name);
+		return r >= 4 ? 'one of the strongest abilities' : r >= 3 ? 'a strong ability' : 'the best fit here';
+	};
+	const markInnate = P => {
+		const picks = P.innatePicks || [];
+		P.team.forEach((e, k) => {
+			const mon = e.final, others = P.team.map((x, j) => j === k ? null : { final: x.final, ability: picks[j] !== null && picks[j] !== undefined ? (P.options[j] || [])[picks[j]] : null }).filter(Boolean);
+			const opts = P.options[k] || []; if (!opts.length) return;
+			const rs = opts.map(a => ({ v: abScore(a.n, mon, others, a.dead) }));
+			const b = bestOf(rs), el = document.querySelector(`[data-islot="${k}"][data-iidx="${b}"]`);
+			if (el && !el.querySelector('.dh-mini')) { const s = document.createElement('em'); s.className = 'dh-mini'; s.textContent = '✨ ' + abWhy(opts[b].n, mon, others, false); el.appendChild(s); }
+		});
+	};
+	const markAbility = (P, seat) => {
+		const free = S.settings.freeAbilities, open = P.team.map((e, k) => ({ e, k })).filter(x => !x.e.ability && x.e.final);
+		const targets = free ? open : open.slice(0, 1);
+		if (!targets.length || !P.options.length) return;
+		const team = P.team.filter(e => e.ability);
+		const rs = P.options.map(a => { let best = null; targets.forEach(({ e, k }) => { const live = !a.liveFor || a.liveFor.includes(e.final.n); const v = abScore(a.n, e.final, team, !live || a.dead, a.sig && live); if (!best || v > best.v) best = { v, k, mon: e.final }; }); return best; });
+		const b = bestOf(rs);
+		rs.forEach((r, i) => {
+			const el = document.querySelector(`[data-ab="${i}"]`); if (!el) return;
+			if (i === b) badge(el);
+			const a = P.options[i];
+			tag(el, `${i === b ? `<span>${esc(abWhy(a.n, r.mon, team, a.sig))}${free ? ` · best on <b>${esc(r.mon.n)}</b>` : ''}</span>` : r.v < -100 ? '<span class="dh-w">does nothing here</span>' : free ? `<span class="note">best on ${esc(r.mon.n)}</span>` : ''}`);
+		});
+		// choosing who gets the selected ability
+		if (free && selectedAbility !== null && P.options[selectedAbility]) {
+			const a = P.options[selectedAbility];
+			let bk = null, bv = -Infinity;
+			targets.forEach(({ e, k }) => { const live = !a.liveFor || a.liveFor.includes(e.final.n); const v = abScore(a.n, e.final, team, !live, a.sig && live); if (v > bv) { bv = v; bk = k; } });
+			const btn = document.querySelector(`[data-give="${bk}"]`);
+			if (btn && !btn.querySelector('.dh-mini')) btn.insertAdjacentHTML('beforeend', ' <em class="dh-mini">✨</em>');
+		}
+	};
+	const markFuse = (P, seat) => {
+		const o = P.options, perms = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]], team = myTeam(P), opp = theirTypes(seat);
+		let best = null;
+		asHard(() => {
+			for (const [b, t, a] of perms) for (const ab of o[a].ab || []) {
+				const dead = (ab.deadOn || []).includes(o[b].n), body = { ...o[b], t: o[t].t };
+				const f = fit(o[t].t, o[b].st, team, opp);
+				const v = (dead ? -300 : 0) + CPU.monValue(o[b], { types: o[t].t }) + CPU.abFit(ab.n, body, team.map(m => ({ final: m }))) + f.s;
+				if (!best || v > best.v) best = { v, b, t, a, ab: ab.n, why: f.why };
+			}
+		});
+		if (!best) return;
+		const box = document.querySelector('.cards.fuse3');
+		if (!box || document.querySelector('.dh-fuse')) return;
+		const pos = best.why.filter(w => w.v > 0).sort((x, y) => y.v - x.v)[0];
+		box.insertAdjacentHTML('beforebegin', `<div class="dh-fuse"><span>✨ Try <b>${esc(o[best.b].n)}</b>'s body, <b>${esc(o[best.t].n)}</b>'s ${esc(o[best.t].t.join('/'))} typing and <b>${esc(best.ab)}</b> from ${esc(o[best.a].n)}${pos ? `: ${esc(pos.t)}` : ''}.</span> <span class="dh-stars">${stars(best.v)}</span> <button id="dhFuse">Use this</button></div>`);
+		document.getElementById('dhFuse').onclick = () => { const f = fuseState(P); f.roles = { body: best.b, type: best.t, ability: best.a }; f.ab = best.ab; render(); };
+	};
+	const markMega = (P, seat) => {
+		const ms = P.ms; if (!ms) return;
+		const team = P.team.map(e => ({ final: e.final, ability: e.ability }));
+		if (P.stage === 'assign' && ms.mons && ms.stones) {
+			const perms = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+			let best = null;
+			asHard(() => perms.forEach(p => { const vs = ms.mons.map((m, k) => CPU.megaBest(m, ms.stones[p[k]], team).v).sort((a, b) => b - a); const v = vs[1] * 2 + vs[2]; if (!best || v > best.v) best = { v, p }; }));
+			if (!best || document.querySelector('.dh-fuse')) return;
+			const box = document.querySelector('.cards.fuse3');
+			box && box.insertAdjacentHTML('beforebegin', `<div class="dh-fuse"><span>✨ Spread your power: ${ms.mons.map((m, k) => `<b>${esc(ms.stones[best.p[k]])}</b> → ${esc(m.n)}`).join(', ')}. Your opponent bans one, so the two left should still be good.</span> <button id="dhMega">Use this</button></div>`);
+			const btn = document.getElementById('dhMega'); if (btn) btn.onclick = () => { megaState(P).assign = best.p.slice(); render(); };
+		}
+		if (P.stage === 'ban') {
+			const other = S.players[1 - seat], slots = (other.ms && other.ms.slots) || [];
+			const gain = n => { const s = stoneOf(n); return s ? s.d.reduce((a, b) => a + Math.max(0, b), 0) + (/Primal|Rayquaza/.test(s.mega) ? 60 : 0) : 0; };
+			if (!slots.length) return;
+			const b = slots.reduce((bi, x, i) => gain(x.stone) > gain(slots[bi].stone) ? i : bi, 0);
+			const el = document.querySelector(`[data-mslook="${b}"]`);
+			if (el) { badge(el); tag(el, '<span>gives the biggest boost</span>'); }
+		}
+		if (P.stage === 'megaPick' && ms.slots) {
+			const rs = ms.slots.map((x, j) => asHard(() => { const mb = CPU.megaBest(x.mon, x.stone, team); return { v: mb.v + Math.max(...(ms.abilities[j] || ['']).map(a => CPU.abRating(a))) * 18, mb }; }));
+			const b = bestOf(rs);
+			rs.forEach((r, j) => { const el = document.querySelector(`[data-mspick="${j}"]`); if (!el) return; if (j === b) badge(el); tag(el, `<span class="dh-stars">${stars(r.mb.v)}</span>${j === b ? `<span>best as ${esc(r.mb.t.join('/'))}</span>` : ''}`); });
+			const f = megaState(P);
+			if (f.pick !== null && rs[f.pick]) {
+				const mb = rs[f.pick].mb;
+				const t1 = document.querySelector(`[data-mst1="${mb.t1}"]`), t2 = document.querySelector(`[data-mst2="${mb.t2}"]`);
+				[t1, t2].forEach(x => { if (x && !x.textContent.includes('✨')) x.textContent += ' ✨'; });
+			}
+		}
+	};
+
+	// ---- after each render of the draft screen
+	const decorate = seat => {
+		const P = seat !== null && S && S.players ? S.players[seat] : null;
+		const stage = document.getElementById('stage');
+		if (!stage || !P || S.phase !== 'drafting' || P.stage === 'done' || MODE === 'watch' || !DATA) return;
+		if (!allowed()) return;
+		const isOn = on();
+		const head = document.createElement('div');
+		head.className = 'dh-head';
+		head.innerHTML = `<button class="dh-toggle ${isOn ? 'on' : ''}" aria-pressed="${isOn}" title="Hints only you can see">✨ Draft help: ${isOn ? 'on' : 'off'}</button>`;
+		head.querySelector('button').onclick = toggle;
+		stage.prepend(head);
+		if (!isOn) return;
+		try {
+			head.insertAdjacentHTML('afterend', panel(P));
+			const mode = S.settings.mode;
+			if (mode === 'megastone') markMega(P, seat);
+			else if (P.stage === 'pickMon') markMons(P, seat, '[data-mon');
+			else if (P.stage === 'chooseEvo') markEvo(P);
+			else if (P.stage === 'pickInnate') markInnate(P);
+			else if (P.stage === 'pickAbility') markAbility(P, seat);
+			else if (P.stage === 'fuse') markFuse(P, seat);
+		} catch (e) { console.warn('draft help:', e); }
+	};
+	return { decorate, on, allowed, toggle, _monScore: monScore };
+})();
+
+(() => {
+	const css = document.createElement('style');
+	css.textContent = `
+.dh-head { display: flex; justify-content: flex-end; margin: -4px 0 6px; }
+.dh-toggle { font-size: 12px; padding: 4px 10px; border-radius: 999px; opacity: .8; }
+.dh-toggle.on { opacity: 1; background: linear-gradient(135deg, #fff6cf, #ffe39a); border-color: #e0b84a; color: #4a3000; }
+.dh-panel { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 10px; margin: 0 0 10px; border-radius: 12px; background: rgba(255, 236, 170, .25); border: 1px dashed #e0b84a; font-size: 13px; }
+.dh-chip { display: inline-block; padding: 2px 8px; border-radius: 999px; background: rgba(0,0,0,.06); white-space: nowrap; }
+.dh-chip.warn { background: #ffe1dc; color: #9a2b19; }
+.dh-chip.ok { background: #ddf5e3; color: #1d6b37; }
+.dh-badge { position: absolute; top: -10px; left: 50%; transform: translateX(-50%); z-index: 3; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; white-space: nowrap;
+	background: linear-gradient(135deg, #ffe58a, #ffbf3c); color: #5a3b00; box-shadow: 0 2px 8px rgba(200,140,0,.4); }
+.dh-best { position: relative; box-shadow: 0 0 0 3px #ffcc45, 0 6px 20px rgba(255,190,40,.35) !important; }
+.dh-note { margin-top: 6px; font-size: 12px; line-height: 1.35; text-align: center; display: flex; flex-direction: column; gap: 2px; }
+.dh-stars { color: #e3a300; letter-spacing: 1px; font-size: 14px; } .dh-off { color: rgba(0,0,0,.15); }
+.dh-w { color: #b3412c; }
+.dh-mini { display: block; font-style: normal; font-size: 11px; font-weight: 700; color: #a06b00; margin-top: 3px; }
+.dh-fuse { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; padding: 8px 12px; margin: 0 0 10px; border-radius: 12px; background: rgba(255, 236, 170, .3); border: 1px dashed #e0b84a; font-size: 13px; text-align: center; }
+.dh-fuse button { font-size: 12px; padding: 4px 12px; }
+`;
+	document.head.appendChild(css);
+})();

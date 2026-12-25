@@ -42,6 +42,7 @@
 		showPicks: false, // opponent can see the Pokémon you draft
 		showAbilityOptions: false, // opponent can see the abilities you roll
 		showAbilityPicks: false, // opponent can see the abilities you give out
+		draftHelp: true, // players may turn on ✨ Draft help (hints only they see)
 	};
 
 	// ---- dead abilities: a card can be rerolled only while its ability can't work on the Pokémon it's for
@@ -433,6 +434,7 @@
 					showOptions: b(settings.showOptions, s.showOptions), showPicks: b(settings.showPicks, s.showPicks),
 					showAbilityOptions: b(settings.showAbilityOptions, s.showAbilityOptions),
 					showAbilityPicks: b(settings.showAbilityPicks, s.showAbilityPicks),
+					draftHelp: b(settings.draftHelp, s.draftHelp ?? true),
 				};
 			},
 			start(_, me) {

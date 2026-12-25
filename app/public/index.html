@@ -986,6 +986,7 @@ function render() {
 	if (typed !== null && $('nameIn')) $('nameIn').value = typed;
 	if (focused && $(focused) && focused !== 'stage') $(focused).focus();
 	bindStage(seat);
+	if (typeof DHELP !== 'undefined') DHELP.decorate(seat);
 }
 
 function lobbyHTML(seat) {
@@ -1043,6 +1044,8 @@ function lobbyHTML(seat) {
 			<label><input type="checkbox" id="s_showPicks" ${st.showPicks ? 'checked' : ''}> The ${mode === 'fusion' ? 'fusions you make' : 'Pokémon you draft'}</label>
 			${fixedRolls ? '' : `<label><input type="checkbox" id="s_showAbilityOptions" ${st.showAbilityOptions ? 'checked' : ''}> ${rolledAbilities ? 'The abilities you roll' : 'The abilities you choose between'}</label>`}
 			<label><input type="checkbox" id="s_showAbilityPicks" ${st.showAbilityPicks ? 'checked' : ''}> The abilities you give out</label>
+			${MODE === 'cpu' ? '' : `<div class="note" style="margin-top:6px">Help:</div>
+			<label><input type="checkbox" id="s_draftHelp" ${st.draftHelp !== false ? 'checked' : ''}> ✨ Draft help <span class="note">(suggested picks and team tips; each player sees only their own, and can turn it off)</span></label>`}
 			${MODE === 'test' ? '<div class="note">Hiding only matters when you play on two screens. Test mode always shows everything.</div>' : '<div class="note">Anything hidden stays hidden after the draft too. You\'ll see it in battle.</div>'}
 			${lines ? `<div class="note" style="margin-top:6px">Include in the pool:</div>
 			<label><input type="checkbox" id="s_legendary" ${st.legendary ? 'checked' : ''}> Legendary</label>
@@ -1919,6 +1922,7 @@ boot();
 <script src="battles.js?v=__BUILD__"></script>
 <script src="battle-ai.js?v=__BUILD__"></script>
 <script src="cpu.js?v=__BUILD__"></script>
+<script src="draft-help.js?v=__BUILD__"></script>
 <script src="emotes.js?v=__BUILD__"></script>
 <script src="tcg.js?v=__BUILD__"></script>
 <script src="tcg-music.js?v=__BUILD__"></script>
