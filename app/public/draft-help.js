@@ -53,6 +53,57 @@ const DHELP = (() => {
 	// a Pokémon's rating with the best of its own abilities (modes where it keeps its own)
 	const rMon = m => { const own = !['random', 'fusion', 'megastone'].includes(rmode()); const abs = own ? (m.a || (CPU.full(m) || {}).a || []) : []; return rOf('mon', m.n) + (abs.length ? Math.max(...abs.map(a => rAb(a, m.n))) : 0); };
 
+	// ---- movepools (data/learnsets + moves): how strong its best attacks of its own type are, how many types its strong
+	// attacks hit super-effectively, recovery, set-up moves, and the team roles (hazards, removal, pivots) it can fill.
+	// mq scales all of it (0 = off); the parts have their own weights.
+	const MVCACHE = new Map();
+	const movesOf = s => {
+		if (MVCACHE.has(s)) return MVCACHE.get(s);
+		const L = DATA && DATA.moveData && DATA.moveData.learn, M = DATA && DATA.moveData && DATA.moveData.moves;
+		let out = null;
+		if (L && M && L.by && L.by[s] !== undefined && L.lists[L.by[s]]) out = L.lists[L.by[s]].split(',').map(x => M[parseInt(x, 36)]).filter(Boolean);
+		MVCACHE.set(s, out); return out;
+	};
+	const AWKWARD = new Set(['Explosion', 'Self-Destruct', 'Final Gambit', 'Memento', 'Misty Explosion', 'Focus Punch', 'Sky Attack', 'Solar Beam', 'Solar Blade', 'Hyper Beam', 'Giga Impact', 'Blast Burn', 'Frenzy Plant', 'Hydro Cannon', 'Prismatic Laser', 'Eternabeam', 'Roar of Time', 'Meteor Assault', 'Dream Eater', 'Belch', 'Steel Beam', 'Mind Blown', 'Shell Trap', 'Fly', 'Dig', 'Dive', 'Bounce', 'Phantom Force', 'Shadow Force', 'Sky Drop', 'Synchronoise', 'Last Resort', 'Future Sight', 'Doom Desire', 'Freeze Shock', 'Ice Burn', 'Geomancy', 'Razor Wind', 'Skull Bash', 'Meteor Beam', 'Electro Shot', 'Burn Up', 'Double Shock', 'Hyperspace Fury', 'Dragon Ascent', 'Aura Wheel', 'Spit Up', 'Fling', 'Natural Gift', 'Trump Card', 'Snore', 'Sleep Talk', 'Dragon Rage', 'Sonic Boom', 'Super Fang', 'Self Destruct']);
+	const MOVEROLE = { hazards: ['stealthrock', 'spikes', 'toxicspikes', 'stickyweb'], removal: ['rapidspin', 'defog', 'courtchange', 'tidyup', 'mortalspin'], pivot: ['uturn', 'voltswitch', 'flipturn', 'partingshot', 'teleport', 'chillyreception', 'shedtail'] };
+	const HEAL = ['recover', 'roost', 'slackoff', 'softboiled', 'moonlight', 'synthesis', 'morningsun', 'milkdrink', 'shoreup', 'strengthsap', 'healorder', 'junglehealing', 'lunarblessing', 'lifedew', 'wish', 'rest'];
+	const SETUP = ['swordsdance', 'nastyplot', 'dragondance', 'calmmind', 'quiverdance', 'shellsmash', 'bulkup', 'tidyup', 'victorydance', 'shiftgear', 'coil', 'bellydrum', 'tailglow', 'geomancy', 'filletaway', 'clangoroussoul', 'noretreat', 'agility', 'rockpolish', 'autotomize', 'curse', 'workup', 'growth', 'honeclaws'];
+	const moveInfo = (speciesList, types, st) => {
+		const lists = speciesList.map(movesOf);
+		if (!lists.length || lists.some(l => !l)) return null;
+		const ms = [...new Set(lists.flat())];
+		const top = Math.max(st[1], st[3]) || 1;
+		let stab = 0; const strong = new Set();
+		for (const m of ms) {
+			if (m.c === 'Status' || !m.p || m.p < 30 || AWKWARD.has(m.n)) continue;
+			const pw = m.p * (m.a ? Math.min(100, m.a) / 100 : 1) * ((m.c === 'Physical' ? st[1] : st[3]) / top);
+			if (types.includes(m.t)) stab = Math.max(stab, pw * 1.5);
+			if (pw >= 65) strong.add(m.t);
+		}
+		const hits = TYPES.filter(d => [...strong].some(a => eff(a, [d]) > 1)).length;
+		const ids = new Set(ms.map(m => mid(m.n)));
+		const has = l => l.some(x => ids.has(x));
+		return { stab, hits, rec: has(HEAL), setup: has(SETUP), hazards: has(MOVEROLE.hazards), removal: has(MOVEROLE.removal), pivot: has(MOVEROLE.pivot) };
+	};
+	const speciesOfEntry = e => e.fusion ? e.fusion.donors.map(d => d.s) : e.mega ? [e.mon.s, (stoneOf(e.mega.stone) || {}).bs].filter(Boolean) : [(e.final || e.mon).s];
+	const moveScore = (info, team) => {
+		const w = W(); if (!w.mq || !info) return { s: 0, why: [] };
+		const why = []; let s = 0;
+		const a = w.mq * (w.mstab ?? 22) * Math.max(-1.5, Math.min(1.5, (info.stab - 125) / 55)); s += a;
+		if (a >= 15) why.push({ v: a, t: 'has strong attacks of its own type' });
+		const c = w.mq * (w.mcov ?? 12) * (info.hits - 9) / 4; s += c;
+		if (c >= 10) why.push({ v: c, t: `its attacks hit ${info.hits} types super-effectively` });
+		if (info.rec) s += w.mq * (w.mrec ?? 10);
+		if (info.setup) s += w.mq * (w.mset ?? 10);
+		if (team.length >= 2) {
+			const teamInfo = team.map(e => moveInfo(speciesOfEntry(e), tOf(e), stOf(e.final || e.mon))).filter(Boolean);
+			for (const [k, label] of [['hazards', 'sets hazards, which your team lacks'], ['removal', 'clears hazards, which your team lacks'], ['pivot', 'can pivot (U-turn, Volt Switch), which your team lacks']]) {
+				if (info[k] && !teamInfo.some(t => t[k])) { const v = w.mq * (w.mrole ?? 10); s += v; why.push({ v, t: label }); }
+			}
+		}
+		return { s, why };
+	};
+
 	// ---- scoring
 	const myTeam = P => P.team.map(e => e.final || e.mon).filter(Boolean);
 	const theirTypes = seat => { const o = S.players[1 - seat]; return ((o && o.team) || []).map(e => e.final && e.final.t).filter(Boolean); };
@@ -91,7 +142,7 @@ const DHELP = (() => {
 	const monScore = (m, P, seat) => asHard(() => {
 		const team = myTeam(P), opp = theirTypes(seat), mode = S.settings.mode;
 		const k = W().k;
-		const one = x => { const st = stOf(x), f = fit(x.t || CPU.full(x).t || [], st, team, opp); return { v: CPU.monValue(x) + f.s + (k ? k * rMon(x) : 0), why: f.why, st, x }; };
+		const one = x => { const st = stOf(x), ty = x.t || CPU.full(x).t || [], f = fit(ty, st, team, opp), mv = moveScore(W().mq ? moveInfo([x.s], ty, st) : null, P.team.filter(e => e.final || e.mon)); return { v: CPU.monValue(x) + f.s + mv.s + (k ? k * rMon(x) : 0), why: f.why.concat(mv.why), st, x }; };
 		let best = one(m);
 		const full = CPU.full(m), later = ['standard', 'innate', 'generations'].includes(mode) ? (full.e || []).filter(x => mode !== 'generations' || ((CPU.full(x).g || full.g) === full.g)) : [];
 		for (const x of later) { const o = one(CPU.full(x)); if (o.v > best.v) best = { ...o, evo: o.x.n }; }
@@ -112,19 +163,15 @@ const DHELP = (() => {
 	const mid = n => String(n).toLowerCase().replace(/[^a-z0-9]/g, '');
 	let dataAsked = false;
 	const roleCheck = P => {
-		if (typeof BD === 'undefined' || !BD || !BD.learn) {
-			if (!dataAsked && typeof loadBuilderData === 'function') { dataAsked = true; loadBuilderData().then(() => render()).catch(() => {}); }
-			return null;
-		}
 		const has = { hazards: 0, removal: 0, pivot: 0 };
+		let any = false;
 		for (const e of P.team) {
 			if (!e.final && !e.mon) continue;
-			let moves = null;
-			try { const ent = e.final ? e : { ...e, final: e.mon }; moves = (slotMoves(ent, 3) || []).map(m => mid(m.n)); } catch { moves = null; }
-			if (!moves) continue;
-			for (const k of Object.keys(MOVES)) if (MOVES[k].some(x => moves.includes(x))) has[k]++;
+			const info = moveInfo(speciesOfEntry(e), tOf(e), stOf(e.final || e.mon));
+			if (!info) continue; any = true;
+			for (const k of Object.keys(has)) if (info[k]) has[k]++;
 		}
-		return has;
+		return any ? has : null;
 	};
 	const panel = P => {
 		const team = myTeam(P);
@@ -226,8 +273,9 @@ const DHELP = (() => {
 				const dead = (ab.deadOn || []).includes(o[b].n), body = { ...o[b], t: o[t].t };
 				const f = fit(o[t].t, o[b].st, team, opp);
 				const k = W().k, r = k ? k * (rOf('mon', o[b].n) + rOf('tdon', o[t].n) + rAb(ab.n)) : 0;
-				const v = (dead ? -300 : 0) + CPU.monValue(o[b], { types: o[t].t }) + CPU.abFit(ab.n, body, team.map(m => ({ final: m }))) + f.s + r;
-				if (!best || v > best.v) best = { v, b, t, a, ab: ab.n, why: f.why };
+				const mv = W().mq ? moveScore(moveInfo([o[b].s, o[t].s, o[a].s], o[t].t, o[b].st), P.team) : { s: 0, why: [] };
+				const v = (dead ? -300 : 0) + CPU.monValue(o[b], { types: o[t].t }) + CPU.abFit(ab.n, body, team.map(m => ({ final: m }))) + f.s + r + mv.s;
+				if (!best || v > best.v) best = { v, b, t, a, ab: ab.n, why: f.why.concat(mv.why) };
 			}
 		});
 		return best;
