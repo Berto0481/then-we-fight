@@ -179,8 +179,8 @@ CPU.yieldTo = why => {
 };
 // ---------- friends can watch ----------
 // While you play him, your page opens a watch-only room, like an online host's: the group's Open rooms show
-// "<you> vs Claudio (Normal)" with a Watch button (and no Join). Spectators see what they'd see watching an online
-// match: the draft and the battle from the stands, his hidden picks stay hidden, no hints, nothing from his head.
+// "<you> vs Claudio (Normal)" with a Watch button (and no Join). Spectators see everything, step by step: your draft
+// screen as you go (look only) and his picks on the board, then the battle from the stands. Never your draft hints.
 // Off with "Don't list my rooms" (the same switch as online rooms), and gone when you leave the match.
 CPU.room = () => {
 	const want = CPU.on() && !CPU.yielded && !CPU.restoring && typeof Peer !== 'undefined' && typeof GROUP !== 'undefined' && GROUP.on() && GROUP.listed();
@@ -198,7 +198,7 @@ CPU.openRoom = () => {
 		peer.on('connection', conn => {
 			conn.on('data', msg => {
 				if (!msg || typeof msg !== 'object' || NET !== net || !LOCAL) return;
-				if (msg.type === 'watch') { net.watchers.add(conn); try { conn.send({ type: 'state', state: LOCAL.view(null) }); } catch {} hbWatchSync(conn); }
+				if (msg.type === 'watch') { net.watchers.add(conn); try { conn.send({ type: 'state', state: { ...LOCAL.view('all'), spectateAll: true } }); } catch {} hbWatchSync(conn); }
 				else if (msg.type === 'battle-act' && msg.action === 'sync' && net.watchers.has(conn)) hbWatchSync(conn);
 				else if (msg.type === 'hello') { try { conn.send({ type: 'denied', error: 'This is a match against Claudio. You can watch it instead.' }); } catch {} setTimeout(() => conn.close(), 500); }
 			});

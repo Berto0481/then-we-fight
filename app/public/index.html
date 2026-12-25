@@ -638,6 +638,9 @@ button.nogo { opacity: .6; }
 /* UI grows on big monitors (set by the script below); the background canvas is not zoomed */
 header, main, #builder, #battle, .logwrap, .credits, .modal-card, .toast { zoom: var(--ui, 1); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+.specbar { text-align: center; margin: 0 0 8px; padding: 6px 12px; border-radius: 999px; background: rgba(120,170,255,.15); font-size: 14px; }
+.spectating button, .spectating .clickable, .spectating [data-role], .spectating [data-msdrag], .spectating [data-mspick], .spectating [data-mslook], .spectating label, .spectating input { pointer-events: none; }
+.spectating #rollBtn, .spectating #lockAb, .spectating #msAssign { opacity: .55; }
 </style>
 </head>
 <body>
@@ -771,7 +774,8 @@ function localRefresh() {
 	S = { version: (S ? S.version : 0) + 1, ...LOCAL.view(MODE === 'cpu' ? 0 : 'all') };
 	if (HB && S.phase !== 'done') hbReset();
 	render();
-	if (MODE === 'cpu' && typeof CPU !== 'undefined') { sendWatchers({ type: 'state', state: LOCAL.view(null) }); CPU.tick(); }
+	// friends watching a Claudio match see everything as it happens (your rolls and picks, his picks): nothing to hide from them
+	if (MODE === 'cpu' && typeof CPU !== 'undefined') { sendWatchers({ type: 'state', state: { ...LOCAL.view('all'), spectateAll: true } }); CPU.tick(); }
 }
 async function act(type, data = {}) {
 	if (MODE === 'guest') return guestAct(type, data);
@@ -972,8 +976,9 @@ function render() {
 	const typed = $('nameIn') ? $('nameIn').value : null;
 	$('stage').innerHTML = stageHTML(seat);
 	// play the card animation only when a new round of options appears; after a reroll, only the swapped card animates
-	const sig = S.phase + '|' + (P ? `${P.stage}|${P.round}` : '');
-	const names = P && P.options ? P.options.map(o => o.n || '') : [];
+	const PV = P || (S.spectateAll && S.phase === 'drafting' ? S.players[0] : null); // (watching: the player's cards animate as they roll)
+	const sig = S.phase + '|' + (PV ? `${PV.stage}|${PV.round}` : '');
+	const names = PV && PV.options ? PV.options.map(o => (o && o.n) || '') : [];
 	$('stage').classList.toggle('fresh', sig !== lastOptionsSig);
 	if (sig === lastOptionsSig) names.forEach((n, i) => {
 		if (lastOptionNames[i] !== undefined && lastOptionNames[i] !== n) {
@@ -1071,6 +1076,13 @@ function stageHTML(seat) {
 	if (!P && S.phase === 'done') {
 		const live = typeof BT !== 'undefined' && BT.status && BT.status.phase !== 'waiting';
 		return `<h2>Draft complete!</h2><div class="center">${live ? '<button class="primary" id="toBattle" style="font-size:19px;padding:14px 28px">👀 Watch the battle</button>' : '<div class="sub">The players are building their teams. The battle shows up here when it starts.</div>'}</div>`;
+	}
+	// watching a Claudio match: the player's own draft screen, step by step (look only), his picks on the board to the right
+	if (!P && S.spectateAll && S.players[0] && S.phase === 'drafting') {
+		const W = S.players[0], C = S.players[1];
+		const bar = `<div class="specbar">👀 Watching <b>${esc(W.name)}</b> draft${W.stage === 'done' ? '' : ` · ${stageLabel(W)}`}</div>`;
+		if (W.stage === 'done') return `${bar}<h2>${esc(W.name)} is done drafting</h2><div class="center sub">${C && C.stage !== 'done' ? `Claudio is finishing his picks (${stageLabel(C)}).` : 'Both teams are ready: they\'re building for the battle.'}</div>`;
+		return `${bar}<div class="spectating" aria-label="${esc(W.name)}'s draft (watching)">${stageHTML(0)}</div>`;
 	}
 	if (!P) return `<h2>Drafting…</h2><div class="sub">Two players are drafting${MODE === 'watch' ? '. Their picks show up on the team boards as they make them (unless hidden).' : '.'}</div>`;
 	const other = S.players[1 - seat];

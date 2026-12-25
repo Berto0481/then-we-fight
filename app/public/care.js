@@ -11,6 +11,9 @@ const careEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '
 
 // ---------- what's new (newest first; ids are dates, keep them increasing) ----------
 CARE.NEWS = [
+	{ id: '2026-12-25a', items: [
+		'<b>👀 Watching a Claudio match:</b> you now follow the player\'s draft step by step, seeing their rolls, picks and choices as they make them, while Claudio\'s picks fill in on the board to the right. Then the battle, as before.',
+	] },
 	{ id: '2026-12-24a', items: [
 		'<b>✨ Draft help:</b> while you draft, the option that fits your team best gets a ✨ <b>Suggested</b> tag with the reason, every option gets ★ stars, and a <b>Your team</b> panel shows weak spots piling up, speed, physical/special balance and missing roles (hazards, hazard removal, a pivot). It also helps in Fusion (which roles to give), Mega Stone (which stone goes where, what to ban, which to keep) and with abilities. Only you see your hints.',
 		'Its suggestions are tuned on about 200,000 simulated battles: it knows which Pokémon and abilities actually win in each mode, not just which have big stats.',
