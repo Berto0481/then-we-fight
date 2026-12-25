@@ -66,7 +66,10 @@ async function oneGame(levels, mode, mirror) {
 	// battle: Claudio's choices for each side; for seat 0 he sees the battle mirrored (his side as p2)
 	const reqs = { p1: null, p2: null }, logs = { p1: [], p2: [] }, chosen = { p1: false, p2: false };
 	let ended = false, winner = null;
-	const b = new DraftBattleEngine.DraftBattle({ doubles: false, p1: { name: 'Seat0', team: teams[0] }, p2: { name: 'Seat1', team: teams[1] },
+	// Claudio always plays as p2 on the site; Expert's look-ahead copies the battle, so it can't use the flipped view: the
+	// Expert seat goes on the p2 side (the other levels only read the battle and play from the flipped view fine)
+	const p2Seat = levels[0] === 'expert' && levels[1] !== 'expert' ? 0 : 1, p1Seat = 1 - p2Seat;
+	const b = new DraftBattleEngine.DraftBattle({ doubles: false, p1: { name: 'Seat' + p1Seat, team: teams[p1Seat] }, p2: { name: 'Seat' + p2Seat, team: teams[p2Seat] },
 		onOutput: (who, text) => { if (who === 'p1' || who === 'p2') logs[who].push(...String(text).split('\n')); },
 		onRequest: (who, req) => { reqs[who] = req; chosen[who] = false; },
 		onEnd: r => { ended = true; winner = r.winner; } });
@@ -78,7 +81,7 @@ async function oneGame(levels, mode, mirror) {
 	try {
 		for (let k = 0; k < 2000 && !B.ended; k++) {
 			let acted = false;
-			for (const [who, seat] of [['p1', 0], ['p2', 1]]) {
+			for (const [who, seat] of [['p1', p1Seat], ['p2', p2Seat]]) {
 				const req = reqs[who];
 				if (!req || req.wait || chosen[who] || B.ended) continue;
 				let choice = null;

@@ -1,0 +1,84 @@
+# Claudio's difficulty ladder: Claudio vs Claudio at each pair of levels, through the real app code (draft, ✨ Recommend
+# build, choosing 6, team preview, every battle choice) in a headless browser (tools/claudio-arena.js). The site is
+# taken from `version`; the arena tool from `tool` (so older versions can be measured with today's tool). The table is
+# in the sum job's log.
+name: Claudio ladder
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Commit whose site (app/public) is tested
+        default: main
+        required: true
+      tool:
+        description: Commit to take tools/claudio-arena.js from
+        default: main
+      pairs:
+        default: easy-normal,normal-hard,hard-expert,easy-hard
+      modes:
+        default: innate,standard,legendary,mega,generations,fusion,megastone
+      games:
+        description: Games per pair per worker (40 workers)
+        default: '50'
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.version }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+        working-directory: app/tests
+      - run: npx playwright install --with-deps chromium
+        working-directory: app/tests
+      - name: Arena
+        working-directory: app/tools
+        run: |
+          git show "${{ inputs.tool }}:app/tools/claudio-arena.js" > arena.js
+          ln -sf ../tests/node_modules node_modules
+          mkdir -p ../out
+          for k in 0 1; do
+            node arena.js ${{ inputs.games }} ${{ inputs.modes }} ${{ inputs.pairs }} > ../out/a-${{ matrix.job }}-$k.txt 2>&1 &
+          done
+          wait
+          cat ../out/a-*.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arena-${{ matrix.job }}
+          path: app/out/*.txt
+          retention-days: 7
+  sum:
+    needs: run
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: arena-*
+          path: res
+          merge-multiple: true
+      - name: Results
+        run: |
+          echo "LADDER (site ${{ inputs.version }})"
+          cat res/*.txt | node -e '
+            const t = require("fs").readFileSync(0, "utf8"), agg = {};
+            for (const l of t.split("\n")) {
+              const m = l.match(/^(\w+) vs (\w+): \w+ wins (\d+)–(\d+).*?by mode: ([^·]*)/); if (!m) continue;
+              const k = m[1] + " vs " + m[2], o = agg[k] = agg[k] || { w: 0, l: 0, md: {} }; o.w += +m[3]; o.l += +m[4];
+              for (const x of m[5].split(",")) { const q = x.trim().match(/^(\w+) (\d+)–(\d+)/); if (q) { const d = o.md[q[1]] = o.md[q[1]] || [0, 0]; d[0] += +q[2]; d[1] += +q[3]; } }
+            }
+            for (const [k, o] of Object.entries(agg)) console.log(`${k}: ${(o.w / (o.w + o.l) * 100).toFixed(1)}% of ${o.w + o.l} games | ` + Object.entries(o.md).map(([m, [a, b]]) => `${m} ${(a / Math.max(1, a + b) * 100).toFixed(0)}%`).join("  "));
+          ' | tee -a $GITHUB_STEP_SUMMARY
+          grep -h "error" res/*.txt | head -5 || true
