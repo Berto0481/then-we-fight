@@ -1144,7 +1144,8 @@ const REC_W = {
 	learnSort: 0, library: 0, libBonus: 0, libClassic: 0, hc: 1, hcStarts: 2, hcPasses: 2, hcMs: 2500, hcPrior: 0.4, swMix: 0.3, teraFights: 1, sane: 1, tb: 1, tbFit: 3, tbBan: 0.5, tbBanL: 2, tbSeeds: 0, tbTune: 1, tbTuneMs: 2500, tbTuneRounds: 2,
 	// tbK: how much each part of the team score counts, fitted on 123,372 games (tools/team-fit.js): coverage of their team
 	// and shared weaknesses win; role moves that cost an attack slot (hazards, Haze, removal, Trick Room, weather) didn't
-	tbK: { weak: 0.036, unresisted: 0.078, nohit: 0.336, oneSided: 0, noHazards: 0, noSpeed: 0, noAnti: 0, noPivot: 0, noRemoval: 0, dupRocks: 0, dupHazards: 0, dupRemoval: 0, noRecovery: 0, weather: 0, twoWeathers: 0, trickRoom: 0 }, // tb: the team builder (team scored as a unit, ban-proof 7); // sane: the audit's sanity rules (sane/spreadOk); predict: their sets as ✨ Recommend would build them
+	// …plus common-sense team rules that cost nothing in battle (the dup* parts, two weathers, a weather move without its weather)
+	tbK: { weak: 0.036, unresisted: 0.078, nohit: 0.336, oneSided: 0, noHazards: 0, noSpeed: 0, noAnti: 0, noPivot: 0, noRemoval: 0, dupRocks: 0.6, dupHazards: 0.5, dupRemoval: 0.5, noRecovery: 0, weather: 0, twoWeathers: 0.5, weatherNeed: 0.5, trickRoom: 0 }, // tb: the team builder (team scored as a unit, ban-proof 7); // sane: the audit's sanity rules (sane/spreadOk); predict: their sets as ✨ Recommend would build them
 };
 // learned from ~17,600 simulated battles (tools/rec-learn.js + rec-fit.js): how much each set feature adds to a team's
 // chance to win beyond what the 1v1 fights show (log-odds per set; shrunk toward 0 when uncertain)
@@ -1623,7 +1624,7 @@ function tbFit(Fs, foeInfo, parts, wk) { // the team as a unit (higher is better
 	if (!Fs.some(f => f.recovery) && !Fs.some(f => f.setup)) note('noRecovery', -0.3);
 	const setters = new Set(Fs.map(f => f.weatherSet).filter(Boolean));
 	for (const f of Fs) if (f.weatherUse) note('weather', setters.has(f.weatherUse) ? 0.3 : -0.2);
-	for (const f of Fs) if (f.weatherNeed && !setters.has(f.weatherNeed)) note('weather', -0.5);
+	for (const f of Fs) if (f.weatherNeed && !setters.has(f.weatherNeed)) note('weatherNeed', -0.5);
 	if (setters.size >= 2) note('twoWeathers', -0.3);
 	if (Fs.some(f => f.tr)) note('trickRoom', Fs.filter(f => f.slow).length >= 3 ? 0.3 : Fs.filter(f => f.fast).length >= 4 ? -0.4 : 0);
 	return s;

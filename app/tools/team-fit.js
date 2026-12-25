@@ -6,7 +6,7 @@
 const fs = require('fs'), zlib = require('zlib');
 const rows = [];
 for (const f of process.argv.slice(2)) { const t = f.endsWith('.gz') ? zlib.gunzipSync(fs.readFileSync(f)).toString() : fs.readFileSync(f, 'utf8'); for (const l of t.split('\n')) if (l.trim()) rows.push(JSON.parse(l)); }
-const K = ['weak', 'unresisted', 'nohit', 'oneSided', 'noHazards', 'noSpeed', 'noAnti', 'noPivot', 'noRemoval', 'dupRocks', 'dupHazards', 'dupRemoval', 'noRecovery', 'weather', 'twoWeathers', 'trickRoom'];
+const K = ['weak', 'unresisted', 'nohit', 'oneSided', 'noHazards', 'noSpeed', 'noAnti', 'noPivot', 'noRemoval', 'dupRocks', 'dupHazards', 'dupRemoval', 'noRecovery', 'weather', 'twoWeathers', 'weatherNeed', 'trickRoom'];
 function fit(R, lambda = 1) {
 	const d = K.length + 2; // parts, stat total, intercept
 	const X = R.map(r => [...K.map(k => (r.pa[k] || 0) - (r.pb[k] || 0)), (r.ba - r.bb) / 100, 1]), y = R.map(r => r.w);
