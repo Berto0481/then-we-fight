@@ -121,6 +121,7 @@ function draftOne(stream, pol, otherTeam) {
 }
 const CPU_A = m => (L.data.pokemon.find(x => x.s === m.s) || { a: ['Pressure'] }).a;
 
+if (process.env.DHNORUN) { module.exports = { L, ctx, vm, H }; return; }
 for (let d = 0; d < N; d++) {
 	seed = SEED * 100003 + d * 7919;
 	const used = new Set();
