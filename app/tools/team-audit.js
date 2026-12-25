@@ -14,7 +14,7 @@ for (let g = 0; g < N; g++) {
 	for (const [X, Y] of [[A, B], [B, A]]) {
 		const sets = L.build(X, Y, FN);
 		L.ctx.__sets = sets;
-		const party = L.vm.runInContext(`(() => { BUILD.sets = BUILD.sets.map((s, i) => ({ ...s, item: __sets[i].item, moves: __sets[i].moves.concat(['', '', '', '']).slice(0, 4), nature: __sets[i].nature, evs: __sets[i].evs, tera: __sets[i].teraType }));
+		const party = L.vm.runInContext(`(() => { BUILD.sets = BUILD.sets.map((s, i) => ({ ...s, item: __sets[i].item, moves: __sets[i].moves.concat(['', '', '', '']).slice(0, 4), nature: __sets[i].nature, evs: __sets[i].evs, tera: __sets[i].teraType })); BUILD.plan = __plan ? { ...__plan, fp: planFp(BUILD.sets) } : null;
 			const r = recommendParty(BUILD.team.map((e, i) => i), 6); return r ? (r.group || r.picks || r) : null; })()`, L.ctx);
 		console.log(JSON.stringify({ m: MODE, seed: s, main: Array.isArray(party) ? party : null,
 			team: sets.map((x, i) => ({ ...x, types: X[i].final.t, st: X[i].final.st })),

@@ -83,7 +83,7 @@ function build(team, opp, fn, c = ctx) {
 	return vm.runInContext(`(() => {
 		S = { settings: { format: 'singles' }, players: [{ team: __t }, { team: __o }] };
 		BUILD = { seat: 0, team: __t, sets: __t.map(e => ({ item: '', moves: ['', '', '', ''], nature: 'Serious', level: 50, tera: e.final.t[0], evs: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 }, ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 } })) };
-		const r = ${fn}();
+		const r = ${fn}(); __plan = r.plan || null;
 		return __t.map((e, i) => ({ name: e.mega ? e.mega.stone : '', species: e.final.n, item: r.sets[i].item || '', ability: e.ability.n, moves: r.sets[i].moves.filter(Boolean), nature: r.sets[i].nature, evs: r.sets[i].evs, ivs: r.sets[i].ivs, level: 50, gender: '', teraType: r.sets[i].tera || e.final.t[0],
 			...(e.fusion || e.mega ? { fusionTypes: e.final.t.slice() } : {}), ...(e.mega ? { megaStats: e.final.st.slice(), megaStone: e.mega.stone } : {}) }));
 	})()`, c);

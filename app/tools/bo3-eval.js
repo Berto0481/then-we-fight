@@ -13,12 +13,13 @@ if (!L.baseCtx) throw new Error('BASE=<old recommend.js> needed');
 L.setAI('hard');
 const FN = process.env.EVALFN || 'recommendTeam';
 // ✨ Recommend 6 in a given version: who to bring from `avail`
-function party(c, team, opp, sets, avail) {
+function party(c, team, opp, sets, avail, plan) {
 	if (avail.length <= 6) return avail;
-	c.__t = team; c.__o = opp; c.__sets = sets; c.__avail = avail;
+	c.__t = team; c.__o = opp; c.__sets = sets; c.__avail = avail; c.__plan2 = plan || null;
 	const r = require('vm').runInContext(`(() => {
 		S = { settings: { format: 'singles' }, players: [{ team: __t }, { team: __o }] };
 		BUILD = { seat: 0, team: __t, sets: __sets.map(s => ({ item: s.item, moves: s.moves.concat(['', '', '', '']).slice(0, 4), nature: s.nature, evs: s.evs, ivs: s.ivs, level: 50, tera: s.teraType })) };
+		BUILD.plan = typeof planFp === 'function' && __plan2 ? { ...__plan2, fp: planFp(BUILD.sets) } : null;
 		const r = recommendParty(__avail.slice(), 6); return r && r.picks ? r.picks.slice() : null; })()`, c);
 	return r && r.length === 6 ? r : avail.slice(0, 6);
 }
@@ -33,11 +34,11 @@ function kos(B, side) {
 	return cnt;
 }
 const bst = e => e.final.st.reduce((a, b) => a + b, 0);
-function match(teams, sets, ctxs, seed) { // teams[0]=A side entries, sets[k] built sets, ctxs[k] the version for Recommend 6
+function match(teams, sets, ctxs, seed, plans) { // teams[0]=A side entries, sets[k] built sets, ctxs[k] the version for Recommend 6
 	const bans = [[], []], wins = [0, 0];
 	let lastWinner = null, g = 0;
 	while (wins[0] < 2 && wins[1] < 2 && g < 7) {
-		const picks = [0, 1].map(k => party(ctxs[k], teams[k], teams[1 - k], sets[k], teams[k].map((_, i) => i).filter(i => !bans[k].includes(i))));
+			const picks = [0, 1].map(k => party(ctxs[k], teams[k], teams[1 - k], sets[k], teams[k].map((_, i) => i).filter(i => !bans[k].includes(i)), plans && plans[k]));
 		const w = L.play(picks[0].map(i => sets[0][i]), picks[1].map(i => sets[1][i]), seed + g * 101);
 		g++;
 		if (!w) continue; // a tie: replay
@@ -57,9 +58,11 @@ for (let d = 0; d < N; d++) {
 	const s = SEED * 100003 + d * 7919;
 	L.reseed(s);
 	const [A, B] = L.draft();
-	const aNew = L.build(A, B, FN), bNew = L.build(B, A, FN), aOld = L.build(A, B, FN, L.baseCtx), bOld = L.build(B, A, FN, L.baseCtx);
-	for (const [sa, sb, ca, cb, newK] of [[aNew, bOld, L.ctx, L.baseCtx, 0], [aOld, bNew, L.baseCtx, L.ctx, 1]]) {
-		const r = match([A, B], [sa, sb], [ca, cb], d * 1000 + 17);
+	const P = c => c.__plan || null;
+	const aNew = L.build(A, B, FN), pANew = P(L.ctx), bNew = L.build(B, A, FN), pBNew = P(L.ctx);
+	const aOld = L.build(A, B, FN, L.baseCtx), pAOld = P(L.baseCtx), bOld = L.build(B, A, FN, L.baseCtx), pBOld = P(L.baseCtx);
+	for (const [sa, sb, ca, cb, newK, pa, pb] of [[aNew, bOld, L.ctx, L.baseCtx, 0, pANew, pBOld], [aOld, bNew, L.baseCtx, L.ctx, 1, pAOld, pBNew]]) {
+		const r = match([A, B], [sa, sb], [ca, cb], d * 1000 + 17, [pa, pb]);
 		if (r.wins[newK] >= 2) res.mw++; else if (r.wins[1 - newK] >= 2) res.ml++;
 		res.gw += r.wins[newK]; res.gl += r.wins[1 - newK];
 	}
