@@ -219,11 +219,12 @@ function play(teamA, teamB, s) {
 		for (const [side, c] of picks) if (bt.choose(side, c)) bt.choose(side, 'default');
 	}
 	if (process.env.TERACOUNT) global.__tera = (global.__tera || 0) + B.log.filter(l => l.startsWith("|-terastallize|")).length;
+	global.__lastB = B; // the finished battle (the Bo3 tool reads its log)
 	return B.winner === "A" ? "A" : B.winner === "B" ? "B" : null;
 }
 
 function hardChoice(B, side) { const req = B[side].activeRequest; const save = AI; AI = 'hard'; try { if (req.forceSwitch) { const foe = B[side === 'p1' ? 'p2' : 'p1'].active[0]; return switchTo(B, side, foe, fieldOf(B), req) || 'default'; } return chooseMove(B, side); } finally { AI = save; } }
-if (process.env.LIBONLY) { module.exports = { ctx, vm, draft, build, play, hardChoice, expertChoose: (b, s) => EXPERT.choose(b, s), expertClone: b => { const c = ctx.DraftBattleEngine.cloneBattle(b); c.prng = new c.prng.constructor(); return c; }, setAI: l => { AI = l; }, setSides: (a, b) => { AI1 = a; AI2 = b; }, rnd, POOL, ABIL, data, entry, reseed: v => { seed = v; }, MODE, EXPERT: () => EXPERT, FAIRG }; return; }
+if (process.env.LIBONLY) { module.exports = { ctx, baseCtx, makeCtx, vm, draft, build, play, hardChoice, expertChoose: (b, s) => EXPERT.choose(b, s), expertClone: b => { const c = ctx.DraftBattleEngine.cloneBattle(b); c.prng = new c.prng.constructor(); return c; }, setAI: l => { AI = l; }, setSides: (a, b) => { AI1 = a; AI2 = b; }, rnd, POOL, ABIL, data, entry, reseed: v => { seed = v; }, MODE, EXPERT: () => EXPERT, FAIRG }; return; }
 if (process.env.CALIB) {
 // ---- calibration: predicted 1v1 (the search's fight model) vs real 1v1 battles in the simulator
 const MOVES = data.moves;
