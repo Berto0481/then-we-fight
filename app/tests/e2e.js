@@ -86,6 +86,8 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		ok(rec.sets.every(s => Object.values(s.evs).every(v => v <= 252) && Object.values(s.evs).reduce((a, b) => a + b, 0) <= 510), 'recommend: EVs within 252 / 510');
 		ok(rec.problems.length === 0, `recommend: team passes the builder's checks${rec.problems.length ? ': ' + rec.problems.join(' | ') : ''}`);
 		ok(Object.keys(rec.why).length === rec.sets.length, 'recommend: every Pokémon has reasons');
+		const tp = await page.evaluate(() => { const el = document.querySelector('.tplan'); return el ? { arch: (el.querySelector('.tp-arch') || {}).textContent, types: el.querySelectorAll('.tp-t').length, planned: !!(BUILD.plan && BUILD.plan.main && BUILD.plan.main.length === 6) } : null; });
+		ok(tp && tp.arch && tp.types === 18 && tp.planned, `team builder: the Team plan panel shows the plan, game 1's six and the weakness chart (${JSON.stringify(tp)})`);
 		// recommend twice (team, then one card), then undo twice: back to the pasted sets
 		await page.evaluate(() => { BUILD.sets[0].nature = 'Hasty'; }); // a change, so recommending this card again is a new step
 		await page.click('[data-rec="0"]');
@@ -129,7 +131,7 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			await page.waitForSelector('.modal-card.party .bwhy');
 			const party = await page.evaluate(() => ({ on: document.querySelectorAll('.modal-card.party .bmon.on').length, why: [...document.querySelectorAll('.modal-card.party .bwhy li')].map(l => l.textContent) }));
 			if (process.env.SHOW_RECS) console.log('     party:', JSON.stringify(party));
-			ok(party.on === 6 && party.why.some(w => w.startsWith('Sits out')), `seat ${seat}: Recommend 6 picks 6 and says who sits out and why`);
+			ok(party.on === 6 && party.why.some(w => w.startsWith('Sits out')) && party.why.some(w => w.startsWith('The six the team was built around')), `seat ${seat}: Recommend 6 brings the six the team was built around and says who sits out and why`);
 			await page.click('.modal-card.party button.primary');
 			await page.waitForTimeout(300);
 		}
