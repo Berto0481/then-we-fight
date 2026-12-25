@@ -82,8 +82,11 @@ function saveSets() {
 	let saved = {};
 	try { saved = JSON.parse(localStorage.getItem('dr-builds') || '{}'); } catch {}
 	BUILD.team.forEach((e, i) => { saved[setKey(BUILD.seat, i, e)] = BUILD.sets[i]; });
+	saved[planKey(BUILD.seat, BUILD.team)] = BUILD.plan || null; // ✨ Recommend's team plan (game 1's six, the 7th)
 	try { localStorage.setItem('dr-builds', JSON.stringify(saved)); } catch {}
 }
+function planKey(seat, team) { return 'plan|' + team.map((e, i) => setKey(seat, i, e)).join('~'); }
+function loadPlan(seat, team) { try { return JSON.parse(localStorage.getItem('dr-builds') || '{}')[planKey(seat, team)] || null; } catch { return null; } }
 
 // ---------- ✨ Recommend (see recommend.js) ----------
 async function recommend(which) {
@@ -101,6 +104,7 @@ async function recommend(which) {
 	if (changed) (BUILD.undo = BUILD.undo || []).push({ sets: before, why: BUILD.why || {} });
 	BUILD.why = which ? { ...(BUILD.why || {}), ...r.why } : r.why;
 	BUILD.sets = after;
+	if (!which) BUILD.plan = r.plan ? { ...r.plan, fp: planFp(after) } : null; // the whole team rebuilt: its plan (a single rebuild keeps it if the sets still match)
 	saveSets(); renderBuilder();
 	toast(which ? `Recommended a build for ${BUILD.team[which[0]].final.n}. Undo is at the top.` : 'Recommended builds for the whole team. Undo is at the top.');
 }
@@ -364,7 +368,7 @@ async function openBuilder(seat) {
 	$('builder').style.display = '';
 	document.querySelector('main').style.display = 'none';
 	await loadBuilderData();
-	BUILD = { seat, team: p.team, sets: loadSets(seat, p.team) };
+	BUILD = { seat, team: p.team, sets: loadSets(seat, p.team), plan: loadPlan(seat, p.team) };
 	renderBuilder();
 	window.scrollTo(0, 0);
 }
