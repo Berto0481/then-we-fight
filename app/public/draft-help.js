@@ -30,6 +30,29 @@ const DHELP = (() => {
 	};
 	const toggle = () => { localStorage.setItem(key(), on() ? '0' : '1'); render(); };
 
+	// ---- ratings from simulated games (data/draft-ratings.json, tools/rate-fit.js): how much a Pokémon, ability,
+	// typing donor or stone adds to a team's chance to win, per mode (in log-odds), plus each Pokémon + ability's 1-v-1
+	// strength from the proven-sets library. k turns them into the same points as the formula.
+	let RT = (typeof globalThis !== 'undefined' && globalThis.__DHRT) || null, rtAsked = false, libAsked = false;
+	const W = () => Object.assign({ k: 0, kab: null }, (RT && RT.w) || {}, (typeof globalThis !== 'undefined' && globalThis.DHELP_W) || {});
+	const ratings = () => {
+		if (RT || rtAsked || typeof fetch !== 'function') return RT;
+		rtAsked = true;
+		fetch('data/draft-ratings.json?v=__BUILD__').then(r => r.ok ? r.json() : null).then(j => { RT = j; if (j && typeof render === 'function') render(); }).catch(() => {});
+		return RT;
+	};
+	const rmode = () => { const m = S.settings.mode; return m === 'innate' ? 'standard' : m === 'standard' ? 'random' : m; };
+	const RTab = () => { const r = ratings(); return (r && r.modes && r.modes[rmode()]) || null; };
+	const libOf = (mon, ab) => {
+		const L = typeof REC_LIB !== 'undefined' ? REC_LIB : null;
+		if (!L && !libAsked && typeof loadRecommendData === 'function' && typeof fetch === 'function') { libAsked = true; loadRecommendData().then(() => typeof render === 'function' && render()).catch(() => {}); }
+		const e = L && L[mon + '|' + ab]; return e && e[0] ? (e[0][5] - 50) / 50 : null;
+	};
+	const rOf = (kind, n) => { const t = RTab(); return (t && t[kind] && t[kind][n]) || 0; };
+	const rAb = (a, monName) => { const t = RTab(); if (!t) return 0; let v = rOf('ab', a); const l = monName ? libOf(monName, a) : null; if (l !== null && t.libW) v += t.libW * l; return v; };
+	// a Pokémon's rating with the best of its own abilities (modes where it keeps its own)
+	const rMon = m => { const own = !['random', 'fusion', 'megastone'].includes(rmode()); const abs = own ? (m.a || (CPU.full(m) || {}).a || []) : []; return rOf('mon', m.n) + (abs.length ? Math.max(...abs.map(a => rAb(a, m.n))) : 0); };
+
 	// ---- scoring
 	const myTeam = P => P.team.map(e => e.final || e.mon).filter(Boolean);
 	const theirTypes = seat => { const o = S.players[1 - seat]; return ((o && o.team) || []).map(e => e.final && e.final.t).filter(Boolean); };
@@ -67,7 +90,8 @@ const DHELP = (() => {
 	// a Pokémon option: its value with its best later stage (you choose the stage next)
 	const monScore = (m, P, seat) => asHard(() => {
 		const team = myTeam(P), opp = theirTypes(seat), mode = S.settings.mode;
-		const one = x => { const st = stOf(x), f = fit(x.t || CPU.full(x).t || [], st, team, opp); return { v: CPU.monValue(x) + f.s, why: f.why, st, x }; };
+		const k = W().k;
+		const one = x => { const st = stOf(x), f = fit(x.t || CPU.full(x).t || [], st, team, opp); return { v: CPU.monValue(x) + f.s + (k ? k * rMon(x) : 0), why: f.why, st, x }; };
 		let best = one(m);
 		const full = CPU.full(m), later = ['standard', 'innate', 'generations'].includes(mode) ? (full.e || []).filter(x => mode !== 'generations' || ((CPU.full(x).g || full.g) === full.g)) : [];
 		for (const x of later) { const o = one(CPU.full(x)); if (o.v > best.v) best = { ...o, evo: o.x.n }; }
@@ -143,7 +167,7 @@ const DHELP = (() => {
 		const b = bestOf(rs);
 		rs.forEach((r, i) => { const el = document.querySelector(`[data-evo="${i}"]`); if (!el) return; if (i === b) badge(el); tag(el, `<span class="dh-stars">${stars(r.v)}</span>${i === b ? `<span>${r.ev ? 'with an Eviolite it gets much bulkier' : 'the strongest stage'}</span>` : ''}`); });
 	};
-	const abScore = (name, mon, team, dead, sig) => (dead ? -300 : 0) + (sig ? 60 : 0) + asHard(() => CPU.abFit(name, mon, team));
+	const abScore = (name, mon, team, dead, sig) => { const w = W(), ka = w.kab ?? w.k; return (dead ? -300 : 0) + (sig ? 60 : 0) + asHard(() => CPU.abFit(name, mon, team)) + (ka ? ka * rAb(name, mon && mon.n) : 0); };
 	const abWhy = (name, mon, team, sig) => {
 		const W = typeof WEATHER_AB !== 'undefined' ? WEATHER_AB : {}, U = typeof WEATHER_USERS !== 'undefined' ? WEATHER_USERS : {};
 		for (const w of Object.keys(U)) {
@@ -201,7 +225,8 @@ const DHELP = (() => {
 			for (const [b, t, a] of perms) for (const ab of o[a].ab || []) {
 				const dead = (ab.deadOn || []).includes(o[b].n), body = { ...o[b], t: o[t].t };
 				const f = fit(o[t].t, o[b].st, team, opp);
-				const v = (dead ? -300 : 0) + CPU.monValue(o[b], { types: o[t].t }) + CPU.abFit(ab.n, body, team.map(m => ({ final: m }))) + f.s;
+				const k = W().k, r = k ? k * (rOf('mon', o[b].n) + rOf('tdon', o[t].n) + rAb(ab.n)) : 0;
+				const v = (dead ? -300 : 0) + CPU.monValue(o[b], { types: o[t].t }) + CPU.abFit(ab.n, body, team.map(m => ({ final: m }))) + f.s + r;
 				if (!best || v > best.v) best = { v, b, t, a, ab: ab.n, why: f.why };
 			}
 		});
@@ -220,14 +245,16 @@ const DHELP = (() => {
 	const advMegaAssign = P => {
 		const ms = P.ms, team = megaTeam(P), perms = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
 		let best = null;
-		asHard(() => perms.forEach(p => { const vs = ms.mons.map((m, k) => CPU.megaBest(m, ms.stones[p[k]], team).v).sort((a, b) => b - a); const v = vs[1] * 2 + vs[2]; if (!best || v > best.v) best = { v, p }; }));
+		const kk = W().k;
+		asHard(() => perms.forEach(p => { const vs = ms.mons.map((m, k) => CPU.megaBest(m, ms.stones[p[k]], team).v + (kk ? kk * (rOf('mon', m.n) + rOf('stone', ms.stones[p[k]])) : 0)).sort((a, b) => b - a); const v = vs[1] * 2 + vs[2]; if (!best || v > best.v) best = { v, p }; }));
 		return best;
 	};
 	const stoneGain = n => { const s = stoneOf(n); return s ? s.d.reduce((a, b) => a + Math.max(0, b), 0) + (/Primal|Rayquaza/.test(s.mega) ? 60 : 0) : 0; };
 	const advMegaBan = slots => slots.reduce((bi, x, i) => stoneGain(x.stone) > stoneGain(slots[bi].stone) ? i : bi, 0);
 	const advMegaPick = P => {
 		const ms = P.ms, team = megaTeam(P);
-		const rs = ms.slots.map((x, j) => asHard(() => { const mb = CPU.megaBest(x.mon, x.stone, team); return { v: mb.v + Math.max(...(ms.abilities[j] || ['']).map(a => CPU.abRating(a))) * 18, mb }; }));
+		const kk = W().k;
+		const rs = ms.slots.map((x, j) => asHard(() => { const mb = CPU.megaBest(x.mon, x.stone, team); return { v: mb.v + Math.max(...(ms.abilities[j] || ['']).map(a => CPU.abRating(a) * 18 + (kk ? kk * rAb(a) : 0))) + (kk ? kk * (rOf('mon', x.mon.n) + rOf('stone', x.stone)) : 0), mb }; }));
 		return { rs, b: bestOf(rs) };
 	};
 	const markMega = (P, seat) => {

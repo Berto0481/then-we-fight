@@ -16,10 +16,15 @@ const POLA = process.argv[5] || 'help', POLB = process.argv[6] || 'rand';
 const J = f => JSON.parse(fs.readFileSync(PUB + 'data/' + f + '.json', 'utf8'));
 const STONES = J('stones');
 if (!ctx.CPU) {
-	Object.assign(ctx, { window: ctx, document: { addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], createElement: () => ({ style: {} }) }, addEventListener() {}, navigator: { userAgent: 'node' }, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, MODE: 'sim' });
+	Object.assign(ctx, { __DHRT: null, window: ctx, document: { addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], createElement: () => ({ style: {} }) }, addEventListener() {}, navigator: { userAgent: 'node' }, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, MODE: 'sim' });
 	const off = m => /^(arceus|silvally)-/.test(m.s);
 	ctx.__DATA = { mons: L.data.pokemon.filter(m => !off(m)), allMons: L.data.pokemon, abil: L.data.abilities, moveData: { moves: L.data.moves, learn: L.data.learnsets, stones: STONES } };
 	vm.runInContext('var DATA = __DATA; var S = null; var selectedAbility = null; const stoneOf = n => (DATA.moveData.stones || []).find(s => s.n === n); const esc = s => String(s);', ctx);
+	// the ratings and weights to test: DHRATINGS=path (default: the site's file, if any), DHENV='{"k":150}'
+	const rf = process.env.DHRATINGS || PUB + 'data/draft-ratings.json';
+	if (fs.existsSync(rf)) ctx.__DHRT = JSON.parse(fs.readFileSync(rf, 'utf8'));
+	if (process.env.DHENV) ctx.DHELP_W = JSON.parse(process.env.DHENV);
+	vm.runInContext('globalThis.__DHRT = __DHRT; globalThis.DHELP_W = typeof DHELP_W !== "undefined" ? DHELP_W : null;', ctx);
 	vm.runInContext(fs.readFileSync(PUB + 'cpu.js', 'utf8'), ctx);
 	vm.runInContext(fs.readFileSync(PUB + 'draft-help.js', 'utf8') + '\nglobalThis.DHELP = DHELP;', ctx);
 	vm.runInContext('globalThis.CPU = CPU;', ctx);
