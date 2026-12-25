@@ -11,6 +11,9 @@ const careEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '
 
 // ---------- what's new (newest first; ids are dates, keep them increasing) ----------
 CARE.NEWS = [
+	{ id: '2026-12-25b', items: [
+		'<b>✨ Recommend builds make more sense:</b> after checking 60,000 of its sets from random drafts, it no longer picks two attacks of the same type, skips its own type\'s attacks, pairs Choice Specs with a defensive nature, or throws in an attack off its weaker stat. Natures, EVs and items now have to fit the moves. Tested in 5,000 battles: just as strong, and the sets read like a person built them.',
+	] },
 	{ id: '2026-12-25a', items: [
 		'<b>👀 Watching a Claudio match:</b> you now follow the player\'s draft step by step, seeing their rolls, picks and choices as they make them, while Claudio\'s picks fill in on the board to the right. Then the battle, as before.',
 	] },

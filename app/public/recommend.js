@@ -1380,7 +1380,7 @@ function coherent(picked, item, P, ctx) {
 const DUP_OK = new Set(['Freeze-Dry', 'Knock Off', 'Rapid Spin', 'Mortal Spin', 'Body Press', 'Foul Play', 'Sucker Punch', 'Scald', 'Final Gambit']);
 const SANE_ORB = new Set(['Guts', 'Toxic Boost', 'Flare Boost', 'Quick Feet', 'Marvel Scale', 'Poison Heal', 'Magic Guard']);
 function offSide(m) { return tagged(m, 'U') || tagged(m, 'Y') || tagged(m, 'Z') || isPivot(m) || DUP_OK.has(m.n) || (mm(m.n).p || 0) > 0; }
-function sane(picked, item, P, pool) {
+function sane(picked, item, P, pool, ctxSun) {
 	if (!REC_W.sane) return true;
 	const atks = picked.filter(m => m.c !== 'Status');
 	const name = (P.entry && P.entry.final && P.entry.final.n) || '';
@@ -1395,6 +1395,8 @@ function sane(picked, item, P, pool) {
 	if (ratio < 0.75 && atks.some(m => !offSide(m) && (P.atk >= P.spa ? m.c === 'Special' : m.c === 'Physical'))) return false;
 	// items
 	const charge = picked.filter(m => tagged(m, 'J')).length;
+	const sun = ['Drought', 'Desolate Land', 'Orichalcum Pulse'].includes(P.ab) || (ctxSun && ctxSun.weather === 'sun');
+	if (picked.some(m => tagged(m, 'J') && item !== 'Power Herb' && !(sun && ['Solar Beam', 'Solar Blade'].includes(m.n)) && !['Meteor Beam', 'Electro Shot'].includes(m.n) || ['Meteor Beam', 'Electro Shot'].includes(m.n) && item !== 'Power Herb' && !(m.n === 'Electro Shot' && ctxSun && ctxSun.weather === 'rain'))) return false;
 	if (item === 'Power Herb' && charge > 1) return false;
 	if (item === 'Focus Sash' && P.bulk >= 85) return false;
 	if (item === 'Air Balloon' && takes('Ground', P.types, P.ab) < 2) return false;
@@ -1492,7 +1494,7 @@ function searchTeam(base, I) {
 			if (!plan || !plan.picked || !plan.picked.length) return;
 			if (slotLists && !assignable(plan.picked, slotLists)) return;
 			if (tag !== 'rules' && !coherent(plan.picked, item, P, ctx)) return; // the rules' own set always stays in (so there's at least one)
-			const insane = !sane(plan.picked, item, P, pool);
+			const insane = !sane(plan.picked, item, P, pool, ctx);
 			if (insane && list.length) return; // the first (the rules' own set) stays in for now, so there's at least one
 			const key = plan.picked.map(m => m.n).sort().join('/') + '|' + (item || '');
 			if (seen.has(key)) return; seen.add(key);
@@ -1505,7 +1507,7 @@ function searchTeam(base, I) {
 		const lib = W.library && REC_LIB && !entry.fusion && !entry.mega ? REC_LIB[`${entry.final.n}|${P.ab}`] : null;
 		for (const [item, names, nature, ev, tera, wr, nb] of lib || []) {
 			const picked = names.map(n => BD.moveByName.get(String(n).toLowerCase())).filter(Boolean);
-			if (picked.length !== names.length || picked.some(m => !learns[i].has(m.n)) || !sane(picked, item, P, pool)) continue;
+			if (picked.length !== names.length || picked.some(m => !learns[i].has(m.n)) || !sane(picked, item, P, pool, ctx)) continue;
 			const key = picked.map(m => m.n).sort().join('/') + '|' + (item || '');
 			if (seen.has(key)) continue; seen.add(key);
 			const ivs = spreadFor(P, picked, ctx, item).ivs, evs = Object.fromEntries(STAT_KEYS.map((k, j) => [k, ev[j] || 0]));
@@ -1593,11 +1595,11 @@ function searchTeam(base, I) {
 						if (cur.picked.includes(mv)) continue;
 						const picked = cur.picked.slice(); picked[k] = mv;
 						if (slotLists && !assignable(picked, slotLists)) continue;
-						if (!coherent(picked, cur.item, P, ctx) || !sane(picked, cur.item, P, pool) || !spreadOk(cur.spread, picked, cur.item, P)) continue;
+						if (!coherent(picked, cur.item, P, ctx) || !sane(picked, cur.item, P, pool, ctx) || !spreadOk(cur.spread, picked, cur.item, P)) continue;
 						if (tryC({ ...cur, picked, moves: toSlots(picked, slotLists), attacks: [], tag: 'tuned', smogon: false })) improved = true;
 					}
 					for (const it of itemPool) {
-						if (it === cur.item || !coherent(cur.picked, it, P, ctx) || !sane(cur.picked, it, P, pool) || !spreadOk(cur.spread, cur.picked, it, P)) continue;
+						if (it === cur.item || !coherent(cur.picked, it, P, ctx) || !sane(cur.picked, it, P, pool, ctx) || !spreadOk(cur.spread, cur.picked, it, P)) continue;
 						if (tryC({ ...cur, item: it, tag: 'tuned', smogon: false })) improved = true;
 					}
 					for (const sp of spreadOptions(P, cur.picked, ctx, cur.item)) {
