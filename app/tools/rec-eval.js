@@ -161,7 +161,9 @@ function chooseMove(battle, side) {
 		else if (STATUS[o.id]) v = !foe.status && incoming < 0.5 ? (o.id === 'thunderwave' && faster ? 0.1 : 0.6) : 0;
 		else if (HAZ[o.id]) v = !battle[side === 'p1' ? 'p2' : 'p1'].sideConditions[HAZ[o.id]] && incoming < 0.5 ? 0.55 : 0;
 		else if (['protect', 'detect'].includes(o.id)) v = me.ability === 'speedboost' && !me.volatiles.protect && me.activeTurns === 0 ? 0.95 : 0.02;
+		else if (TEAM_AI) v = roleMove(o.id, battle, side, me, foe, myHp, incoming, faster);
 		else v = 0.05;
+		if (TEAM_AI && m.c !== 'Status' && ROLE_ATK[o.id]) v = Math.max(v, roleMove(o.id, battle, side, me, foe, myHp, incoming, faster));
 		if (AI === 'normal') v = v * (0.85 + rnd() * 0.3) + rnd() * 0.08; // Normal: same ideas, noisier
 		if (v > bestV) { bestV = v; best = o; }
 	}
@@ -180,6 +182,46 @@ function chooseMove(battle, side) {
 		if ((after >= foeHp && before < foeHp) || (inBefore >= myHp && inAfter < myHp) || (after > before * 1.3 && inAfter <= inBefore)) tera = ' terastallize';
 	}
 	return `move ${best ? best.k : 1}${tera}`;
+}
+// the team-role moves, used the way a person would (TEAM_AI, on by default; TEAM_AI=0: the old test AI, which barely
+// used them): Haze/phazing against boosts, hazard removal when hazards are up, Encore after a status move, Trick Room
+// when its side is slower, weather moves when the team uses the weather, Tailwind when slower
+const TEAM_AI = process.env.TEAM_AI !== '0';
+const ROLE_ATK = { clearsmog: 1, dragontail: 1, circlethrow: 1, rapidspin: 1, mortalspin: 1, uturn: 1, voltswitch: 1, flipturn: 1 };
+const W_USERS = { sunnyday: ['chlorophyll', 'solarpower', 'protosynthesis', 'flowergift', 'harvest', 'leafguard'], raindance: ['swiftswim', 'raindish', 'hydration', 'dryskin'], sandstorm: ['sandrush', 'sandforce', 'sandveil'], snowscape: ['slushrush', 'icebody', 'snowcloak', 'iceface'] };
+const W_ID = { sunnyday: 'sunnyday', raindance: 'raindance', sandstorm: 'sandstorm', snowscape: 'snowscape' };
+const W_TYPE = { sunnyday: 'Fire', raindance: 'Water' };
+function roleMove(id, battle, side, me, foe, myHp, incoming, faster) {
+	const foeSide = battle[side === 'p1' ? 'p2' : 'p1'], mySide = battle[side];
+	const foeBoost = Object.values(foe.boosts || {}).reduce((a, b) => a + Math.max(0, b), 0);
+	const myHaz = ['stealthrock', 'spikes', 'toxicspikes', 'stickyweb'].filter(k => mySide.sideConditions[k]).length;
+	const foeLeft = foeSide.pokemon.filter(p => !p.fainted).length, myLeft = mySide.pokemon.filter(p => !p.fainted).length;
+	const foeHaz = ['stealthrock', 'spikes', 'toxicspikes'].filter(k => foeSide.sideConditions[k]).length;
+	const last = foe.lastMove && MV.get(foe.lastMove.id);
+	switch (id) {
+		case 'haze': case 'clearsmog': return foeBoost >= 2 ? 0.7 + 0.05 * foeBoost : 0;
+		case 'whirlwind': case 'roar': case 'dragontail': case 'circlethrow': return foeBoost >= 2 ? 0.72 : foeHaz && foeLeft >= 3 && incoming < 0.4 ? 0.4 : 0;
+		case 'defog': return myHaz && myLeft >= 2 ? 0.45 + 0.12 * myHaz : 0;
+		case 'rapidspin': case 'mortalspin': case 'tidyup': case 'courtchange': return myHaz && myLeft >= 2 ? 0.45 + 0.12 * myHaz : 0;
+		case 'encore': return last && last.c === 'Status' && faster && !foe.volatiles.encore ? 0.75 : 0;
+		case 'taunt': return last && last.c === 'Status' && !foe.volatiles.taunt ? 0.55 : 0;
+		case 'trickroom': {
+			if (battle.field.pseudoWeather.trickroom) return 0;
+			const avg = s => { const a = s.pokemon.filter(p => !p.fainted); return a.reduce((x, p) => x + speedOf(p), 0) / Math.max(1, a.length); };
+			return avg(mySide) < avg(foeSide) * 0.85 && myLeft >= 2 && incoming < 0.6 ? 0.8 : 0;
+		}
+		case 'tailwind': return !mySide.sideConditions.tailwind && !faster && myLeft >= 2 ? 0.6 : 0;
+		case 'sunnyday': case 'raindance': case 'sandstorm': case 'snowscape': {
+			if (battle.field.weather === W_ID[id] || (id === 'snowscape' && battle.field.weather === 'snow')) return 0;
+			const team = mySide.pokemon.filter(p => !p.fainted);
+			const uses = team.some(p => W_USERS[id].includes(p.ability) || (W_TYPE[id] && p !== me && p.moveSlots.some(sl => { const mv = MV.get(sl.id); return mv && mv.t === W_TYPE[id] && mv.c !== 'Status'; })) || p.moveSlots.some(sl => ['solarbeam', 'solarblade', 'weatherball'].includes(sl.id) && id === 'sunnyday'));
+			return uses && incoming < 0.5 ? 0.55 : 0;
+		}
+		case 'partingshot': case 'teleport': case 'uturn': case 'voltswitch': case 'flipturn': return incoming >= myHp * 0.6 && myLeft >= 2 ? 0.45 : 0;
+		case 'wish': return myHp < 0.7 && incoming < 0.4 ? 0.5 : 0;
+		case 'substitute': return !me.volatiles.substitute && myHp > 0.5 && incoming < 0.25 ? 0.35 : 0;
+		default: return 0.05;
+	}
 }
 function switchTo(battle, side, foe, field, req) {
 	let best = null, bestV = -Infinity;
