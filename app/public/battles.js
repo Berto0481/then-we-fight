@@ -501,7 +501,7 @@ function renderControls() {
 		const mine = st && st.ready[seat], theirs = st && st.ready[1 - seat];
 		html = `<h2 class="center">${mine ? `Waiting for ${esc(names[1 - seat])} to press Battle!` : 'Press Battle! in your team builder'}</h2>
 			<div class="center sub">${mine ? 'Your team is locked in.' : ''} ${theirs ? `${esc(names[1 - seat])} is ready.` : ''}</div>
-			<div class="center" style="padding-top:10px">${mine ? '<button id="btUnready">Change my team</button>' : '<button class="primary" id="btReady">⚔ Battle with my team</button> <button id="btEdit">Edit sets first</button>'}
+			<div class="center" style="padding-top:10px">${st && st.game > 1 ? (mine ? '' : '<button class="primary" id="btNext">⚔ Battle with my team</button>') /* games 2 and 3: the sets from game 1, no changes */ : mine ? '<button id="btUnready">Change my team</button>' : '<button class="primary" id="btReady">⚔ Battle with my team</button> <button id="btEdit">Open the team builder</button>'}
 			${MODE === 'test' && !theirs ? `<button class="primary" id="btOther">Ready ${esc(names[1 - seat])}'s team</button>` : ''}</div>`;
 	} else if (st.phase === 'over' && st.banPending) {
 		const b = st.banPending;
@@ -520,7 +520,7 @@ function renderControls() {
 		html = `<h2 class="center">${st.winner ? `${esc(st.winner)} wins game ${st.game}!` : 'It\'s a tie!'}</h2>
 			<div class="center sub">Score: ${esc(names[0])} ${st.score[0]} – ${st.score[1]} ${esc(names[1])}. ${MODE === 'test' ? '' : won ? 'Nice!' : 'Get them next game.'}</div>
 			${banLine(st, names)}
-			<div class="center" style="padding-top:10px"><button class="primary" id="btNext">⚔ ${st.winner ? `Start game ${st.game + 1}` : 'Replay this game'}</button> <button id="btEdit">Edit sets first</button> <button id="btSave">Save replay</button></div>`;
+			<div class="center" style="padding-top:10px"><button class="primary" id="btNext">⚔ ${st.winner ? `Start game ${st.game + 1}` : 'Replay this game'}</button> <button id="btSave">Save replay</button></div>`; // sets are built once for the whole match: no editing between games
 	} else if (!BT.view.idle && !BT.view.plain) {
 		html = '<div class="center sub" style="padding:14px">… <button class="ghost" id="btSkipAnim">Skip animation</button></div>';
 	} else if (!req || req.wait) {
