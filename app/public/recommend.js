@@ -1062,7 +1062,7 @@ const REC_W = {
 	wallOff: 95, wallBulk: 90, fastSpe: 80, foeHeal: 1, foePrio: 1, foeLefties: 1, roll: 0.5, // what we assume about their Pokémon; roll: 0 min damage … 1 max
 	setupMargin: 0.05, setupMax: 2, combos: 1, itemsPer: 3, predict: 1, learn: 0.1, // learn: weight of REC_LEARN in the team score
 	// library / libClassic: also use the proven-sets library in the search / always (both tested: no gain)
-	learnSort: 0, library: 0, libBonus: 0, libClassic: 0, hc: 1, hcStarts: 2, hcPasses: 2, hcMs: 2500, hcPrior: 0.4, swMix: 0.3, teraFights: 1, // predict: their sets as ✨ Recommend would build them
+	learnSort: 0, library: 0, libBonus: 0, libClassic: 0, hc: 1, hcStarts: 2, hcPasses: 2, hcMs: 2500, hcPrior: 0.4, swMix: 0.3, teraFights: 1, sane: 1, // sane: the audit's sanity rules (sane/spreadOk); predict: their sets as ✨ Recommend would build them
 };
 // learned from ~17,600 simulated battles (tools/rec-learn.js + rec-fit.js): how much each set feature adds to a team's
 // chance to win beyond what the 1v1 fights show (log-odds per set; shrunk toward 0 when uncertain)
@@ -1374,6 +1374,63 @@ function coherent(picked, item, P, ctx) {
 	if (!mixedOk && phys.length && spec.length && (P.atk >= P.spa ? spec.length : phys.length) > 1) return false;
 	return true;
 }
+// sanity rules on top of coherent(), from the ✨ Recommend audit (tools/build-audit.js + build-check.js): the 1v1 fights
+// that tune a set always start at full HP against one foe, so on their own they let through sets that only work there
+// (Focus Sash on a wall, Choice Specs on a Bold spread, two attacks of one type, no same-type attack at all)
+const DUP_OK = new Set(['Freeze-Dry', 'Knock Off', 'Rapid Spin', 'Mortal Spin', 'Body Press', 'Foul Play', 'Sucker Punch', 'Scald', 'Final Gambit']);
+const SANE_ORB = new Set(['Guts', 'Toxic Boost', 'Flare Boost', 'Quick Feet', 'Marvel Scale', 'Poison Heal', 'Magic Guard']);
+function offSide(m) { return tagged(m, 'U') || tagged(m, 'Y') || tagged(m, 'Z') || isPivot(m) || DUP_OK.has(m.n) || (mm(m.n).p || 0) > 0; }
+function sane(picked, item, P, pool) {
+	if (!REC_W.sane) return true;
+	const atks = picked.filter(m => m.c !== 'Status');
+	const name = (P.entry && P.entry.final && P.entry.final.n) || '';
+	// at least one attack of its own type, when it learns a real one
+	const stab = m => P.types.includes(moveType(m, P)) || ALL_STAB.has(P.ab);
+	if (atks.length && !atks.some(stab) && !atks.some(m => tagged(m, 'U') || tagged(m, 'Z')) && (pool || []).some(m => m.c !== 'Status' && stab(m) && (m.p || 0) >= 60 && !tagged(m, 'J'))) return false;
+	// no two attacks of the same type (priority, pivots and a few utility attacks aside)
+	const seen = new Set();
+	for (const m of atks) { if (offSide(m) || (m.p || 0) <= 1) continue; const t = moveType(m, P); if (seen.has(t)) return false; seen.add(t); }
+	// attacks off its weaker attacking stat only when the two are close
+	const ratio = Math.min(P.atk, P.spa) / Math.max(1, Math.max(P.atk, P.spa));
+	if (ratio < 0.75 && atks.some(m => !offSide(m) && (P.atk >= P.spa ? m.c === 'Special' : m.c === 'Physical'))) return false;
+	// items
+	const charge = picked.filter(m => tagged(m, 'J')).length;
+	if (item === 'Power Herb' && charge > 1) return false;
+	if (item === 'Focus Sash' && P.bulk >= 85) return false;
+	if (item === 'Air Balloon' && takes('Ground', P.types, P.ab) < 2) return false;
+	if (item === 'Weakness Policy' && P.bulk < 85) return false;
+	if (item === 'Eviolite' && !P.nfe) return false;
+	if (item === 'Black Sludge' && !P.types.includes('Poison')) return false;
+	if (item === 'Light Ball' && !/^Pikachu/.test(name)) return false;
+	if (/^(Flame|Toxic) Orb$/.test(item) && !SANE_ORB.has(P.ab) && !picked.some(m => ['Facade', 'Psycho Shift'].includes(m.n))) return false;
+	if (item === 'Life Orb' && atks.length < 2) return false;
+	if (item === 'Throat Spray' && !atks.some(m => tagged(m, 's'))) return false;
+	if (item === 'White Herb' && !picked.some(m => SELF_DROP[m.n] || m.n === 'Shell Smash')) return false;
+	if (item === 'Sitrus Berry' && atks.length === 4 && !['Harvest', 'Gluttony', 'Cheek Pouch', 'Ripen', 'Unburden'].includes(P.ab)) return false;
+	const tItem = Object.entries(TYPE_ITEM).find(([, it]) => it === item);
+	if (tItem && !atks.some(m => moveType(m, P) === tItem[0])) return false;
+	return true;
+}
+// the spread fits the set: no nature that lowers a stat it attacks with, and power items with the attacking stat invested
+function spreadOk(sp, picked, item, P) {
+	if (!REC_W.sane || !sp || !sp.nature) return true;
+	const n = REC_NATURE[sp.nature] || {};
+	const atks = picked.filter(m => m.c !== 'Status' && !tagged(m, 'U') && !tagged(m, 'Y') && !tagged(m, 'Z') && !['Foul Play', 'Final Gambit'].includes(m.n));
+	const ph = atks.filter(m => m.c === 'Physical').length, spc = atks.filter(m => m.c === 'Special').length;
+	if (n.minus === 'atk' && ph) return false;
+	if (n.minus === 'spa' && spc) return false;
+	if (n.minus === 'spe' && item === 'Choice Scarf') return false;
+	if (!ph && !spc) return true;
+	const main = ph > spc ? 'atk' : spc > ph ? 'spa' : P.atk >= P.spa ? 'atk' : 'spa';
+	if (/^Choice (Band|Specs)$|^Life Orb$|^Expert Belt$/.test(item) && (sp.evs[main] || 0) < 100) return false;
+	if (item === 'Choice Scarf' && (sp.evs.spe || 0) < 100) return false;
+	return true;
+}
+const REC_NATURE = { Lonely: { plus: 'atk', minus: 'def' }, Brave: { plus: 'atk', minus: 'spe' }, Adamant: { plus: 'atk', minus: 'spa' }, Naughty: { plus: 'atk', minus: 'spd' },
+	Bold: { plus: 'def', minus: 'atk' }, Relaxed: { plus: 'def', minus: 'spe' }, Impish: { plus: 'def', minus: 'spa' }, Lax: { plus: 'def', minus: 'spd' },
+	Timid: { plus: 'spe', minus: 'atk' }, Hasty: { plus: 'spe', minus: 'def' }, Jolly: { plus: 'spe', minus: 'spa' }, Naive: { plus: 'spe', minus: 'spd' },
+	Modest: { plus: 'spa', minus: 'atk' }, Mild: { plus: 'spa', minus: 'def' }, Quiet: { plus: 'spa', minus: 'spe' }, Rash: { plus: 'spa', minus: 'spd' },
+	Calm: { plus: 'spd', minus: 'atk' }, Gentle: { plus: 'spd', minus: 'def' }, Sassy: { plus: 'spd', minus: 'spe' }, Careful: { plus: 'spd', minus: 'spa' } };
 // team scoring weights (tuned on simulated battles: tools/rec-eval.js)
 // their sets, as ✨ Recommend (the rules) would build them from their side
 function predictOpp(entries) {
@@ -1435,10 +1492,12 @@ function searchTeam(base, I) {
 			if (!plan || !plan.picked || !plan.picked.length) return;
 			if (slotLists && !assignable(plan.picked, slotLists)) return;
 			if (tag !== 'rules' && !coherent(plan.picked, item, P, ctx)) return; // the rules' own set always stays in (so there's at least one)
+			const insane = !sane(plan.picked, item, P, pool);
+			if (insane && list.length) return; // the first (the rules' own set) stays in for now, so there's at least one
 			const key = plan.picked.map(m => m.n).sort().join('/') + '|' + (item || '');
 			if (seen.has(key)) return; seen.add(key);
 			const spread = plan.smogon ? plan.spread : spreadFor(P, plan.picked, ctx, item);
-			list.push({ i, P, picked: plan.picked, attacks: plan.attacks || [], moves: plan.smogon ? plan.moves : toSlots(plan.picked, slotLists), item: item || '', spread, why: [...(why ? [why] : []), ...(plan.why || [])], tag, smogon: plan.smogon, planWhy: plan.why || [] });
+			list.push({ i, P, picked: plan.picked, attacks: plan.attacks || [], moves: plan.smogon ? plan.moves : toSlots(plan.picked, slotLists), item: item || '', spread, why: [...(why ? [why] : []), ...(plan.why || [])], tag, smogon: plan.smogon, planWhy: plan.why || [], insane });
 		};
 		// 1) the rules' own set (Smogon's when there is one), with its item
 		push(plans[i], itemOf[i] ? itemOf[i].n : '', null, 'rules');
@@ -1446,7 +1505,7 @@ function searchTeam(base, I) {
 		const lib = W.library && REC_LIB && !entry.fusion && !entry.mega ? REC_LIB[`${entry.final.n}|${P.ab}`] : null;
 		for (const [item, names, nature, ev, tera, wr, nb] of lib || []) {
 			const picked = names.map(n => BD.moveByName.get(String(n).toLowerCase())).filter(Boolean);
-			if (picked.length !== names.length || picked.some(m => !learns[i].has(m.n))) continue;
+			if (picked.length !== names.length || picked.some(m => !learns[i].has(m.n)) || !sane(picked, item, P, pool)) continue;
 			const key = picked.map(m => m.n).sort().join('/') + '|' + (item || '');
 			if (seen.has(key)) continue; seen.add(key);
 			const ivs = spreadFor(P, picked, ctx, item).ivs, evs = Object.fromEntries(STAT_KEYS.map((k, j) => [k, ev[j] || 0]));
@@ -1481,7 +1540,7 @@ function searchTeam(base, I) {
 				push(plan, it, sd.why, sd.force && sd.force.length ? 'variant' : 'rules');
 			}
 		}
-		cands[i] = list;
+		cands[i] = list.some(c => !c.insane) ? list.filter(c => !c.insane) : list; // the rules' set goes if it failed and anything else passed
 	}
 	// kept Pokémon (not being rebuilt): their sets as they are
 	for (const i of keepIdx) {
@@ -1534,15 +1593,16 @@ function searchTeam(base, I) {
 						if (cur.picked.includes(mv)) continue;
 						const picked = cur.picked.slice(); picked[k] = mv;
 						if (slotLists && !assignable(picked, slotLists)) continue;
-						if (!coherent(picked, cur.item, P, ctx)) continue;
+						if (!coherent(picked, cur.item, P, ctx) || !sane(picked, cur.item, P, pool) || !spreadOk(cur.spread, picked, cur.item, P)) continue;
 						if (tryC({ ...cur, picked, moves: toSlots(picked, slotLists), attacks: [], tag: 'tuned', smogon: false })) improved = true;
 					}
 					for (const it of itemPool) {
-						if (it === cur.item || !coherent(cur.picked, it, P, ctx)) continue;
+						if (it === cur.item || !coherent(cur.picked, it, P, ctx) || !sane(cur.picked, it, P, pool) || !spreadOk(cur.spread, cur.picked, it, P)) continue;
 						if (tryC({ ...cur, item: it, tag: 'tuned', smogon: false })) improved = true;
 					}
 					for (const sp of spreadOptions(P, cur.picked, ctx, cur.item)) {
 						if (sp.nature === cur.spread.nature && STAT_KEYS.every(k => (sp.evs[k] || 0) === (cur.spread.evs[k] || 0))) continue;
+						if (!spreadOk(sp, cur.picked, cur.item, P)) continue;
 						if (tryC({ ...cur, spread: sp, tag: 'tuned', smogon: false })) improved = true;
 					}
 					if (!improved || Date.now() > tStop) break;
