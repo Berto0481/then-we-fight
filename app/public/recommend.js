@@ -888,7 +888,9 @@ const TB_ROLE_LABEL_D = { speedCtl: 'Speed control', fakeOut: 'Fake Out', redire
 function teamParts(team, sets, oppTeam, doubles) { // for the tools: each part of tbFit for these six sets against their team
 	const profiles = team.map(profile);
 	const F = sets.map((x, i) => tbFeat({ picked: (x.moves || []).map(n => BD.moveByName.get(String(n).toLowerCase())).filter(Boolean), item: x.item || '' }, profiles[i]));
-	const foeInfo = { stab: R_TYPES.map(t => oppTeam.some(e => e.final.t.slice(0, 2).includes(t))), types: oppTeam.map(e => ({ n: e.final.n, t: e.final.t.slice(0, 2) })), doubles: !!doubles };
+	const ls = doubles ? team.map(learnSet) : [];
+	const foeInfo = { stab: R_TYPES.map(t => oppTeam.some(e => e.final.t.slice(0, 2).includes(t))), types: oppTeam.map(e => ({ n: e.final.n, t: e.final.t.slice(0, 2) })), doubles: !!doubles,
+		canFakeOut: ls.some(l => l.has('Fake Out')), canSpeedCtl: ls.some(l => [...TB_SPEEDCTL_D].some(n => l.has(n))) };
 	const parts = {};
 	tbFit(F, foeInfo, parts);
 	return parts;
@@ -1155,7 +1157,7 @@ const REC_W = {
 	wallOff: 95, wallBulk: 90, fastSpe: 80, foeHeal: 1, foePrio: 1, foeLefties: 1, roll: 0.5, // what we assume about their Pokémon; roll: 0 min damage … 1 max
 	setupMargin: 0.05, setupMax: 2, combos: 1, itemsPer: 3, predict: 1, learn: 0.1, // learn: weight of REC_LEARN in the team score
 	// library / libClassic: also use the proven-sets library in the search / always (both tested: no gain)
-	learnSort: 0, library: 0, libBonus: 0, libClassic: 0, hc: 1, hcStarts: 2, hcPasses: 2, hcMs: 2500, hcPrior: 0.4, swMix: 0.3, teraFights: 1, sane: 1, tb: 1, tbFit: 3, tbBan: 0.5, tbBanL: 2, tbSeeds: 0, tbTune: 1, tbTuneMs: 2500, tbTuneRounds: 2, tbD: 1, tbKD: {},
+	learnSort: 0, library: 0, libBonus: 0, libClassic: 0, hc: 1, hcStarts: 2, hcPasses: 2, hcMs: 2500, hcPrior: 0.4, swMix: 0.3, teraFights: 1, sane: 1, tb: 1, tbFit: 3, tbBan: 0.5, tbBanL: 2, tbSeeds: 0, tbTune: 1, tbTuneMs: 2500, tbTuneRounds: 2, tbD: 1, tbFitD: 4, tbKD: {},
 	// tbK: how much each part of the team score counts, fitted on 123,372 games (tools/team-fit.js): coverage of their team
 	// and shared weaknesses win; role moves that cost an attack slot (hazards, Haze, removal, Trick Room, weather) didn't
 	// …plus common-sense team rules that cost nothing in battle (the dup* parts, two weathers, a weather move without its weather)
@@ -1609,6 +1611,7 @@ const TB_PROTECT = new Set(['Protect', 'Detect', 'Spiky Shield', "King's Shield"
 const TB_REDIRECT = new Set(['Follow Me', 'Rage Powder', 'Spotlight']);
 const TB_SPEEDCTL_D = new Set(['Tailwind', 'Trick Room', 'Icy Wind', 'Electroweb', 'Thunder Wave', 'Bleakwind Storm', 'Glare', 'Nuzzle', 'Scary Face', 'String Shot', 'Bulldoze', 'Rock Tomb', 'Low Sweep']);
 const TB_ANTI_D = new Set(['Taunt', 'Encore', 'Haze', 'Clear Smog', 'Perish Song', 'Roar', 'Whirlwind', 'Spore', 'Yawn', 'Imprison', 'Disable', 'Quash']);
+const TB_SUPPORT_D = ['Fake Out', 'Follow Me', 'Rage Powder', 'Tailwind', 'Icy Wind', 'Electroweb', 'Helping Hand', 'Spore', 'Wide Guard', 'Snarl', 'Trick Room', 'Pollen Puff', 'Taunt', 'Encore', 'Parting Shot', 'Life Dew'];
 const TB_TEAM_MOVES_D = ['Fake Out', 'Tailwind', 'Trick Room', 'Follow Me', 'Rage Powder', 'Icy Wind', 'Electroweb', 'Thunder Wave', 'Helping Hand', 'Wide Guard', 'Snarl', 'Taunt',
 	'Encore', 'Haze', 'Clear Smog', 'Spore', 'Protect', 'Detect', 'Parting Shot', 'U-turn', 'Volt Switch', 'Sunny Day', 'Rain Dance', 'Sandstorm', 'Snowscape', 'Heat Wave', 'Rock Slide',
 	'Dazzling Gleam', 'Hyper Voice', 'Muddy Water', 'Make It Rain', 'Bleakwind Storm', 'Breaking Swipe', 'Struggle Bug', 'Pollen Puff', 'Life Dew', 'Coaching', 'Ally Switch'];
@@ -1711,11 +1714,15 @@ function tbFitD(Fs, foeInfo, parts, wk) {
 	if (!fo && foeInfo.canFakeOut) note('noFakeOut', -0.3);
 	if (fo >= 3) note('dupFakeOut', -0.2 * (fo - 2));
 	const rd = Fs.filter(f => f.redirect).length;
-	if (rd && Fs.some(f => f.setup || f.tr)) note('redirect', 0.2); // Follow Me / Rage Powder lets the set-up or Trick Room go up
+	if (rd) note('redirect', Fs.some(f => f.setup || f.tr) ? 0.3 : 0.12); // Follow Me / Rage Powder protects the partner (and lets set-up or Trick Room go up)
 	if (rd >= 2) note('dupRedirect', -0.2);
 	// Protect on most of the team (Choice and Assault Vest sets can't, redirectors want the hits)
 	const noProt = Fs.filter(f => !f.protect && !f.locked && !f.redirect).length;
 	if (noProt >= 3) note('noProtect', -(noProt - 2) * 0.15);
+	const locked = Fs.filter(f => f.locked).length; // Choice and Assault Vest sets: fine for one or two, not half the team
+	if (locked >= 3) note('manyLocked', -(locked - 2) * 0.25);
+	const hz = Fs.filter(f => f.hazard).length; // hazards are a wasted slot in Doubles
+	if (hz) note('hazardD', -0.25 * hz);
 	// spread attacks, and partners that are safe from them
 	const sp = Fs.filter(f => f.spread).length;
 	note('spread', sp ? 0.12 * Math.min(sp, 3) : -0.3);
@@ -1876,7 +1883,7 @@ function searchTeam(base, I) {
 			const atkPool = Object.values(byType).flatMap(l => l.sort((a, b) => b.v - a.v).slice(0, 2)).sort((a, b) => b.v - a.v).slice(0, 12).map(x => x.m);
 			const stNames = ['Swords Dance', 'Dragon Dance', 'Nasty Plot', 'Calm Mind', 'Quiver Dance', 'Bulk Up', 'Shell Smash', 'Coil', 'Victory Dance', 'Tidy Up', 'Belly Drum', 'Agility', 'Iron Defense',
 				'Recover', 'Roost', 'Slack Off', 'Soft-Boiled', 'Milk Drink', 'Shore Up', 'Strength Sap', 'Synthesis', 'Morning Sun', 'Moonlight', 'Will-O-Wisp', 'Thunder Wave', 'Toxic', 'Spore', 'Sleep Powder', 'Glare', 'Protect', 'Stealth Rock', 'Substitute'];
-			const stPool = pool.filter(m => m.c === 'Status' && stNames.includes(m.n));
+			const stPool = pool.filter(m => m.c === 'Status' && (ctx.doubles && W.tbD !== 0 ? stNames.filter(n => !TB_HAZ.has(n)).concat(TB_SUPPORT_D) : stNames).includes(m.n));
 			const movePool = [...new Set([...atkPool, ...stPool])];
 			const itemPool = [...new Set([...itemCandidates(P, { P, picked: cands[i][0].picked, attacks: cands[i][0].attacks || [], spread: cands[i][0].spread }, ctx).slice(0, 6).map(x => x.n), ...HC_ITEMS])].filter(n => BD.itemByName.get(n.toLowerCase()));
 			const starts = cands[i].slice(0, W.hcStarts);
@@ -1920,7 +1927,7 @@ function searchTeam(base, I) {
 		s += pen;
 		s += W.uScale * Object.values(u).reduce((a, v) => a + v, 0);
 		if (W.learn) s += W.learn * G.reduce((a, i) => a + (pick[i].prior || 0), 0);
-		if (W.tb) s += W.tbFit * tbFit(G.map(i => tbFeat(pick[i], profiles[i])), foeInfo, null, foeInfo.doubles ? W.tbKD : W.tbK);
+		if (W.tb) s += (foeInfo.doubles ? W.tbFitD : W.tbFit) * tbFit(G.map(i => tbFeat(pick[i], profiles[i])), foeInfo, null, foeInfo.doubles ? W.tbKD : W.tbK);
 		for (const i of members) if (!pick[i].item && !pick[i].picked.some(m => m.n === 'Acrobatics') && pick[i].tag !== 'kept') s -= 0.05;
 		// one of each item
 		const items = members.map(i => pick[i].item).filter(Boolean);

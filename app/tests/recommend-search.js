@@ -17,8 +17,8 @@ vm.runInContext(`BD = { moves: __d.moves, items: __d.items, learn: __d.learnsets
 	REC = { meta: __d.recommend.meta, sets: __d.recommend.sets, nfe: new Set(__d.recommend.nfe) };`, ctx);
 const P = n => data.pokemon.find(x => x.n === n);
 const mon = (n, ab) => ({ mon: P(n), final: P(n), ability: { n: ab || P(n).a[0], d: '' } });
-const build = (team, opp) => { ctx.__t = team; ctx.__o = opp; return vm.runInContext(`(() => {
-	S = { settings: { format: 'singles' }, players: [{ team: __t }, { team: __o }] };
+const build = (team, opp, format = 'singles') => { ctx.__t = team; ctx.__o = opp; ctx.__f = format; return vm.runInContext(`(() => {
+	S = { settings: { format: __f }, players: [{ team: __t }, { team: __o }] };
 	BUILD = { seat: 0, team: __t, sets: __t.map(e => ({ item: '', moves: ['', '', '', ''], nature: 'Serious', level: 50, tera: e.final.t[0], evs: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 }, ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 } })) };
 	const t = Date.now(); const r = recommendTeam(); __t.forEach((e, i) => { if (r.sets[i]) BUILD.sets[i] = r.sets[i]; });
 	return { ms: Date.now() - t, searched: !!r.searched, rows: __t.map((e, i) => ({ set: r.sets[i], why: r.why[i], probs: problems([i]) })) };
@@ -60,5 +60,30 @@ ok(r2.searched && r2.rows.slice(0, 2).every(x => !x.probs.some(p => /isn't|needs
 const r3 = build(team, []);
 ok(!r3.searched && r3.rows.every(x => x.set.moves.filter(Boolean).length >= 1), 'no visible foes: the rules alone build the sets');
 if (ctx.REC_LIB) ok(r3.rows.some(x => x.why.some(w => /^Proven set: won/.test(w))) && !r.rows.some(x => x.why.some(w => /^Proven set: won/.test(w))), `no visible foes: the proven-sets library replaces the rules' sets (${r3.rows.map(x => x.why[0]).slice(0, 2).join(' | ')}); with foes the search decides`);
+// Doubles: the team builder judges pairs (speed control, Fake Out, Protect, spread moves), not hazards
+const dTeam = [mon('Incineroar', 'Intimidate'), mon('Amoonguss', 'Regenerator'), mon('Garchomp', 'Rough Skin'), mon('Tornadus', 'Prankster'), mon('Gholdengo', 'Good as Gold'), mon('Rillaboom', 'Grassy Surge')];
+const dFoes = ['Flutter Mane', 'Urshifu-Rapid-Strike', 'Iron Hands', 'Chi-Yu', 'Ogerpon-Hearthflame', 'Farigiraf'].map(n => mon(n));
+const rd = build(dTeam, dFoes, 'doubles');
+const dMoves = rd.rows.flatMap(x => x.set.moves.filter(Boolean));
+const dSpd = ['Tailwind', 'Trick Room', 'Icy Wind', 'Electroweb', 'Thunder Wave', 'Bleakwind Storm', 'Glare', 'Nuzzle'];
+ok(rd.searched, 'Doubles: the search runs');
+ok(dMoves.includes('Fake Out'), `Doubles: someone brings Fake Out (${rd.rows.map(x => x.set.moves.join('/')).join(' | ')})`);
+ok(dMoves.some(m => dSpd.includes(m)), 'Doubles: someone brings speed control');
+ok(!dMoves.some(m => ['Stealth Rock', 'Spikes', 'Toxic Spikes', 'Defog', 'Rapid Spin'].includes(m)), 'Doubles: no hazards or hazard removal');
+const PROT = ['Protect', 'Detect', 'Spiky Shield', "King's Shield", 'Baneful Bunker', 'Silk Trap', 'Burning Bulwark'];
+const covered = rd.rows.filter(x => x.set.moves.some(m => PROT.includes(m) || ['Follow Me', 'Rage Powder'].includes(m)) || /^Choice |^Assault Vest$/.test(x.set.item)).length;
+ok(covered >= 4, `Doubles: most of the team has Protect (or redirects, or holds a Choice item / Assault Vest that can't use it) (${covered} of 6)`);
+const locked = rd.rows.filter(x => /^Choice |^Assault Vest$/.test(x.set.item)).length;
+ok(locked <= 2, `Doubles: at most two locked into Choice / Assault Vest (${locked})`);
+ok(rd.rows.some(x => x.set.moves.some(m => (data.recommend.meta[m] || {}).sp)), 'Doubles: at least one spread attack');
+// the Doubles score itself: Fake Out and speed control count; a spread move that hits a partner who isn't immune costs
+const dfit = (sets, opp) => vm.runInContext(`(() => { const t = __t.map(e => e); const parts = teamParts(t, __sets, __opp, true); return parts; })()`, Object.assign(ctx, { __t: dTeam, __sets: sets, __opp: opp }));
+const base6 = [['Flare Blitz', 'Knock Off', 'Parting Shot', 'Protect'], ['Spore', 'Pollen Puff', 'Protect', 'Giga Drain'], ['Earthquake', 'Dragon Claw', 'Rock Slide', 'Protect'],
+	['Bleakwind Storm', 'Heat Wave', 'Protect', 'Taunt'], ['Make It Rain', 'Shadow Ball', 'Nasty Plot', 'Protect'], ['Wood Hammer', 'Grassy Glide', 'U-turn', 'Protect']];
+const pd = dfit(base6.map(m => ({ moves: m, item: '' })), dFoes);
+ok(pd.noFakeOut < 0 && pd.noHazards === undefined && pd.noRemoval === undefined, `Doubles score: missing Fake Out costs, hazards don't count (${JSON.stringify(pd)})`);
+const pd2 = dfit(base6.map((m, i) => ({ moves: i === 0 ? ['Fake Out', 'Flare Blitz', 'Knock Off', 'Parting Shot'] : i === 3 ? ['Bleakwind Storm', 'Tailwind', 'Protect', 'Taunt'] : m, item: '' })), dFoes);
+ok(pd2.noFakeOut === undefined && pd2.noSpeedCtl === undefined, `Doubles score: Fake Out and Tailwind fill those needs (${JSON.stringify(pd2)})`);
+ok(pd.allyHit < 0 || pd.allyHit > 0, `Doubles score: Garchomp's Earthquake is judged by whether partners are safe from it (${pd.allyHit})`);
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exit(failures ? 1 : 0);
