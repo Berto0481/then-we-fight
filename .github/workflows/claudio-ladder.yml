@@ -49,7 +49,7 @@ jobs:
           ln -sf ../tests/node_modules node_modules
           mkdir -p ../out
           for k in 0 1; do
-            node arena.js ${{ inputs.games }} ${{ inputs.modes }} ${{ inputs.pairs }} > ../out/a-${{ matrix.job }}-$k.txt 2>&1 &
+            PORT=$((8177 + k)) node arena.js ${{ inputs.games }} ${{ inputs.modes }} ${{ inputs.pairs }} > ../out/a-${{ matrix.job }}-$k.txt 2>&1 &
           done
           wait
           cat ../out/a-*.txt

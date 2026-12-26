@@ -6,7 +6,7 @@
 'use strict';
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
-const PUB = path.join(__dirname, '../public'), PORT = 8177;
+const PUB = path.join(__dirname, '../public'), PORT = +process.env.PORT || 8177; // PORT: to run several at once
 const GAMES = Number(process.argv[2] || 30), MODES = (process.argv[3] || 'innate,standard,fusion').split(',');
 const PAIRS = (process.argv[4] || 'easy-normal,normal-hard,easy-hard').split(',').map(p => p.split('-'));
 const MIRROR = process.argv[5] === 'mirror';
