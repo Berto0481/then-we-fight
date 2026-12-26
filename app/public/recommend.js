@@ -884,10 +884,11 @@ const WEATHER_USERS = { sun: ['Chlorophyll', 'Solar Power', 'Protosynthesis', 'F
 	sand: ['Sand Rush', 'Sand Force', 'Sand Veil'], snow: ['Slush Rush', 'Ice Body', 'Snow Cloak', 'Ice Face'] };
 // ---------- the team plan panel in the builder (read from the sets as they are now) ----------
 const TB_ROLE_LABEL = { hazard: 'Entry hazards', removal: 'Hazard removal', speed: 'Speed control', anti: 'Answer to set-up', pivot: 'Pivot', recovery: 'Recovery' };
-function teamParts(team, sets, oppTeam) { // for the tools: each part of tbFit for these six sets against their team
+const TB_ROLE_LABEL_D = { speedCtl: 'Speed control', fakeOut: 'Fake Out', redirect: 'Redirection', spread: 'Spread attacks', intimidate: 'Intimidate', antiD: 'Answer to set-up' };
+function teamParts(team, sets, oppTeam, doubles) { // for the tools: each part of tbFit for these six sets against their team
 	const profiles = team.map(profile);
 	const F = sets.map((x, i) => tbFeat({ picked: (x.moves || []).map(n => BD.moveByName.get(String(n).toLowerCase())).filter(Boolean), item: x.item || '' }, profiles[i]));
-	const foeInfo = { stab: R_TYPES.map(t => oppTeam.some(e => e.final.t.slice(0, 2).includes(t))), types: oppTeam.map(e => ({ n: e.final.n, t: e.final.t.slice(0, 2) })) };
+	const foeInfo = { stab: R_TYPES.map(t => oppTeam.some(e => e.final.t.slice(0, 2).includes(t))), types: oppTeam.map(e => ({ n: e.final.n, t: e.final.t.slice(0, 2) })), doubles: !!doubles };
 	const parts = {};
 	tbFit(F, foeInfo, parts);
 	return parts;
@@ -911,9 +912,14 @@ function teamPlanInfo() {
 	const slow = Fm.filter(f => f.slow).length;
 	const setupers = main.filter(i => F[i].setup || /^Choice (Band|Specs)$/.test(cs[i].item)).length, walls = main.filter(i => F[i].recovery && !F[i].setup).length;
 	const W_NAME = { sun: 'Sun', rain: 'Rain', sand: 'Sand', snow: 'Snow' };
-	const archetype = setters.length === 1 && users ? `${W_NAME[setters[0]]} team` : Fm.some(f => f.tr) && slow >= 3 ? 'Trick Room' : setupers >= 4 ? 'Hyper offense' : walls >= 3 ? 'Balance (bulky core)' : 'Bulky offense';
+	const doubles = typeof S !== 'undefined' && S.settings && S.settings.format === 'doubles';
+	const archetype = setters.length === 1 && users ? `${W_NAME[setters[0]]} team` : Fm.some(f => f.tr) && slow >= 3 ? 'Trick Room'
+		: doubles ? (Fm.some(f => f.tailwind) ? 'Tailwind offense' : Fm.filter(f => f.spread).length >= 3 ? 'Spread offense' : 'Goodstuffs (flexible pairs)')
+		: setupers >= 4 ? 'Hyper offense' : walls >= 3 ? 'Balance (bulky core)' : 'Bulky offense';
 	// roles: who brings each
-	const roles = Object.keys(TB_ROLE_LABEL).map(k => ({ k, label: TB_ROLE_LABEL[k], who: main.filter(i => F[i][k]).map(name), flex: flex !== null && F[flex] && F[flex][k] }));
+	const LABELS = doubles ? TB_ROLE_LABEL_D : TB_ROLE_LABEL;
+	const roles = Object.keys(LABELS).map(k => ({ k, label: LABELS[k], who: main.filter(i => F[i][k]).map(name), flex: flex !== null && F[flex] && F[flex][k] }));
+	if (doubles) for (const r of roles) if (r.k === 'intimidate' && !r.who.length) r.notNeeded = 'nice to have, not needed';
 	const srw = main.filter(i => F[i].srWeak).length;
 	for (const r of roles) if (r.k === 'removal' && !r.who.length && srw < 2) r.notNeeded = true;
 	// weaknesses of game 1's six
@@ -927,7 +933,14 @@ function teamPlanInfo() {
 		R_TYPES.forEach((t, k) => { if (theirs.length && !theirs.includes(t)) return; if (F[b].def[k] <= 0.5 && !rest.some(i => F[i].def[k] <= 0.5)) (F[flex].def[k] <= 0.5 ? kept : lost).push(`the only ${t} resist`); });
 		return { b: name(b), lost, kept };
 	});
-	return { archetype, main, flex, roles, types, bans, planned: !!plan, kits: all.map(i => cs[i].picked.length ? kitRole(cs[i], profiles[i]) : '') };
+	// Doubles: the lead pair (Fake Out or speed control next to the strongest attacker)
+	let lead = null;
+	if (doubles && main.length >= 2) {
+		const sup = main.find(i => F[i].fakeOut) ?? main.find(i => F[i].speedCtl || F[i].redirect);
+		const hit = main.filter(i => i !== sup).sort((a, b) => (profiles[b].off || 0) - (profiles[a].off || 0))[0];
+		if (sup !== undefined && hit !== undefined) lead = [sup, hit];
+	}
+	return { archetype, main, flex, roles, types, bans, lead, planned: !!plan, kits: all.map(i => cs[i].picked.length ? kitRole(cs[i], profiles[i]) : '') };
 }
 function teamPlanHTML() {
 	let I = null;
@@ -935,13 +948,14 @@ function teamPlanHTML() {
 	if (!I) return '';
 	const name = i => esc(BUILD.team[i].final.n);
 	const chip = t => `<span class="type" style="background:${(typeof TYPE_COLORS !== 'undefined' && TYPE_COLORS[t]) || '#777'}">${t}</span>`;
-	const roleRow = r => `<li class="${r.who.length || r.notNeeded ? '' : 'tp-miss'}"><b>${r.label}:</b> ${r.who.length ? esc(r.who.join(', ')) : r.notNeeded ? '<span class="muted">not needed (few are hurt by Stealth Rock)</span>' : 'nobody'}${r.flex && !r.who.length ? ` <span class="muted">(only ${name(I.flex)}, who sits out)</span>` : ''}</li>`;
+	const roleRow = r => `<li class="${r.who.length || r.notNeeded ? '' : 'tp-miss'}"><b>${r.label}:</b> ${r.who.length ? esc(r.who.join(', ')) : r.notNeeded ? `<span class="muted">${r.notNeeded === true ? 'not needed (few are hurt by Stealth Rock)' : esc(r.notNeeded)}</span>` : 'nobody'}${r.flex && !r.who.length ? ` <span class="muted">(only ${name(I.flex)}, who sits out)</span>` : ''}</li>`;
 	const bad = I.types.filter(x => x.bad), noRes = I.types.filter(x => !x.res);
 	const banLines = I.bans.filter(x => x.lost.length || x.kept.length).map(x => `<li>If <b>${esc(x.b)}</b> is banned: ${x.kept.length ? `${name(I.flex)} covers ${esc(x.kept.join(', '))}` : ''}${x.kept.length && x.lost.length ? '; ' : ''}${x.lost.length ? `<span class="tp-warn">loses ${esc(x.lost.join(', '))}</span>` : ''}</li>`);
 	return `<div class="panel tplan">
 		<div class="tp-head"><h3 class="display">Team plan</h3><span class="tp-arch">${esc(I.archetype)}</span>${I.planned ? '<span class="note">from ✨ Recommend team</span>' : ''}</div>
 		<div class="tp-grid">
 			<div><div class="tp-sub">Game 1's six${I.flex !== null ? ` · ${name(I.flex)} sits out and steps in after a ban` : ''}</div>
+				${I.lead ? `<div class="note" style="margin:2px 0 4px">Lead: <b>${name(I.lead[0])}</b> + <b>${name(I.lead[1])}</b></div>` : ''}
 				<ul class="tp-list">${I.main.map(i => `<li><b>${name(i)}</b> <span class="muted">${esc(I.kits[i] || 'no moves yet')}</span></li>`).join('')}${I.flex !== null ? `<li class="tp-flex"><b>${name(I.flex)}</b> <span class="muted">${esc(I.kits[I.flex] || 'no moves yet')} · the 7th</span></li>` : ''}</ul></div>
 			<div><div class="tp-sub">What the team needs</div><ul class="tp-list">${I.roles.map(roleRow).join('')}</ul></div>
 			<div><div class="tp-sub">Weaknesses (game 1's six)</div>
@@ -1141,7 +1155,7 @@ const REC_W = {
 	wallOff: 95, wallBulk: 90, fastSpe: 80, foeHeal: 1, foePrio: 1, foeLefties: 1, roll: 0.5, // what we assume about their Pokémon; roll: 0 min damage … 1 max
 	setupMargin: 0.05, setupMax: 2, combos: 1, itemsPer: 3, predict: 1, learn: 0.1, // learn: weight of REC_LEARN in the team score
 	// library / libClassic: also use the proven-sets library in the search / always (both tested: no gain)
-	learnSort: 0, library: 0, libBonus: 0, libClassic: 0, hc: 1, hcStarts: 2, hcPasses: 2, hcMs: 2500, hcPrior: 0.4, swMix: 0.3, teraFights: 1, sane: 1, tb: 1, tbFit: 3, tbBan: 0.5, tbBanL: 2, tbSeeds: 0, tbTune: 1, tbTuneMs: 2500, tbTuneRounds: 2,
+	learnSort: 0, library: 0, libBonus: 0, libClassic: 0, hc: 1, hcStarts: 2, hcPasses: 2, hcMs: 2500, hcPrior: 0.4, swMix: 0.3, teraFights: 1, sane: 1, tb: 1, tbFit: 3, tbBan: 0.5, tbBanL: 2, tbSeeds: 0, tbTune: 1, tbTuneMs: 2500, tbTuneRounds: 2, tbD: 1, tbKD: {},
 	// tbK: how much each part of the team score counts, fitted on 123,372 games (tools/team-fit.js): coverage of their team
 	// and shared weaknesses win; role moves that cost an attack slot (hazards, Haze, removal, Trick Room, weather) didn't
 	// …plus common-sense team rules that cost nothing in battle (the dup* parts, two weathers, a weather move without its weather)
@@ -1590,6 +1604,14 @@ const TB_WUSE = { Chlorophyll: 'sun', 'Solar Power': 'sun', Protosynthesis: 'sun
 	'Sand Rush': 'sand', 'Sand Force': 'sand', 'Slush Rush': 'snow', 'Ice Body': 'snow' };
 const TB_TEAM_MOVES = ['Haze', 'Clear Smog', 'Whirlwind', 'Roar', 'Dragon Tail', 'Encore', 'Yawn', 'Taunt', 'Defog', 'Rapid Spin', 'Mortal Spin', 'Spikes', 'Toxic Spikes', 'Sticky Web',
 	'Trick Room', 'Parting Shot', 'Teleport', 'U-turn', 'Volt Switch', 'Flip Turn', 'Sunny Day', 'Rain Dance', 'Sandstorm', 'Snowscape', 'Knock Off', 'Wish'];
+// Doubles: the moves a Doubles team wants someone to bring
+const TB_PROTECT = new Set(['Protect', 'Detect', 'Spiky Shield', "King's Shield", 'Baneful Bunker', 'Silk Trap', 'Burning Bulwark', 'Obstruct', 'Max Guard']);
+const TB_REDIRECT = new Set(['Follow Me', 'Rage Powder', 'Spotlight']);
+const TB_SPEEDCTL_D = new Set(['Tailwind', 'Trick Room', 'Icy Wind', 'Electroweb', 'Thunder Wave', 'Bleakwind Storm', 'Glare', 'Nuzzle', 'Scary Face', 'String Shot', 'Bulldoze', 'Rock Tomb', 'Low Sweep']);
+const TB_ANTI_D = new Set(['Taunt', 'Encore', 'Haze', 'Clear Smog', 'Perish Song', 'Roar', 'Whirlwind', 'Spore', 'Yawn', 'Imprison', 'Disable', 'Quash']);
+const TB_TEAM_MOVES_D = ['Fake Out', 'Tailwind', 'Trick Room', 'Follow Me', 'Rage Powder', 'Icy Wind', 'Electroweb', 'Thunder Wave', 'Helping Hand', 'Wide Guard', 'Snarl', 'Taunt',
+	'Encore', 'Haze', 'Clear Smog', 'Spore', 'Protect', 'Detect', 'Parting Shot', 'U-turn', 'Volt Switch', 'Sunny Day', 'Rain Dance', 'Sandstorm', 'Snowscape', 'Heat Wave', 'Rock Slide',
+	'Dazzling Gleam', 'Hyper Voice', 'Muddy Water', 'Make It Rain', 'Bleakwind Storm', 'Breaking Swipe', 'Struggle Bug', 'Pollen Puff', 'Life Dew', 'Coaching', 'Ally Switch'];
 function tbFeat(c, P) { // what the team needs to know about one set (cached per moves + item)
 	const k = c.picked.map(m => m.n).join('/') + '|' + (c.item || '');
 	if (c._tfk === k) return c._tf;
@@ -1611,11 +1633,19 @@ function tbFeat(c, P) { // what the team needs to know about one set (cached per
 		weatherNeed: it !== 'Power Herb' && ms.some(m => ['Solar Beam', 'Solar Blade'].includes(m.n)) ? 'sun' : null, // a move that needs the team's weather
 		srWeak: takes('Rock', P.types, P.ab) >= 2 && it !== 'Heavy-Duty Boots' && P.ab !== 'Magic Guard',
 		tr: has('Trick Room'), slow: P.st[5] <= 60, fast: P.st[5] >= 90,
+		// Doubles
+		fakeOut: has('Fake Out'), redirect: ms.some(m => TB_REDIRECT.has(m.n)) || ['Lightning Rod', 'Storm Drain'].includes(P.ab),
+		protect: ms.some(m => TB_PROTECT.has(m.n)), locked: /^Choice /.test(it) || it === 'Assault Vest',
+		tailwind: has('Tailwind'), speedCtl: ms.some(m => TB_SPEEDCTL_D.has(m.n)) || it === 'Choice Scarf' || P.ab === 'Prankster' && ms.some(m => ['Thunder Wave', 'Tailwind'].includes(m.n)),
+		antiD: ms.some(m => TB_ANTI_D.has(m.n)) || P.ab === 'Unaware',
+		spread: atk.some(m => mm(m.n).sp), allyHit: [...new Set(atk.filter(m => mm(m.n).sp === 2).map(m => moveType(m, P)))],
+		intimidate: P.ab === 'Intimidate', telepathy: P.ab === 'Telepathy',
 	};
 	c._tfk = k; c._tf = f;
 	return f;
 }
 function tbFit(Fs, foeInfo, parts, wk) { // the team as a unit (higher is better); parts: what each part added; wk: a weight per part
+	if (foeInfo.doubles) return tbFitD(Fs, foeInfo, parts, wk);
 	let s = 0;
 	const note = (k, v) => { const c = k.split(':')[0]; if (wk && wk[c] !== undefined) v *= wk[c]; s += v; if (parts && v) parts[c] = (parts[c] || 0) + v; };
 	let unres = 0;
@@ -1649,6 +1679,57 @@ function tbFit(Fs, foeInfo, parts, wk) { // the team as a unit (higher is better
 	for (const f of Fs) if (f.weatherNeed && !setters.has(f.weatherNeed)) note('weatherNeed', -0.5);
 	if (setters.size >= 2) note('twoWeathers', -0.3);
 	if (Fs.some(f => f.tr)) note('trickRoom', Fs.filter(f => f.slow).length >= 3 ? 0.3 : Fs.filter(f => f.fast).length >= 4 ? -0.4 : 0);
+	return s;
+}
+// Doubles: two on the field at once, so the team is judged on what pairs need: speed control (Tailwind, Trick Room,
+// Icy Wind), Fake Out, redirection, Protect on most of the team, spread attacks, and partners that don't mind its
+// Earthquake or Surf. No hazards or hazard removal (they matter little in Doubles).
+function tbFitD(Fs, foeInfo, parts, wk) {
+	let s = 0;
+	const note = (k, v) => { const c = k.split(':')[0]; if (wk && wk[c] !== undefined) v *= wk[c]; s += v; if (parts && v) parts[c] = (parts[c] || 0) + v; };
+	let unres = 0;
+	for (let t = 0; t < R_TYPES.length; t++) {
+		let weak = 0, res = 0;
+		for (const f of Fs) { const e = f.def[t]; if (e >= 2) weak++; else if (e <= 0.5) res++; }
+		const wt = foeInfo.stab[t] ? 1.5 : 1;
+		if (weak - res >= 2) note('weak:' + R_TYPES[t], -(weak - res - 1) * 0.5 * wt);
+		if (weak >= 3 && !res) note('weak:' + R_TYPES[t], -0.6 * wt);
+		if (!res) unres += wt;
+	}
+	note('unresisted', -Math.max(0, unres - 2) * 0.25);
+	for (const ft of foeInfo.types) if (!Fs.some(f => f.atkTypes.some(a => effOf(a, ft.t) >= 2))) note('nohit:' + ft.n, -0.4);
+	if (!Fs.some(f => f.phys) || !Fs.some(f => f.spec)) note('oneSided', -0.3);
+	// speed control: the biggest thing in Doubles
+	if (!Fs.some(f => f.speedCtl)) note('noSpeedCtl', foeInfo.canSpeedCtl ? -0.6 : -0.3);
+	else if (!Fs.some(f => f.speed)) note('noSpeed', -0.1);
+	const tw = Fs.some(f => f.tailwind), tr = Fs.some(f => f.tr);
+	if (tw && tr && Fs.filter(f => f.slow).length < 3) note('twAndTr', -0.25); // two speed plans pulling against each other
+	if (tr) note('trickRoom', Fs.filter(f => f.slow).length >= 3 ? 0.35 : Fs.filter(f => f.fast).length >= 4 ? -0.5 : 0);
+	if (tw) note('tailwind', Fs.filter(f => f.fast || !f.slow).length >= 4 ? 0.15 : 0);
+	// Fake Out and redirection
+	const fo = Fs.filter(f => f.fakeOut).length;
+	if (!fo && foeInfo.canFakeOut) note('noFakeOut', -0.3);
+	if (fo >= 3) note('dupFakeOut', -0.2 * (fo - 2));
+	const rd = Fs.filter(f => f.redirect).length;
+	if (rd && Fs.some(f => f.setup || f.tr)) note('redirect', 0.2); // Follow Me / Rage Powder lets the set-up or Trick Room go up
+	if (rd >= 2) note('dupRedirect', -0.2);
+	// Protect on most of the team (Choice and Assault Vest sets can't, redirectors want the hits)
+	const noProt = Fs.filter(f => !f.protect && !f.locked && !f.redirect).length;
+	if (noProt >= 3) note('noProtect', -(noProt - 2) * 0.15);
+	// spread attacks, and partners that are safe from them
+	const sp = Fs.filter(f => f.spread).length;
+	note('spread', sp ? 0.12 * Math.min(sp, 3) : -0.3);
+	for (const f of Fs) {
+		if (!f.allyHit.length) continue;
+		const safe = Fs.filter(g => g !== f && (g.telepathy || f.allyHit.every(t => g.def[R_TYPES.indexOf(t)] === 0))).length;
+		note('allyHit', safe ? 0.12 : -0.25);
+	}
+	if (Fs.some(f => f.intimidate)) note('intimidate', 0.15);
+	if (!Fs.some(f => f.antiD)) note('noAnti', -0.2);
+	const setters = new Set(Fs.map(f => f.weatherSet).filter(Boolean));
+	for (const f of Fs) if (f.weatherUse) note('weather', setters.has(f.weatherUse) ? 0.35 : -0.2);
+	for (const f of Fs) if (f.weatherNeed && !setters.has(f.weatherNeed)) note('weatherNeed', -0.5);
+	if (setters.size >= 2) note('twoWeathers', -0.3);
 	return s;
 }
 function searchTeam(base, I) {
@@ -1760,7 +1841,7 @@ function searchTeam(base, I) {
 	const hcPools = {};
 	const climb = (i, start, value, tStop, P, pool, slotLists, movePool, itemPool, startV) => {
 		movePool = movePool || (hcPools[i] || {}).movePool || []; itemPool = itemPool || (hcPools[i] || {}).itemPool || [];
-		if (value.team) movePool = [...new Set([...movePool, ...pool.filter(m => TB_TEAM_MOVES.includes(m.n))])]; // tuning for the team: the moves a team needs too
+		if (value.team) movePool = [...new Set([...movePool, ...pool.filter(m => (ctx.doubles && W.tbD !== 0 ? TB_TEAM_MOVES_D : TB_TEAM_MOVES).includes(m.n))])]; // tuning for the team: the moves a team needs too
 		let cur = start, curV = startV !== undefined ? startV : value(start);
 		const tryC = c => { if (Date.now() > tStop) return false; const v = value(c); if (v > curV + 1e-4) { cur = c; curV = v; return true; } return false; };
 		for (let pass = 0; pass < W.hcPasses; pass++) {
@@ -1821,7 +1902,10 @@ function searchTeam(base, I) {
 	const SETUP_MOVES = ['Swords Dance', 'Dragon Dance', 'Nasty Plot', 'Calm Mind', 'Quiver Dance', 'Bulk Up', 'Shell Smash', 'Shift Gear', 'Coil', 'Victory Dance', 'Tail Glow', 'Agility', 'Belly Drum'];
 	const foeInfo = { stab: R_TYPES.map(t => ctx.oppEntries.some(e => e.final.t.slice(0, 2).includes(t))), types: ctx.oppEntries.map(e => ({ n: e.final.n, t: e.final.t.slice(0, 2) })),
 		canRecover: members.some(i => profiles[i].bulk >= 90 && REC_MOVES.some(n => learns[i] && learns[i].has(n))) || members.some(i => profiles[i].ab === 'Regenerator'),
-		canSetup: members.some(i => profiles[i].off >= 100 && SETUP_MOVES.some(n => learns[i] && learns[i].has(n))) };
+		canSetup: members.some(i => profiles[i].off >= 100 && SETUP_MOVES.some(n => learns[i] && learns[i].has(n))),
+		doubles: !!ctx.doubles && W.tbD !== 0,
+		canFakeOut: members.some(i => learns[i] && learns[i].has('Fake Out')),
+		canSpeedCtl: members.some(i => learns[i] && [...TB_SPEEDCTL_D].some(n => learns[i].has(n))) };
 	const teamScore = (pick, G = members) => {
 		let s = 0;
 		for (let f = 0; f < foes.length; f++) {
@@ -1836,7 +1920,7 @@ function searchTeam(base, I) {
 		s += pen;
 		s += W.uScale * Object.values(u).reduce((a, v) => a + v, 0);
 		if (W.learn) s += W.learn * G.reduce((a, i) => a + (pick[i].prior || 0), 0);
-		if (W.tb) s += W.tbFit * tbFit(G.map(i => tbFeat(pick[i], profiles[i])), foeInfo, null, W.tbK);
+		if (W.tb) s += W.tbFit * tbFit(G.map(i => tbFeat(pick[i], profiles[i])), foeInfo, null, foeInfo.doubles ? W.tbKD : W.tbK);
 		for (const i of members) if (!pick[i].item && !pick[i].picked.some(m => m.n === 'Acrobatics') && pick[i].tag !== 'kept') s -= 0.05;
 		// one of each item
 		const items = members.map(i => pick[i].item).filter(Boolean);

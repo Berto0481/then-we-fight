@@ -10,6 +10,13 @@ const PUB = path.join(__dirname, '../public'), PORT = +process.env.PORT || 8177;
 const GAMES = Number(process.argv[2] || 30), MODES = (process.argv[3] || 'innate,standard,fusion').split(',');
 const PAIRS = (process.argv[4] || 'easy-normal,normal-hard,easy-hard').split(',').map(p => p.split('-'));
 const MIRROR = process.argv[5] === 'mirror';
+const FORMAT = process.env.FORMAT === 'doubles' ? 'doubles' : 'singles'; // FORMAT=doubles: Doubles battles
+// W1: changes to ✨ Recommend's settings (REC_W) for seat 1 only, e.g. W1='{"tbD":0}' (an A/B test of one change, same levels)
+let seat0W = 0, seat1W = 0;
+// (also k=v,k=v: W1=tbD=0)
+const W1 = !process.env.W1 ? null : process.env.W1.trim().startsWith('{') ? JSON.parse(process.env.W1)
+	: Object.fromEntries(process.env.W1.split(',').map(kv => kv.split('=')).map(([k, v]) => [k, JSON.parse(v)]));
+const PICKS = process.env.PICKS === '1'; // PICKS=1: each side sees the other's picks (so ✨ Recommend's team builder runs: it needs their team)
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.css': 'text/css' };
 const server = http.createServer((req, res) => {
 	const file = path.join(PUB, decodeURIComponent(req.url.split('?')[0]).replace(/^\/+/, '') || 'index.html');
@@ -18,7 +25,8 @@ const server = http.createServer((req, res) => {
 }).listen(PORT);
 
 // one game in the page: levels = { 0: seat 0's level, 1: seat 1's }
-async function oneGame(levels, mode, mirror) {
+async function oneGame(levels, mode, mirror, format, w1, picks) {
+	const doubles = format === 'doubles';
 	const sleep = ms => new Promise(r => setTimeout(r, ms));
 	localStorage.setItem('dr-cpu-talk', '0'); localStorage.setItem('dr-vol-fx', '0'); localStorage.setItem('dr-vol-music', '0');
 	CPU.fast = true;
@@ -26,9 +34,10 @@ async function oneGame(levels, mode, mirror) {
 	await Promise.all([loadBattleEngine(), loadBuilderData(), loadRecommendData(), loadCalc()]);
 	MODE = 'test'; // nothing runs on its own: this script drives both seats
 	localRefresh = () => {}; render = () => {}; // no screen updates needed
-	LOCAL.act('settings', { settings: { mode, rounds: 7, format: 'singles', shinyOdds: 0, showPicks: false } }, 0); localRefresh();
+	LOCAL.act('settings', { settings: { mode, rounds: 7, format, shinyOdds: 0, showPicks: !!picks } }, 0); localRefresh();
 	LOCAL.act('start', {}, 0); localRefresh();
 	const side = { 0: { seen: { abilities: {} } }, 1: { seen: { abilities: {} } } };
+	if (!window.__rtWrapped) { window.__rtWrapped = 1; const rt = recommendTeam; recommendTeam = (...a) => { const t = Date.now(); const r = rt(...a); if (window.__dbg) console.log('search took', Date.now() - t, 'ms, searched', !!r.searched, 'format', S.settings.format, 'opp', (S.players[1 - BUILD.seat].team || []).length); return r; }; }
 	const as = (seat, fn) => { // run fn as Claudio in `seat`, at that seat's level
 		CPU.seat = seat; CPU.level = levels[seat];
 		Object.assign(CPU, side[seat]);
@@ -45,8 +54,11 @@ async function oneGame(levels, mode, mirror) {
 	const teams = {};
 	for (const seat of [0, 1]) {
 		CPU.seat = seat; CPU.level = levels[seat]; Object.assign(CPU, side[seat]); CPU.sets = null;
-		MODE = 'cpu'; await CPU.build(); MODE = 'test';
+		const wSave = {};
+		if (w1 && seat === 1) for (const k of Object.keys(w1)) { wSave[k] = REC_W[k]; REC_W[k] = w1[k]; }
+		try { MODE = 'cpu'; await CPU.build(); MODE = 'test'; } finally { for (const k of Object.keys(wSave)) REC_W[k] = wSave[k]; }
 		side[seat] = { ...side[seat], sets: CPU.sets };
+		if (window.__dbg) console.log('SETS seat ' + seat + ': ' + CPU.sets.map((x, i) => `${LOCAL.state.players[seat].team[i].final.n} @ ${x.item}: ${(x.moves || []).filter(Boolean).join('/')}`).join(' | '));
 		as(seat, () => {
 			const team = LOCAL.state.players[seat].team, avail = team.map((e, i) => i), n = Math.min(6, avail.length);
 			let picks = avail;
@@ -69,7 +81,7 @@ async function oneGame(levels, mode, mirror) {
 	// Claudio always plays as p2 on the site; Expert's look-ahead copies the battle, so it can't use the flipped view: the
 	// Expert seat goes on the p2 side (the other levels only read the battle and play from the flipped view fine)
 	const p2Seat = levels[0] === 'expert' && levels[1] !== 'expert' ? 0 : 1, p1Seat = 1 - p2Seat;
-	const b = new DraftBattleEngine.DraftBattle({ doubles: false, p1: { name: 'Seat' + p1Seat, team: teams[p1Seat] }, p2: { name: 'Seat' + p2Seat, team: teams[p2Seat] },
+	const b = new DraftBattleEngine.DraftBattle({ doubles, p1: { name: 'Seat' + p1Seat, team: teams[p1Seat] }, p2: { name: 'Seat' + p2Seat, team: teams[p2Seat] },
 		onOutput: (who, text) => { if (who === 'p1' || who === 'p2') logs[who].push(...String(text).split('\n')); },
 		onRequest: (who, req) => { reqs[who] = req; chosen[who] = false; },
 		onEnd: r => { ended = true; winner = r.winner; } });
@@ -87,7 +99,7 @@ async function oneGame(levels, mode, mirror) {
 				let choice = null;
 				hbAction = async (s, type, data) => { choice = data && data.choice; return null; };
 				HB = { battle: { battle: who === 'p1' ? flipped : B } };
-				BT.status = { phase: 'battle', doubles: false, matchId: 'arena', game: 1 };
+				BT.status = { phase: 'battle', doubles, matchId: 'arena', game: 1 };
 				BT.req = { p1: null, p2: req }; BT.chosen = { p1: false, p2: false };
 				BT.logs = { p1: [], p2: who === 'p1' ? logs.p1.map(swapIds) : logs.p2, spectator: [] };
 				CPU.seat = seat; CPU.level = levels[seat]; Object.assign(CPU, side[seat]);
@@ -111,6 +123,8 @@ async function oneGame(levels, mode, mirror) {
 	await page.route(/gstatic\.com\/firebasejs/, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
 	await page.route(/pages\.dev|pokemonshowdown\.com|pokestats|githubusercontent/, r => r.fulfill({ status: 404, body: '' }));
 	page.on('dialog', d => d.dismiss());
+	if (process.env.DBG) { await page.addInitScript(() => { window.__dbg = 1; }); }
+	if (process.env.DBG) page.on('console', m => { if (m.type() === 'error' || /search|SETS/.test(m.text())) console.log('PAGE', m.type(), m.text().slice(0, 600)); });
 	await page.goto(`http://localhost:${PORT}/`);
 	await page.waitForFunction(() => typeof CPU !== 'undefined' && document.querySelector('#cpuBtn'));
 	await page.evaluate(`window.__oneGame = ${oneGame.toString()}`);
@@ -121,15 +135,18 @@ async function oneGame(levels, mode, mirror) {
 		for (let g = 0; g < GAMES; g++) {
 			const mode = MODES[g % MODES.length], hiSeat = g % 2; // alternate seats
 			const levels = hiSeat ? { 0: lo, 1: hi } : { 0: hi, 1: lo };
-			const r = await page.evaluate(([lv, m, mi]) => window.__oneGame(lv, m, mi), [levels, mode, MIRROR]).catch(e => ({ err: String(e).slice(0, 200) }));
+			const r = await page.evaluate(([lv, m, mi, f, w, pk]) => window.__oneGame(lv, m, mi, f, w, pk), [levels, mode, MIRROR, FORMAT, W1, PICKS]).catch(e => ({ err: String(e).slice(0, 200) }));
 			if (r.err) { errs++; console.log('  error:', r.err); continue; }
 			refused += r.refused; turns += r.turns;
 			const bm = byMode[mode] = byMode[mode] || [0, 0];
 			if (r.w === -1) none++; else if (r.w === hiSeat) { hiW++; bm[0]++; } else { loW++; bm[1]++; }
+			if (r.w === 1) seat1W = (seat1W || 0) + 1; else if (r.w === 0) seat0W = (seat0W || 0) + 1;
+			if (process.env.SHOW) console.log(JSON.stringify(r));
 		}
 		const pct = hiW / Math.max(1, hiW + loW) * 100;
 		console.log(`${hi} vs ${lo}: ${hi} wins ${hiW}–${loW} (${pct.toFixed(0)}%)${none ? `, ${none} unfinished` : ''}${errs ? `, ${errs} errors` : ''} · by mode: ${Object.entries(byMode).map(([m, [a, b]]) => `${m} ${a}–${b}`).join(', ')} · ${(turns / Math.max(1, GAMES - errs)).toFixed(0)} turns/game${refused ? ` · ${refused} refused choices` : ''}`);
 	}
+	if (W1) console.log(`seat 0 (normal settings) ${seat0W || 0} – seat 1 (W1 ${JSON.stringify(W1)}) ${seat1W || 0}`);
 	console.log(`(${((Date.now() - t0) / 1000).toFixed(0)}s)`);
 	await browser.close(); server.close();
 })();
