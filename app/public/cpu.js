@@ -987,7 +987,11 @@ CPU.choose = async () => {
 			if (k === null) return 'pass';
 			used.add(k); return `switch ${k + 1}`;
 		}).join(', ');
-	} else if (req.active) {
+	} else if (req.active && board.doubles && typeof DBL !== 'undefined' && DBL.on()) {
+		// Doubles: his own playbook (cpu-doubles.js)
+		try { choice = DBL.choose(req, board); } catch (e) { console.warn('Claudio doubles:', e); choice = null; }
+	}
+	if (!choice && req.active && !req.teamPreview && !req.forceSwitch) {
 		const used = new Set();
 		choice = req.active.map((a, slot) => {
 			if (board.mine[slot] && (board.mine[slot].fainted || board.mine[slot].hp <= 0)) return 'pass';
