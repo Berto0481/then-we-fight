@@ -60,6 +60,17 @@ ok(r2.searched && r2.rows.slice(0, 2).every(x => !x.probs.some(p => /isn't|needs
 const r3 = build(team, []);
 ok(!r3.searched && r3.rows.every(x => x.set.moves.filter(Boolean).length >= 1), 'no visible foes: the rules alone build the sets');
 if (ctx.REC_LIB) ok(r3.rows.some(x => x.why.some(w => /^Proven set: won/.test(w))) && !r.rows.some(x => x.why.some(w => /^Proven set: won/.test(w))), `no visible foes: the proven-sets library replaces the rules' sets (${r3.rows.map(x => x.why[0]).slice(0, 2).join(' | ')}); with foes the search decides`);
+// hidden picks: the team builder still runs, against stand-ins from the mode's pool (nothing about their team)
+vm.runInContext(`DATA = { allMons: __d.pokemon }`, ctx);
+const rb = build(team, []);
+const rbWhy = rb.rows.flatMap(x => x.why || []);
+ok(rb.searched, `hidden picks: the team builder runs against stand-ins (${rb.ms} ms)`);
+ok(rbWhy.some(w => /strong Pokémon from this mode \(their team is hidden\)/.test(w)), 'hidden picks: the reasons say the fights were against stand-ins');
+ok(!rbWhy.some(w => /answer to|into a win/.test(w)), 'hidden picks: no stand-in is named as if it were on their team');
+ok(rb.rows.every(x => x.set.moves.filter(Boolean).length >= 1 && !x.probs.length), `hidden picks: legal sets (${rb.rows.map(x => x.probs.join(',')).filter(Boolean).join(' | ')})`);
+const blindNames = vm.runInContext(`(() => { S = { settings: { mode: 'legendary' }, players: [{ team: [] }, { team: [] }] }; BUILD = { seat: 0, team: [] }; return blindFoes(9).map(e => e.final.n + ':' + e.final.tag); })()`, ctx);
+ok(blindNames.length === 9 && blindNames.every(x => /:[^:]*[LM]/.test(x)), `hidden picks: stand-ins come from the mode's pool (Legendary Draft: ${blindNames.join(', ')})`);
+vm.runInContext(`DATA = undefined`, ctx);
 // Doubles: the team builder judges pairs (speed control, Fake Out, Protect, spread moves), not hazards
 const dTeam = [mon('Incineroar', 'Intimidate'), mon('Amoonguss', 'Regenerator'), mon('Garchomp', 'Rough Skin'), mon('Tornadus', 'Prankster'), mon('Gholdengo', 'Good as Gold'), mon('Rillaboom', 'Grassy Surge')];
 const dFoes = ['Flutter Mane', 'Urshifu-Rapid-Strike', 'Iron Hands', 'Chi-Yu', 'Ogerpon-Hearthflame', 'Farigiraf'].map(n => mon(n));

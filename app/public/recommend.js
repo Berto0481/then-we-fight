@@ -1157,7 +1157,7 @@ const REC_W = {
 	wallOff: 95, wallBulk: 90, fastSpe: 80, foeHeal: 1, foePrio: 1, foeLefties: 1, roll: 0.5, // what we assume about their Pokémon; roll: 0 min damage … 1 max
 	setupMargin: 0.05, setupMax: 2, combos: 1, itemsPer: 3, predict: 1, learn: 0.1, // learn: weight of REC_LEARN in the team score
 	// library / libClassic: also use the proven-sets library in the search / always (both tested: no gain)
-	learnSort: 0, library: 0, libBonus: 0, libClassic: 0, hc: 1, hcStarts: 2, hcPasses: 2, hcMs: 2500, hcPrior: 0.4, swMix: 0.3, teraFights: 1, sane: 1, tb: 1, tbFit: 3, tbBan: 0.5, tbBanL: 2, tbSeeds: 0, tbTune: 1, tbTuneMs: 2500, tbTuneRounds: 2, tbD: 1, tbFitD: 4, tbKD: {},
+	learnSort: 0, library: 0, libBonus: 0, libClassic: 0, hc: 1, hcStarts: 2, hcPasses: 2, hcMs: 2500, hcPrior: 0.4, swMix: 0.3, teraFights: 1, sane: 1, tb: 1, tbFit: 3, tbBan: 0.5, tbBanL: 2, tbSeeds: 0, tbTune: 1, tbTuneMs: 2500, tbTuneRounds: 2, tbD: 1, tbFitD: 4, tbKD: {}, blind: 9,
 	// tbK: how much each part of the team score counts, fitted on 123,372 games (tools/team-fit.js): coverage of their team
 	// and shared weaknesses win; role moves that cost an attack slot (hazards, Haze, removal, Trick Room, weather) didn't
 	// …plus common-sense team rules that cost nothing in battle (the dup* parts, two weathers, a weather move without its weather)
@@ -1577,6 +1577,28 @@ function fillEmptyMoves(r) {
 	return r;
 }
 function recommendTeam(which) { return fillEmptyMoves(recommendTeamSets(which)); }
+// hidden picks: the team builder still runs, against stand-ins: strong Pokémon this mode could have drafted, one per
+// type so every kind of threat is there (nothing about their real team is used, so hidden picks stay hidden)
+function blindFoes(n) {
+	const all = typeof DATA !== 'undefined' && DATA && DATA.allMons;
+	if (!all || !all.length) return [];
+	const st = (typeof S !== 'undefined' && S.settings) || {}, mode = st.mode || 'standard';
+	const mine = new Set((BUILD.team || []).map(e => e.final && e.final.n));
+	const ok = p => {
+		if (!p.st || !p.t || mine.has(p.n) || /^(Pikachu-|Genesect-|Arceus-|Silvally-)/.test(p.n)) return false;
+		if (mode === 'legendary') return !p.m && !p.x && /[LM]/.test(p.tag || '') && !(p.e || []).length;
+		if (mode === 'mega') return !!p.m;
+		if ((p.e || []).length || p.x) return false; // fully evolved (what players bring), no Gigantamax
+		if (p.m) return mode !== 'megastone' && !!st.megas;
+		const tag = p.tag || '';
+		return (st.legendary || !tag.includes('L')) && (st.mythical || !tag.includes('M')) && (st.ultraBeasts || !tag.includes('U')) && (st.paradox || !tag.includes('P'));
+	};
+	const bst = p => p.st.reduce((a, x) => a + x, 0);
+	const pool = all.filter(ok).sort((a, b) => bst(b) - bst(a));
+	const out = [], seen = new Set();
+	for (const t of R_TYPES) { const p = pool.find(x => x.t.includes(t) && !seen.has(x.n)); if (p) { seen.add(p.n); out.push(p); } }
+	return out.sort((a, b) => bst(b) - bst(a)).slice(0, n).map(p => ({ mon: p, final: p, ability: { n: (p.a || [])[0] || '', d: '' }, standIn: true }));
+}
 function recommendTeamSets(which) {
 	const opp = typeof S !== 'undefined' && S.players[1 - BUILD.seat];
 	const oppEntries = opp ? (opp.team || []).filter(e => e.final && e.final.st && !e.hidden) : [];
@@ -1588,9 +1610,10 @@ function recommendTeamSets(which) {
 	try { base = recommendClassic(which); } finally { REC_LIB_RULES = false; }
 	const I = base._in;
 	I.ctx.oppEntries = oppEntries;
+	if (!oppEntries.length && recW().blind) { const st = blindFoes(recW().blind); if (st.length) { I.ctx.oppEntries = st; I.ctx.blind = true; } }
 	if (searchReady(I.ctx) && recW().predict) I.ctx.oppSets = predictOpp(I.ctx.oppEntries);
 	if (!searchReady(I.ctx)) return base;
-	try { return searchTeam(base, I); } catch (e) { if (typeof console !== 'undefined') console.error('✨ search failed, rules only:', e, e.stack); return base; }
+	try { const r = searchTeam(base, I); if (I.ctx.blind && r !== base) r.blind = true; return r; } catch (e) { if (typeof console !== 'undefined') console.error('✨ search failed, rules only:', e, e.stack); return base; }
 }
 // ---------- team builder: the team as one unit (the Bo3 draft: 7 drafted, 6 brought, the loser of a game bans one) ----------
 // Each set is still chosen in fights against their team, but the whole team is scored together: shared weaknesses,
@@ -1661,7 +1684,7 @@ function tbFit(Fs, foeInfo, parts, wk) { // the team as a unit (higher is better
 		if (!res) unres += wt;
 	}
 	note('unresisted', -Math.max(0, unres - 2) * 0.25);
-	for (const ft of foeInfo.types) if (!Fs.some(f => f.atkTypes.some(a => effOf(a, ft.t) >= 2))) note('nohit:' + ft.n, -0.4);
+	for (const ft of foeInfo.types) if (!Fs.some(f => f.atkTypes.some(a => effOf(a, ft.t) >= 2))) note('nohit:' + ft.n, foeInfo.blind ? -0.2 : -0.4);
 	if (!Fs.some(f => f.phys) || !Fs.some(f => f.spec)) note('oneSided', -0.3);
 	if (!Fs.some(f => f.hazard)) note('noHazards', -0.5);
 	if (!Fs.some(f => f.speed)) note('noSpeed', -0.4);
@@ -1700,7 +1723,7 @@ function tbFitD(Fs, foeInfo, parts, wk) {
 		if (!res) unres += wt;
 	}
 	note('unresisted', -Math.max(0, unres - 2) * 0.25);
-	for (const ft of foeInfo.types) if (!Fs.some(f => f.atkTypes.some(a => effOf(a, ft.t) >= 2))) note('nohit:' + ft.n, -0.4);
+	for (const ft of foeInfo.types) if (!Fs.some(f => f.atkTypes.some(a => effOf(a, ft.t) >= 2))) note('nohit:' + ft.n, foeInfo.blind ? -0.2 : -0.4);
 	if (!Fs.some(f => f.phys) || !Fs.some(f => f.spec)) note('oneSided', -0.3);
 	// speed control: the biggest thing in Doubles
 	if (!Fs.some(f => f.speedCtl)) note('noSpeedCtl', foeInfo.canSpeedCtl ? -0.6 : -0.3);
@@ -1892,7 +1915,7 @@ function searchTeam(base, I) {
 				const cur = climb(i, start, c => evalC(i, c), tStop, P, pool, slotLists, movePool, itemPool, start.mean + W.hcPrior * start.prior);
 				if (cur !== start) {
 					const removed = start.picked.filter(m => !cur.picked.includes(m)).map(m => m.n);
-					cur.why = ['Tuned: move, item and spread swaps tested in fights against their team', ...cur.why.filter(w => w && !removed.some(n => w.includes(n)))];
+					cur.why = [ctx.blind ? 'Tuned: move, item and spread swaps tested in fights against strong Pokémon from this mode' : 'Tuned: move, item and spread swaps tested in fights against their team', ...cur.why.filter(w => w && !removed.some(n => w.includes(n)))];
 					cands[i].push(cur);
 				}
 			}
@@ -1910,7 +1933,7 @@ function searchTeam(base, I) {
 	const foeInfo = { stab: R_TYPES.map(t => ctx.oppEntries.some(e => e.final.t.slice(0, 2).includes(t))), types: ctx.oppEntries.map(e => ({ n: e.final.n, t: e.final.t.slice(0, 2) })),
 		canRecover: members.some(i => profiles[i].bulk >= 90 && REC_MOVES.some(n => learns[i] && learns[i].has(n))) || members.some(i => profiles[i].ab === 'Regenerator'),
 		canSetup: members.some(i => profiles[i].off >= 100 && SETUP_MOVES.some(n => learns[i] && learns[i].has(n))),
-		doubles: !!ctx.doubles && W.tbD !== 0,
+		doubles: !!ctx.doubles && W.tbD !== 0, blind: !!ctx.blind,
 		canFakeOut: members.some(i => learns[i] && learns[i].has('Fake Out')),
 		canSpeedCtl: members.some(i => learns[i] && [...TB_SPEEDCTL_D].some(n => learns[i].has(n))) };
 	const teamScore = (pick, G = members) => {
@@ -2000,7 +2023,8 @@ function searchTeam(base, I) {
 			const v = sc.reduce((a, x) => a + x, 0) + (t === teras[i].tera ? 0.02 : 0);
 			if (v > bestV) { bestV = v; bestT = t; bestFlips = foes.filter((F, f) => base[f] < 1 && sc[f] >= 1).map(F => F.n); }
 		}
-		if (bestT !== teras[i].tera) teras[i] = { tera: bestT, why: `Tera ${bestT}: ${bestFlips.length ? `turns ${bestFlips.join(', ')} into a win` : 'helps most in the fights against their team'}` };
+		if (ctx.blind) bestFlips = []; // stand-ins: don't name Pokémon they may not have
+		if (bestT !== teras[i].tera) teras[i] = { tera: bestT, why: `Tera ${bestT}: ${bestFlips.length ? `turns ${bestFlips.join(', ')} into a win` : ctx.blind ? 'helps most in the test fights' : 'helps most in the fights against their team'}` };
 		else if (bestFlips.length) teras[i] = { ...teras[i], why: `${teras[i].why || `Tera ${bestT}`}${bestFlips.length ? ` (turns ${bestFlips.join(', ')} into a win)` : ''}` };
 	}
 	const out = { sets: {}, why: {}, searched: true, plan: plan && which.length === members.length ? plan : null };
@@ -2012,8 +2036,8 @@ function searchTeam(base, I) {
 		out.sets[i] = { ...old, item: c.item || '', moves: c.moves, evs: c.spread.evs, ivs: c.spread.ivs, nature: c.spread.nature, tera: teras[i].tera, level: old.level || 50 };
 		if (!(c.moves || []).some(m => m && String(m).trim()) && base.sets[i]) { out.sets[i] = base.sets[i]; out.why[i] = base.why[i]; continue; } // never hand back a set with no moves
 		out.why[i] = [
-			`Team role: ${kitRole(c, profiles[i])}${answers.length ? ` · the team's answer to ${answers.join(', ')}` : ''}`,
-			`Wins ${beats} of ${foes.length} 1v1s against their team (damage calc)`,
+			`Team role: ${kitRole(c, profiles[i])}${answers.length && !ctx.blind ? ` · the team's answer to ${answers.join(', ')}` : ''}`,
+			ctx.blind ? `Wins ${beats} of ${foes.length} 1v1s against strong Pokémon from this mode (their team is hidden)` : `Wins ${beats} of ${foes.length} 1v1s against their team (damage calc)`,
 			c.spread.label, ...c.why.filter((w, k, a) => w && a.indexOf(w) === k), itemWhy, teras[i].why,
 		].filter(Boolean);
 	}
