@@ -328,7 +328,7 @@ ACCOUNT.renameDialog = () => {
 // Each kind of data merges so nothing is lost when two devices change things:
 //   builds: per Pokémon, the newest change wins; history: per match, games are combined (replays kept);
 //   settings: the newest change wins.
-const SYNC_PREFS = ['dr-news-seen', 'dr-vol-v2', 'dr-trainer', 'dr-vol-music', 'dr-vol-fx', 'dr-hints', 'dr-theme', 'dr-sprites', 'dr-saved-teams'];
+const SYNC_PREFS = ['dr-news-seen', 'dr-vol-v2', 'dr-trainer', 'dr-trainer-gifts', 'dr-vol-music', 'dr-vol-fx', 'dr-hints', 'dr-theme', 'dr-sprites', 'dr-saved-teams'];
 const SYNC = {
 	state: 'Not synced yet.', started: false, quiet: false, timers: {}, pushed: new Map(),
 	ref(path) { return ACCOUNT.db.doc(`members/${ACCOUNT.profile.uid}/${path}`); },
@@ -413,6 +413,7 @@ const SYNC = {
 	async pull() {
 		if (!ACCOUNT.profile) return;
 		await Promise.all([SYNC.pullBuilds(), SYNC.pullPrefs(), SYNC.pullHistory()]);
+		if (typeof giftTrainers === 'function') try { giftTrainers(); } catch (e) { console.warn('gift trainer', e); } // after their settings arrive: given once, on any device
 		const theme = localStorage.getItem('dr-theme');
 		if (theme && window.setTheme) window.setTheme(theme === 'night'); // show a day/night choice made on another device right away
 		SYNC.stamp();

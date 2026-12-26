@@ -68,7 +68,7 @@ const TRAINERS = 'red,red-gen7,blue,blue-gen7,leaf-gen3,ethan,lyra,lyra-masters,
 // trainers made for one player (a thank-you): only that player's account can choose them (and the admin, on the preview
 // only, to check them). Everyone sees them when that player uses one, like any trainer.
 const CUSTOM_TRAINERS = {
-	mei: { name: 'MEI', img: 'trainers/mei.png', owner: 'lDnMrIfmWPZDt8rdgfQOYvRNt643' },
+	mei: { name: 'MEI', img: 'trainers/mei.png', owner: 'lDnMrIfmWPZDt8rdgfQOYvRNt643', gift: true }, // gift: set as hers when she next signs in
 	'mei-mew': { name: 'MEI & Mew', img: 'trainers/mei-mew.png', owner: 'lDnMrIfmWPZDt8rdgfQOYvRNt643' },
 };
 const knownTrainer = t => TRAINERS.includes(t) || Object.prototype.hasOwnProperty.call(CUSTOM_TRAINERS, t || ''); // can be shown
@@ -79,6 +79,22 @@ function canUseTrainer(t) { // can be chosen by the player signed in on this dev
 	return !!(c && p && (p.uid === c.owner || (p.admin && /--preview-/.test(location.hostname))));
 }
 const myCustomTrainers = () => Object.keys(CUSTOM_TRAINERS).filter(canUseTrainer);
+// a surprise: a trainer made for a player (gift: true) becomes their trainer once, the first time they sign in after it
+// arrives. 'dr-trainer-gifts' (synced to their account) remembers it was given, so a change they make afterwards sticks.
+function giftTrainers() {
+	const p = typeof ACCOUNT !== 'undefined' && ACCOUNT.profile;
+	if (!p) return;
+	const mine = Object.keys(CUSTOM_TRAINERS).filter(t => CUSTOM_TRAINERS[t].owner === p.uid);
+	let given = [];
+	try { given = JSON.parse(localStorage.getItem('dr-trainer-gifts') || '[]'); } catch {}
+	const t = mine.find(x => CUSTOM_TRAINERS[x].gift && !given.includes(x));
+	if (!t) return;
+	localStorage.setItem('dr-trainer-gifts', JSON.stringify([...new Set([...given, ...mine])]));
+	localStorage.removeItem('dr-trainer-0'); localStorage.removeItem('dr-trainer-1');
+	localStorage.setItem('dr-trainer', t);
+	if (typeof GROUP !== 'undefined' && GROUP.on && GROUP.on()) GROUP.saveLook({ trainer: t }).catch(() => {});
+	setTimeout(() => { if (typeof toast === 'function') toast(`🎁 You have your own trainer now: ${CUSTOM_TRAINERS[t].name}, made just for you! It's yours alone. Change it any time under Trainer.`); }, 1500);
+}
 const trainerImg = t => knownTrainer(t) && CUSTOM_TRAINERS[t] ? CUSTOM_TRAINERS[t].img : `https://atwf-showdown.pages.dev/sprites/trainers/${t}.png`; // our copy of Showdown's (showdown-mirror/)
 const trainerName = t => CUSTOM_TRAINERS[t] && knownTrainer(t) ? CUSTOM_TRAINERS[t].name : t.replace(/-(gen\d+|s|z|dojo|masters|anime|alola|hoenn)$/, m => ({ '-s': ' (SV)', '-z': ' (Z)', '-dojo': ' (Dojo)', '-masters': ' (Masters)', '-anime': ' (anime)', '-alola': ' (Alola)', '-hoenn': ' (Hoenn)' })[m] || ` (${m.slice(1)})`)
 	.replace(/^./, c => c.toUpperCase()).replace(/^Ltsurge/, 'Lt. Surge').replace(/(acetrainer|rocketgrunt|pokemonranger|swimmer|psychic|veteran|pokefan|schoolkid|tuber)f$/i, '$1 ♀')
