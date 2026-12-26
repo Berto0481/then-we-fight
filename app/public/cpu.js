@@ -622,12 +622,7 @@ CPU.build = async () => {
 	await Promise.all([loadBuilderData(), loadRecommendData(), loadBattleEngine().catch(() => {})]);
 	if (!CPU.on()) return;
 	CPU.withHisView(() => {
-		// Expert: the full search; the others: the rules. The team builder (team scored as a unit) is for players only, so
-		// Claudio's search runs without it
-		const saveW = globalThis.__recW;
-		globalThis.__recW = { ...(saveW || {}), tb: 0 };
-		let r;
-		try { r = CPU.lv() >= 3 ? recommendTeam() : recommendClassic(); } finally { globalThis.__recW = saveW; }
+		const r = CPU.lv() >= 3 ? recommendTeam() : recommendClassic(); // Expert: the full search (team builder included); the others: the rules
 		CPU.sets = BUILD.team.map((e, i) => r.sets[i] || BUILD.sets[i]);
 	});
 	CPU.sets = CPU.plainer(CPU.sets, LOCAL.state.players[CPU.seat].team);
