@@ -65,8 +65,22 @@ function hbStatus() {
 function draftedTeam(seat) { const p = LOCAL && LOCAL.state.players[seat]; return (p && p.team) || []; }
 // ---------- trainers (cosmetic): the trainer sprite that stands for you in battle ----------
 const TRAINERS = 'red,red-gen7,blue,blue-gen7,leaf-gen3,ethan,lyra,lyra-masters,kris,brendan,may,lucas,dawn,barry,hilbert,hilda,rosa,nate,n,cheren,bianca,calem,serena,shauna,tierno,trevor,elio,selene,hau,gladion,lillie,lillie-z,victor,victor-dojo,gloria,gloria-dojo,hop,marnie,bede,leon,florian-s,juliana-s,nemona-s,arven-s,penny,kieran,carmine,akari,rei,volo,ash,ash-alola,ash-hoenn,serena-anime,liko,roy,cynthia,cynthia-gen7,steven,steven-gen6,wallace,lance,diantha,lysandre,alder,iris,lusamine,guzma,acerola,mallow,lana,kiawe,sophocles,hapu,olivia,kukui,nessa,kabu,bea,allister,opal,piers,raihan,rose,sonia,mustard,peony,iono,geeta,rika,poppy,larry,hassel,grusha,ryme,tulip,katy,brassius,kofu,jacq,sada,turo,briar,drayton,lacey,crispin,amarys,giacomo,mela,atticus,ortega,eri,brock,misty,ltsurge,erika,sabrina,blaine,giovanni,whitney,morty,clair,jasmine,elesa,skyla,roxie,korrina,valerie,olympia,wikstrom,malva,drasna,siebold,zinnia,wally,colress,ghetsis,cyrus,mars,jupiter,teamrocket,rocketgrunt,rocketgruntf,galacticgrunt,plasmagrunt,youngster,lass,acetrainer,acetrainerf,veteran,veteranf,hiker,fisherman,swimmer,swimmerf,beauty,blackbelt,battlegirl,psychic,psychicf,scientist,pokemonranger,pokemonrangerf,dragontamer,kimonogirl,ninjaboy,clown,maid,nurse,doctor,gentleman,lady,richboy,bugcatcher,artist,baker,dancer,musician,guitarist,pilot,worker,policeman,sailor,cowgirl,rancher,skier,jogger,cyclist,tuber,tuberf,camper,picnicker,schoolkid,schoolkidf,twins,pokefan,pokefanf,idol,sage,medium,supernerd'.split(',');
-const trainerImg = t => `https://atwf-showdown.pages.dev/sprites/trainers/${t}.png`; // our copy of Showdown's (showdown-mirror/)
-const trainerName = t => t.replace(/-(gen\d+|s|z|dojo|masters|anime|alola|hoenn)$/, m => ({ '-s': ' (SV)', '-z': ' (Z)', '-dojo': ' (Dojo)', '-masters': ' (Masters)', '-anime': ' (anime)', '-alola': ' (Alola)', '-hoenn': ' (Hoenn)' })[m] || ` (${m.slice(1)})`)
+// trainers made for one player (a thank-you): only that player's account can choose them (and the admin, on the preview
+// only, to check them). Everyone sees them when that player uses one, like any trainer.
+const CUSTOM_TRAINERS = {
+	mei: { name: 'MEI', img: 'trainers/mei.png', owner: 'lDnMrIfmWPZDt8rdgfQOYvRNt643' },
+	'mei-mew': { name: 'MEI & Mew', img: 'trainers/mei-mew.png', owner: 'lDnMrIfmWPZDt8rdgfQOYvRNt643' },
+};
+const knownTrainer = t => TRAINERS.includes(t) || Object.prototype.hasOwnProperty.call(CUSTOM_TRAINERS, t || ''); // can be shown
+function canUseTrainer(t) { // can be chosen by the player signed in on this device
+	if (TRAINERS.includes(t)) return true;
+	const c = Object.prototype.hasOwnProperty.call(CUSTOM_TRAINERS, t || '') && CUSTOM_TRAINERS[t];
+	const p = typeof ACCOUNT !== 'undefined' && ACCOUNT.profile;
+	return !!(c && p && (p.uid === c.owner || (p.admin && /--preview-/.test(location.hostname))));
+}
+const myCustomTrainers = () => Object.keys(CUSTOM_TRAINERS).filter(canUseTrainer);
+const trainerImg = t => knownTrainer(t) && CUSTOM_TRAINERS[t] ? CUSTOM_TRAINERS[t].img : `https://atwf-showdown.pages.dev/sprites/trainers/${t}.png`; // our copy of Showdown's (showdown-mirror/)
+const trainerName = t => CUSTOM_TRAINERS[t] && knownTrainer(t) ? CUSTOM_TRAINERS[t].name : t.replace(/-(gen\d+|s|z|dojo|masters|anime|alola|hoenn)$/, m => ({ '-s': ' (SV)', '-z': ' (Z)', '-dojo': ' (Dojo)', '-masters': ' (Masters)', '-anime': ' (anime)', '-alola': ' (Alola)', '-hoenn': ' (Hoenn)' })[m] || ` (${m.slice(1)})`)
 	.replace(/^./, c => c.toUpperCase()).replace(/^Ltsurge/, 'Lt. Surge').replace(/(acetrainer|rocketgrunt|pokemonranger|swimmer|psychic|veteran|pokefan|schoolkid|tuber)f$/i, '$1 ♀')
 	.replace(/^(Teamrocket|Rocketgrunt|Galacticgrunt|Plasmagrunt|Acetrainer|Battlegirl|Pokemonranger|Dragontamer|Kimonogirl|Bugcatcher|Schoolkid)/, w => TRAINER_WORDS[w]); // spaces back in one-word class names
 const TRAINER_WORDS = { Teamrocket: 'Team Rocket', Rocketgrunt: 'Rocket Grunt', Galacticgrunt: 'Galactic Grunt', Plasmagrunt: 'Plasma Grunt', Acetrainer: 'Ace Trainer', Battlegirl: 'Battle Girl', Pokemonranger: 'Pokémon Ranger', Dragontamer: 'Dragon Tamer', Kimonogirl: 'Kimono Girl', Bugcatcher: 'Bug Catcher', Schoolkid: 'School Kid' };
@@ -87,16 +101,17 @@ const TRAINER_GROUPS = {
 	'Professors & others': 'turo,sada,jacq,peony,briar,zinnia,akari',
 	'Anime': 'ash,ash-alola,ash-hoenn,serena-anime,liko,roy',
 };
-const trainerGroup = t => Object.keys(TRAINER_GROUPS).find(g => TRAINER_GROUPS[g].split(',').includes(t)) || 'Trainer classes';
-function myTrainer(seat) { const t = localStorage.getItem('dr-trainer-' + seat) || localStorage.getItem('dr-trainer'); return TRAINERS.includes(t) ? t : null; }
+const trainerGroup = t => CUSTOM_TRAINERS[t] && knownTrainer(t) ? 'Just for you' : Object.keys(TRAINER_GROUPS).find(g => TRAINER_GROUPS[g].split(',').includes(t)) || 'Trainer classes';
+function myTrainer(seat) { const t = localStorage.getItem('dr-trainer-' + seat) || localStorage.getItem('dr-trainer'); return canUseTrainer(t) ? t : null; }
 function openTrainerPicker(seat, onPick) {
 	const box = document.createElement('div');
 	box.className = 'modal';
 	let cur = myTrainer(seat), group = 'All', query = '';
-	const groups = ['All', ...Object.keys(TRAINER_GROUPS), 'Trainer classes'];
+	const mine = myCustomTrainers(), ALL = [...mine, ...TRAINERS]; // trainers made just for this player come first
+	const groups = ['All', ...(mine.length ? ['Just for you'] : []), ...Object.keys(TRAINER_GROUPS), 'Trainer classes'];
 	const list = () => {
 		const q = query.trim().toLowerCase().replace(/[^a-z0-9 ]/g, '');
-		const shown = TRAINERS.filter((t, k) => TRAINERS.indexOf(t) === k && (group === 'All' || trainerGroup(t) === group) && (!q || trainerName(t).toLowerCase().replace(/[^a-z0-9 ]/g, '').includes(q) || t.includes(q)));
+		const shown = ALL.filter((t, k) => ALL.indexOf(t) === k && (group === 'All' || trainerGroup(t) === group) && (!q || trainerName(t).toLowerCase().replace(/[^a-z0-9 ]/g, '').includes(q) || t.includes(q)));
 		const grid = box.querySelector('.trainers');
 		grid.innerHTML = shown.length ? shown.map(t => `<button class="trainer ${t === cur ? 'on' : ''}" data-tr="${t}" title="${esc(trainerName(t))}"><img src="${trainerImg(t)}" alt="" loading="lazy"><span>${esc(trainerName(t))}</span></button>`).join('')
 			: '<div class="sub" style="grid-column:1/-1;padding:20px;text-align:center">No trainer by that name. Try another search or group.</div>';
@@ -116,7 +131,7 @@ function openTrainerPicker(seat, onPick) {
 		box.querySelectorAll('[data-trg]').forEach(b => b.onclick = () => { group = b.dataset.trg; list(); });
 		// a random trainer from the group you're looking at; press again for another, Done saves it
 		box.querySelector('#trDice').onclick = ev => {
-			const pool = [...new Set(TRAINERS)].filter(t => group === 'All' || trainerGroup(t) === group);
+			const pool = [...new Set(ALL)].filter(t => group === 'All' || trainerGroup(t) === group);
 			if (!pool.length) return;
 			let t; do { t = pool[Math.floor(Math.random() * pool.length)]; } while (pool.length > 1 && t === cur);
 			cur = t; query = ''; box.querySelector('#trSearch').value = ''; list();
@@ -201,7 +216,7 @@ async function hbAction(seat, action, data = {}) {
 		if (picks.length !== bringCount(seat)) return `Bring ${bringCount(seat)} Pokémon.`;
 		h.teams[seat] = data.team; h.picks[seat] = picks;
 		h.avatars = h.avatars || [null, null];
-		h.avatars[seat] = TRAINERS.includes(data.avatar) || (MODE === 'cpu' && seat === 1 && data.avatar === 'claudio') ? data.avatar : null;
+		h.avatars[seat] = knownTrainer(data.avatar) || (MODE === 'cpu' && seat === 1 && data.avatar === 'claudio') ? data.avatar : null;
 		if (h.teams[0] && h.teams[1]) {
 			try { await hbStart(); } catch (e) { console.error(e); h.battle = null; return "Couldn't load the battle engine. Check your connection and try again."; }
 		}

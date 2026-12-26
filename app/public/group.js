@@ -314,7 +314,7 @@ GROUP.showButton = () => {
 // ---------- profiles ----------
 GROUP.spriteMode = () => (window.SPRITE_EXTRA ? SPRITE_EXTRA.mode() : 'classic');
 GROUP.lookOf = uid => GROUP.players.find(p => p.uid === uid) || {};
-GROUP.myTrainer = () => { const t = localStorage.getItem('dr-trainer'); return typeof TRAINERS !== 'undefined' && TRAINERS.includes(t) ? t : ''; };
+GROUP.myTrainer = () => { const t = localStorage.getItem('dr-trainer'); return typeof canUseTrainer === 'function' && canUseTrainer(t) ? t : ''; };
 GROUP.mottoOk = m => !window.Obscenity || !Obscenity.bad(m);  // checked when saving and again when showing
 GROUP.MOTTO_MAX = 40;
 // the name a player goes by now (names can change): by account id, or by an old name seen in results or your past names
