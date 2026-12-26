@@ -542,8 +542,8 @@ function renderControls() {
 	} else if (st.phase === 'over' && st.matchWinner !== null && st.matchWinner !== undefined) {
 		html = `<h2 class="center">🏆 ${esc(names[st.matchWinner])} wins the match ${st.score[st.matchWinner]}–${st.score[1 - st.matchWinner]}!</h2>
 			${banLine(st, names)}
-			<div class="center" style="padding-top:10px"><button class="primary" id="btNewMatch">Start a new match</button> <button id="btSave">Save replay of game ${st.game}</button></div>
-			<div class="center sub">A new match clears the score and bans. For new teams, start a new draft.</div>`;
+			<div class="center" style="padding-top:10px">${MODE === 'test' || watching() ? '' : '<button class="primary" id="btRematch">🔁 Rematch</button> '}<button id="btNewMatch">Same teams again</button> <button id="btSave">Save replay of game ${st.game}</button></div>
+			<div class="center sub">${MODE === 'test' || watching() ? 'Same teams again clears the score and bans.' : 'Rematch: a new draft against the same opponent, with the same settings. Same teams again: a new match with these teams.'}</div>`;
 	} else if (st.phase === 'over') {
 		const won = st.winner === names[seat];
 		html = `<h2 class="center">${st.winner ? `${esc(st.winner)} wins game ${st.game}!` : 'It\'s a tie!'}</h2>
@@ -655,6 +655,14 @@ function bindControls(req, seat) {
 	if ($('btEdit')) $('btEdit').onclick = () => { closeBattle(); openBuilder(battleSeat()); };
 	if ($('btSave')) $('btSave').onclick = saveReplay;
 	if ($('btNewMatch')) $('btNewMatch').onclick = () => battleAct('newmatch').then(ok => { if (ok) closeBattle(); });
+	// a rematch: a new draft in this room (same opponent, same settings), started right away
+	if ($('btRematch')) $('btRematch').onclick = async () => {
+		const b = $('btRematch'); b.disabled = true;
+		closeBattle();
+		const r = await act('reset');
+		if (r === null) { b.disabled = false; return; } // (couldn't: the reason was shown)
+		await act('start');
+	};
 	if ($('btSwapBan')) $('btSwapBan').onclick = () => { testSeat = 1 - testSeat; renderBattle(); };
 	document.querySelectorAll('#bcontrols [data-ban]').forEach(b => b.onclick = () => { if (confirm(`Ban ${b.textContent.trim()} for the rest of the match?`)) battleAct('ban', { index: Number(b.dataset.ban) }); });
 	if ($('btSkipAnim')) $('btSkipAnim').onclick = () => { const w = viewerWin(); if (w) w.postMessage({ cmd: 'skip' }, '*'); BT.view.idle = true; renderControls(); };

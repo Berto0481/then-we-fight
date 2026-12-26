@@ -1,8 +1,10 @@
 // Draft summary image: both teams on one card you can save or copy (what you can see: hidden picks stay hidden).
-// Sprites come from PokeAPI's sprite collection (they can be drawn on a canvas; Showdown's can't).
+// Sprites: the same ones the site shows (our own copy of Showdown's, which lets pages draw them on a canvas; an
+// animated one gives its first frame), then PokeAPI's sprite collection only if none of those load.
 'use strict';
 let ART = null;
 const ART_URL = (id, shiny) => `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${shiny ? 'shiny/' : ''}${id}.png`;
+async function loadFirst(urls) { for (const u of urls) { const im = await loadImg(u); if (im) return im; } return null; } // (a picture that can't be drawn on a canvas fails to load here, so it's skipped)
 function loadImg(src) {
 	return new Promise(resolve => {
 		const im = new Image();
@@ -28,14 +30,14 @@ async function draftSummary() {
 	g.fillStyle = '#fff'; g.strokeStyle = '#26304f'; g.lineWidth = 6; g.lineJoin = 'round';
 	g.font = '44px Silkscreen';
 	g.strokeText('And Then We Fight!', W / 2, 62); g.fillText('And Then We Fight!', W / 2, 62);
-	const modeName = { standard: 'Standard Draft', legendary: 'Legendary Draft', mega: 'Mega Draft', generations: 'Generations Draft', fusion: 'Fusion Draft' }[S.settings.mode] || 'Draft';
+	const modeName = (typeof DraftEngine !== 'undefined' && DraftEngine.MODES && DraftEngine.MODES[S.settings.mode]) || 'Draft';
 	g.font = '18px Silkscreen'; g.lineWidth = 4;
 	const sub = `${modeName} · ${new Date().toLocaleDateString()}`;
 	g.strokeText(sub, W / 2, 92); g.fillText(sub, W / 2, 92);
 	const sprites = await Promise.all(players.map(p => Promise.all(p.team.map(e => {
 		const f = e.final || e.mon;
-		if (!f || !ART[f.s]) return null;
-		return loadImg(ART_URL(ART[f.s], f.shiny));
+		if (!f) return null;
+		return loadFirst([...(typeof spriteUrls === 'function' ? spriteUrls(f.s, f.shiny) : []), ...(ART[f.s] ? [ART_URL(ART[f.s], f.shiny)] : [])]);
 	}))));
 	players.forEach((p, side) => {
 		const x0 = side === 0 ? 30 : W / 2 + 15, w = W / 2 - 45;
@@ -55,7 +57,7 @@ async function draftSummary() {
 				g.fillStyle = night ? '#55608a' : '#b9bfd3'; g.font = '48px Silkscreen'; g.fillText('?', cx, cy + 62);
 				return;
 			}
-			if (im) { g.imageSmoothingEnabled = false; g.drawImage(im, cx - 48, cy - 4, 96, 96); }
+			if (im) { g.imageSmoothingEnabled = false; const k = Math.min(96 / im.width, 96 / im.height, 1.6), w = im.width * k, h = im.height * k; g.drawImage(im, cx - w / 2, cy - 4 + 96 - h, w, h); }
 			if (f.shiny) { g.font = '18px sans-serif'; g.fillText('✨', cx + 44, cy + 14); }
 			g.fillStyle = night ? '#eef1fb' : '#26304f'; g.font = '13px Silkscreen';
 			g.fillText(fit(g, f.n, cellW - 8), cx, cy + 104);
