@@ -1543,7 +1543,25 @@ function spreadOptions(P, picked, ctx, item) {
 }
 const HC_ITEMS = ['Life Orb', 'Leftovers', 'Choice Scarf', 'Choice Band', 'Choice Specs', 'Focus Sash', 'Assault Vest', 'Expert Belt', 'Sitrus Berry', 'Heavy-Duty Boots', 'Rocky Helmet', 'Weakness Policy', 'Lum Berry', 'Black Sludge', 'Flame Orb', 'Toxic Orb', 'Eviolite', 'Loaded Dice', 'White Herb', 'Power Herb', 'Throat Spray'];
 // ---------- the search ----------
-function recommendTeam(which) {
+// last resort, whatever path made the sets: a Pokémon never comes back with no moves (Unown: Hidden Power is all it has)
+function fillEmptyMoves(r) {
+	if (!r || !r.sets) return r;
+	for (const i of Object.keys(r.sets)) {
+		const s = r.sets[i], e = BUILD.team[i];
+		if (!s || !e || (s.moves || []).some(m => m && String(m).trim())) continue;
+		const ls = slotListsFor(e), learn = learnSet(e);
+		const atk = BD.moves.filter(m => learn.has(m.n) && m.c !== 'Status').sort((a, b) => (b.p || 0) - (a.p || 0));
+		const st = BD.moves.filter(m => learn.has(m.n) && m.c === 'Status');
+		const picked = [...atk, ...st].slice(0, 4);
+		if (!picked.length) continue;
+		const moves = ls ? toSlots(picked, ls) : picked.map(m => m.n);
+		r.sets[i] = { ...s, moves: [...moves, '', '', '', ''].slice(0, 4) };
+		r.why && (r.why[i] = [...(r.why[i] || []), 'Moves: everything it can learn']);
+	}
+	return r;
+}
+function recommendTeam(which) { return fillEmptyMoves(recommendTeamSets(which)); }
+function recommendTeamSets(which) {
 	const opp = typeof S !== 'undefined' && S.players[1 - BUILD.seat];
 	const oppEntries = opp ? (opp.team || []).filter(e => e.final && e.final.st && !e.hidden) : [];
 	// the proven-sets library replaces the rules' sets only when the search can't run (their team isn't known yet):
