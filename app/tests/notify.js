@@ -55,7 +55,7 @@ ok(L.petStep(pet, now + 100 * H).food >= 30, 'pet: needs stop at the floor');
 		ok(await page.evaluate(() => NOTIFY.supported()), 'supported with a key and a push service');
 		await page.evaluate(() => NOTIFY.dialog());
 		await page.waitForSelector('.notifm');
-		ok(await page.locator('.notifkind').count() === 4, 'four kinds to switch: trades, messages, packs, partner');
+		ok(await page.locator('.notifkind').count() === 5, 'five kinds to switch: trades, messages, packs, partner, your turn');
 		ok(await page.locator('#nHere').textContent() === 'Turn on', 'off on this device at first');
 		await page.click('#nHere');
 		await page.waitForFunction(() => document.querySelector('#nHere') && document.querySelector('#nHere').textContent === 'Turn off here');
