@@ -110,6 +110,17 @@ service cloud.firestore {
     }
 
     // Problem reports from players, and errors their pages hit: anyone in the group can send one; only the admin reads them.
+    // "your turn": a player's page asks the turnNudge function to tell their match opponent it's their move; nobody can
+    // read nudges, and the function deletes each one once handled (and sends at most one every 2 minutes per player)
+    match /nudges/{id} {
+      allow create: if member() && request.resource.data.from == request.auth.uid
+        && request.resource.data.keys().hasOnly(['to', 'from', 'fromName', 'kind', 'at'])
+        && request.resource.data.to is string && request.resource.data.to.size() > 0 && request.resource.data.to.size() <= 128
+        && request.resource.data.to != request.auth.uid
+        && request.resource.data.fromName is string && request.resource.data.fromName.size() <= 40
+        && request.resource.data.kind in ['move', 'ban', 'start']
+        && request.resource.data.at == request.time;
+    }
     match /reports/{id} {
       allow create: if member() && request.resource.data.uid == request.auth.uid
         && request.resource.data.keys().hasOnly(['uid', 'name', 'kind', 'text', 'at', 'v', 'ctx', 'errors'])

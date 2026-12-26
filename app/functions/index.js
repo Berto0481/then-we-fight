@@ -16,7 +16,7 @@ const PACKS_HOUR = 8, QUIET_FROM = 22, QUIET_TO = 8, PET_GAP = 8 * 3600e3;
 const clip = (s, n = 120) => { s = String(s || ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const nameOf = async (uid, fallback) => { try { return ((await db.doc(`players/${uid}`).get()).data() || {}).name || fallback || 'A friend'; } catch { return fallback || 'A friend'; } };
-const prefsOf = async uid => ({ on: false, trades: true, messages: true, packs: true, pet: true, ...((await db.doc(`members/${uid}/settings/notify`).get()).data() || {}) });
+const prefsOf = async uid => ({ on: false, trades: true, messages: true, packs: true, pet: true, turns: true, ...((await db.doc(`members/${uid}/settings/notify`).get()).data() || {}) });
 
 // send one notification to every device of a player who wants this kind; forget devices that are gone
 async function send(uid, kind, msg, prefs) {
@@ -51,6 +51,22 @@ exports.tradeAnswered = onDocumentUpdated('trades/{id}', async ev => {
 	await send(b.from, 'trades', b.status === 'accepted'
 		? { title: `🤝 ${to} accepted your trade`, body: `${plural((b.want || []).length, 'card')} on the way to your binder.`, url: './#trades', tag: `trade-${ev.params.id}` }
 		: { title: `${to} declined your trade`, body: 'Your cards are back in your binder.', url: './#trades', tag: `trade-${ev.params.id}` });
+});
+
+// ---------- your turn ----------
+// A friend's page leaves a nudge when the match has waited on you for a while with the site in the background
+// (app/public/notify.js). One alert, then the nudge is deleted; at most one every 2 minutes per player.
+exports.turnNudge = onDocumentCreated('nudges/{id}', async ev => {
+	const n = ev.data && ev.data.data();
+	if (!n || !n.to || !n.from) return;
+	try {
+		const logRef = db.doc(`members/${n.to}/settings/notifyLog`), log = (await logRef.get()).data() || {};
+		if (Date.now() - (log.turnAt || 0) < 120e3) return;
+		const from = n.fromName || await nameOf(n.from);
+		const what = { ban: 'They\'re waiting for you to ban one of their Pokémon.', start: 'They\'re ready for the next game.' }[n.kind] || 'They\'re waiting on your move.';
+		const sent = await send(n.to, 'turns', { title: `⚔ Your turn vs ${from}`, body: what, url: './', tag: `turn-${n.from}`, ttl: 1800 });
+		if (sent) await logRef.set({ turnAt: Date.now() }, { merge: true });
+	} finally { await ev.data.ref.delete().catch(() => {}); }
 });
 
 // ---------- messages ----------
@@ -100,3 +116,42 @@ exports.hourly = onSchedule({ schedule: '0 * * * *', timeZone: 'UTC' }, async ()
 	}
 	logger.info('hourly done', { players: on, sent });
 });
+
+// ---------- monthly backup ----------
+// On the 1st of every month: every document of every collection (sub-collections too, and the parents that only hold
+// sub-collections) as gzipped JSON lines at backups/<date>.jsonl.gz in the project's storage bucket, which only the
+// project's admins can read. The newest 12 are kept. tools/restore-backup.js puts a backup back (it previews by default).
+// Each line: { p: document path, d: its fields }; timestamps as { __ts: [seconds, nanoseconds] }, references as { __ref: path }.
+const zlib = require('zlib');
+const enc = v => {
+	if (v instanceof admin.firestore.Timestamp) return { __ts: [v.seconds, v.nanoseconds] };
+	if (v instanceof admin.firestore.DocumentReference) return { __ref: v.path };
+	if (v instanceof admin.firestore.GeoPoint) return { __geo: [v.latitude, v.longitude] };
+	if (Buffer.isBuffer(v) || v instanceof Uint8Array) return { __bytes: Buffer.from(v).toString('base64') };
+	if (Array.isArray(v)) return v.map(enc);
+	if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enc(x)]));
+	return v;
+};
+async function backupAll() {
+	const lines = [];
+	let docs = 0;
+	const walkCol = async col => {
+		const refs = await col.listDocuments(); // (includes parents that only hold sub-collections)
+		for (let i = 0; i < refs.length; i += 300) {
+			const snaps = await db.getAll(...refs.slice(i, i + 300));
+			for (const d of snaps) if (d.exists) { lines.push(JSON.stringify({ p: d.ref.path, d: enc(d.data()) })); docs++; }
+		}
+		for (const ref of refs) for (const sub of await ref.listCollections()) await walkCol(sub);
+	};
+	for (const col of await db.listCollections()) await walkCol(col);
+	const day = new Date().toISOString().slice(0, 10);
+	const bucket = admin.storage().bucket();
+	const body = zlib.gzipSync(Buffer.from(lines.join('\n') + '\n'));
+	await bucket.file(`backups/${day}.jsonl.gz`).save(body, { contentType: 'application/gzip', resumable: false });
+	const [files] = await bucket.getFiles({ prefix: 'backups/' });
+	const old = files.map(f => f.name).filter(n => /\.jsonl\.gz$/.test(n)).sort().reverse().slice(12);
+	await Promise.all(old.map(n => bucket.file(n).delete().catch(() => {})));
+	logger.info(`backup ${day}: ${docs} documents, ${(body.length / 1e6).toFixed(2)} MB; removed ${old.length} old`);
+	return { day, docs, bytes: body.length };
+}
+exports.monthlyBackup = onSchedule({ schedule: '17 6 1 * *', timeZone: 'UTC', timeoutSeconds: 540, memory: '1GiB' }, async () => { await backupAll(); });

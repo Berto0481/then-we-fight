@@ -69,6 +69,19 @@ const w8 = ms => new Promise(r => setTimeout(r, ms));
 		// the turn plays out (a KO or U-turn can then ask for a switch, so look for the moves, not the next turn)
 		await host.waitForFunction(t => BT.logs[sideOf(battleSeat())].filter(l => l.startsWith('|move|')).length > t || BT.status.phase !== 'battle', moved, { timeout: 20000 });
 		ok(true, 'the battle carries on after the resume');
+
+		// "your turn": the guest puts the site in the background, the host moves; ~20 s later the host's page nudges the
+		// guest once (here the nudge is recorded instead of going to the database)
+		for (let t = 0; t < 40 && !(/What will/.test(await controls(host)) && /What will/.test(await controls(guest))); t++) await w8(500);
+		await host.evaluate(() => { window.__nudges = []; NOTIFY.nudge = k => window.__nudges.push(k); });
+		await guest.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
+		await host.waitForFunction(() => NET.friendHidden === true, null, { timeout: 10000 });
+		await host.click('#bcontrols [data-mv]:not([disabled])');
+		await w8(12000);
+		const early = await host.evaluate(() => window.__nudges.slice());
+		await w8(16000);
+		const nudges = await host.evaluate(() => window.__nudges.slice());
+		ok(!early.length && nudges.length === 1 && nudges[0] === 'move', `your turn: the host's page nudges the guest once, after ~20 s in the background (${JSON.stringify(early)} → ${JSON.stringify(nudges)})`);
 		ok(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
 	} catch (e) {
 		ok(false, String(e && e.stack || e));

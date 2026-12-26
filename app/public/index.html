@@ -1648,7 +1648,8 @@ function sendWatchers(msg) {
 function hostHandle(conn, msg) {
 	if (!msg || typeof msg !== 'object') return;
 	if (conn === NET.conn) NET.lastSeen = Date.now();
-	if (msg.type === 'ping') return;
+	if (conn === NET.conn && typeof msg.hid === 'boolean') NET.friendHidden = msg.hid; // their page is in the background (for "your turn" alerts)
+	if (msg.type === 'ping' || msg.type === 'vis') return;
 	if (msg.type === 'watch') {
 		(NET.watchers = NET.watchers || new Set()).add(conn);
 		conn.send({ type: 'state', state: LOCAL.view(null) });
@@ -1666,6 +1667,8 @@ function hostHandle(conn, msg) {
 		if (NET.conn && NET.conn !== conn) try { NET.conn.close(); } catch {}
 		NET.conn = conn; NET.friend = true; NET.lastSeen = Date.now();
 		NET.friendUid = typeof msg.uid === 'string' ? msg.uid : null;
+		NET.friendHidden = false;
+		try { conn.send({ type: 'host', uid: ACCOUNT.profile ? ACCOUNT.profile.uid : null }); } catch {} // who the host is (for "your turn" alerts)
 		hostSync();
 		if (HB) { if (HB.lastSent) HB.lastSent.p2 = 0; hbBroadcast(); }
 		return;
@@ -1748,7 +1751,9 @@ function connectToHost() {
 	conn.on('data', msg => {
 		NET.lastSeen = Date.now();
 		if (NET.lost) { NET.lost = false; updateNetBanner(); }
-		if (msg.type === 'ping') return;
+		if (typeof msg.hid === 'boolean') NET.friendHidden = msg.hid;
+		if (msg.type === 'host') { NET.friendUid = typeof msg.uid === 'string' ? msg.uid : null; return; }
+		if (msg.type === 'ping' || msg.type === 'vis') return;
 		if (msg.type === 'state') { S = { version: (S ? S.version : 0) + 1, ...msg.state }; render(); }
 		else if (msg.type === 'battle') guestBattle(msg);
 		else if (msg.type === 'battle-result') guestBattleResult(msg);
@@ -1790,12 +1795,12 @@ function leaveOnline(keep = false) {
 setInterval(() => {
 	if (!['host', 'guest', 'watch'].includes(MODE)) return;
 	if (MODE === 'host') {
-		if (NET.conn && NET.conn.open) try { NET.conn.send({ type: 'ping' }); } catch {}
+		if (NET.conn && NET.conn.open) try { NET.conn.send({ type: 'ping', hid: document.hidden }); } catch {}
 		sendWatchers({ type: 'ping' });
 		const lost = NET.friend && NET.lastSeen && Date.now() - NET.lastSeen > 15000;
 		if (lost !== !!NET.lost) { NET.lost = lost; updateNetBanner(); }
 	} else {
-		if (NET.conn && NET.conn.open) try { NET.conn.send({ type: 'ping' }); } catch {}
+		if (NET.conn && NET.conn.open) try { NET.conn.send(MODE === 'guest' ? { type: 'ping', hid: document.hidden } : { type: 'ping' }); } catch {}
 		if (NET.conn && NET.lastSeen && Date.now() - NET.lastSeen > 15000 && !NET.lost) {
 			// nothing from the host for a while: treat it as gone and reconnect
 			NET.lost = true; updateNetBanner();

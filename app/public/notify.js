@@ -8,12 +8,13 @@ const NOTIFY = {
 	// the public half of the Web Push key pair (Firebase console → Project settings → Cloud Messaging → Web Push certificates)
 	VAPID: 'BGyCB5zUHAeQ-V86QtJIEY8mg_OKY1BN_rPu3316e2eEZSSqLxOwUFeobSYPlXB3zrzFMsocpp4KzJsIQP2ADwM',
 	KINDS: [['trades', '🤝 Trades', 'An offer for you, or an answer to yours'], ['messages', '💬 Messages', 'A new message while the chat isn\'t open'],
-		['packs', '🎁 Free packs', 'Every morning at 8, when your free packs are waiting'], ['pet', '🐾 Partner Pokémon', 'When your partner needs you (never at night)']],
+		['packs', '🎁 Free packs', 'Every morning at 8, when your free packs are waiting'], ['pet', '🐾 Partner Pokémon', 'When your partner needs you (never at night)'],
+		['turns', '⚔ Your turn', 'A friend is waiting on your move in a match while the site is in the background']],
 };
 NOTIFY.supported = () => typeof window !== 'undefined' && 'Notification' in window && 'serviceWorker' in navigator && typeof firebase !== 'undefined' && !!firebase.messaging && !!NOTIFY.VAPID;
 NOTIFY.me = () => (typeof ACCOUNT !== 'undefined' && ACCOUNT.profile ? ACCOUNT.profile.uid : null);
 NOTIFY.prefsRef = () => ACCOUNT.db.doc(`members/${NOTIFY.me()}/settings/notify`);
-NOTIFY.prefs = async () => { try { return { on: false, trades: true, messages: true, packs: true, pet: true, ...((await NOTIFY.prefsRef().get()).data() || {}) }; } catch { return { on: false, trades: true, messages: true, packs: true, pet: true }; } };
+NOTIFY.prefs = async () => { try { return { on: false, trades: true, messages: true, packs: true, pet: true, turns: true, ...((await NOTIFY.prefsRef().get()).data() || {}) }; } catch { return { on: false, trades: true, messages: true, packs: true, pet: true, turns: true }; } };
 NOTIFY.tokenId = t => { let h = 7; for (const c of t) h = Math.imul(h ^ c.charCodeAt(0), 2654435761) >>> 0; return 'd' + h.toString(36) + t.length; };
 // turn it on for this device: permission, then the push token saved to the account
 NOTIFY.enable = async () => {
@@ -110,3 +111,41 @@ if (typeof document !== 'undefined') (function () {
 `;
 	document.head.appendChild(css);
 })();
+
+// ---------- "your turn": a friend is waiting on your move ----------
+// Friend matches run between the two pages directly, so the waiting player's page does this: when the match waits on
+// the other player (their move, their ban, or the next game they haven't started) while their page is in the
+// background or their connection dropped, it leaves a nudge (nudges/{id}) after 20 seconds, and the turnNudge function
+// sends "⚔ Your move" to their devices (if they want turn alerts). One per wait, at most one every 3 minutes.
+NOTIFY.turn = { key: '', since: 0, sent: 0, done: '' };
+NOTIFY.waitingOnFriend = () => {
+	if (typeof MODE === 'undefined' || (MODE !== 'host' && MODE !== 'guest') || typeof BT === 'undefined' || !BT.status) return null;
+	const st = BT.status, me = MODE === 'host' ? 0 : 1, them = 1 - me;
+	if (st.matchWinner === 0 || st.matchWinner === 1) return null;
+	if (st.banPending && st.banPending.by === them) return 'ban';
+	if (st.phase === 'waiting') return st.ready && st.ready[me] && !st.ready[them] ? 'start' : null;
+	if (st.phase !== 'battle') return null;
+	if (MODE === 'host') { const r = BT.req.p2, mine = BT.req.p1; return r && !r.wait && !BT.chosen.p2 && (!mine || mine.wait || BT.chosen.p1) ? 'move' : null; }
+	const mine = BT.req.p2; return !mine || mine.wait || BT.chosen.p2 ? 'move' : null; // (the guest can't see the host's choice: it waits once its own is in)
+};
+setInterval(() => {
+	const T = NOTIFY.turn, kind = NOTIFY.waitingOnFriend();
+	const key = kind ? `${kind}:${BT.status.game}:${(BT.logs.p2 || []).length}` : '';
+	const away = !!kind && typeof NET !== 'undefined' && (NET.friendHidden || NET.lost || !(NET.conn && NET.conn.open));
+	if (key !== T.key) { T.key = key; T.since = Date.now(); }
+	if (!away) { T.since = Date.now(); return; }
+	if (Date.now() - T.since < 20000 || Date.now() - T.sent < 180000 || T.done === key) return;
+	T.done = key; T.sent = Date.now();
+	NOTIFY.nudge(kind);
+}, 5000);
+NOTIFY.nudge = kind => {
+	const to = typeof NET !== 'undefined' && NET.friendUid, me = typeof ACCOUNT !== 'undefined' && ACCOUNT.profile;
+	if (!to || !me || to === me.uid || !ACCOUNT.db) return;
+	ACCOUNT.db.collection('nudges').add({ to, from: me.uid, fromName: String(me.name || '').slice(0, 40), kind, at: firebase.firestore.FieldValue.serverTimestamp() })
+		.catch(e => console.warn('nudge', e.code || e));
+};
+// tell the other player right away when this page goes into the background or comes back
+document.addEventListener('visibilitychange', () => {
+	if (typeof MODE === 'undefined' || (MODE !== 'host' && MODE !== 'guest') || typeof NET === 'undefined' || !NET.conn || !NET.conn.open) return;
+	try { NET.conn.send({ type: 'vis', hid: document.hidden }); } catch {}
+});
