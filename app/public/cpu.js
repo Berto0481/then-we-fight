@@ -196,6 +196,8 @@ CPU.openRoom = () => {
 		net.peer = peer;
 		peer.on('open', () => { if (NET === net) GROUP.syncRoom(true); });
 		peer.on('connection', conn => {
+			setTimeout(() => { if (!conn.open) try { conn.close(); } catch {} }, 20000); // a spectator that never connects: don't keep it
+			conn.on('error', () => { try { conn.close(); } catch {} });
 			conn.on('data', msg => {
 				if (!msg || typeof msg !== 'object' || NET !== net || !LOCAL) return;
 				if (msg.type === 'watch') { net.watchers.add(conn); try { conn.send({ type: 'state', state: { ...LOCAL.view('all'), spectateAll: true } }); } catch {} hbWatchSync(conn); }
@@ -204,7 +206,7 @@ CPU.openRoom = () => {
 			});
 			conn.on('close', () => net.watchers.delete(conn));
 		});
-		peer.on('disconnected', () => { if (!peer.destroyed) setTimeout(() => peer.reconnect(), 1500); });
+		peer.on('disconnected', () => setTimeout(() => { if (!peer.destroyed && peer.disconnected) try { peer.reconnect(); } catch {} }, 1500)); // (only while the room is still open)
 		peer.on('error', err => { if (err.type === 'unavailable-id' && net.tries++ < 5) { peer.destroy(); net.code = makeCode(); setTimeout(open, 300); } });
 	};
 	open();

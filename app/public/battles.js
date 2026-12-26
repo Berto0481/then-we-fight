@@ -274,8 +274,7 @@ function hbBroadcast() {
 	if (!BT.open && S) render();
 	if (MODE === 'host' && NET.conn && NET.conn.open) {
 		const from = (h.lastSent && h.lastSent.p2) || 0;
-		NET.conn.send({ type: 'battle', status, from, lines: BT.logs.p2.slice(from), req: BT.req.p2, chosen: BT.chosen.p2 });
-		if (h.lastSent) h.lastSent.p2 = BT.logs.p2.length;
+		try { NET.conn.send({ type: 'battle', status, from, lines: BT.logs.p2.slice(from), req: BT.req.p2, chosen: BT.chosen.p2 }); if (h.lastSent) h.lastSent.p2 = BT.logs.p2.length; } catch {} // (a dropped connection gets the whole battle on reconnect)
 	}
 	if ((MODE === 'host' || MODE === 'cpu') && NET && NET.watchers && NET.watchers.size) {
 		const from = (h.lastSent && h.lastSent.spectator) || 0;
@@ -315,7 +314,7 @@ function guestBattle(msg) {
 		BT.logs[key] = msg.from === 0 ? msg.lines.slice() : BT.logs[key].concat(msg.lines);
 		if (msg.from === 0) BT.view.sent = 0, BT.view.side = null; // (re)load the viewer from the start
 	} else {
-		NET.conn.send({ type: 'battle-act', action: 'sync' }); // missed something: ask for everything again
+		if (NET.conn && NET.conn.open) try { NET.conn.send({ type: 'battle-act', action: 'sync' }); } catch {} // missed something: ask for everything again (on reconnect it comes anyway)
 		return;
 	}
 	if (!watching()) { BT.req.p2 = msg.req; BT.chosen.p2 = !!msg.chosen; }
@@ -329,7 +328,7 @@ function battleAct(action, data = {}) {
 	if (runsBattles()) return hbAction(battleSeat(), action, data).then(err => { if (err) toast(err); return !err; });
 	if (!NET.conn || !NET.conn.open) { toast('Not connected to the host.'); return Promise.resolve(false); }
 	const id = ++guestMsgId;
-	NET.conn.send({ type: 'battle-act', id, action, data });
+	try { NET.conn.send({ type: 'battle-act', id, action, data }); } catch { toast('Not connected to the host.'); return Promise.resolve(false); }
 	return new Promise(resolve => {
 		guestPending.set(id, resolve);
 		setTimeout(() => { if (guestPending.has(id)) { guestPending.delete(id); toast('The host did not answer.'); resolve(false); } }, 10000);

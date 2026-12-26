@@ -1606,19 +1606,30 @@ async function startHosting(name, code, savedState) {
 	openHostPeer();
 	hbRestore();
 }
+// ---- connection housekeeping ----
+// back onto the signaling server a moment after it drops, only if this peer is still in use (leaving a room in the
+// meantime destroys it, and reconnecting a destroyed peer throws)
+function reconnectSoon(peer) { setTimeout(() => { if (peer && !peer.destroyed && peer.disconnected) try { peer.reconnect(); } catch {} }, 1500); }
+// a connection that never opens is closed after a while: browsers cap how many connections a page can have, so failed
+// attempts must not pile up over a long session
+function dropIfNotOpen(conn, ms = 20000) { setTimeout(() => { if (conn && !conn.open) try { conn.close(); } catch {} }, ms); }
+// the guest's one retry timer (several retry paths share it, so they never start parallel retry chains)
+function retryConnect(ms) { clearTimeout(NET.retryT); NET.retryT = setTimeout(connectToHost, ms); }
 function openHostPeer() {
 	const peer = new Peer(PEER_PREFIX + NET.code, peerOptions());
 	NET.peer = peer;
 	peer.on('open', () => { NET.tries = 0; setStatus('Room open'); });
 	peer.on('connection', conn => {
 		// a connection becomes the player (hello) or a spectator (watch) once it says which
+		dropIfNotOpen(conn);
+		conn.on('error', () => { try { conn.close(); } catch {} });
 		conn.on('data', msg => hostHandle(conn, msg));
 		conn.on('close', () => {
 			if (NET.watchers) NET.watchers.delete(conn);
 			if (NET.conn === conn) { NET.conn = null; NET.friend = false; render(); updateNetBanner(); }
 		});
 	});
-	peer.on('disconnected', () => { if (!peer.destroyed) setTimeout(() => peer.reconnect(), 1500); });
+	peer.on('disconnected', () => reconnectSoon(peer));
 	peer.on('error', err => {
 		if (err.type === 'unavailable-id' && NET.tries++ < 15) {
 			// after a refresh the old room is still registered for a few seconds: keep trying
@@ -1680,7 +1691,7 @@ let msgId = 0;
 function guestAct(type, data) {
 	if (!NET.conn || !NET.conn.open) { toast('Not connected to the host.'); return Promise.resolve(null); }
 	const id = ++msgId;
-	NET.conn.send({ type: 'act', id, action: type, data });
+	try { NET.conn.send({ type: 'act', id, action: type, data }); } catch { toast('Not connected to the host.'); return Promise.resolve(null); }
 	return new Promise(resolve => {
 		pending.set(id, resolve);
 		setTimeout(() => { if (pending.has(id)) { pending.delete(id); toast('The host did not answer.'); resolve(null); } }, 8000);
@@ -1698,9 +1709,9 @@ async function watchRoom(code) {
 	const peer = new Peer(peerOptions());
 	NET.peer = peer;
 	peer.on('open', () => connectToHost());
-	peer.on('disconnected', () => { if (!peer.destroyed) setTimeout(() => peer.reconnect(), 1500); });
+	peer.on('disconnected', () => reconnectSoon(peer));
 	peer.on('error', err => {
-		if (err.type === 'peer-unavailable') { setStatus('Room not found yet. Retrying…'); return setTimeout(connectToHost, 4000); }
+		if (err.type === 'peer-unavailable') { setStatus('Room not found yet. Retrying…'); return retryConnect(4000); }
 		setStatus('Connection problem, retrying…');
 	});
 }
@@ -1717,16 +1728,22 @@ async function joinRoom(name, code) {
 	const peer = new Peer(peerOptions());
 	NET.peer = peer;
 	peer.on('open', () => connectToHost());
-	peer.on('disconnected', () => { if (!peer.destroyed) setTimeout(() => peer.reconnect(), 1500); });
+	peer.on('disconnected', () => reconnectSoon(peer));
 	peer.on('error', err => {
-		if (err.type === 'peer-unavailable') { setStatus('Room not found. Check the code, and make sure the host has the page open. Retrying…'); return setTimeout(connectToHost, 4000); }
+		if (err.type === 'peer-unavailable') { setStatus('Room not found. Check the code, and make sure the host has the page open. Retrying…'); return retryConnect(4000); }
 		if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(err.type)) return setStatus('Connection problem, retrying…');
 		toast('Online error: ' + err.type);
 	});
 }
 function connectToHost() {
 	if ((MODE !== 'guest' && MODE !== 'watch') || !NET.peer || NET.peer.destroyed) return;
+	if (NET.peer.disconnected) return retryConnect(3000); // connecting needs the signaling server: wait for the reconnect
+	if (NET.trying && NET.trying !== NET.conn) { NET.trying.replaced = true; try { NET.trying.close(); } catch {} } // the last attempt that never opened
 	const conn = NET.peer.connect(PEER_PREFIX + NET.code, { reliable: true });
+	if (!conn) return retryConnect(3000);
+	NET.trying = conn;
+	dropIfNotOpen(conn);
+	conn.on('error', () => { try { conn.close(); } catch {} });
 	conn.on('open', () => { NET.conn = conn; NET.lastSeen = Date.now(); conn.send(MODE === 'watch' ? { type: 'watch' } : { type: 'hello', name: myName, uid: ACCOUNT.profile ? ACCOUNT.profile.uid : null }); setStatus('connected'); });
 	conn.on('data', msg => {
 		NET.lastSeen = Date.now();
@@ -1741,7 +1758,8 @@ function connectToHost() {
 	});
 	conn.on('close', () => {
 		if (NET.conn === conn) NET.conn = null;
-		if ((MODE === 'guest' || MODE === 'watch') && !NET.denied) { NET.lost = true; updateNetBanner(); setStatus('Lost the host. Reconnecting…'); setTimeout(connectToHost, 3000); }
+		if (conn.replaced || (NET.conn && NET.conn !== conn)) return; // an old attempt we closed ourselves, or a newer connection is up
+		if ((MODE === 'guest' || MODE === 'watch') && !NET.denied) { NET.lost = true; updateNetBanner(); setStatus('Lost the host. Reconnecting…'); retryConnect(3000); }
 	});
 }
 function goHome() {
@@ -1757,6 +1775,7 @@ function goHome() {
 	window.scrollTo(0, 0);
 }
 function leaveOnline(keep = false) {
+	clearTimeout(NET.retryT);
 	try { NET.conn && NET.conn.close(); } catch {}
 	try { NET.peer && NET.peer.destroy(); } catch {}
 	if (MODE === 'host') { if (!keep) localStorage.removeItem('dr-host'); if (typeof GROUP !== 'undefined') GROUP.leaveRoom(); }
@@ -1780,9 +1799,9 @@ setInterval(() => {
 		if (NET.conn && NET.lastSeen && Date.now() - NET.lastSeen > 15000 && !NET.lost) {
 			// nothing from the host for a while: treat it as gone and reconnect
 			NET.lost = true; updateNetBanner();
-			try { NET.conn.close(); } catch {}
-			NET.conn = null;
-			setTimeout(connectToHost, 1000);
+			const old = NET.conn; NET.conn = null; old.replaced = true;
+			try { old.close(); } catch {}
+			retryConnect(1000);
 		}
 	}
 }, 4000);
