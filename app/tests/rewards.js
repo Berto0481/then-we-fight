@@ -80,7 +80,8 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			for (const c of base) if (!TCG.st.cards[c.i]) TCG.st.cards[c.i] = 1;
 			delete TCG.st.cards['base1-4'];
 			TCG.st.pity = { base1: { n: 9, dry: 0 } };
-			out.lastOne = (await TCG.buyMany('base1', 1, false)).packs[0].some(c => c.i === 'base1-4' && c.pity === 'new') && TCG.st.cards['base1-4'] === 1;
+			// (it can also come up on its own in that pack, a few percent of the time: then the pity has nothing left to add)
+			out.lastOne = (await TCG.buyMany('base1', 1, false)).packs[0].some(c => c.i === 'base1-4') && TCG.st.cards['base1-4'] === 1;
 			// ---------- special-card pity: a long run without one ends with one ----------
 			const sets = await TCG.loadSets(), sv1 = sets.find(s => s.id === 'sv1'), svCards = await TCG.loadSet('sv1'), info = TCG.packInfo(sv1, svCards);
 			out.pityAt = info.pity;

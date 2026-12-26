@@ -214,14 +214,36 @@ const DHELP = (() => {
 		const b = bestOf(rs);
 		rs.forEach((r, i) => { const el = document.querySelector(`[data-evo="${i}"]`); if (!el) return; if (i === b) badge(el); tag(el, `<span class="dh-stars">${stars(r.v)}</span>${i === b ? `<span>${r.ev ? 'with an Eviolite it gets much bulkier' : 'the strongest stage'}</span>` : ''}`); });
 	};
-	const abScore = (name, mon, team, dead, sig) => { const w = W(), ka = w.kab ?? w.k; return (dead ? -300 : 0) + (sig ? 60 : 0) + asHard(() => CPU.abFit(name, mon, team)) + (ka ? ka * rAb(name, mon && mon.n) : 0); };
-	const abWhy = (name, mon, team, sig) => {
+	// abilities that only boost some moves (Dragon's Maw, Iron Fist, Technician…) are worth what they boost on THIS
+	// Pokémon: the best boosted attack it learns, by power and the attacking stat it uses. One weak move (Twister on
+	// Masquerain) keeps the ability alive for rerolls, but it isn't a strong pick.
+	const NOT_BOOSTS = new Set(['Prankster', 'Mycelium Might', 'Triage', 'Poison Touch', 'Rock Head', 'Unseen Fist', 'Piercing Drill', 'Serene Grace']);
+	const boostFit = (name, mon, entry) => {
+		const need = typeof DraftEngine !== 'undefined' && DraftEngine.MOVE_NEEDS && DraftEngine.MOVE_NEEDS[name];
+		if (!need || NOT_BOOSTS.has(name) || !mon) return { pen: 0 };
+		const lists = (entry ? speciesOfEntry(entry) : [mon.s]).map(movesOf);
+		if (!lists.length || lists.some(l => !l)) return { pen: 0 };
+		const st = stOf(mon), top = Math.max(st[1], st[3]) || 1;
+		let best = 0, bestMove = null;
+		for (const m of [...new Set(lists.flat())]) {
+			if (m.c === 'Status' || !m.p || AWKWARD.has(m.n) || !need(m)) continue;
+			const hits = m.f && m.f.includes('M') ? (name === 'Skill Link' ? 5 : 3) : 1;
+			const pw = m.p * hits * (m.a ? Math.min(100, m.a) / 100 : 1) * ((m.c === 'Physical' ? st[1] : st[3]) / top);
+			if (pw > best) { best = pw; bestMove = m.n; }
+		}
+		const pen = best >= 75 ? 0 : best >= 55 ? -25 : -60;
+		return { pen, best, bestMove };
+	};
+	const abScore = (name, mon, team, dead, sig, entry) => { const w = W(), ka = w.kab ?? w.k; return (dead ? -300 : 0) + (sig ? 60 : 0) + asHard(() => CPU.abFit(name, mon, team)) + boostFit(name, mon, entry).pen + (ka ? ka * rAb(name, mon && mon.n) : 0); };
+	const abWhy = (name, mon, team, sig, entry) => {
 		const W = typeof WEATHER_AB !== 'undefined' ? WEATHER_AB : {}, U = typeof WEATHER_USERS !== 'undefined' ? WEATHER_USERS : {};
 		for (const w of Object.keys(U)) {
 			if (U[w].includes(name) && team.some(e => e.ability && W[e.ability.n] === w)) return `uses your team's ${w}`;
 			if (W[name] === w && team.some(e => e.ability && U[w].includes(e.ability.n))) return `sets ${w} for your team`;
 		}
 		if (sig) return `${mon.n}'s signature ability`;
+		const bf = boostFit(name, mon, entry);
+		if (bf.pen < 0) return bf.bestMove ? `only boosts ${bf.bestMove} here` : 'the best fit here';
 		const r = CPU.abRating(name);
 		return r >= 4 ? 'one of the strongest abilities' : r >= 3 ? 'a strong ability' : 'the best fit here';
 	};
@@ -229,14 +251,14 @@ const DHELP = (() => {
 		const picks = P.innatePicks || [], e = P.team[k];
 		const mon = e.final, others = P.team.map((x, j) => j === k ? null : { final: x.final, ability: picks[j] !== null && picks[j] !== undefined ? (P.options[j] || [])[picks[j]] : null }).filter(Boolean);
 		const opts = P.options[k] || []; if (!opts.length) return null;
-		const rs = opts.map(a => ({ v: abScore(a.n, mon, others, a.dead) }));
+		const rs = opts.map(a => ({ v: abScore(a.n, mon, others, a.dead, false, e) }));
 		return { b: bestOf(rs), rs, mon, others, opts };
 	};
 	const markInnate = P => {
 		P.team.forEach((e, k) => {
 			const A = advInnate(P, k); if (!A) return;
 			const { b, mon, others, opts } = A, el = document.querySelector(`[data-islot="${k}"][data-iidx="${b}"]`);
-			if (el && !el.querySelector('.dh-mini')) { const s = document.createElement('em'); s.className = 'dh-mini'; s.textContent = '✨ ' + abWhy(opts[b].n, mon, others, false); el.appendChild(s); }
+			if (el && !el.querySelector('.dh-mini')) { const s = document.createElement('em'); s.className = 'dh-mini'; s.textContent = '✨ ' + abWhy(opts[b].n, mon, others, false, P.team[k]); el.appendChild(s); }
 		});
 	};
 	const advAbility = P => {
@@ -244,7 +266,7 @@ const DHELP = (() => {
 		const targets = free ? open : open.slice(0, 1);
 		if (!targets.length || !P.options.length) return null;
 		const team = P.team.filter(e => e.ability);
-		const rs = P.options.map(a => { let best = null; targets.forEach(({ e, k }) => { const live = !a.liveFor || a.liveFor.includes(e.final.n); const v = abScore(a.n, e.final, team, !live || a.dead, a.sig && live); if (!best || v > best.v) best = { v, k, mon: e.final }; }); return best; });
+		const rs = P.options.map(a => { let best = null; targets.forEach(({ e, k }) => { const live = !a.liveFor || a.liveFor.includes(e.final.n); const v = abScore(a.n, e.final, team, !live || a.dead, a.sig && live, e); if (!best || v > best.v) best = { v, k, mon: e.final, e }; }); return best; });
 		return { b: bestOf(rs), rs, team, targets, free };
 	};
 	const markAbility = (P, seat) => {
@@ -254,13 +276,13 @@ const DHELP = (() => {
 			const el = document.querySelector(`[data-ab="${i}"]`); if (!el) return;
 			if (i === b) badge(el);
 			const a = P.options[i];
-			tag(el, `${i === b ? `<span>${esc(abWhy(a.n, r.mon, team, a.sig))}${free ? ` · best on <b>${esc(r.mon.n)}</b>` : ''}</span>` : r.v < -100 ? '<span class="dh-w">does nothing here</span>' : free ? `<span class="note">best on ${esc(r.mon.n)}</span>` : ''}`);
+			tag(el, `${i === b ? `<span>${esc(abWhy(a.n, r.mon, team, a.sig, r.e))}${free ? ` · best on <b>${esc(r.mon.n)}</b>` : ''}</span>` : r.v < -100 ? '<span class="dh-w">does nothing here</span>' : free ? `<span class="note">best on ${esc(r.mon.n)}</span>` : ''}`);
 		});
 		// choosing who gets the selected ability
 		if (free && selectedAbility !== null && P.options[selectedAbility]) {
 			const a = P.options[selectedAbility];
 			let bk = null, bv = -Infinity;
-			targets.forEach(({ e, k }) => { const live = !a.liveFor || a.liveFor.includes(e.final.n); const v = abScore(a.n, e.final, team, !live, a.sig && live); if (v > bv) { bv = v; bk = k; } });
+			targets.forEach(({ e, k }) => { const live = !a.liveFor || a.liveFor.includes(e.final.n); const v = abScore(a.n, e.final, team, !live, a.sig && live, e); if (v > bv) { bv = v; bk = k; } });
 			const btn = document.querySelector(`[data-give="${bk}"]`);
 			if (btn && !btn.querySelector('.dh-mini')) btn.insertAdjacentHTML('beforeend', ' <em class="dh-mini">✨</em>');
 		}
