@@ -45,7 +45,7 @@ jobs:
       - name: Arena
         working-directory: app/tools
         run: |
-          git show "${{ inputs.tool }}:app/tools/claudio-arena.js" > arena.js
+          git show "origin/${{ inputs.tool }}:app/tools/claudio-arena.js" > arena.js 2>/dev/null || git show "${{ inputs.tool }}:app/tools/claudio-arena.js" > arena.js
           ln -sf ../tests/node_modules node_modules
           mkdir -p ../out
           for k in 0 1; do
