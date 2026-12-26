@@ -11,11 +11,13 @@ const GAMES = Number(process.argv[2] || 30), MODES = (process.argv[3] || 'innate
 const PAIRS = (process.argv[4] || 'easy-normal,normal-hard,easy-hard').split(',').map(p => p.split('-'));
 const MIRROR = process.argv[5] === 'mirror';
 const FORMAT = process.env.FORMAT === 'doubles' ? 'doubles' : 'singles'; // FORMAT=doubles: Doubles battles
-// W1: changes to ✨ Recommend's settings (REC_W) for seat 1 only, e.g. W1='{"tbD":0}' (an A/B test of one change, same levels)
+// W1: changes to ✨ Recommend's settings (REC_W) for one side only (it alternates seats, as Expert plays best from p2), e.g. W1='{"tbD":0}' (an A/B test of one change, same levels)
 let seat0W = 0, seat1W = 0;
 // (also k=v,k=v: W1=tbD=0)
 const W1 = !process.env.W1 ? null : process.env.W1.trim().startsWith('{') ? JSON.parse(process.env.W1)
 	: Object.fromEntries(process.env.W1.split(',').map(kv => kv.split('=')).map(([k, v]) => [k, JSON.parse(v)]));
+const parseW = v => !v ? null : v.trim().startsWith('{') ? JSON.parse(v) : Object.fromEntries(v.split(',').map(kv => kv.split('=')).map(([k, x]) => [k, JSON.parse(x)]));
+const W0 = parseW(process.env.W0); // W0: the same for the other side
 const PICKS = process.env.PICKS === '1';
 const OLDDBL1 = process.env.OLDDBL1 === '1'; // OLDDBL1=1: seat 1 plays Doubles the old way (without cpu-doubles.js), to measure it // PICKS=1: each side sees the other's picks (so ✨ Recommend's team builder runs: it needs their team)
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.css': 'text/css' };
@@ -26,7 +28,7 @@ const server = http.createServer((req, res) => {
 }).listen(PORT);
 
 // one game in the page: levels = { 0: seat 0's level, 1: seat 1's }
-async function oneGame(levels, mode, mirror, format, w1, picks, oldDbl1) {
+async function oneGame(levels, mode, mirror, format, w1, picks, oldDbl1, wSeat, w0) {
 	const doubles = format === 'doubles';
 	const sleep = ms => new Promise(r => setTimeout(r, ms));
 	localStorage.setItem('dr-cpu-talk', '0'); localStorage.setItem('dr-vol-fx', '0'); localStorage.setItem('dr-vol-music', '0');
@@ -56,7 +58,8 @@ async function oneGame(levels, mode, mirror, format, w1, picks, oldDbl1) {
 	for (const seat of [0, 1]) {
 		CPU.seat = seat; CPU.level = levels[seat]; Object.assign(CPU, side[seat]); CPU.sets = null;
 		const wSave = {};
-		if (w1 && seat === 1) for (const k of Object.keys(w1)) { wSave[k] = REC_W[k]; REC_W[k] = w1[k]; }
+		const wx = seat === wSeat ? w1 : w0;
+		if (wx) for (const k of Object.keys(wx)) { wSave[k] = REC_W[k]; REC_W[k] = wx[k]; }
 		try { MODE = 'cpu'; await CPU.build(); MODE = 'test'; } finally { for (const k of Object.keys(wSave)) REC_W[k] = wSave[k]; }
 		side[seat] = { ...side[seat], sets: CPU.sets };
 		if (window.__dbg) console.log('SETS seat ' + seat + ': ' + CPU.sets.map((x, i) => `${LOCAL.state.players[seat].team[i].final.n} @ ${x.item}: ${(x.moves || []).filter(Boolean).join('/')}`).join(' | '));
@@ -104,7 +107,7 @@ async function oneGame(levels, mode, mirror, format, w1, picks, oldDbl1) {
 				BT.req = { p1: null, p2: req }; BT.chosen = { p1: false, p2: false };
 				BT.logs = { p1: [], p2: who === 'p1' ? logs.p1.map(swapIds) : logs.p2, spectator: [] };
 				CPU.seat = seat; CPU.level = levels[seat]; Object.assign(CPU, side[seat]);
-				CPU.noDbl = !!(oldDbl1 && seat === 1);
+				CPU.noDbl = !!(oldDbl1 && seat === wSeat);
 				MODE = 'cpu'; await CPU.choose(); MODE = 'test';
 				CPU.noDbl = false;
 				side[seat] = { seen: CPU.seen, logAt: CPU.logAt, sets: CPU.sets, picks: CPU.picks };
@@ -140,18 +143,18 @@ async function oneGame(levels, mode, mirror, format, w1, picks, oldDbl1) {
 		for (let g = 0; g < GAMES; g++) {
 			const mode = MODES[g % MODES.length], hiSeat = g % 2; // alternate seats
 			const levels = hiSeat ? { 0: lo, 1: hi } : { 0: hi, 1: lo };
-			const r = await page.evaluate(([lv, m, mi, f, w, pk, od]) => window.__oneGame(lv, m, mi, f, w, pk, od), [levels, mode, MIRROR, FORMAT, W1, PICKS, OLDDBL1]).catch(e => ({ err: String(e).slice(0, 200) }));
+			const r = await page.evaluate(([lv, m, mi, f, w, pk, od, ws, w0]) => window.__oneGame(lv, m, mi, f, w, pk, od, ws, w0), [levels, mode, MIRROR, FORMAT, W1, PICKS, OLDDBL1, hiSeat, W0]).catch(e => ({ err: String(e).slice(0, 200) }));
 			if (r.err) { errs++; console.log('  error:', r.err); continue; }
 			refused += r.refused; turns += r.turns;
 			const bm = byMode[mode] = byMode[mode] || [0, 0];
 			if (r.w === -1) none++; else if (r.w === hiSeat) { hiW++; bm[0]++; } else { loW++; bm[1]++; }
-			if (r.w === 1) seat1W = (seat1W || 0) + 1; else if (r.w === 0) seat0W = (seat0W || 0) + 1;
+			if (r.w === hiSeat) seat1W++; else if (r.w === 1 - hiSeat) seat0W++; // the changed side (W1 / OLDDBL1) alternates seats with hiSeat
 			if (process.env.SHOW) console.log(JSON.stringify(r));
 		}
 		const pct = hiW / Math.max(1, hiW + loW) * 100;
 		console.log(`${hi} vs ${lo}: ${hi} wins ${hiW}–${loW} (${pct.toFixed(0)}%)${none ? `, ${none} unfinished` : ''}${errs ? `, ${errs} errors` : ''} · by mode: ${Object.entries(byMode).map(([m, [a, b]]) => `${m} ${a}–${b}`).join(', ')} · ${(turns / Math.max(1, GAMES - errs)).toFixed(0)} turns/game${refused ? ` · ${refused} refused choices` : ''}`);
 	}
-	if (W1 || OLDDBL1) console.log(`seat 0 (normal settings) ${seat0W || 0} – seat 1 (W1 ${JSON.stringify(W1 || { oldDoubles: 1 })}) ${seat1W || 0}`);
+	if (W1 || OLDDBL1) console.log(`seat 0 (normal settings${W0 ? ' ' + JSON.stringify(W0) : ''}) ${seat0W} – seat 1 (W1 ${JSON.stringify(W1 || { oldDoubles: 1 })}) ${seat1W}`);
 	console.log(`(${((Date.now() - t0) / 1000).toFixed(0)}s)`);
 	await browser.close(); server.close();
 })();
