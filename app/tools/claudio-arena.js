@@ -108,6 +108,7 @@ async function oneGame(levels, mode, mirror, format, w1, picks, oldDbl1) {
 				MODE = 'cpu'; await CPU.choose(); MODE = 'test';
 				CPU.noDbl = false;
 				side[seat] = { seen: CPU.seen, logAt: CPU.logAt, sets: CPU.sets, picks: CPU.picks };
+				if (window.__trace) { const me = (who === 'p1' ? B.p1 : B.p2).active, fo = (who === 'p1' ? B.p2 : B.p1).active; console.log(`TRACE T${B.turn} seat${seat} [${me.map(p => p ? p.name + ' ' + Math.round(p.hp / p.maxhp * 100) + '% (' + p.moveSlots.map(m => m.id).join(',') + ')' : '-').join(' + ')}] vs [${fo.map(p => p ? p.name + ' ' + Math.round(p.hp / p.maxhp * 100) + '%' : '-').join(' + ')}] => ${choice}`); }
 				chosen[who] = true; acted = true;
 				let err = b.choose(who, choice || 'default');
 				if (err) { refused++; b.choose(who, 'default'); }
@@ -127,7 +128,8 @@ async function oneGame(levels, mode, mirror, format, w1, picks, oldDbl1) {
 	await page.route(/pages\.dev|pokemonshowdown\.com|pokestats|githubusercontent/, r => r.fulfill({ status: 404, body: '' }));
 	page.on('dialog', d => d.dismiss());
 	if (process.env.DBG) { await page.addInitScript(() => { window.__dbg = 1; }); }
-	if (process.env.DBG) page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning' || /search|SETS/.test(m.text())) console.log('PAGE', m.type(), m.text().slice(0, 600)); });
+	if (process.env.TRACE) await page.addInitScript(() => { window.__trace = 1; });
+	if (process.env.DBG) page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning' || /search|SETS|TRACE/.test(m.text())) console.log('PAGE', m.type(), m.text().slice(0, 600)); });
 	await page.goto(`http://localhost:${PORT}/`);
 	await page.waitForFunction(() => typeof CPU !== 'undefined' && document.querySelector('#cpuBtn'));
 	await page.evaluate(`window.__oneGame = ${oneGame.toString()}`);

@@ -66,6 +66,8 @@ DBL.options = (req, slot, board) => {
 	const threat = DBL.threatTo(me, board);
 	const allyT = allyOk ? DBL.asTarget(ally) : null;
 	const sp = full ? DBL.slowerCount(board) : null;
+	const mySpe = CPU.speedOf(me, board), foesUp = board.foe.filter(f => f && !f.fainted);
+	const faster = foesUp.every(f => board.trickRoom ? mySpe < CPU.foeSpeed(f, false) : mySpe > CPU.foeSpeed(f, true));
 	const D = cpuDex();
 	// moves aimed at his partner: heal it, buff it
 	if (allyOk) act.moves.forEach((m, k) => {
@@ -134,7 +136,13 @@ DBL.options = (req, slot, board) => {
 				if (!DBL.partnerSafe(mv.type, ally)) { const hurt = Math.min(1, CPU.damage(me, set, id, allyT, board)); o.allyHurt = hurt * 110; o.s -= o.allyHurt; }
 			}
 			if (DBL.SPEED_DROP.has(id) && !board.trickRoom && sp.slow > sp.fast) o.s += 14;
-			if (o.f) o.d = CPU.damage(me, set, id, o.f, board);
+			if (o.f) {
+				o.d = CPU.damage(me, set, id, o.f, board);
+				// a knockout counts more when that foe is the bigger danger to his side
+				if (o.d >= o.f.hp) o.s += 25 * Math.min(1, Math.max(CPU.threat(o.f, me, board), allyOk ? CPU.threat(o.f, ally, board) : 0));
+			}
+			// slower and likely to go down first: the attack may never happen
+			if (!faster && threat >= myHp && (mv.priority || 0) <= 0) o.s *= 0.6;
 		}
 		// set-up: in Doubles both foes can hit it, so only when that's safe
 		if (typeof CPU_SETUP !== 'undefined' && CPU_SETUP[id] && threat > myHp * 0.6) o.s -= 22;
@@ -173,8 +181,19 @@ DBL.choose = (req, board) => {
 		for (const a of A) for (const b of Bs) { const v = a.s + b.s + DBL.pairBonus(a, b, board) + Math.random() * noise; if (v > bs) { bs = v; best = [a, b]; } }
 		picks = best;
 	} else {
+		// Normal and Hard: one at a time; Hard's second Pokémon takes the first one's move into account
 		const used = new Set();
-		picks = slots.map(opts => { if (!opts) return null; if (!opts.length) return { choice: 'move 1' }; const p = pickOne(opts, used); if (p && p.k !== undefined) used.add(p.k); return p; });
+		picks = [];
+		slots.forEach((opts, slot) => {
+			if (!opts) { picks.push(null); return; }
+			if (!opts.length) { picks.push({ choice: 'move 1' }); return; }
+			const prev = slot === 1 && picks[0];
+			const ok = opts.filter(o => o.k === undefined || !used.has(o.k));
+			const i = CPU.best(ok, o => o.s + (lv >= 2 && prev && prev.mv !== undefined ? DBL.pairBonus(prev, o, board) : 0));
+			const p = ok[i];
+			if (p && p.k !== undefined) used.add(p.k);
+			picks.push(p);
+		});
 	}
 	let tera = false;
 	return picks.map(p => {
