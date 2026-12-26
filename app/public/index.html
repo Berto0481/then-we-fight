@@ -1873,7 +1873,7 @@ function menuHTML() {
 			</section>`}
 		</div>
 		${joinCode ? '' : '<div class="homedash" id="homeDash"></div>'}
-		<div class="homefoot">${ACCOUNT.profile ? '' : '<button id="testBtn" class="homelink">Test mode (one screen, both seats)</button>'}<button id="histBtn" class="homelink">📜 Match history</button></div>`;
+		<div class="homefoot">${ACCOUNT.profile ? '' : '<button id="testBtn" class="homelink">Test mode (one screen, both seats)</button>'}<button id="histBtn" class="homelink">📜 Match history</button><button id="guideBtn" class="homelink">📖 How to play</button></div>`;
 }
 function roomBoxHTML() {
 	if (MODE === 'cpu') return `<div class="panel cpubox" style="background:var(--panel2);padding:12px 14px;text-align:center">
@@ -1909,6 +1909,7 @@ function bindMenu() {
 	if ($('joinBtn')) $('joinBtn').onclick = () => { const n = nameOf(); if (n) joinRoom(n, $('joinCode').value); };
 	if ($('joinCode')) $('joinCode').onkeydown = e => { if (e.key === 'Enter') $('joinBtn').click(); };
 	if ($('histBtn')) $('histBtn').onclick = () => openHistory();
+	if ($('guideBtn')) $('guideBtn').onclick = () => GUIDE.open();
 	if (typeof GROUP !== 'undefined') GROUP.drawRooms();
 	if (typeof HOME !== 'undefined') HOME.start();
 	if ($('testBtn')) $('testBtn').onclick = startTestMode;
@@ -1985,6 +1986,7 @@ boot();
 <script src="group.js?v=__BUILD__"></script>
 <script src="chat.js?v=__BUILD__"></script>
 <script src="notify.js?v=__BUILD__"></script>
+<script src="guide.js?v=__BUILD__"></script>
 <script src="pet-pmd.js?v=__BUILD__"></script>
 <script src="pet.js?v=__BUILD__"></script>
 <script src="home.js?v=__BUILD__"></script>
