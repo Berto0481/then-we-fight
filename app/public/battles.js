@@ -79,7 +79,7 @@ function canUseTrainer(t) { // can be chosen by the player signed in on this dev
 	return !!(c && p && (p.uid === c.owner || (p.admin && /--preview-/.test(location.hostname))));
 }
 const myCustomTrainers = () => Object.keys(CUSTOM_TRAINERS).filter(canUseTrainer);
-// a surprise: a trainer made for a player (gift: true) becomes their trainer once, the first time they sign in after it
+// a surprise: a trainer made for a player (gift: true) quietly becomes their trainer once, the first time they sign in after it
 // arrives. 'dr-trainer-gifts' (synced to their account) remembers it was given, so a change they make afterwards sticks.
 function giftTrainers() {
 	const p = typeof ACCOUNT !== 'undefined' && ACCOUNT.profile;
@@ -92,8 +92,7 @@ function giftTrainers() {
 	localStorage.setItem('dr-trainer-gifts', JSON.stringify([...new Set([...given, ...mine])]));
 	localStorage.removeItem('dr-trainer-0'); localStorage.removeItem('dr-trainer-1');
 	localStorage.setItem('dr-trainer', t);
-	if (typeof GROUP !== 'undefined' && GROUP.on && GROUP.on()) GROUP.saveLook({ trainer: t }).catch(() => {});
-	setTimeout(() => { if (typeof toast === 'function') toast(`🎁 You have your own trainer now: ${CUSTOM_TRAINERS[t].name}, made just for you! It's yours alone. Change it any time under Trainer.`); }, 1500);
+	if (typeof GROUP !== 'undefined' && GROUP.on && GROUP.on()) GROUP.saveLook({ trainer: t }).catch(() => {}); // silently: no message, she finds it herself
 }
 const trainerImg = t => knownTrainer(t) && CUSTOM_TRAINERS[t] ? CUSTOM_TRAINERS[t].img : `https://atwf-showdown.pages.dev/sprites/trainers/${t}.png`; // our copy of Showdown's (showdown-mirror/)
 const trainerName = t => CUSTOM_TRAINERS[t] && knownTrainer(t) ? CUSTOM_TRAINERS[t].name : t.replace(/-(gen\d+|s|z|dojo|masters|anime|alola|hoenn)$/, m => ({ '-s': ' (SV)', '-z': ' (Z)', '-dojo': ' (Dojo)', '-masters': ' (Masters)', '-anime': ' (anime)', '-alola': ' (Alola)', '-hoenn': ' (Hoenn)' })[m] || ` (${m.slice(1)})`)
