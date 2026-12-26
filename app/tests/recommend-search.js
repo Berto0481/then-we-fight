@@ -74,6 +74,7 @@ vm.runInContext(`DATA = undefined`, ctx);
 // Doubles: the team builder judges pairs (speed control, Fake Out, Protect, spread moves), not hazards
 const dTeam = [mon('Incineroar', 'Intimidate'), mon('Amoonguss', 'Regenerator'), mon('Garchomp', 'Rough Skin'), mon('Tornadus', 'Prankster'), mon('Gholdengo', 'Good as Gold'), mon('Rillaboom', 'Grassy Surge')];
 const dFoes = ['Flutter Mane', 'Urshifu-Rapid-Strike', 'Iron Hands', 'Chi-Yu', 'Ogerpon-Hearthflame', 'Farigiraf'].map(n => mon(n));
+ctx.__recW = { tbD: 1 }; // the Doubles team score (off by default for now)
 const rd = build(dTeam, dFoes, 'doubles');
 const dMoves = rd.rows.flatMap(x => x.set.moves.filter(Boolean));
 const dSpd = ['Tailwind', 'Trick Room', 'Icy Wind', 'Electroweb', 'Thunder Wave', 'Bleakwind Storm', 'Glare', 'Nuzzle'];
@@ -96,5 +97,6 @@ ok(pd.noFakeOut < 0 && pd.noHazards === undefined && pd.noRemoval === undefined,
 const pd2 = dfit(base6.map((m, i) => ({ moves: i === 0 ? ['Fake Out', 'Flare Blitz', 'Knock Off', 'Parting Shot'] : i === 3 ? ['Bleakwind Storm', 'Tailwind', 'Protect', 'Taunt'] : m, item: '' })), dFoes);
 ok(pd2.noFakeOut === undefined && pd2.noSpeedCtl === undefined, `Doubles score: Fake Out and Tailwind fill those needs (${JSON.stringify(pd2)})`);
 ok(pd.allyHit < 0 || pd.allyHit > 0, `Doubles score: Garchomp's Earthquake is judged by whether partners are safe from it (${pd.allyHit})`);
+ctx.__recW = undefined;
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exit(failures ? 1 : 0);

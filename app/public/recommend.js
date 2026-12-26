@@ -1157,7 +1157,8 @@ const REC_W = {
 	wallOff: 95, wallBulk: 90, fastSpe: 80, foeHeal: 1, foePrio: 1, foeLefties: 1, roll: 0.5, // what we assume about their Pokémon; roll: 0 min damage … 1 max
 	setupMargin: 0.05, setupMax: 2, combos: 1, itemsPer: 3, predict: 1, learn: 0.1, // learn: weight of REC_LEARN in the team score
 	// library / libClassic: also use the proven-sets library in the search / always (both tested: no gain)
-	learnSort: 0, library: 0, libBonus: 0, libClassic: 0, hc: 1, hcStarts: 2, hcPasses: 2, hcMs: 2500, hcPrior: 0.4, swMix: 0.3, teraFights: 1, sane: 1, tb: 1, tbFit: 3, tbBan: 0.5, tbBanL: 2, tbSeeds: 0, tbTune: 1, tbTuneMs: 2500, tbTuneRounds: 2, tbD: 1, tbFitD: 4, tbKD: {}, blind: 9,
+	learnSort: 0, library: 0, libBonus: 0, libClassic: 0, hc: 1, hcStarts: 2, hcPasses: 2, hcMs: 2500, hcPrior: 0.4, swMix: 0.3, teraFights: 1, sane: 1, tb: 1, tbFit: 3, tbBan: 0.5, tbBanL: 2, tbSeeds: 0, tbTune: 1, tbTuneMs: 2500, tbTuneRounds: 2, tbD: 0, tbFitD: 4, tbKD: {}, blind: 9, // tbD (the Doubles team score): off for now, 1,000-game tests had the Singles-style builds winning 56–62% in Claudio's hands
+	// blind: hidden picks, the team builder against 9 stand-ins (won 53% of 1,000 Expert games against the rules; not in Fusion Draft, where it lost)
 	// tbK: how much each part of the team score counts, fitted on 123,372 games (tools/team-fit.js): coverage of their team
 	// and shared weaknesses win; role moves that cost an attack slot (hazards, Haze, removal, Trick Room, weather) didn't
 	// …plus common-sense team rules that cost nothing in battle (the dup* parts, two weathers, a weather move without its weather)
@@ -1610,7 +1611,7 @@ function recommendTeamSets(which) {
 	try { base = recommendClassic(which); } finally { REC_LIB_RULES = false; }
 	const I = base._in;
 	I.ctx.oppEntries = oppEntries;
-	if (!oppEntries.length && recW().blind) { const st = blindFoes(recW().blind); if (st.length) { I.ctx.oppEntries = st; I.ctx.blind = true; } }
+	if (!oppEntries.length && recW().blind && S.settings.mode !== 'fusion') { const st = blindFoes(recW().blind); if (st.length) { I.ctx.oppEntries = st; I.ctx.blind = true; } }
 	if (searchReady(I.ctx) && recW().predict) I.ctx.oppSets = predictOpp(I.ctx.oppEntries);
 	if (!searchReady(I.ctx)) return base;
 	try { const r = searchTeam(base, I); if (I.ctx.blind && r !== base) r.blind = true; return r; } catch (e) { if (typeof console !== 'undefined') console.error('✨ search failed, rules only:', e, e.stack); return base; }
