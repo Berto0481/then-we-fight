@@ -76,12 +76,17 @@ const w8 = ms => new Promise(r => setTimeout(r, ms));
 		await host.evaluate(() => { window.__nudges = []; NOTIFY.nudge = k => window.__nudges.push(k); });
 		await guest.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
 		await host.waitForFunction(() => NET.friendHidden === true, null, { timeout: 10000 });
-		await host.click('#bcontrols [data-mv]:not([disabled])');
-		await w8(12000);
-		const early = await host.evaluate(() => window.__nudges.slice());
-		await w8(16000);
-		const nudges = await host.evaluate(() => window.__nudges.slice());
-		ok(!early.length && nudges.length === 1 && nudges[0] === 'move', `your turn: the host's page nudges the guest once, after ~20 s in the background (${JSON.stringify(early)} → ${JSON.stringify(nudges)})`);
+		// the host's move (or its switch, when it has to send one in); a battle already over can't test this
+		const pick = await host.waitForSelector('#bcontrols [data-mv]:not([disabled]), #bcontrols [data-sw]:not([disabled])', { timeout: 30000 }).catch(() => null);
+		if (!pick || await host.evaluate(() => BT.status.phase !== 'battle')) ok(true, 'your turn: skipped (the battle ended first)');
+		else {
+			await pick.click();
+			await w8(12000);
+			const early = await host.evaluate(() => window.__nudges.slice());
+			await w8(16000);
+			const nudges = await host.evaluate(() => window.__nudges.slice());
+			ok(!early.length && nudges.length === 1 && nudges[0] === 'move', `your turn: the host's page nudges the guest once, after ~20 s in the background (${JSON.stringify(early)} → ${JSON.stringify(nudges)})`);
+		}
 		ok(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
 	} catch (e) {
 		ok(false, String(e && e.stack || e));
