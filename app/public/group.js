@@ -202,7 +202,7 @@ GROUP.draw = box => {
 	let body = '';
 	if (v.tab === 'board') {
 		const rows = GROUP.stats(GROUP.results, v.season, now), { ranked, waiting } = GROUP.rank(rows, v.sort);
-		const line = (p, i) => `<tr class="${p.uid === me ? 'me' : ''}"><td>${i === null ? '' : i + 1}</td><td><button class="linkish gname" data-gplayer="${e(p.uid)}">${GROUP.favHTML(p.uid)}${e(names[p.uid] || p.name)}</button></td>
+		const line = (p, i) => `<tr class="${p.uid === me ? 'me' : ''}"><td>${i === null ? '' : i + 1}</td><td><button class="linkish gname" data-gplayer="${e(p.uid)}">${GROUP.favHTML(p.uid)}${e(names[p.uid] || p.name)}</button>${GROUP.tt(p.uid)}</td>
 			<td><b>${rec(p)}</b></td><td>${p.gw}–${p.gl}</td><td>${pct(p)}</td><td>${p.unfinished || ''}</td></tr>`;
 		body = `<div class="gtools"><label class="note">Season <select id="gSeason">${['all', ...seasons].sort((x, y) => (x === 'all') - (y === 'all') || y.localeCompare(x)).map(s => `<option value="${s}" ${s === v.season ? 'selected' : ''}>${GROUP.seasonName(s)}${s === GROUP.seasonOf(now) ? ' (now)' : ''}</option>`).join('')}</select></label>
 			<span class="note">Sort by</span> <button class="chip ${v.sort === 'wins' ? 'on' : ''}" data-gsort="wins">Wins</button><button class="chip ${v.sort === 'rate' ? 'on' : ''}" data-gsort="rate">Win rate</button></div>
@@ -216,7 +216,7 @@ GROUP.draw = box => {
 		body = `<div class="gplayers">${people.map(uid => {
 			const p = all.find(x => x.uid === uid) || { mw: 0, ml: 0, gw: 0, gl: 0, unfinished: 0, matches: 0 };
 			const look = GROUP.lookOf(uid);
-			return `<div class="gplayer"><button class="gprow" data-gplayer="${e(uid)}">${GROUP.favHTML(uid)}<b>${e(names[uid])}</b>${uid === me ? ' <span class="note">(you)</span>' : ''}
+			return `<div class="gplayer"><button class="gprow" data-gplayer="${e(uid)}">${GROUP.favHTML(uid)}<b>${e(names[uid])}</b>${uid === me ? ' <span class="note">(you)</span>' : ''}${GROUP.tt(uid)}
 				${look.motto && GROUP.mottoOk(look.motto) ? `<i class="gmotto">"${e(look.motto)}"</i>` : ''}
 				<span class="note">${rec(p)} in matches · ${p.gw}–${p.gl} in games${p.unfinished ? ` · ${p.unfinished} unfinished` : ''} · seen ${ago(seen[uid])}</span></button></div>`;
 		}).join('') || '<div class="sub center">Nobody here yet.</div>'}</div>`;
@@ -272,7 +272,7 @@ GROUP.cpuHTML = (people, names, me) => {
 	return `<div class="gcpuhead cpuart" style="justify-content:flex-start;gap:12px"><img class="cpt" src="claudio/trainer@2x.png" alt="" style="width:48px"><img class="cpm" src="claudio/missingno.gif" alt="" style="width:16px">
 		<span>Claudio's record against the group: <b>${tot.w}–${tot.l}</b></span></div>
 		${rows.length ? `<table class="gtable"><thead><tr><th>#</th><th>Player</th>${GROUP.CPU_LEVELS.map(([, n]) => `<th title="Matches won–lost against ${n} Claudio">${n}</th>`).join('')}</tr></thead>
-		<tbody>${rows.map((r, i) => `<tr class="${r.uid === me ? 'me' : ''}"><td>${i + 1}</td><td><button class="linkish gname" data-gplayer="${e(r.uid)}">${GROUP.favHTML(r.uid)}${e(names[r.uid] || 'Player')}</button></td>${GROUP.CPU_LEVELS.map(([k]) => `<td>${cell(r.c[k])}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+		<tbody>${rows.map((r, i) => `<tr class="${r.uid === me ? 'me' : ''}"><td>${i + 1}</td><td><button class="linkish gname" data-gplayer="${e(r.uid)}">${GROUP.favHTML(r.uid)}${e(names[r.uid] || 'Player')}</button>${GROUP.tt(r.uid)}</td>${GROUP.CPU_LEVELS.map(([k]) => `<td>${cell(r.c[k])}</td>`).join('')}</tr>`).join('')}</tbody></table>`
 		: '<div class="sub center" style="padding:16px">Nobody has played Claudio yet. Start from the main menu: "Play vs Claudio".</div>'}
 		<div class="note">Ranked by wins against Hard Claudio, then Normal, then Easy. Matches against Claudio don't count toward the leaderboard or head-to-head.</div>`;
 };
@@ -298,7 +298,7 @@ GROUP.petsHTML = (people, names, me) => {
 	const hearts = n => { const h = typeof PET !== 'undefined' ? PET.hearts(n) : 0; return `<span class="pethearts">${'♥'.repeat(h)}<span class="off">${'♥'.repeat(5 - h)}</span></span>`; };
 	return `<div class="gtools"><span class="note">Sort by</span> ${[...GROUP.PET_GAMES.map(([k, i, n]) => [k, `${i} ${n}`]), ['bond', '♥ Bond']].map(([k, n]) => `<button class="chip ${sort === k ? 'on' : ''}" data-psort="${k}">${n}</button>`).join('')}</div>
 		${rows.length ? `<table class="gtable ptable"><thead><tr><th>#</th><th>Player</th><th>Pokémon</th>${GROUP.PET_GAMES.map(([, i, n]) => `<th title="${n}: best score">${i}</th>`).join('')}<th title="Bond with their current Pokémon">Bond</th></tr></thead>
-		<tbody>${rows.map((r, i) => `<tr class="${r.uid === me ? 'me' : ''}"><td>${i + 1}</td><td><button class="linkish gname" data-gplayer="${e(r.uid)}">${e(names[r.uid] || 'Player')}</button></td>
+		<tbody>${rows.map((r, i) => `<tr class="${r.uid === me ? 'me' : ''}"><td>${i + 1}</td><td><button class="linkish gname" data-gplayer="${e(r.uid)}">${e(names[r.uid] || 'Player')}</button>${GROUP.tt(r.uid)}</td>
 			<td>${r.fav && r.fav.s ? `<span class="ppoke">${sprite({ s: r.fav.s, shiny: !!r.fav.shiny }, 'gfav')}<span>${e(r.fav.n || '')}${r.mood ? ` <span class="note" title="${e(r.mood.t)}">${r.mood.e}</span>` : ''}</span></span>` : '<span class="note">none</span>'}</td>
 			${GROUP.PET_GAMES.map(([k]) => score(r, k)).join('')}<td>${hearts(r.bond)}</td></tr>`).join('')}</tbody></table>`
 		: '<div class="sub center" style="padding:16px">No pets yet. Pick a partner Pokémon on your profile, then play with it from the home screen.</div>'}
@@ -332,6 +332,7 @@ GROUP.currentName = (name, uid) => {
 	const p = uid && (GROUP.players || []).find(x => x.uid === uid);
 	return (p && p.name) || name || 'Player';
 };
+GROUP.tt = uid => typeof BADGES !== 'undefined' ? ' ' + BADGES.titleHTML(uid, 'btitle small') : ''; // a player's title, next to their name
 GROUP.rn = (r, k) => GROUP.currentName(r.names && r.names[k], r.players && r.players[k]); // a result's player k, by current name
 GROUP.favHTML = (uid, cls = 'gfav') => { const f = GROUP.lookOf(uid).fav; return f && f.s && typeof sprite === 'function' ? sprite({ s: f.s, shiny: !!f.shiny }, cls) : ''; };
 GROUP.saveLook = async patch => {
@@ -356,6 +357,7 @@ GROUP.openProfile = async uid => {
 	document.querySelectorAll('.modal.profilem').forEach(m => m.remove());
 	const box = document.createElement('div');
 	box.className = 'modal profilem';
+	box.dataset.uid = uid;
 	box.innerHTML = '<div class="panel modal-card profilecard" role="dialog" aria-label="Profile"><div class="sub center" style="padding:30px">Loading…</div></div>';
 	box.onclick = ev => { if (ev.target === box) box.remove(); };
 	document.body.appendChild(box);
@@ -377,7 +379,7 @@ GROUP.drawProfile = (box, uid) => {
 	box.querySelector('.profilecard').innerHTML = `
 		<div class="pfhead">
 			<div class="ptrainer">${trainer ? `<img src="${trainerImg(trainer)}" alt="">` : '<div class="pnotrainer">?</div>'}</div>
-			<div class="pwho"><h2>${e(name)}</h2>${motto ? `<div class="pmotto">"${e(motto)}"</div>` : mine ? '<div class="note">No motto yet.</div>' : ''}
+			<div class="pwho"><h2>${e(name)}</h2>${typeof BADGES !== 'undefined' ? BADGES.titleHTML(uid) : ''}${motto ? `<div class="pmotto">"${e(motto)}"</div>` : mine ? '<div class="note">No motto yet.</div>' : ''}
 				<div class="pstats"><span><b>${season.mw}–${season.ml}</b> this season${place >= 0 ? ` · #${place + 1}` : ''}</span><span><b>${all.mw}–${all.ml}</b> all-time</span><span class="note">${all.gw}–${all.gl} in games</span></div>
 				${!mine && typeof CHAT !== 'undefined' && CHAT.on() ? `<button class="pmsg" id="pMsg">💬 Message</button>` : ''}</div>
 			<div class="pfav">${look.fav && look.fav.s ? `${mine ? `<button class="pfavbtn" id="pPet" title="Play with ${e(look.fav.n || 'your Pokémon')}">${sprite({ s: look.fav.s, shiny: !!look.fav.shiny })}</button>` : sprite({ s: look.fav.s, shiny: !!look.fav.shiny })}<div class="note">${look.fav.shiny ? '✨ ' : ''}${e(look.fav.n || '')}</div>${mine ? '<div class="pfplay">🐾 Tap to play</div>' : typeof PET !== 'undefined' ? PET.friendHTML(look, name) : ''}` : ''}</div>
@@ -390,6 +392,7 @@ GROUP.drawProfile = (box, uid) => {
 			<div class="pfrow"><span>Motto</span><input id="pMotto" maxlength="${GROUP.MOTTO_MAX}" placeholder="A short line others see on your profile" value="${e(look.motto || '')}"><button id="pMottoSave">Save</button></div>
 			<div class="autherr" id="pErr"></div>
 		</div>` : ''}
+		${typeof BADGES !== 'undefined' ? BADGES.profileHTML(uid, mine) : ''}
 		${typeof TCG !== 'undefined' ? TCG.profileHTML(look, mine) : ''}
 		${GROUP.cpuLine(look.cpu) ? `<div class="psection"><h3>vs Claudio</h3><div class="pcpu">${GROUP.cpuLine(look.cpu)}</div></div>` : ''}
 		<div class="psection"><h3>Recent matches</h3>${recent.length ? recent.map(res).join('') : '<div class="note">No matches yet.</div>'}</div>
@@ -403,6 +406,7 @@ GROUP.drawProfile = (box, uid) => {
 	if (q('.ppet')) q('.ppet').onclick = ev => PET.petFriend(uid, ev.currentTarget);
 	if (q('#pMsg')) q('#pMsg').onclick = () => { close(); CHAT.openWith(uid, name); };
 	if (typeof TCG !== 'undefined' && TCG.bindShowcase) TCG.bindShowcase(box, mine);
+	if (typeof BADGES !== 'undefined') BADGES.bindProfile(box, uid, mine, redraw);
 	if (!mine) return;
 	if (q('#pPet')) q('#pPet').onclick = () => PET.open(look.fav);
 	bindAccountSection(box, close);
@@ -637,6 +641,7 @@ GROUP.start = () => {
 	if (typeof TCG !== 'undefined') TCG.start();
 	if (typeof CHAT !== 'undefined') CHAT.start();
 	if (typeof NOTIFY !== 'undefined') NOTIFY.start();
+	if (typeof BADGES !== 'undefined') BADGES.start();
 	// a room left behind when the host closed the tab without leaving: clear it (unless this tab is hosting again)
 	setTimeout(() => { if (typeof MODE === 'undefined' || MODE !== 'host') ACCOUNT.db.doc(`rooms/${ACCOUNT.profile.uid}`).delete().catch(() => {}); }, 5000);
 };

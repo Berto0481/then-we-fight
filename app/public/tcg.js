@@ -139,6 +139,7 @@ TCG.apply = (ch, note) => {
 	for (const [k, v] of Object.entries(ch.inc || {})) st[k] = (st[k] || 0) + v;
 	for (const [id, n] of Object.entries(ch.cards || {})) { st.cards[id] = (st.cards[id] || 0) + n; if (st.cards[id] <= 0) delete st.cards[id]; }
 	// resolves true once saved, false if the save failed
+	if ((ch.cards || inc.opened) && typeof BADGES !== 'undefined' && !TCG.test()) BADGES.soon(8000); // a new set, more cards, packs opened
 	const p = TCG.db.write(ch).then(() => true, e => { console.warn('tcg save', e.code || e); toast('Couldn\'t save your cards. Check your connection.'); return false; });
 	TCG.summarySoon();
 	if (TCG.collSoon && Object.values(ch.cards || {}).some(n => n > 0)) TCG.collSoon(); // finished a set? another 100 cards?
@@ -814,6 +815,7 @@ TCG.bind = card => {
 	q('[data-binder]').forEach(b => b.onclick = () => { v.tab = 'binder'; v.set = b.dataset.binder; TCG.draw(); });
 	const pick = card.querySelector('#tcgSetPick');
 	if (pick) pick.onchange = () => { v.set = pick.value; TCG.draw(); };
+	if (typeof BADGES !== 'undefined') BADGES.bindSet(card);
 	q('[data-card]').forEach(b => b.onclick = () => TCG.zoom(b.dataset.card));
 	const sellAll = card.querySelector('#tcgSellAll');
 	if (sellAll) sellAll.onclick = async () => { if (confirm(`Sell every duplicate in this set for ${sellAll.dataset.bp} BP? You keep one of each.`)) { await TCG.sellAllInSet(v.set); } };
@@ -852,6 +854,7 @@ TCG.binderHTML = async () => {
 	const own = TCG.progress(set);
 	const shown = v.ownOnly ? cards.filter(c => st.cards[c.i]) : cards;
 	return `<div class="tcgbinderbar">
+			${typeof BADGES !== 'undefined' && !TCG.test() ? BADGES.setHTML(set.id) : ''}
 			<select id="tcgSetPick">${sets.map(s => `<option value="${s.id}" ${s.id === set.id ? 'selected' : ''}>${tcgEsc(s.name)} (${TCG.progress(s)}/${s.cards})</option>`).join('')}</select>
 			<span class="note">${own}/${cards.length} collected</span>
 			<label class="note"><input type="checkbox" id="tcgOwnOnly" ${v.ownOnly ? 'checked' : ''}> Only cards I have</label>

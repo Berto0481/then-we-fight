@@ -62,6 +62,7 @@ PET.addBond = (st, n) => {
 	const add = Math.max(0, Math.min(n, PET.BOND_DAY - st.bondToday));
 	const before = PET.hearts(st.bond);
 	st.bondToday += add; st.bond += add;
+	if (add > 0 && typeof BADGES !== 'undefined') BADGES.care(); // a day of caring for your partner (badges)
 	if (PET.hearts(st.bond) > before && typeof TCG !== 'undefined' && TCG.petHearts) TCG.petHearts(st.s, PET.hearts(st.bond)); // free packs for a new heart
 	return add;
 };

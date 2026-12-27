@@ -46,11 +46,16 @@ service cloud.firestore {
         && request.resource.data.heartAt == request.time
         && (!('heartAt' in resource.data) || request.time > resource.data.heartAt + duration.value(30, 's'));
       allow write: if member() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['name', 'lastSeen', 'trainer', 'fav', 'motto', 'pet', 'petBest', 'cpu', 'tcg', 'hearts', 'heartBy', 'heartAt'])
+        && request.resource.data.keys().hasOnly(['name', 'lastSeen', 'trainer', 'fav', 'motto', 'pet', 'petBest', 'cpu', 'tcg', 'hearts', 'heartBy', 'heartAt', 'badges', 'title', 'showcase', 'cpuS'])
         && (!('tcg' in request.resource.data) || request.resource.data.tcg is map)
         && (!('cpu' in request.resource.data) || request.resource.data.cpu is map)
         && (!('pet' in request.resource.data) || request.resource.data.pet is map)
         && (!('petBest' in request.resource.data) || request.resource.data.petBest is map)
+        // badges.js: earned badges, the chosen title, the badges shown on the profile, Claudio records by season
+        && (!('badges' in request.resource.data) || (request.resource.data.badges is map && request.resource.data.badges.size() <= 1000))
+        && (!('title' in request.resource.data) || (request.resource.data.title is string && request.resource.data.title.size() <= 60))
+        && (!('showcase' in request.resource.data) || (request.resource.data.showcase is list && request.resource.data.showcase.size() <= 6))
+        && (!('cpuS' in request.resource.data) || request.resource.data.cpuS is map)
         && request.resource.data.name == getAfter(/databases/$(database)/documents/members/$(uid)).data.name
         && (!('motto' in request.resource.data) || (request.resource.data.motto is string && request.resource.data.motto.size() <= 40))
         && (!('trainer' in request.resource.data) || (request.resource.data.trainer is string && request.resource.data.trainer.size() <= 40))

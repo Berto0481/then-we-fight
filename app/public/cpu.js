@@ -452,7 +452,7 @@ CPU.recordMatch = () => {
 	const cpu = JSON.parse(JSON.stringify(look.cpu || {}));
 	const r = cpu[CPU.level] = cpu[CPU.level] || { w: 0, l: 0 };
 	if (won) r.w++; else r.l++;
-	GROUP.saveLook({ cpu }).catch(e => console.warn('cpu record', e.code || e));
+	GROUP.saveLook({ cpu, ...(typeof BADGES !== 'undefined' ? { cpuS: BADGES.cpuSeason(look, won) } : {}) }).catch(e => console.warn('cpu record', e.code || e));
 	const brief = seat => LOCAL.state.players[seat].team.map(e => ({ n: e.final.n, a: e.ability && e.ability.n }));
 	const log = {
 		uid, name: ACCOUNT.profile.name, at: Date.now(), level: CPU.level, mode: LOCAL.state.settings.mode, format: LOCAL.state.settings.format || 'singles',

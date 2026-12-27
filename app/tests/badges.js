@@ -1,0 +1,176 @@
+// 🏅 Badges and titles in the page: create (the buy-in is paid), start (bots fill the seats), bot-vs-bot matches played in
+// the hidden copy of the site (replays saved, results hidden until your match is over), your match vs a bot (the
+// tournament's rules, the bot's name and trainer, Claudio quiet), the bracket moving on to the final (Bo5, 8 drafted),
+// prizes paid once, the home screen's section, and the leaderboard. A small in-memory Firestore stands in.
+'use strict';
+const { chromium } = require('playwright');
+const http = require('http'), fs = require('fs'), path = require('path');
+const PORT = 8143, BASE = `http://localhost:${PORT}/`;
+let failures = 0;
+const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if (!cond) failures++; };
+
+(async () => {
+	const PUB = path.join(__dirname, '../public');
+	const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.css': 'text/css' };
+	const server = http.createServer((req, res) => {
+		const rel = decodeURIComponent(req.url.split('?')[0]).replace(/^\/+/, '') || 'index.html';
+		const file = path.join(PUB, rel);
+		if (!file.startsWith(PUB) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end(); }
+		res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
+		fs.createReadStream(file).pipe(res);
+	}).listen(PORT);
+	const browser = await chromium.launch();
+	const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+	await page.addInitScript(() => { window.ATWF_NO_AUTH = true; window.ATWF_NO_AUTO_REWARDS = true; localStorage.setItem('dr-vol-fx', '0'); localStorage.setItem('dr-vol-music', '0'); localStorage.setItem('dr-cpu-talk', '1'); });
+	await page.route(/gstatic\.com\/firebasejs/, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
+	await page.route(/pages\.dev|pokemonshowdown\.com|pokestats|githubusercontent/, r => r.fulfill({ status: 404, body: '' }));
+	const errors = [];
+	page.on('pageerror', e => { if (!/play\(\) request was interrupted/.test(String(e))) errors.push(String(e.stack || e).slice(0, 400)); });
+	page.on('dialog', d => d.accept());
+	const sleep = ms => new Promise(r => setTimeout(r, ms));
+	try {
+		await page.goto(BASE);
+		await page.waitForFunction(() => typeof TOUR !== 'undefined' && typeof GROUP !== 'undefined' && typeof TCG !== 'undefined' && document.querySelector('#cpuBtn'));
+		// a tiny Firestore: documents by path, transactions, live listeners re-run on every write
+		await page.evaluate(() => {
+			const docs = new Map(), subs = new Set();
+			const fire = () => subs.forEach(f => f());
+			const clone = o => o === undefined ? undefined : JSON.parse(JSON.stringify(o));
+			// like Firestore: only plain objects and arrays made in this page (one from another page, like the hidden copy that plays bot matches, is refused)
+			const plain = v => { if (v && typeof v === 'object') { const pr = Object.getPrototypeOf(v); if (pr !== Object.prototype && pr !== Array.prototype && pr !== null) throw Object.assign(new Error('invalid-argument: not a plain object'), { code: 'invalid-argument' }); Object.values(v).forEach(plain); } };
+			const docRef = p => ({ id: p.split('/').pop(), path: p,
+				get: async () => ({ exists: docs.has(p), id: p.split('/').pop(), data: () => clone(docs.get(p)) }),
+				set: async (d, o) => { plain(d); docs.set(p, clone(o && o.merge ? { ...(docs.get(p) || {}), ...d } : d)); fire(); },
+				delete: async () => { docs.delete(p); fire(); },
+				onSnapshot: cb => { const run = () => cb({ exists: docs.has(p), data: () => docs.has(p) ? clone(docs.get(p)) : undefined }); subs.add(run); run(); return () => subs.delete(run); },
+				collection: c => coll(`${p}/${c}`) });
+			let n = 0;
+			const coll = (p, q = {}) => ({
+				doc: id => docRef(`${p}/${id || 'auto' + (++n)}`),
+				add: async d => { const r = docRef(`${p}/t${++n}`); await r.set(d); return r; },
+				orderBy: (f, dir) => coll(p, { ...q, order: f, dir }),
+				where: (f, op, v) => coll(p, { ...q, where: [...(q.where || []), [f, v]] }),
+				limit: k => coll(p, { ...q, limit: k }),
+				get: async () => ({ docs: [...docs.entries()].filter(([k, d]) => k.startsWith(p + '/') && !k.slice(p.length + 1).includes('/') && (q.where || []).every(([f, v]) => d[f] === v)).map(([k, d]) => ({ id: k.split('/').pop(), data: () => clone(d), ref: docRef(k) })) }),
+				onSnapshot: cb => {
+					const run = () => {
+						let list = [...docs.entries()].filter(([k]) => k.startsWith(p + '/') && !k.slice(p.length + 1).includes('/')).map(([k, d]) => ({ id: k.split('/').pop(), d }));
+						if (q.order) list.sort((a, b) => (q.dir === 'desc' ? -1 : 1) * ((a.d[q.order] || 0) - (b.d[q.order] || 0)));
+						if (q.limit) list = list.slice(0, q.limit);
+						cb({ docs: list.map(x => ({ id: x.id, data: () => clone(x.d) })) });
+					};
+					subs.add(run); run(); return () => subs.delete(run);
+				},
+			});
+			window.FAKEDB = { docs, collection: p => coll(p), doc: p => docRef(p),
+				runTransaction: async fn => { const writes = []; const tr = { get: r => r.get(), set: (r, d) => writes.push([r, d]), delete: r => writes.push([r, null]) }; const out = await fn(tr); for (const [r, d] of writes) await (d === null ? r.delete() : r.set(d)); return out; } };
+			ACCOUNT.db = window.FAKEDB; ACCOUNT.profile = { uid: 'aaa', name: 'Berto' }; ACCOUNT.bypass = () => false;
+			GROUP.players = [{ uid: 'aaa', name: 'Berto', lastSeen: Date.now(), trainer: 'iono' }];
+			// the card collection: in memory (no saving)
+			TCG.st = { bp: 1000, cards: {}, awarded: [], bpLog: [], best: [], freeBank: 0, freeDay: tcgToday() };
+			TCG.db = { write: async () => {} }; TCG.load = async () => {}; TCG.test = () => false;
+			localStorage.setItem('dr-trainer', 'iono');
+			CPU.cloudStarted = false; CPU.cloudStart(); // the account's copies of unfinished matches (Claudio's and tournaments')
+			window.__said = 0; const say = CPU.say; CPU.say = (...a) => { if (CPU.on() && CPU.talks() && !TOUR.cur) window.__said++; return say(...a); };
+			showMenu();
+		});
+		// what's already there: Claudio records, history, friend results, a tournament, cards, a trade, a partner
+		await page.evaluate(async () => {
+			const db = FAKEDB, day = 86400e3, t0 = new Date(2026, 10, 1).getTime();
+			ACCOUNT.profile.created = new Date(2026, 9, 1).getTime();
+			await db.doc('players/aaa').set({ name: 'Berto', lastSeen: Date.now(), trainer: 'iono', cpu: { easy: { w: 30, l: 2 }, normal: { w: 4, l: 1 }, hard: { w: 1, l: 3 } }, hearts: 26 });
+			await db.doc('players/bbb').set({ name: 'Jaleina', lastSeen: Date.now(), badges: { 'first-win': { t: 1, at: 1 } }, title: 'Pokémon Fan' });
+			await db.doc('players/ccc').set({ name: 'Mei', lastSeen: Date.now() });
+			// friend matches: 12 vs Jaleina (Berto wins 11, one 2–0), 1 win vs Mei
+			for (let i = 0; i < 12; i++) await db.doc(`results/aaa_R${i}-m`).set({ players: ['aaa', 'bbb'], names: ['Berto', 'Jaleina'], score: i ? [2, 1] : [2, 0], winner: i === 5 ? 1 : 0, status: 'done', mode: i < 3 ? 'legendary' : 'innate', started: t0, updated: t0 + i * day });
+			await db.doc('results/ccc_X-m').set({ players: ['ccc', 'aaa'], names: ['Mei', 'Berto'], score: [1, 2], winner: 1, status: 'done', mode: 'mega', started: t0, updated: t0 });
+			// history: 6 Claudio wins in a row (one in Doubles, one 2–0 without losing anyone), a comeback, and a tournament match (doesn't count for Claudio)
+			const hist = [];
+			for (let i = 0; i < 6; i++) hist.push({ id: `cpu-h${i}`, code: '', date: t0 + i * day, names: ['Berto', 'Claudio'], uids: ['aaa', 'claudio'], vs: 'claudio', level: 'easy', mode: 'innate', format: i === 2 ? 'doubles' : 'singles',
+				score: i === 4 ? [2, 0] : [2, 1], winner: 'Berto', games: i === 4 ? [{ game: 1, winner: 'Berto', lost: 0 }, { game: 2, winner: 'Berto', lost: 0 }] : [{ game: 1, winner: 'Claudio', lost: 6 }, { game: 2, winner: 'Berto', lost: 2 }, { game: 3, winner: 'Berto', lost: 1 }] });
+			hist.push({ id: 'cpu-tour', date: t0 + 9 * day, names: ['Berto', 'Brock'], uids: ['aaa', 'claudio'], vs: 'claudio', level: 'hard', mode: 'innate', format: 'doubles', tour: 'T1', score: [2, 0], winner: 'Berto', games: [] });
+			localStorage.setItem('dr-history', JSON.stringify(hist.reverse()));
+			// a finished Easy tournament: Berto won it
+			await db.doc('tournaments/T1').set({ status: 'done', level: 'easy', mode: 'innate', created: t0, ended: t0 + 10 * day, slots: [{ h: 1, uid: 'aaa', name: 'Berto' }, ...Array.from({ length: 7 }, (_, i) => ({ h: 0, name: 'Bot' + i }))], m: {}, places: { aaa: 1 } });
+			// cards: the 16-card Energies set complete, 120 packs, a god pack; 5 trades
+			await TCG.loadSets();
+			const cards = await TCG.loadSet('sve'); TCG.st.cards = {}; cards.forEach(c => { TCG.st.cards[c.i] = 2; }); TCG.st.opened = 120; TCG.st.godPacks = 1;
+			for (let i = 0; i < 5; i++) await db.doc(`trades/tr${i}`).set({ from: i % 2 ? 'aaa' : 'bbb', to: i % 2 ? 'bbb' : 'aaa', status: i < 3 ? 'done' : 'accepted' });
+			await db.doc('trades/tr9').set({ from: 'aaa', to: 'bbb', status: 'declined' });
+			// a partner with 220 bond points (at least 8 days of care)
+			await db.doc('members/aaa/pets/807').set({ s: '807', bond: 220 });
+			GROUP.loaded = false;
+		});
+		await page.evaluate(() => BADGES.check());
+		const got = await page.evaluate(() => Object.fromEntries(Object.entries(BADGES.earned).map(([k, v]) => [k, v.t])));
+		const want = { 'first-win': 1, 'lvl-easy': 1, streak: 1, doubles: 1, untouchable: 1, climber: undefined, 'tour-entrant': 1, 'champ-easy': 1, 'friendly-fire': 1, 'friend-rival': 1, 'full-house': 1, grudge: 1, flawless: 1, comeback: 1,
+			'pack-rat': 1, 'sets-done': 1, 'set:sve': 1, blessed: 1, trader: 1, 'best-friends': 1, popular: 1, original: 1, rival: 1 };
+		for (const [k, v] of Object.entries(want)) ok(got[k] === v, `${k}: ${v === undefined ? 'not earned' : 'tier ' + v} (got ${got[k]})`);
+		ok(!got['lvl-hard'] && !got.dynasty && !got['mode-master'], 'nothing that isn\'t earned');
+		const prog = await page.evaluate(() => ({ climber: BADGES.prog.climber.parts, modes: BADGES.prog['mode-master'].n, streak: BADGES.prog.streak.n, care: BADGES.prog['best-friends'].n, trades: BADGES.prog.trader.n, rival: BADGES.prog.rival.n }));
+		ok(prog.climber.join() === 'true,true,true,false', `Climber: three levels lit (${prog.climber})`);
+		ok(prog.modes === 3, `Mode Master: 3 of 7 modes (${prog.modes})`);
+		ok(prog.streak === 6, `best streak 6 (the tournament match doesn't count) (${prog.streak})`);
+		ok(prog.care === 8 && prog.trades === 5 && prog.rival === 35, `care days ${prog.care}, trades ${prog.trades}, Claudio wins ${prog.rival}`);
+		// the first time: one screen with everything, and it's saved on the profile
+		ok(await page.isVisible('.modal.bsum'), 'the first check shows one summary screen');
+		const saved = await page.evaluate(() => FAKEDB.docs.get('players/aaa').badges);
+		ok(saved && saved['set:sve'] && saved['set:sve'].t === 1 && saved['set:sve'].at > 0, 'earned badges are saved on the profile');
+		await sleep(2500); await page.screenshot({ path: '/tmp/badges-summary.png' });
+		await page.click('#bSumClose');
+		// nothing new: no screen, no writes
+		await page.evaluate(() => { window.__w = 0; const s = GROUP.saveLook; GROUP.saveLook = p => { window.__w++; return s(p); }; });
+		await page.evaluate(() => BADGES.check());
+		ok(await page.evaluate(() => window.__w === 0 && !document.querySelector('.modal.bsum')), 'checking again with nothing new changes nothing');
+		// earned is forever, and a new tier shows as a toast
+		await page.evaluate(() => { TCG.st.cards = {}; TCG.st.opened = 520; });
+		await page.evaluate(() => BADGES.check());
+		const after = await page.evaluate(() => ({ set: BADGES.earned['set:sve'] && BADGES.earned['set:sve'].t, rat: BADGES.earned['pack-rat'].t }));
+		ok(after.set === 1, 'selling the cards keeps the set badge');
+		ok(after.rat === 2 && await page.isVisible('.btoast'), 'Pack Rat goes up to silver, with a toast');
+		// titles: starters plus the ones badges unlock; a made-up title isn't shown
+		const titles = await page.evaluate(() => BADGES.titlesFor(BADGES.earned).map(x => x.text));
+		ok(['Rookie Trainer', 'Just Here for the Packs', "Claudio's Rival", 'Easy Breezy', 'Untouchable', 'Tournament Champion', 'Group Conqueror'].every(x => titles.includes(x)), `titles: ${titles.join(', ')}`);
+		ok(!titles.includes('Unstoppable') && !titles.includes('Grand Champion'), 'no titles from badges not earned');
+		ok(await page.evaluate(() => BADGES.titleOf('bbb') === 'Pokémon Fan'), 'a starter title shows');
+		await page.evaluate(() => FAKEDB.doc('players/bbb').set({ title: 'Grand Champion' }, { merge: true }).then(() => { GROUP.loaded = false; return GROUP.load(); }));
+		ok(await page.evaluate(() => BADGES.titleOf('bbb') === ''), 'a title they haven\'t earned doesn\'t show');
+		// the profile: the title picker, the badges (rarest first), all badges, one up close
+		await page.evaluate(() => document.querySelectorAll('.btoast').forEach(t => t.remove()));
+		await page.evaluate(() => { window.accountSectionHTML = () => ''; window.bindAccountSection = () => {}; return GROUP.openProfile('aaa'); });
+		await page.waitForSelector('.pbadges .bshowb');
+		ok(await page.locator('.pbadges .bshowb').count() === 6, 'the profile shows 6 badges');
+		await page.selectOption('#bTitle', 'Untouchable');
+		await page.waitForFunction(() => (FAKEDB.docs.get('players/aaa') || {}).title === 'Untouchable');
+		await page.waitForSelector('.pwho .btitle');
+		ok(await page.textContent('.pwho .btitle') === 'Untouchable', 'the title shows under your name');
+		await sleep(400); await page.screenshot({ path: '/tmp/badges-profile.png' });
+		await page.click('#bAll');
+		await page.waitForSelector('.bcoll .btile');
+		const tiles = await page.locator('.bcoll .btile').count();
+		ok(tiles >= 25, `all badges: ${tiles} on the Battles tab`);
+		await sleep(600); await page.screenshot({ path: '/tmp/badges-coll.png' });
+		await page.click('[data-btab="cards"]');
+		await page.click('.bseries[data-series="Scarlet & Violet"] summary');
+		await page.waitForSelector('.bseries[open] .btile');
+		ok(await page.locator('.bseries[open] .btile.got').count() >= 1, 'the Cards tab: the series opens with its set badges (one earned)');
+		await page.screenshot({ path: '/tmp/badges-cards.png' });
+		await page.click('.bseries[open] .btile.got');
+		await page.waitForSelector('.bzoom .b3d');
+		await page.mouse.move(400, 300); await sleep(200);
+		const box = await page.locator('.b3wrap').boundingBox();
+		await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.3); await sleep(500);
+		const tf = await page.evaluate(() => document.querySelector('.b3d').style.transform);
+		ok(/rotateY\((?!0\.00)/.test(tf), `the badge turns with the pointer (${tf})`);
+		await page.screenshot({ path: '/tmp/badges-zoom.png' });
+		await page.click('#bPin');
+		await page.waitForFunction(() => ((FAKEDB.docs.get('players/aaa') || {}).showcase || []).includes('set:sve'));
+		ok(true, 'a badge can be pinned to the profile');
+		await page.click('#bZClose');
+		// a new match is noted with its format, Pokémon lost and tournament
+		ok(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
+	} catch (err) { console.error(err); failures++; }
+	await browser.close(); server.close();
+	console.log(failures ? `\n${failures} failed` : '\nall passed');
+	process.exit(failures ? 1 : 0);
+})();

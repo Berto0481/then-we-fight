@@ -508,7 +508,7 @@ TOUR.slotHTML = (t, s, won) => {
 	if (s < 0) return '<div class="tslot tnone">nobody</div>';
 	const p = t.slots[s], me = p.h && p.uid === TOUR.me();
 	const img = p.trainer && typeof trainerImg === 'function' ? `<img src="${e(trainerImg(p.trainer))}" alt="" loading="lazy" onerror="this.remove()">` : '';
-	return `<div class="tslot ${p.h ? 'th' : 'tb'} ${me ? 'tme' : ''} ${won ? 'tw' : ''}">${img}<span>${e(p.name)}</span></div>`;
+	return `<div class="tslot ${p.h ? 'th' : 'tb'} ${me ? 'tme' : ''} ${won ? 'tw' : ''}">${img}<span>${e(p.name)}${p.h && typeof BADGES !== 'undefined' ? BADGES.titleHTML(p.uid, 'btitle small tslottitle') : ''}</span></div>`;
 };
 TOUR.matchHTML = (t, k) => {
 	const m = t.m[k], hid = TOUR.hidden(t, k), e = TOUR.esc;
@@ -601,7 +601,7 @@ TOUR.draw = () => {
 		} else {
 			const rows = TOUR.board();
 			inner = rows.length ? `<table class="gtable"><thead><tr><th>#</th><th>Player</th><th title="Tournaments won">🏆</th><th title="Finals reached">Finals</th><th title="Tournaments played">Played</th><th title="Matches won–lost (walkovers don't count)">Matches</th><th title="BP won minus buy-ins">BP</th></tr></thead>
-				<tbody>${rows.map((r, i) => `<tr class="${r.uid === TOUR.me() ? 'me' : ''}"><td>${i + 1}</td><td>${e(r.name)}</td><td><b>${r.won}</b></td><td>${r.finals}</td><td>${r.played}</td><td>${r.mw}–${r.ml}</td><td>${r.bp >= 0 ? '+' : ''}${r.bp}</td></tr>`).join('')}</tbody></table>
+				<tbody>${rows.map((r, i) => `<tr class="${r.uid === TOUR.me() ? 'me' : ''}"><td>${i + 1}</td><td>${e(r.name)}${typeof GROUP !== 'undefined' && GROUP.tt ? GROUP.tt(r.uid) : ''}</td><td><b>${r.won}</b></td><td>${r.finals}</td><td>${r.played}</td><td>${r.mw}–${r.ml}</td><td>${r.bp >= 0 ? '+' : ''}${r.bp}</td></tr>`).join('')}</tbody></table>
 				<div class="note">Ranked by tournaments won, then finals reached, then BP won (prizes minus buy-ins).</div>` : '<div class="note center" style="padding:10px">No finished tournaments yet.</div>';
 		}
 		body = `<h2 style="margin:0 0 6px">🏆 Tournaments</h2><div class="gtabs">${tabs.map(([k, n]) => `<button class="chip ${v.tab === k ? 'on' : ''}" data-ttab="${k}">${n}</button>`).join('')}</div><div class="tbody">${inner}</div>`;

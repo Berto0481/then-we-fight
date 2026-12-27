@@ -506,6 +506,7 @@ function renderBattle(forceFrame) {
 	const names = st ? st.names : ['Player 1', 'Player 2'];
 	$('battleHead').innerHTML = `<button id="btBack">${watching() ? '← Teams' : '← Team builder'}</button>
 		<div style="flex:1;text-align:center"><h2 style="margin:0">${esc(names[0])} <span class="score">${st ? st.score[0] : 0} – ${st ? st.score[1] : 0}</span> ${esc(names[1])}</h2>
+		${battleTitles()}
 		<div class="note">Best of 3 · Game ${st ? st.game : 1}${st && st.doubles ? ' · Doubles' : ''}${MODE === 'test' ? ` · playing as <b>${esc(names[seat])}</b>` : ''}${watching() ? ' · 👀 Spectating' : ''}</div>
 		${st && st.timer ? `<div class="timers"><span>${esc(names[0])} <b data-timer="0"></b></span> <span>${esc(names[1])} <b data-timer="1"></b></span></div>` : ''}</div>
 		${MODE === 'test' ? `<button id="btSwap">Play as ${esc(names[1 - seat])}</button>` : ''}
@@ -890,6 +891,13 @@ setInterval(() => {
 
 // ---------- match history (kept in this browser) ----------
 // dr-history: [{ id, code, date, names, games: [{ game, winner, bans, log }], score, winner }] newest first
+// the players' titles (badges.js) under the names in the battle header
+function battleTitles() {
+	if (typeof BADGES === 'undefined' || MODE === 'test' || typeof ACCOUNT === 'undefined' || !ACCOUNT.profile) return '';
+	const me = battleSeat(), uid = k => k === me ? ACCOUNT.profile.uid : MODE === 'cpu' ? null : (NET.friendUid || null);
+	const t = [0, 1].map(k => uid(k) ? BADGES.titleHTML(uid(k), 'btitle small') : '');
+	return t[0] || t[1] ? `<div class="bttitles"><span>${t[0]}</span><span>${t[1]}</span></div>` : '';
+}
 const isTestMatch = m => !m || String(m.id || '').startsWith('test-'); // played in test mode (no room code)
 function loadHistory() { try { return JSON.parse(localStorage.getItem('dr-history') || '[]').filter(m => !isTestMatch(m)); } catch { return []; } }
 function saveHistory(list) {
@@ -906,7 +914,7 @@ function noteHistory() {
 	if (!st || st.phase !== 'over' || !st.matchId || MODE === 'test') return; // test games aren't real matches
 	const id = historyId(st.matchId), list = loadHistory();
 	let m = list.find(x => x.id === id);
-	if (!m) { m = { id, code: NET.code || '', date: Date.now(), names: st.names, games: [], mode: S.settings.mode, ...(MODE === 'cpu' ? { vs: 'claudio', level: CPU.level } : {}) }; list.unshift(m); }
+	if (!m) { m = { id, code: NET.code || '', date: Date.now(), names: st.names, games: [], mode: S.settings.mode, format: S.settings.format || 'singles', ...(MODE === 'cpu' ? { vs: 'claudio', level: CPU.level } : {}), ...(typeof TOUR !== 'undefined' && TOUR.cur ? { tour: TOUR.cur.id || 1 } : {}) }; list.unshift(m); }
 	// who played (account ids), so history shows players' current names if they change them
 	if (!m.uids && typeof ACCOUNT !== 'undefined' && ACCOUNT.profile) {
 		const u = [null, null], mine = battleSeat();
@@ -918,6 +926,7 @@ function noteHistory() {
 	const bans = st.bans.map(b => b.map(x => x.n));
 	let g = m.games.find(x => x.game === st.game);
 	if (!g) { g = { game: st.game, winner: st.winner, log: BT.logs[viewSide()].slice() }; m.games.push(g); }
+	if (g.lost === undefined && g.log) g.lost = g.log.filter(l => l.startsWith(`|faint|p${battleSeat() + 1}`)).length; // Pokémon you lost (for badges)
 	g.bans = bans;
 	m.score = st.score.slice(); m.winner = st.matchWinner !== null && st.matchWinner !== undefined ? st.names[st.matchWinner] : null;
 	// Battle Points for the card collection, once per finished match
@@ -926,6 +935,7 @@ function noteHistory() {
 		TCG.reward({ id, won: st.matchWinner === battleSeat(), cpu: MODE === 'cpu', level: MODE === 'cpu' ? CPU.level : null, forfeit: !!(st.forfeit && st.forfeit[battleSeat()]) });
 	}
 	saveHistory(list);
+	if (typeof BADGES !== 'undefined' && m.winner) BADGES.soon();
 }
 function historyHTML(filterId) {
 	const list = loadHistory().filter(m => !filterId || m.id === filterId);
