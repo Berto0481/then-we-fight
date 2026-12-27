@@ -79,6 +79,10 @@ DBL.options = (req, slot, board) => {
 		const id = m.id;
 		if (DBL.ALLY_HEAL[id] || DBL.ALLY_BUFF.has(id) && m.target === 'adjacentAlly') opts.push({ choice: `move ${k + 1} ${slot === 0 ? -2 : -1}`, s: 0, mv: D.moves.get(id), f: null, ally: true });
 	});
+	// moves aimed at his partner (Helping Hand, Acupressure…) need the partner as their target, and nobody to aim at: no move
+	for (const o of opts) if (o.mv && ['adjacentAlly', 'adjacentAllyOrSelf'].includes(o.mv.target) && /^move \d+( terastallize)?$/.test(o.choice)) {
+		if (allyOk) o.choice = o.choice.replace(/^(move \d+)/, `$1 ${slot === 0 ? -2 : -1}`); else o.s = -999;
+	}
 	for (const o of opts) {
 		const mv = o.mv;
 		if (!mv) continue;
