@@ -429,6 +429,7 @@ CPU.recordMatch = () => {
 	CPU.recorded = key;
 	const won = st.matchWinner === 0; // you won
 	CPU.clearSave();
+	if (typeof TOUR !== 'undefined' && TOUR.cur) return; // a tournament bot, not Claudio: his records stay his
 	setTimeout(() => CPU.say(won ? 'loseMatch' : 'winMatch', {}, true), 4500);
 	if (typeof GROUP === 'undefined' || !GROUP.on()) return;
 	const uid = ACCOUNT.profile.uid, look = GROUP.lookOf(uid);
@@ -678,7 +679,7 @@ CPU.ready = async () => {
 	picks = picks.slice().sort((a, b) => a - b);
 	CPU.picks = picks;
 	CPU.seen = { abilities: {} }; CPU.guess = null;
-	const err = await hbAction(CPU.seat, 'ready', { team: CPU.teamFor(picks), picks, avatar: 'claudio' });
+	const err = await hbAction(CPU.seat, 'ready', { team: CPU.teamFor(picks), picks, avatar: (typeof TOUR !== 'undefined' && TOUR.botAvatar()) || 'claudio' });
 	if (err) console.warn('Claudio ready:', err);
 };
 CPU.ban = async () => {
@@ -1162,7 +1163,7 @@ CPU.LINES = {
 CPU.said = new Set();
 CPU.lastSay = 0;
 CPU.say = (event, vars = {}, force) => {
-	if (!CPU.on() || !CPU.talks()) return;
+	if (!CPU.on() || !CPU.talks() || (typeof TOUR !== 'undefined' && TOUR.cur)) return; // tournament bots don't talk
 	const now = Date.now();
 	if (!force && now - CPU.lastSay < 3500) return; // he doesn't talk over himself
 	const p = CPU.LINES[event];

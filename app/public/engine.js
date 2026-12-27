@@ -435,6 +435,7 @@
 					showAbilityOptions: b(settings.showAbilityOptions, s.showAbilityOptions),
 					showAbilityPicks: b(settings.showAbilityPicks, s.showAbilityPicks),
 					draftHelp: b(settings.draftHelp, s.draftHelp ?? true),
+					bestOf: [3, 5].includes(Number(settings.bestOf)) ? Number(settings.bestOf) : (s.bestOf || 3), // 5: a tournament final
 				};
 			},
 			start(_, me) {

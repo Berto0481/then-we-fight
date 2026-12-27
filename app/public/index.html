@@ -269,6 +269,36 @@ header .spacer + .pill { margin-left: 0; }
 .gtabs, .gtools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0; }
 .gtabs .chip, .gtools .chip { font-size: 13px; padding: 5px 10px; }
 .gtabs .chip.on, .gtools .chip.on { background: var(--hi); color: #fff; }
+.tourcard { width: min(980px, 96vw); max-height: 92vh; overflow: auto; }
+.tourcard .tbody { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.trow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; text-align: left; padding: 10px 14px; }
+.trow b { flex: 1 1 auto; }
+.trow.mine { border-left: 6px solid var(--p1); }
+.tgo { color: var(--good); font-weight: 700; }
+.thead h3 { margin: 4px 0 0; }
+.tinfo { margin: 10px 0; }
+.tents { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+.tbtns { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.tyour { margin: 10px 0; padding: 12px 14px; border-left: 8px solid var(--good); display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.tplaces { display: flex; flex-wrap: wrap; gap: 6px 18px; font-weight: 700; }
+.tcreate { display: flex; flex-direction: column; gap: 10px; max-width: 420px; }
+.tcreate label { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+.tbracket { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 12px; align-items: center; }
+.tcol { display: flex; flex-direction: column; justify-content: space-around; gap: 12px; height: 100%; }
+.tmatch { background: var(--box2); border: 3px solid var(--frame-in); border-radius: 10px; padding: 6px 8px; display: flex; flex-direction: column; gap: 3px; }
+.tmatch.f { border-color: var(--yellow); }
+.tmname { font-size: 12px; font-weight: 700; color: var(--dim); }
+.tslot { display: flex; align-items: center; gap: 6px; padding: 2px 4px; border-radius: 6px; min-height: 30px; }
+.tslot img { width: 28px; height: 28px; object-fit: contain; image-rendering: pixelated; }
+.tslot.th span { font-weight: 700; }
+.tslot.tme { background: color-mix(in srgb, var(--p1) 22%, transparent); }
+.tslot.tw { outline: 2px solid var(--good); }
+.tslot.tw span::after { content: ' ✓'; color: var(--good); }
+.tslot.tq, .tslot.tnone { color: var(--dim); justify-content: center; }
+.tlobby { padding: 12px 16px; margin: 6px auto 14px; max-width: 560px; text-align: center; }
+.tlrow { font-size: 17px; margin-bottom: 4px; }
+.tprize { margin-top: 8px; }
+@media (max-width: 700px) { .tbracket { grid-template-columns: 1fr; } }
 .gtable { width: 100%; border-collapse: collapse; font-size: 14px; }
 .gtable th { text-align: left; font-size: 12px; opacity: .75; padding: 4px 6px; cursor: help; }
 .gtable td { padding: 5px 6px; border-top: 1px solid var(--box2, rgba(127,127,127,.25)); }
@@ -1026,6 +1056,7 @@ function lobbyHTML(seat) {
 				return `<button data-seat="${i}">${p ? `Seat ${i + 1}: ${esc(p.name)} (rejoin)` : `Sit in seat ${i + 1}`}</button>`;
 			}).join('')}</div><div class="sub">Both players take a seat, then either one starts the draft.</div></div>`;
 	}
+	if (typeof TOUR !== 'undefined' && TOUR.cur && ['cpu', 'host', 'guest'].includes(MODE)) return TOUR.lobbyHTML(seat);
 	const short = S.linesAvailable < S.monsNeeded;
 	const mode = st.mode || 'innate';
 	const lines = ['standard', 'innate', 'fusion', 'megastone'].includes(mode), rolledAbilities = !['innate', 'fusion', 'megastone'].includes(mode), fixedRolls = ['fusion', 'megastone'].includes(mode);
@@ -1781,6 +1812,7 @@ function goHome() {
 }
 function leaveOnline(keep = false) {
 	clearTimeout(NET.retryT);
+	if (typeof TOUR !== 'undefined' && !keep) TOUR.left();
 	try { NET.conn && NET.conn.close(); } catch {}
 	try { NET.peer && NET.peer.destroy(); } catch {}
 	if (MODE === 'host') { if (!keep) localStorage.removeItem('dr-host'); if (typeof GROUP !== 'undefined') GROUP.leaveRoom(); }
@@ -1900,13 +1932,14 @@ async function startTestMode() {
 }
 function bindMenu() {
 	const nameOf = () => { if (ACCOUNT.profile) return ACCOUNT.profile.name; const n = ($('menuName') && $('menuName').value.trim()) || ''; if (!n) toast('Type your name first.'); return n; };
-	if ($('hostBtn')) $('hostBtn').onclick = () => { const n = nameOf(); if (n) startHosting(n); };
+	const notTour = () => { if (typeof TOUR !== 'undefined') TOUR.end(); }; // a normal match: no tournament rules
+	if ($('hostBtn')) $('hostBtn').onclick = () => { const n = nameOf(); if (n) { notTour(); startHosting(n); } };
 	if ($('resumeBtn')) $('resumeBtn').onclick = () => {
 		const n = nameOf(); if (!n) return;
 		const saved = JSON.parse(localStorage.getItem('dr-host'));
 		startHosting(n, saved.code, saved.state);
 	};
-	if ($('joinBtn')) $('joinBtn').onclick = () => { const n = nameOf(); if (n) joinRoom(n, $('joinCode').value); };
+	if ($('joinBtn')) $('joinBtn').onclick = () => { const n = nameOf(); if (n) { notTour(); joinRoom(n, $('joinCode').value); } };
 	if ($('joinCode')) $('joinCode').onkeydown = e => { if (e.key === 'Enter') $('joinBtn').click(); };
 	if ($('histBtn')) $('histBtn').onclick = () => openHistory();
 	if ($('guideBtn')) $('guideBtn').onclick = () => GUIDE.open();
@@ -1916,12 +1949,13 @@ function bindMenu() {
 	if ($('cpuBtn')) $('cpuBtn').onclick = () => {
 		const n = nameOf(); if (!n) return;
 		if (CPU.saved() && !confirm('Start a new match vs Claudio? Your unfinished one will be abandoned.')) return;
+		notTour();
 		CPU.start(n);
 	};
 	document.querySelectorAll('[data-homelvl]').forEach(b => b.onclick = () => { CPU.setLevel(b.dataset.homelvl); render(); });
 	if ($('cpuResume')) $('cpuResume').onclick = () => CPU.resume();
 	if ($('cpuTeams')) $('cpuTeams').onclick = () => CPU.teamsDialog();
-	if ($('cpuAbandon')) $('cpuAbandon').onclick = () => { CPU.clearSave(true); render(); };
+	if ($('cpuAbandon')) $('cpuAbandon').onclick = () => { CPU.clearSave(true); notTour(); render(); };
 	if ($('copyWatchBtn')) $('copyWatchBtn').onclick = () => {
 		const link = watchLink(NET.code);
 		(navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(() => toast('Watch link copied! Anyone with it can spectate.'), () => prompt('Copy this link:', link));
@@ -1949,6 +1983,7 @@ async function reclaimSeat() {
 	}
 }
 async function boot() {
+	if (new URLSearchParams(location.search).has('tsim')) { await loadData(); window.TSIM_READY = true; return; } // a hidden copy that plays tournament bot matches (tour-sim.js)
 	await ACCOUNT.ready(); // the site needs a login (see account.js)
 	let st = null;
 	try { st = await fetch('api/state', { cache: 'no-store' }).then(r => r.ok ? r.json() : null); } catch {}
@@ -1990,6 +2025,8 @@ boot();
 <script src="guide.js?v=__BUILD__"></script>
 <script src="pet-pmd.js?v=__BUILD__"></script>
 <script src="pet.js?v=__BUILD__"></script>
+<script src="tour-sim.js?v=__BUILD__"></script>
+<script src="tour.js?v=__BUILD__"></script>
 <script src="home.js?v=__BUILD__"></script>
 <script src="summary.js?v=__BUILD__"></script>
 <script src="scene.js?v=__BUILD__"></script>

@@ -109,6 +109,27 @@ service cloud.firestore {
       allow read, delete: if admin();
     }
 
+    // 🏆 Tournaments (tour.js): everyone in the group sees them and can make one. Everyone's pages move a bracket along
+    // (joining, results, deadlines, bot-vs-bot matches), so any member can update one, but never who made it, its mode,
+    // battle style or bot level, and a finished or cancelled tournament can't change.
+    match /tournaments/{id} {
+      function tourKeys() { return request.resource.data.keys().hasOnly(['creator', 'creatorName', 'mode', 'format', 'level', 'status', 'created', 'started', 'ended', 'entrants', 'slots', 'rm', 'm', 'places']); }
+      allow read: if member();
+      allow create: if member() && tourKeys() && request.resource.data.creator == request.auth.uid && request.resource.data.status == 'open'
+        && request.resource.data.format in ['singles', 'doubles'] && request.resource.data.level in ['easy', 'normal', 'hard', 'expert']
+        && request.resource.data.entrants is list && request.resource.data.entrants.size() == 0;
+      allow update: if member() && tourKeys() && !(resource.data.status in ['done', 'cancelled'])
+        && request.resource.data.creator == resource.data.creator && request.resource.data.mode == resource.data.mode
+        && request.resource.data.format == resource.data.format && request.resource.data.level == resource.data.level
+        && request.resource.data.status in ['open', 'running', 'done', 'cancelled']
+        && request.resource.data.entrants is list && request.resource.data.entrants.size() <= 8;
+      allow delete: if admin();
+      // bot-vs-bot replays, saved by the page that played them
+      match /replays/{key} {
+        allow read: if member();
+        allow create, update: if member() && request.resource.data.keys().hasOnly(['games', 'at']) && request.resource.data.games is list;
+      }
+    }
     // Problem reports from players, and errors their pages hit: anyone in the group can send one; only the admin reads them.
     // "your turn": a player's page asks the turnNudge function to tell their match opponent it's their move; nobody can
     // read nudges, and the function deletes each one once handled (and sends at most one every 2 minutes per player)

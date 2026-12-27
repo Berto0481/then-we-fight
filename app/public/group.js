@@ -84,7 +84,8 @@ GROUP.syncRoom = (force) => {
 	const ref = ACCOUNT.db.doc(`rooms/${ACCOUNT.profile.uid}`);
 	const cpu = typeof MODE !== 'undefined' && MODE === 'cpu' && NET && NET.cpu;
 	const hosting = typeof MODE !== 'undefined' && (MODE === 'host' || cpu) && NET && NET.code && S;
-	if (!hosting || !GROUP.listed()) {
+	const tour = typeof TOUR !== 'undefined' && TOUR.cur; // tournament matches aren't open rooms
+	if (!hosting || !GROUP.listed() || tour) {
 		if (GROUP.roomKey) { GROUP.roomKey = ''; ref.delete().catch(() => {}); }
 		return;
 	}
@@ -109,6 +110,7 @@ setInterval(() => { if (!document.hidden) GROUP.touch(); }, 5 * 60 * 1000);
 // the host's browser records each match it hosts (results only), so the two players can't report different winners
 GROUP.recordMatch = () => {
 	if (!GROUP.on() || typeof MODE === 'undefined' || MODE !== 'host' || !HB || !NET.friendUid) return;
+	if (typeof TOUR !== 'undefined' && TOUR.cur) return; // tournament matches have their own leaderboard
 	const st = hbStatus();
 	if (NET.friendUid === ACCOUNT.profile.uid) return; // playing yourself doesn't count
 	const id = `${ACCOUNT.profile.uid}_${NET.code}-${st.matchId}`;

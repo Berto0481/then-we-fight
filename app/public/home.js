@@ -81,7 +81,7 @@ HOME.groupHTML = () => {
 };
 
 // ---------- drawing ----------
-HOME.dashHTML = () => `${HOME.cardsHTML()}${HOME.petHTML()}${HOME.groupHTML()}`;
+HOME.dashHTML = () => `${HOME.cardsHTML()}${HOME.petHTML()}${typeof TOUR !== 'undefined' ? TOUR.homeHTML() : ''}${HOME.groupHTML()}`;
 HOME.draw = () => {
 	const el = document.getElementById('homeDash');
 	if (!el) return;
@@ -99,6 +99,7 @@ HOME.bind = el => {
 	});
 	el.querySelectorAll('[data-hgplayer]').forEach(b => b.onclick = () => GROUP.openProfile(b.dataset.hgplayer));
 	el.querySelectorAll('[data-hgroup]').forEach(b => b.onclick = () => GROUP.open());
+	if (typeof TOUR !== 'undefined') TOUR.homeBind(el);
 };
 // the partner section reads this device's copy of your pet; bring in the account's copy when it's newer
 // (you played on another device), so the bars match what the pet screen shows

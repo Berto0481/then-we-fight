@@ -205,11 +205,12 @@ async function hbStart(replay) {
 				const w = h.winner === names[0] ? 0 : h.winner === names[1] ? 1 : null; // null: a tie, replay the game
 				if (w !== null) {
 					h.score[w]++;
-					if (h.score[w] >= 2) h.matchWinner = w;
+					if (h.score[w] >= (Number(S.settings.bestOf) === 5 ? 3 : 2)) h.matchWinner = w; // first to 2 (a tournament final: first to 3)
 					else if (draftedTeam(w).length > 6 && draftedTeam(w).length - h.bans[w].length > 6) h.banPending = { by: 1 - w, target: w };
 				}
 			}
 			if (typeof GROUP !== 'undefined') setTimeout(() => GROUP.recordMatch(), 0);
+			if (typeof TOUR !== 'undefined' && TOUR.cur) setTimeout(() => TOUR.report(hbStatus()), 0);
 		},
 	});
 	h.seed = h.battle.seed;
@@ -920,7 +921,7 @@ function noteHistory() {
 	g.bans = bans;
 	m.score = st.score.slice(); m.winner = st.matchWinner !== null && st.matchWinner !== undefined ? st.names[st.matchWinner] : null;
 	// Battle Points for the card collection, once per finished match
-	if (m.winner && !m.rewarded && typeof TCG !== 'undefined') {
+	if (m.winner && !m.rewarded && typeof TCG !== 'undefined' && !(typeof TOUR !== 'undefined' && TOUR.cur)) { // tournaments pay their own prizes
 		m.rewarded = true;
 		TCG.reward({ id, won: st.matchWinner === battleSeat(), cpu: MODE === 'cpu', level: MODE === 'cpu' ? CPU.level : null, forfeit: !!(st.forfeit && st.forfeit[battleSeat()]) });
 	}
