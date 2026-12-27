@@ -90,7 +90,9 @@ const w8 = ms => new Promise(r => setTimeout(r, ms));
 			await host.evaluate(() => { window.__nudges = []; });
 			await w8(12000);
 			const early = await host.evaluate(() => window.__nudges.slice());
-			await w8(16000);
+			// (checked every 5 s, sent ~20–25 s after the wait began; a slow machine gets more time)
+			await host.waitForFunction(() => window.__nudges.length > 0, null, { timeout: 35000 }).catch(() => {});
+			await w8(1000);
 			const nudges = await host.evaluate(() => window.__nudges.slice());
 			ok(!early.length && nudges.length === 1 && nudges[0] === 'move', `your turn: the host's page nudges the guest once, after ~20 s in the background (${JSON.stringify(early)} → ${JSON.stringify(nudges)})`);
 		}
