@@ -88,9 +88,16 @@ T.settle(t3, now + T.DAY + 1);
 ok(t3.m.q0.w === 1, 'two players, only one showed up: that one goes through');
 
 // prizes
-const total = 1 * T.PRIZE[1][0] + T.PRIZE[2][0] + T.PRIZE[3][0] + T.PRIZE[4][0] + 4 * T.PRIZE[5][0];
-ok(total === 8 * T.BUYIN, `the prizes add up to the pool (${total} BP of ${8 * T.BUYIN})`);
-ok(T.PRIZE[1][1] === 3 && T.PRIZE[2][1] === 2 && T.PRIZE[3][1] === 1 && !T.PRIZE[4][1], 'packs for the top 3');
+ok(T.buyin({ level: 'easy' }) === 100 && T.buyin({ level: 'normal' }) === 200 && T.buyin({ level: 'hard' }) === 300 && T.buyin({ level: 'expert' }) === 400, 'the buy-in goes with the bots\' level (100 / 200 / 300 / 400)');
+const H = { level: 'hard' };
+ok(T.prize(H, 1).join() === '1500,3' && T.prize(H, 2).join() === '600,2' && T.prize(H, 3).join() === '375,1' && T.prize(H, 4).join() === '225,0' && T.prize(H, 5).join() === '180,0', 'Hard prizes: 1500 + 3 packs, 600 + 2, 375 + 1, 225, 180');
+ok(T.prize({ level: 'easy' }, 1)[1] === 1 && !T.prize({ level: 'easy' }, 2)[1] && T.prize({ level: 'expert' }, 3)[1] === 2, 'packs scale with the level too');
+// the balance at Hard: a champion (3 wins vs bots at half Claudio's pay) beats Claudio per match; out in the
+// quarterfinals costs a little (Claudio Hard: 300 + a free pack a win, 120 a loss; a pack counts as 100 BP)
+const pack = 100, half = { w: 150, l: 60 };
+const champ = 3 * half.w + T.prize(H, 1)[0] + T.prize(H, 1)[1] * pack - T.buyin(H);
+const qf = half.l + T.prize(H, 5)[0] - T.buyin(H);
+ok(champ / 3 > 400 + 100 && qf < 0 && qf > -100, `the balance: champion ${champ} BP (${Math.round(champ / 3)} a match, Claudio Hard: ~400–500 a win), out in the quarterfinals ${qf}`);
 
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exit(failures ? 1 : 0);

@@ -18,10 +18,19 @@
 //   tournaments/{id}/replays/{key} = { games: [{ w, log }] } (bot-vs-bot matches)
 'use strict';
 const TOUR = { list: [], loaded: false, cur: null, view: { tab: 'now', id: null }, busy: false };
-TOUR.BUYIN = 200;
+// what it costs and pays scales with the bots' level (Dec 27 2026): a tournament pays about what the same matches vs
+// Claudio would, on average, but in one lump that's bigger the further you go, and an early exit costs a little.
+//   buy-in: Easy 100, Normal 200, Hard 300, Expert 400
+//   prizes: the buy-in × 5 (1st), 2 (2nd), 1.25 (3rd), 0.75 (4th), 0.6 (out in the quarterfinals); free packs by level
+//   each match also pays: vs a bot, half of Claudio's pay at that level (no free pack, no streaks: those stay
+//   Claudio's); vs a player, the full friend-match pay; and the day's first-match bonus, like any match
+TOUR.BUYINS = { easy: 100, normal: 200, hard: 300, expert: 400 };
+TOUR.MULT = { 1: 5, 2: 2, 3: 1.25, 4: 0.75, 5: 0.6 };
+TOUR.PACKS = { easy: { 1: 1 }, normal: { 1: 2, 2: 1 }, hard: { 1: 3, 2: 2, 3: 1 }, expert: { 1: 4, 2: 3, 3: 2 } };
+TOUR.buyin = t => TOUR.BUYINS[t && t.level] || 200;
+TOUR.prize = (t, place) => place ? [Math.round(TOUR.buyin(t) * (TOUR.MULT[place] || 0)), (TOUR.PACKS[t.level] || {})[place] || 0] : [0, 0];
 TOUR.DAY = 24 * 3600e3;
 // place → [BP, packs]; 5 = out in the quarterfinals
-TOUR.PRIZE = { 1: [650, 3], 2: [350, 2], 3: [250, 1], 4: [150, 0], 5: [50, 0] };
 TOUR.ROUNDS = [['q0', 'q1', 'q2', 'q3'], ['s0', 's1'], ['f', 't']];
 TOUR.FEED = { s0: ['q0', 'q1', 'w'], s1: ['q2', 'q3', 'w'], f: ['s0', 's1', 'w'], t: ['s0', 's1', 'l'] };
 TOUR.PAIRS = { q0: [0, 1], q1: [2, 3], q2: [4, 5], q3: [6, 7] };
@@ -169,8 +178,9 @@ TOUR.join = async (id, known) => {
 	const t = known || TOUR.get(id);
 	if (!t || t.status !== 'open') return toast('This tournament has already started.');
 	if ((t.entrants || []).some(e => e.uid === TOUR.me())) return;
-	if ((TCG.st.bp || 0) < TOUR.BUYIN) return toast(`You need ${TOUR.BUYIN} BP to join (you have ${TCG.st.bp || 0}).`);
-	const ok = await TCG.apply({ why: 'Tournament buy-in', inc: { bp: -TOUR.BUYIN, spentTour: TOUR.BUYIN }, set: { tourPaid: [id, ...(TCG.st.tourPaid || [])].slice(0, 60) } });
+	const cost = TOUR.buyin(t);
+	if ((TCG.st.bp || 0) < cost) return toast(`You need ${cost} BP to join (you have ${TCG.st.bp || 0}).`);
+	const ok = await TCG.apply({ why: 'Tournament buy-in', inc: { bp: -cost, spentTour: cost }, set: { tourPaid: [id, ...(TCG.st.tourPaid || [])].slice(0, 60) } });
 	if (!ok) return;
 	try {
 		const r = await TOUR.tx(id, d => {
@@ -178,22 +188,22 @@ TOUR.join = async (id, known) => {
 			d.entrants.push({ uid: TOUR.me(), name: ACCOUNT.profile.name, trainer: TOUR.myTrainer() });
 		});
 		if (r === false) throw new Error('full or started');
-		toast(`🏆 You're in! ${TOUR.BUYIN} BP buy-in paid.`);
+		toast(`🏆 You're in! ${cost} BP buy-in paid.`);
 	} catch (e) {
 		console.warn('tour join', e);
-		await TOUR.refund(id, "Couldn't join the tournament", false);
+		await TOUR.refund(id, "Couldn't join the tournament", false, cost);
 		toast("Couldn't join (it may be full or already started). Your BP is back.");
 	}
 };
 // the buy-in back. Cancelled: that tournament is settled for you. Left it: not (you can join it again and win it).
-TOUR.refund = (id, why, settled = true) => TCG.apply({ why: why || 'Tournament buy-in back', inc: { bp: TOUR.BUYIN, spentTour: -TOUR.BUYIN },
+TOUR.refund = (id, why, settled = true, amount = TOUR.buyin(TOUR.get(id))) => TCG.apply({ why: why || 'Tournament buy-in back', inc: { bp: amount, spentTour: -amount },
 	set: { tourPaid: (TCG.st.tourPaid || []).filter(x => x !== id), ...(settled ? { tourGot: [id, ...(TCG.st.tourGot || [])].slice(0, 80) } : {}) } });
 TOUR.leave = async id => {
 	const r = await TOUR.tx(id, d => {
 		if (d.status !== 'open' || !d.entrants.some(e => e.uid === TOUR.me())) return false;
 		d.entrants = d.entrants.filter(e => e.uid !== TOUR.me());
 	}).catch(e => { toast(e.message || "Couldn't leave."); return false; });
-	if (r !== false && TOUR.paid(id)) { await TOUR.refund(id, 'Left a tournament: buy-in back', false); toast(`You left the tournament. ${TOUR.BUYIN} BP back.`); }
+	if (r !== false && TOUR.paid(id)) { await TOUR.refund(id, 'Left a tournament: buy-in back', false); toast(`You left the tournament. ${TOUR.buyin(TOUR.get(id))} BP back.`); }
 };
 TOUR.cancel = async id => {
 	if (!confirm('Cancel this tournament? Everyone who joined gets their buy-in back.')) return;
@@ -281,18 +291,43 @@ TOUR.claim = async () => {
 	if (!TCG.st) return; // (on the preview, the admin's test collection gets them too)
 	TOUR.claiming = true;
 	try {
+		for (const t of TOUR.list) if (t.status === 'running' || t.status === 'done') await TOUR.payMatches(t);
 		for (const t of TOUR.list) {
 			if (TOUR.settled(t.id)) continue;
-			if (t.status === 'cancelled' && TOUR.paid(t.id)) { await TOUR.refund(t.id, 'Tournament cancelled: buy-in back'); toast(`🏆 A tournament was cancelled: ${TOUR.BUYIN} BP back.`); continue; }
+			if (t.status === 'cancelled' && TOUR.paid(t.id)) { await TOUR.refund(t.id, 'Tournament cancelled: buy-in back'); toast(`🏆 A tournament was cancelled: ${TOUR.buyin(t)} BP back.`); continue; }
 			if (t.status !== 'done' || !TOUR.paid(t.id)) continue;
 			const place = t.places && t.places[TOUR.me()];
-			const [bp, packs] = TOUR.PRIZE[place] || [0, 0];
+			const [bp, packs] = TOUR.prize(t, place);
 			const why = place ? `Tournament: ${TOUR.placeName(place)}` : 'Tournament';
 			await TCG.apply({ why, inc: { ...(bp ? { bp, earnTour: bp } : {}), ...TCG.packsInc(packs) }, set: { tourGot: [t.id, ...(TCG.st.tourGot || [])].slice(0, 80) } },
 				bp ? `🏆 ${TOUR.placeName(place)}! +${bp} BP${packs ? ` and ${packs} free pack${packs > 1 ? 's' : ''}` : ''}` : null);
 		}
 	} catch (e) { console.warn('tour claim', e); }
 	finally { TOUR.claiming = false; }
+};
+// each of your finished matches pays once (not walkovers, nor a match lost because time ran out without playing it)
+TOUR.matchPay = (t, m, won) => {
+	const opp = won ? m.l : m.w;
+	if (TOUR.isHuman(t, opp)) return won ? TCG.WIN : TCG.LOSS; // vs a player: the friend-match pay
+	const [w, l] = TCG.CPU[t.level] || TCG.CPU.normal;
+	return Math.round((won ? w : l) / 2); // vs a bot: half of Claudio's
+};
+TOUR.payMatches = async t => {
+	const me = TOUR.me(), got = new Set(TCG.st.tourMatches || []);
+	for (const k of Object.keys(t.m)) {
+		const m = t.m[k], key = `${t.id}:${k}`;
+		if (m.st !== 'done' || m.wo || got.has(key) || m.w < 0 && m.l < 0) continue;
+		const mine = [m.a, m.b].find(s => TOUR.isHuman(t, s) && t.slots[s].uid === me);
+		if (mine === undefined) continue;
+		if (m.why === 'time' && !(m.sc[0] + m.sc[1])) { await TCG.apply({ set: { tourMatches: [key, ...(TCG.st.tourMatches || [])].slice(0, 200) } }); got.add(key); continue; } // not played
+		const won = m.w === mine, bp0 = TOUR.matchPay(t, m, won);
+		const today = tcgToday(), bonus = TCG.st.bonusDay !== today;
+		const bp = bp0 + (bonus ? TCG.DAILY_BONUS : 0);
+		const why = `Tournament ${TOUR.KEY_NAME[k].toLowerCase()}: ${won ? 'win' : 'match played'}${bonus ? ' + first match today' : ''}`;
+		await TCG.apply({ why, inc: { bp, earnTour: bp0, ...(bonus ? { earnBonus: TCG.DAILY_BONUS } : {}) }, set: { tourMatches: [key, ...(TCG.st.tourMatches || [])].slice(0, 200), ...(bonus ? { bonusDay: today } : {}) } },
+			`🃏 +${bp} Battle Points (${why})`);
+		got.add(key);
+	}
 };
 TOUR.placeName = p => ({ 1: 'Champion', 2: '2nd place', 3: '3rd place', 4: '4th place', 5: 'Quarterfinals' })[p] || '';
 
@@ -441,7 +476,7 @@ TOUR.board = () => {
 	for (const t of TOUR.list) {
 		if (t.status !== 'done') continue;
 		for (const s of t.slots) if (s.h) rows[s.uid] = rows[s.uid] || { uid: s.uid, name: s.name, played: 0, won: 0, finals: 0, bp: 0, mw: 0, ml: 0 };
-		for (const s of t.slots) if (s.h) { const r = rows[s.uid], p = t.places[s.uid]; r.played++; if (p === 1) r.won++; if (p <= 2) r.finals++; r.bp += (TOUR.PRIZE[p] || [0])[0] - TOUR.BUYIN; }
+		for (const s of t.slots) if (s.h) { const r = rows[s.uid], p = t.places[s.uid]; r.played++; if (p === 1) r.won++; if (p <= 2) r.finals++; r.bp += TOUR.prize(t, p)[0] - TOUR.buyin(t); }
 		for (const k of Object.keys(t.m)) {
 			const m = t.m[k];
 			if (m.st !== 'done' || m.wo || m.w < 0) continue;
@@ -494,11 +529,11 @@ TOUR.detailHTML = t => {
 	const e = TOUR.esc, me = TOUR.me(), inIt = (t.entrants || []).some(x => x.uid === me), mineT = t.creator === me;
 	let body = `<div class="thead"><button class="linkish" data-tback="1">← All tournaments</button><h3>🏆 ${e(t.creatorName)}'s tournament</h3><div class="note">${TOUR.summaryLine(t)}</div></div>`;
 	if (t.status === 'open') {
-		body += `<div class="tinfo">Buy-in ${TOUR.BUYIN} BP · ${t.entrants.length}/8 players. Empty seats go to bot trainers when ${mineT ? 'you start' : `${e(t.creatorName)} starts`} it.</div>
+		body += `<div class="tinfo">Buy-in ${TOUR.buyin(t)} BP · ${t.entrants.length}/8 players. Empty seats go to bot trainers when ${mineT ? 'you start' : `${e(t.creatorName)} starts`} it.</div>
 			<div class="tents">${t.entrants.map(x => `<span class="chip">${e(x.name)}</span>`).join('') || '<span class="note">Nobody yet.</span>'}</div>
-			<div class="tbtns">${inIt ? `<button data-tleave="${e(t.id)}">Leave (buy-in back)</button>` : `<button class="primary" data-tjoin="${e(t.id)}">Join · ${TOUR.BUYIN} BP</button>`}
+			<div class="tbtns">${inIt ? `<button data-tleave="${e(t.id)}">Leave (buy-in back)</button>` : `<button class="primary" data-tjoin="${e(t.id)}">Join · ${TOUR.buyin(t)} BP</button>`}
 			${mineT ? `<button class="primary" data-tstart="${e(t.id)}">Start now</button><button data-tcancel="${e(t.id)}">Cancel tournament</button>` : ''}</div>
-			${TOUR.prizesHTML()}`;
+			${TOUR.prizesHTML(t.level)}`;
 		return body;
 	}
 	if (t.status === 'cancelled') return body + '<div class="tinfo">Cancelled before it started: everyone got their buy-in back.</div>';
@@ -517,20 +552,25 @@ TOUR.detailHTML = t => {
 	if (t.status === 'done') {
 		const p = t.places || {};
 		const top = [1, 2, 3, 4].map(n => { const s = n === 1 ? t.m.f.w : n === 2 ? t.m.f.l : n === 3 ? t.m.t.w : t.m.t.l; return s >= 0 ? `<div>${['🥇', '🥈', '🥉', '4th'][n - 1]} ${e(t.slots[s].name)}</div>` : ''; }).join('');
-		body += `<div class="tinfo tplaces">${top}${p[me] ? `<div class="note">You: ${e(TOUR.placeName(p[me]))} (+${TOUR.PRIZE[p[me]][0]} BP${TOUR.PRIZE[p[me]][1] ? `, ${TOUR.PRIZE[p[me]][1]} free packs` : ''})</div>` : ''}</div>`;
+		body += `<div class="tinfo tplaces">${top}${p[me] ? `<div class="note">You: ${e(TOUR.placeName(p[me]))} (+${TOUR.prize(t, p[me])[0]} BP${TOUR.prize(t, p[me])[1] ? `, ${TOUR.prize(t, p[me])[1]} free pack${TOUR.prize(t, p[me])[1] > 1 ? 's' : ''}` : ''})</div>` : ''}</div>`;
 	}
 	body += TOUR.bracketHTML(t);
 	return body;
 };
-TOUR.prizesHTML = () => `<details class="tprize"><summary>Prizes</summary><div class="note">🥇 ${TOUR.PRIZE[1][0]} BP + ${TOUR.PRIZE[1][1]} free packs · 🥈 ${TOUR.PRIZE[2][0]} BP + ${TOUR.PRIZE[2][1]} · 🥉 ${TOUR.PRIZE[3][0]} BP + ${TOUR.PRIZE[3][1]} · 4th ${TOUR.PRIZE[4][0]} BP · out in the quarterfinals ${TOUR.PRIZE[5][0]} BP. Free packs open on any set, whenever you like.</div></details>`;
+TOUR.prizesHTML = level => {
+	const t = { level }, pz = p => { const [bp, n] = TOUR.prize(t, p); return `${bp} BP${n ? ` + ${n} free pack${n > 1 ? 's' : ''}` : ''}`; };
+	const [w, l] = TCG.CPU[level] || TCG.CPU.normal;
+	return `<details class="tprize" open><summary>Prizes · ${TOUR.levelName(level)} (buy-in ${TOUR.buyin(t)} BP)</summary><div class="note">🥇 ${pz(1)} · 🥈 ${pz(2)} · 🥉 ${pz(3)} · 4th ${pz(4)} · out in the quarterfinals ${pz(5)}.
+		Every match also pays: ${Math.round(w / 2)} BP for a win and ${Math.round(l / 2)} for a loss vs a bot, ${TCG.WIN}/${TCG.LOSS} vs a player, plus the day's first-match bonus. Free packs open on any set, whenever you like.</div></details>`;
+};
 TOUR.createHTML = () => {
 	const e = TOUR.esc;
 	if (TOUR.mineOpen()) return `<div class="tinfo">You already have a tournament going. Finish or cancel it to make another.</div>`;
 	return `<div class="tcreate"><label>Mode <select id="tMode">${[...TOUR.PLAY_MODES, 'random'].map(m => `<option value="${m}">${e(TOUR.modeName(m))}</option>`).join('')}</select></label>
 		<label>Battles <select id="tFormat"><option value="singles">Singles</option><option value="doubles">Doubles</option></select></label>
 		<label>Bot trainers <select id="tLevel">${TOUR.LEVELS.map(([l, n]) => `<option value="${l}" ${l === 'hard' ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-		<div class="note">Bo3 every round, Bo5 the final. 24 hours to finish each match. You join it too (${TOUR.BUYIN} BP buy-in).</div>
-		<button class="primary" id="tCreate">Create tournament</button></div>${TOUR.prizesHTML()}`;
+		<div class="note">Bo3 every round, Bo5 the final. 24 hours to finish each match. You join it too (the buy-in depends on the bots' level).</div>
+		<button class="primary" id="tCreate">Create tournament</button></div><div id="tPrizes">${TOUR.prizesHTML('hard')}</div>`;
 };
 TOUR.listHTML = () => {
 	const e = TOUR.esc, me = TOUR.me();
@@ -588,6 +628,8 @@ TOUR.bind = card => {
 		if (!games.length) return toast('No replays saved for this match.');
 		games.forEach((g, i) => setTimeout(() => downloadReplay(String(g.log || '').split('\n'), [t.slots[m.a].name, t.slots[m.b].name], i + 1), i * 400));
 	}));
+	const lv = card.querySelector('#tLevel');
+	if (lv) lv.onchange = () => { card.querySelector('#tPrizes').innerHTML = TOUR.prizesHTML(lv.value); };
 	const cr = card.querySelector('#tCreate');
 	if (cr) cr.onclick = TOUR.guard(() => TOUR.create({ mode: card.querySelector('#tMode').value, format: card.querySelector('#tFormat').value, level: card.querySelector('#tLevel').value }));
 };
@@ -605,7 +647,7 @@ TOUR.homeHTML = () => {
 	else if (ut) status = `<div class="cpuresume"><div><b>Unfinished match</b><div class="note">${e(TOUR.KEY_NAME[u.c.k])} vs ${e(u.c.oppName)} · ${TOUR.countdown(ut.m[u.c.k].dl - Date.now())}</div></div><button class="primary" data-htcont="1">Continue</button></div>`;
 	else if (ready.length) status = ready.map(([t, k]) => `<div class="tgo">Your ${e(TOUR.KEY_NAME[k])} is ready · ${TOUR.countdown(t.m[k].dl - Date.now())}</div>`).join('');
 	else if (mine.length) status = '<div class="note">You\'re in a tournament: waiting for the next round.</div>';
-	else if (open.length) status = `<div class="note">${open.length} open to join (${TOUR.BUYIN} BP buy-in).</div>`;
+	else if (open.length) status = `<div class="note">${open.length} open to join.</div>`;
 	else status = '<div class="note">8-player brackets: you, your friends and bot trainers. BP for every place, packs for the top 3.</div>';
 	return `<section class="panel homecard htour"><h3 class="hometitle">🏆 Tournaments</h3>${status}
 		<button data-htour="1">${ready.length && !ut ? 'Go to your match' : 'Tournaments'}</button></section>`;
