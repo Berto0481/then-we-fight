@@ -1,0 +1,947 @@
+{
+"base1": [
+"#ffc72e",
+"#2e6dff",
+"#ff2e3f",
+"#89ff2e",
+"#9d2eff"
+],
+"base2": [
+"#2eff3e",
+"#2effec",
+"#ccff2e",
+"#ff2eef",
+"#2effa2"
+],
+"base3": [
+"#ffb22e",
+"#722eff",
+"#9dff2e",
+"#ff2ede",
+"#ff2e58"
+],
+"base4": [
+"#ff392e",
+"#2ea7ff",
+"#ffe72e",
+"#632eff",
+"#ff2ed1"
+],
+"base5": [
+"#ff2e52",
+"#2ecfff",
+"#ffb82e",
+"#3b2eff",
+"#fe2eff"
+],
+"neo1": [
+"#ff2e43",
+"#ffc72e",
+"#ff2ef2",
+"#2effea",
+"#ff7d2e"
+],
+"neo2": [
+"#ff2e3f",
+"#ffa82e",
+"#a7ff2e",
+"#ff2eee",
+"#2effee"
+],
+"neo3": [
+"#ff8a2e",
+"#2eb3ff",
+"#c6ff2e",
+"#572eff",
+"#ff2e80"
+],
+"neo4": [
+"#ff732e",
+"#2ea5ff",
+"#dcff2e",
+"#652eff",
+"#ff2e97"
+],
+"base6": [
+"#ffd12e",
+"#ff412e",
+"#2e42ff",
+"#ff2eae",
+"#ab2eff"
+],
+"ecard1": [
+"#ffd22e",
+"#2eb1ff",
+"#7eff2e",
+"#592eff",
+"#ff2e38"
+],
+"ecard2": [
+"#2ea7ff",
+"#462eff",
+"#f52eff",
+"#2effa8",
+"#ff862e"
+],
+"ecard3": [
+"#2effab",
+"#f6ff2e",
+"#4eff2e",
+"#2ea4ff",
+"#ff5a2e"
+],
+"ex1": [
+"#ff792e",
+"#d7ff2e",
+"#ff2e91",
+"#2eb4ff",
+"#ffdd2e"
+],
+"ex2": [
+"#2ec4ff",
+"#ffaf2e",
+"#462eff",
+"#a1ff2e",
+"#2eff8b"
+],
+"ex3": [
+"#e7ff2e",
+"#2eff85",
+"#39ff2e",
+"#2ecbff",
+"#ff682e"
+],
+"ex4": [
+"#2ec3ff",
+"#ffb42e",
+"#472eff",
+"#9cff2e",
+"#2eff8c"
+],
+"ex5": [
+"#ff2e34",
+"#ffd62e",
+"#ff2ee3",
+"#2efff8",
+"#ff8c2e"
+],
+"ex6": [
+"#ff582e",
+"#c6ff2e",
+"#2eff7a",
+"#2ed5ff",
+"#ff2eb2"
+],
+"pop1": [
+"#ff2e4f",
+"#ffbb2e",
+"#ff2efd",
+"#2effde",
+"#ff712e"
+],
+"ex7": [
+"#ff7a2e",
+"#d5ff2e",
+"#ff2e90",
+"#2eb3ff",
+"#ffdf2e"
+],
+"ex8": [
+"#ff3d2e",
+"#2edeff",
+"#ffeb2e",
+"#2e30ff",
+"#ff2ecd"
+],
+"ex9": [
+"#ffdb2e",
+"#2effa6",
+"#77ff2e",
+"#2eaaff",
+"#ff2e30"
+],
+"ex10": [
+"#2eb8ff",
+"#522eff",
+"#2eff98",
+"#ff752e",
+"#2e53ff"
+],
+"pop2": [
+"#ff2e4f",
+"#ffbb2e",
+"#ff2efd",
+"#2effde",
+"#ff712e"
+],
+"ex12": [
+"#ffa22e",
+"#adff2e",
+"#ff2e68",
+"#2e8aff",
+"#f7ff2e"
+],
+"pop3": [
+"#ff2e4f",
+"#ffbb2e",
+"#ff2efd",
+"#2effde",
+"#ff712e"
+],
+"ex13": [
+"#ff2ed6",
+"#ff342e",
+"#7a2eff",
+"#2eff57",
+"#ff2e71"
+],
+"ex14": [
+"#2ebcff",
+"#ff9c2e",
+"#4e2eff",
+"#b4ff2e",
+"#2eff94"
+],
+"pop4": [
+"#ff2e4f",
+"#ffbb2e",
+"#ff2efd",
+"#2effde",
+"#ff712e"
+],
+"ex15": [
+"#ffea2e",
+"#ff532e",
+"#2ebbff",
+"#65ff2e",
+"#4f2eff"
+],
+"ex16": [
+"#ff442e",
+"#fff22e",
+"#ff2ec6",
+"#2ee9ff",
+"#ffa92e"
+],
+"pop5": [
+"#ff2e4f",
+"#ffbb2e",
+"#ff2efd",
+"#2effde",
+"#ff712e"
+],
+"dp2": [
+"#ff2e37",
+"#ffd72e",
+"#78ff2e",
+"#ff2ee5",
+"#2efff6"
+],
+"pop6": [
+"#ff2e4f",
+"#ffbb2e",
+"#ff2efd",
+"#2effde",
+"#ff712e"
+],
+"dp3": [
+"#2effa9",
+"#ffda2e",
+"#87ff2e",
+"#2ea7ff",
+"#ff2e30"
+],
+"dp4": [
+"#2eaaff",
+"#ffbe2e",
+"#602eff",
+"#92ff2e",
+"#2effa5"
+],
+"pop7": [
+"#ff2e4f",
+"#ffbb2e",
+"#ff2efd",
+"#2effde",
+"#ff712e"
+],
+"dp5": [
+"#ffc02e",
+"#8fff2e",
+"#ff2e4a",
+"#2e6cff",
+"#d9ff2e"
+],
+"dp6": [
+"#2e9fff",
+"#6b2eff",
+"#2effb1",
+"#ff8e2e",
+"#2e3bff"
+],
+"pop8": [
+"#ff2e4f",
+"#ffbb2e",
+"#ff2efd",
+"#2effde",
+"#ff712e"
+],
+"dp7": [
+"#7f2eff",
+"#ffbe2e",
+"#ff2e4c",
+"#ff2ed1",
+"#92ff2e"
+],
+"pop9": [
+"#ff2e4f",
+"#ffbb2e",
+"#ff2efd",
+"#2effde",
+"#ff712e"
+],
+"pl2": [
+"#ff832e",
+"#cdff2e",
+"#ff2e87",
+"#2eaaff",
+"#ffe72e"
+],
+"pl3": [
+"#2eb7ff",
+"#532eff",
+"#2eff99",
+"#ff762e",
+"#2e53ff"
+],
+"pl4": [
+"#ffd92e",
+"#77ff2e",
+"#ff2e31",
+"#2e54ff",
+"#c1ff2e"
+],
+"hgss1": [
+"#ffb42e",
+"#2ebaff",
+"#9cff2e",
+"#502eff",
+"#ff2e57"
+],
+"hgss2": [
+"#ffb02e",
+"#2eb7ff",
+"#9fff2e",
+"#532eff",
+"#ff2e5a"
+],
+"hgss3": [
+"#2ec1ff",
+"#ffb12e",
+"#492eff",
+"#9fff2e",
+"#2eff8f"
+],
+"hgss4": [
+"#ffb92e",
+"#2eb5ff",
+"#ff2e36",
+"#97ff2e",
+"#552eff"
+],
+"col1": [
+"#2e33ff",
+"#d72eff",
+"#2ee1ff",
+"#fffa2e",
+"#8d2eff"
+],
+"bw2": [
+"#ff2e36",
+"#ffd42e",
+"#ff2ee4",
+"#2efff7",
+"#ff8b2e"
+],
+"bw3": [
+"#ff832e",
+"#cdff2e",
+"#ff2e87",
+"#2eaaff",
+"#ffe72e"
+],
+"bw4": [
+"#ffcf2e",
+"#ff2e34",
+"#80ff2e",
+"#ff2ee3",
+"#2e5eff"
+],
+"bw5": [
+"#ff2e34",
+"#ffd62e",
+"#ff2ee2",
+"#2efff9",
+"#ff8c2e"
+],
+"bw6": [
+"#ff7a2e",
+"#f3ff2e",
+"#45ff2e",
+"#ff2e90",
+"#2eb3ff"
+],
+"dv1": [
+"#ffb22e",
+"#9eff2e",
+"#ff2e58",
+"#2e7bff",
+"#e8ff2e"
+],
+"bw7": [
+"#2ea9ff",
+"#ff722e",
+"#612eff",
+"#ddff2e",
+"#2effa7"
+],
+"bw8": [
+"#2ec2ff",
+"#ff422e",
+"#482eff",
+"#fff02e",
+"#2eff8d"
+],
+"bw9": [
+"#2eb6ff",
+"#ff462e",
+"#542eff",
+"#fff42e",
+"#2eff9a"
+],
+"bw10": [
+"#2ec0ff",
+"#e52eff",
+"#ff422e",
+"#4a2eff",
+"#fff02e"
+],
+"bw11": [
+"#ffcf2e",
+"#2eb7ff",
+"#ff432e",
+"#81ff2e",
+"#532eff"
+],
+"xy1": [
+"#2ebcff",
+"#ff2e36",
+"#4e2eff",
+"#ffd42e",
+"#2eff94"
+],
+"xy2": [
+"#2eb5ff",
+"#ff2e36",
+"#ffb22e",
+"#7b2eff",
+"#ff2ee6"
+],
+"xy3": [
+"#2ebaff",
+"#ff2e36",
+"#502eff",
+"#ffd42e",
+"#2eff96"
+],
+"xy4": [
+"#2ebbff",
+"#ff2e36",
+"#ffdd2e",
+"#4f2eff",
+"#73ff2e"
+],
+"xy5": [
+"#ffb52e",
+"#2eb4ff",
+"#ff2e35",
+"#9bff2e",
+"#562eff"
+],
+"dc1": [
+"#ff2e4c",
+"#2ea9ff",
+"#ffbe2e",
+"#612eff",
+"#ff2efb"
+],
+"xy6": [
+"#ff482e",
+"#ffd62e",
+"#2effb2",
+"#2eb9ff",
+"#3dff2e"
+],
+"xy7": [
+"#2ec3ff",
+"#ffdb2e",
+"#ff2e37",
+"#472eff",
+"#75ff2e"
+],
+"xy8": [
+"#2ebdff",
+"#ffb52e",
+"#ff2e37",
+"#4d2eff",
+"#9bff2e"
+],
+"xy9": [
+"#ffad2e",
+"#2eb4ff",
+"#a2ff2e",
+"#562eff",
+"#ff2e5d"
+],
+"g1": [
+"#ffde2e",
+"#ff2e4f",
+"#72ff2e",
+"#ff2efd",
+"#2e4fff"
+],
+"xy10": [
+"#ffb12e",
+"#2eb9ff",
+"#9fff2e",
+"#512eff",
+"#ff2e59"
+],
+"xy11": [
+"#2eb7ff",
+"#ff2e36",
+"#532eff",
+"#ffd42e",
+"#2eff99"
+],
+"xy12": [
+"#2ebbff",
+"#ff2e35",
+"#ffef2e",
+"#4f2eff",
+"#61ff2e"
+],
+"sm1": [
+"#2eb1ff",
+"#ffa82e",
+"#592eff",
+"#a8ff2e",
+"#2eff9e"
+],
+"sm2": [
+"#ff2e7c",
+"#ffad2e",
+"#2eafff",
+"#b72eff",
+"#a3ff2e"
+],
+"sm3": [
+"#ff2e8a",
+"#2eafff",
+"#ffa62e",
+"#5b2eff",
+"#aaff2e"
+],
+"sm35": [
+"#ffad2e",
+"#ff2ec1",
+"#a3ff2e",
+"#ff492e",
+"#8f2eff"
+],
+"sm4": [
+"#ff2e3d",
+"#2eafff",
+"#ffce2e",
+"#5c2eff",
+"#ff2eeb"
+],
+"sm5": [
+"#ffad2e",
+"#2eafff",
+"#7b2eff",
+"#2eff85",
+"#a2ff2e"
+],
+"sm6": [
+"#ff2ee3",
+"#812eff",
+"#2ed9ff",
+"#ffaa2e",
+"#ff2e34"
+],
+"sm7": [
+"#2e82ff",
+"#2effdd",
+"#e0ff2e",
+"#2eff4c",
+"#ff8d2e"
+],
+"sm75": [
+"#ffb52e",
+"#79ff2e",
+"#ff2e45",
+"#2eff91",
+"#ff2ef3"
+],
+"sm8": [
+"#ffe12e",
+"#2eb0ff",
+"#ac2eff",
+"#87ff2e",
+"#2eff7e"
+],
+"sm9": [
+"#2eb2ff",
+"#ff2e76",
+"#ffa62e",
+"#582eff",
+"#aaff2e"
+],
+"det1": [
+"#ffe02e",
+"#2e78ff",
+"#70ff2e",
+"#922eff",
+"#ff322e"
+],
+"sm10": [
+"#ffe92e",
+"#2eadff",
+"#67ff2e",
+"#5d2eff",
+"#ff3a2e"
+],
+"sm11": [
+"#ff2ea9",
+"#af2eff",
+"#2ee4ff",
+"#ffb92e",
+"#2e4eff"
+],
+"sm115": [
+"#2eacff",
+"#ffe02e",
+"#5e2eff",
+"#6fff2e",
+"#2effa4"
+],
+"sm12": [
+"#2eefff",
+"#ffa62e",
+"#2e41ff",
+"#aaff2e",
+"#2eff61"
+],
+"swsh1": [
+"#ff2e7b",
+"#2eacff",
+"#e22eff",
+"#4b2eff",
+"#ff8f2e"
+],
+"swsh2": [
+"#ff2e7c",
+"#2ea7ff",
+"#e32eff",
+"#ffe42e",
+"#472eff"
+],
+"swsh3": [
+"#ffde2e",
+"#2e82ff",
+"#ff2e7a",
+"#2effe8",
+"#db2eff"
+],
+"swsh35": [
+"#ffdb2e",
+"#75ff2e",
+"#ff2e2f",
+"#2e52ff",
+"#beff2e"
+],
+"swsh4": [
+"#ffea2e",
+"#422eff",
+"#ff2e7f",
+"#e62eff",
+"#66ff2e"
+],
+"swsh45": [
+"#402eff",
+"#2ee4ff",
+"#ffb42e",
+"#ef2eff",
+"#9cff2e"
+],
+"swsh5": [
+"#2edbff",
+"#ff2e50",
+"#ffd42e",
+"#e22eff",
+"#2e4fff"
+],
+"swsh6": [
+"#af2eff",
+"#2ee2ff",
+"#ffae2e",
+"#ff2e7c",
+"#2e4bff"
+],
+"swsh7": [
+"#ff2ea4",
+"#ffe12e",
+"#2effae",
+"#ff482e",
+"#7dff2e"
+],
+"cel25": [
+"#ffd42e",
+"#ff2e37",
+"#7cff2e",
+"#ff2ee5",
+"#2e59ff"
+],
+"swsh8": [
+"#2edbff",
+"#ff2ea5",
+"#2e46ff",
+"#ae2eff",
+"#ff652e"
+],
+"swsh9": [
+"#2eadff",
+"#ffdb2e",
+"#432eff",
+"#ff2e7e",
+"#e12eff"
+],
+"swsh10": [
+"#ff2eab",
+"#2ed4ff",
+"#ffae2e",
+"#b32eff",
+"#362eff"
+],
+"pgo": [
+"#2e7eff",
+"#ffdb2e",
+"#ff2e46",
+"#8c2eff",
+"#74ff2e"
+],
+"swsh11": [
+"#ff2e55",
+"#ffe32e",
+"#e42eff",
+"#2e7eff",
+"#6dff2e"
+],
+"swsh12": [
+"#2ebdff",
+"#352eff",
+"#ff2e7c",
+"#e42eff",
+"#ff8e2e"
+],
+"swsh12pt5": [
+"#ff2e70",
+"#2e80ff",
+"#ffdb2e",
+"#8a2eff",
+"#75ff2e"
+],
+"sve": [
+"#ffc72e",
+"#2e6dff",
+"#ff2e3f",
+"#89ff2e",
+"#9d2eff"
+],
+"sv1": [
+"#ff2e74",
+"#7e2eff",
+"#ff7c2e",
+"#d4ff2e",
+"#2e8cff"
+],
+"sv2": [
+"#ff572e",
+"#e72eff",
+"#ffe92e",
+"#ff2e69",
+"#67ff2e"
+],
+"sv3": [
+"#ff2e4e",
+"#ffa72e",
+"#ff2ee4",
+"#832eff",
+"#a9ff2e"
+],
+"sv3pt5": [
+"#ff2e40",
+"#ff2ee2",
+"#2eff7d",
+"#852eff",
+"#2eb2ff"
+],
+"sv4": [
+"#2e7dff",
+"#ff2e52",
+"#ff2ede",
+"#802eff",
+"#2effe8"
+],
+"sv4pt5": [
+"#2edeff",
+"#ffdf2e",
+"#ff2e53",
+"#ff2ee1",
+"#842eff"
+],
+"sv5": [
+"#2ee5ff",
+"#2e56ff",
+"#ff2e54",
+"#ff2ee2",
+"#b42eff"
+],
+"sv6": [
+"#af2eff",
+"#2eb1ff",
+"#ffb82e",
+"#ff2eb6",
+"#2effb3"
+],
+"sv6pt5": [
+"#ff2eb4",
+"#c0ff2e",
+"#aa2eff",
+"#ff762e",
+"#2eff4a"
+],
+"sv7": [
+"#3b2eff",
+"#ff2e73",
+"#e62eff",
+"#ff792e",
+"#2eb0ff"
+],
+"sv8": [
+"#ffdf2e",
+"#ff382e",
+"#2ebaff",
+"#ff2ee3",
+"#2effb4"
+],
+"sv8pt5": [
+"#402eff",
+"#ff2e51",
+"#2eb4ff",
+"#ffb32e",
+"#ff2ee6"
+],
+"sv9": [
+"#2eeeff",
+"#ffe22e",
+"#ff2e52",
+"#ff2ee2",
+"#7bff2e"
+],
+"sv10": [
+"#ff7d2e",
+"#ff2eeb",
+"#782eff",
+"#d2ff2e",
+"#2e92ff"
+],
+"zsv10pt5": [
+"#2ed2ff",
+"#382eff",
+"#2eff7e",
+"#ff5b2e",
+"#2e6dff"
+],
+"rsv10pt5": [
+"#ff2e7f",
+"#ff8b2e",
+"#d12eff",
+"#2effae",
+"#ff412e"
+],
+"me1": [
+"#ffdd2e",
+"#ff4a2e",
+"#4bff2e",
+"#2effe6",
+"#ff2eab"
+],
+"me2": [
+"#2e81ff",
+"#ff2ee5",
+"#7a2eff",
+"#ffd92e",
+"#7cff2e"
+],
+"me2pt5": [
+"#ffdb2e",
+"#2effb6",
+"#ff2e81",
+"#7bff2e",
+"#2e9aff"
+],
+"me3": [
+"#b1ff2e",
+"#ff7a2e",
+"#2edfff",
+"#2eff44",
+"#2e31ff"
+],
+"me4": [
+"#2eb4ff",
+"#552eff",
+"#ffd82e",
+"#ff2ec3",
+"#82ff2e"
+],
+"me5": [
+"#ffd82e",
+"#a72eff",
+"#2e58ff",
+"#ff4c2e",
+"#45ff2e"
+],
+"me55": [
+"#ffae2e",
+"#a1ff2e",
+"#ff2e5c",
+"#2e7eff",
+"#ebff2e"
+],
+"me6": [
+"#ffe52e",
+"#76ff2e",
+"#ff4b2e",
+"#2ea9ff",
+"#2eff7e"
+],
+"m7ja": [
+"#2ee8ff",
+"#ff2e79",
+"#2eff85",
+"#80ff2e",
+"#e32eff"
+]
+}
