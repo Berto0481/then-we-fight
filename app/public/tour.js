@@ -123,7 +123,7 @@ TOUR.seat = t => {
 
 // ---------- loading ----------
 TOUR.watch = () => {
-	if (!TOUR.on() || TOUR.unsub || typeof ACCOUNT.db.collection !== 'function') return;
+	if (!TOUR.on() || TOUR.unsub || !ACCOUNT.db || typeof ACCOUNT.db.collection !== 'function') return;
 	TOUR.unsub = () => {}; // (set first: the first snapshot can arrive before onSnapshot returns)
 	try {
 		TOUR.unsub = TOUR.col().orderBy('created', 'desc').limit(60).onSnapshot(snap => {
