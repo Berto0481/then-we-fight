@@ -181,17 +181,19 @@ TOUR.join = async (id, known) => {
 		toast(`🏆 You're in! ${TOUR.BUYIN} BP buy-in paid.`);
 	} catch (e) {
 		console.warn('tour join', e);
-		await TOUR.refund(id, "Couldn't join the tournament");
+		await TOUR.refund(id, "Couldn't join the tournament", false);
 		toast("Couldn't join (it may be full or already started). Your BP is back.");
 	}
 };
-TOUR.refund = (id, why) => TCG.apply({ why: why || 'Tournament buy-in back', inc: { bp: TOUR.BUYIN, spentTour: -TOUR.BUYIN }, set: { tourPaid: (TCG.st.tourPaid || []).filter(x => x !== id), tourGot: [id, ...(TCG.st.tourGot || [])].slice(0, 80) } });
+// the buy-in back. Cancelled: that tournament is settled for you. Left it: not (you can join it again and win it).
+TOUR.refund = (id, why, settled = true) => TCG.apply({ why: why || 'Tournament buy-in back', inc: { bp: TOUR.BUYIN, spentTour: -TOUR.BUYIN },
+	set: { tourPaid: (TCG.st.tourPaid || []).filter(x => x !== id), ...(settled ? { tourGot: [id, ...(TCG.st.tourGot || [])].slice(0, 80) } : {}) } });
 TOUR.leave = async id => {
 	const r = await TOUR.tx(id, d => {
 		if (d.status !== 'open' || !d.entrants.some(e => e.uid === TOUR.me())) return false;
 		d.entrants = d.entrants.filter(e => e.uid !== TOUR.me());
 	}).catch(e => { toast(e.message || "Couldn't leave."); return false; });
-	if (r !== false && TOUR.paid(id)) { await TOUR.refund(id, 'Left a tournament: buy-in back'); toast(`You left the tournament. ${TOUR.BUYIN} BP back.`); }
+	if (r !== false && TOUR.paid(id)) { await TOUR.refund(id, 'Left a tournament: buy-in back', false); toast(`You left the tournament. ${TOUR.BUYIN} BP back.`); }
 };
 TOUR.cancel = async id => {
 	if (!confirm('Cancel this tournament? Everyone who joined gets their buy-in back.')) return;
@@ -276,7 +278,7 @@ TOUR.claimSoon = () => { clearTimeout(TOUR.claimT); TOUR.claimT = setTimeout(TOU
 TOUR.claim = async () => {
 	if (!TOUR.on() || TOUR.claiming || typeof TCG === 'undefined') return;
 	if (!TCG.st) await TCG.load();
-	if (!TCG.st || TCG.test()) return;
+	if (!TCG.st) return; // (on the preview, the admin's test collection gets them too)
 	TOUR.claiming = true;
 	try {
 		for (const t of TOUR.list) {
@@ -286,7 +288,7 @@ TOUR.claim = async () => {
 			const place = t.places && t.places[TOUR.me()];
 			const [bp, packs] = TOUR.PRIZE[place] || [0, 0];
 			const why = place ? `Tournament: ${TOUR.placeName(place)}` : 'Tournament';
-			await TCG.apply({ why, inc: { ...(bp ? { bp, earnTour: bp } : {}), ...(packs ? { freeBank: packs } : {}) }, set: { tourGot: [t.id, ...(TCG.st.tourGot || [])].slice(0, 80) } },
+			await TCG.apply({ why, inc: { ...(bp ? { bp, earnTour: bp } : {}), ...TCG.packsInc(packs) }, set: { tourGot: [t.id, ...(TCG.st.tourGot || [])].slice(0, 80) } },
 				bp ? `🏆 ${TOUR.placeName(place)}! +${bp} BP${packs ? ` and ${packs} free pack${packs > 1 ? 's' : ''}` : ''}` : null);
 		}
 	} catch (e) { console.warn('tour claim', e); }

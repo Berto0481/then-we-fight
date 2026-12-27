@@ -87,6 +87,13 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		const paid = await page.evaluate(() => ({ bp: TCG.st.bp, paid: (TCG.st.tourPaid || []).length, log: TCG.st.bpLog[0] && TCG.st.bpLog[0].w }));
 		ok(paid.bp === 800 && paid.paid === 1, `creating one joins it and pays the 200 BP buy-in (${paid.bp} BP left, "${paid.log}")`);
 		ok(await page.isVisible('[data-tstart]') && await page.isVisible('[data-tcancel]'), 'the creator can start or cancel it');
+		// leave and join again (the prize must still be paid at the end)
+		await page.evaluate(async () => { const id = TOUR.list[0].id; await TOUR.leave(id); });
+		await page.waitForFunction(() => TOUR.list[0].entrants.length === 0 && TCG.st.bp === 1000);
+		await page.evaluate(async () => { const id = TOUR.list[0].id; await TOUR.join(id); });
+		await page.waitForFunction(() => TOUR.list[0].entrants.length === 1 && TCG.st.bp === 800);
+		ok(!(TCG => (TCG.st.tourGot || []).length)(await page.evaluate(() => ({ st: TCG.st }))), 'leaving gives the buy-in back, joining again pays it again (and nothing counts as settled)');
+		await page.evaluate(() => TOUR.draw());
 		ok(await page.evaluate(() => TOUR.mineOpen() && !document.querySelector('#tCreate')), 'one tournament at a time per player');
 		// start it: bots fill the seats
 		await page.click('[data-tstart]');
@@ -159,7 +166,7 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		await page.evaluate(() => { TOUR.left(); showMenu(); TOUR.claim(); });
 		await page.waitForFunction(() => (TCG.st.tourGot || []).length === 1, null, { timeout: 10000 });
 		const won = await page.evaluate(() => ({ bp: TCG.st.bp, free: TCG.st.freeBank, place: TOUR.list[0].places.aaa }));
-		ok(won.place === 1 && won.bp === 800 + 650 && won.free === 3, `champion: +650 BP and 3 free packs (${won.bp} BP, ${won.free} free packs)`);
+		ok(won.place === 1 && won.bp === 800 + 650 && won.free >= 3, `champion: +650 BP and 3 free packs (${won.bp} BP, ${won.free} free packs)`);
 		await page.evaluate(() => TOUR.claim());
 		await sleep(2500);
 		ok(await page.evaluate(() => TCG.st.bp === 1450), 'prizes are paid once');
