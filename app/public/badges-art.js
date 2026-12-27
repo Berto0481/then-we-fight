@@ -182,7 +182,7 @@ BART.svg = (spec, o = {}) => {
 		const lip = enShape.map(p => [p[0] * 1.1, p[1] * 1.1]);
 		s += BART.bevel(lip, enShape, metal, true, 0.9);
 		s += `<path d="${pathOf(enShape)}" fill="url(#${id}e)"/>`;
-		if (spec.img) s += `<g clip-path="url(#${id}c)"><path d="${pathOf(enShape)}" fill="${BART.ENAMELS.cream[2]}"/><image href="${BART.esc(spec.img)}" x="${-R * er * 0.72}" y="${-R * er * 0.72}" width="${R * er * 1.44}" height="${R * er * 1.44}" preserveAspectRatio="xMidYMid meet"/></g>`;
+		if (spec.img) s += `<g clip-path="url(#${id}c)"><path d="${pathOf(enShape)}" fill="${BART.ENAMELS.cream[2]}"/>${spec.logo ? `<image href="${BART.esc(spec.img)}" x="${-R * er * 0.86}" y="${-R * er * 0.6}" width="${R * er * 1.72}" height="${R * er * 1.2}" preserveAspectRatio="xMidYMid meet"/>` : `<image href="${BART.esc(spec.img)}" x="${-R * er * 0.72}" y="${-R * er * 0.72}" width="${R * er * 1.44}" height="${R * er * 1.44}" preserveAspectRatio="xMidYMid meet"/>`}</g>`;
 		if (spec.imgs) s += `<g clip-path="url(#${id}c)">${spec.imgs.slice(0, 3).map((u, i) => { const p = [[-24, -12], [24, -12], [0, 26]][i]; return `<circle cx="${p[0]}" cy="${p[1]}" r="20" fill="${BART.ENAMELS.cream[2]}" opacity=".95"/><image href="${BART.esc(u)}" x="${p[0] - 15}" y="${p[1] - 15}" width="30" height="30" preserveAspectRatio="xMidYMid meet"/>`; }).join('')}</g>`;
 		s += `<g clip-path="url(#${id}c)"><ellipse cx="-12" cy="${-R * er * 0.62}" rx="${R * er * 0.95}" ry="${R * er * 0.5}" fill="url(#${id}g)" opacity=".55"/>
 			<path d="M${-R * er},${R * er * 0.15} Q0,${R * er * 0.45} ${R * er},${R * er * 0.05}" stroke="#fff" stroke-opacity=".12" stroke-width="6" fill="none"/></g>`;
