@@ -166,20 +166,20 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		await page.evaluate(() => { TOUR.left(); showMenu(); TOUR.claim(); });
 		await page.waitForFunction(() => (TCG.st.tourGot || []).length === 1 && (TCG.st.tourMatches || []).length === 3, null, { timeout: 10000 });
 		const won = await page.evaluate(() => ({ bp: TCG.st.bp, free: TCG.st.freeBank, place: TOUR.list[0].places.aaa }));
-		ok(won.place === 1 && won.bp === 900 + 3 * 50 + 400 + 500 && won.free === 1, `champion at Easy: 3 match wins (50 each, half of Claudio's) + the day's first-match bonus (400) + the prize (500 BP, 1 free pack) (${won.bp} BP, ${won.free} free pack)`);
+		ok(won.place === 1 && won.bp === 900 + 3 * 100 + 400 + 500 && won.free === 1, `champion at Easy: 3 match wins (100 each, like Claudio) + the day's first-match bonus (400) + the prize (500 BP, 1 free pack) (${won.bp} BP, ${won.free} free pack)`);
 		await page.evaluate(() => TOUR.claim());
 		await sleep(2500);
-		ok(await page.evaluate(() => TCG.st.bp === 1950), 'prizes and match pay are paid once');
+		ok(await page.evaluate(() => TCG.st.bp === 2100), 'prizes and match pay are paid once');
 		// the leaderboard
 		await page.evaluate(() => { TOUR.view = { tab: 'board', id: null }; TOUR.open(); });
 		const board = await page.evaluate(() => document.querySelector('.tourcard .gtable') && document.querySelector('.tourcard .gtable tbody').textContent);
 		ok(board && /Berto/.test(board) && /\+400/.test(board), `the tournament leaderboard counts it (${board})`);
 		// a cancelled tournament gives the buy-in back
 		await page.evaluate(async () => { await TOUR.create({ mode: 'standard', format: 'doubles', level: 'normal' }); });
-		await page.waitForFunction(() => TCG.st.bp === 1750); // (Normal: a 200 BP buy-in)
+		await page.waitForFunction(() => TCG.st.bp === 1900); // (Normal: a 200 BP buy-in)
 		await page.evaluate(async () => { const t = TOUR.list.find(x => x.status === 'open'); await TOUR.cancel(t.id); });
 		await page.evaluate(() => TOUR.claim());
-		await page.waitForFunction(() => TCG.st.bp === 1950, null, { timeout: 10000 });
+		await page.waitForFunction(() => TCG.st.bp === 2100, null, { timeout: 10000 });
 		ok(true, 'a cancelled tournament gives the buy-in back');
 		ok(errors.length === 0, `no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
 	} catch (e) {

@@ -19,10 +19,10 @@
 'use strict';
 const TOUR = { list: [], loaded: false, cur: null, view: { tab: 'now', id: null }, busy: false };
 // what it costs and pays scales with the bots' level (Dec 27 2026): a tournament pays about what the same matches vs
-// Claudio would, on average, but in one lump that's bigger the further you go, and an early exit costs a little.
+// Claudio would for the same record, plus a prize on top that grows the further you go (an early exit costs a little).
 //   buy-in: Easy 100, Normal 200, Hard 300, Expert 400
 //   prizes: the buy-in × 5 (1st), 2 (2nd), 1.25 (3rd), 0.75 (4th), 0.6 (out in the quarterfinals); free packs by level
-//   each match also pays: vs a bot, half of Claudio's pay at that level (no free pack, no streaks: those stay
+//   each match also pays: vs a bot, Claudio's pay at that level (no free pack, no streaks: those stay
 //   Claudio's); vs a player, the full friend-match pay; and the day's first-match bonus, like any match
 TOUR.BUYINS = { easy: 100, normal: 200, hard: 300, expert: 400 };
 TOUR.MULT = { 1: 5, 2: 2, 3: 1.25, 4: 0.75, 5: 0.6 };
@@ -310,7 +310,7 @@ TOUR.matchPay = (t, m, won) => {
 	const opp = won ? m.l : m.w;
 	if (TOUR.isHuman(t, opp)) return won ? TCG.WIN : TCG.LOSS; // vs a player: the friend-match pay
 	const [w, l] = TCG.CPU[t.level] || TCG.CPU.normal;
-	return Math.round((won ? w : l) / 2); // vs a bot: half of Claudio's
+	return won ? w : l; // vs a bot: Claudio's pay (his free pack and streaks stay his)
 };
 TOUR.payMatches = async t => {
 	const me = TOUR.me(), got = new Set(TCG.st.tourMatches || []);
@@ -561,7 +561,7 @@ TOUR.prizesHTML = level => {
 	const t = { level }, pz = p => { const [bp, n] = TOUR.prize(t, p); return `${bp} BP${n ? ` + ${n} free pack${n > 1 ? 's' : ''}` : ''}`; };
 	const [w, l] = TCG.CPU[level] || TCG.CPU.normal;
 	return `<details class="tprize" open><summary>Prizes · ${TOUR.levelName(level)} (buy-in ${TOUR.buyin(t)} BP)</summary><div class="note">🥇 ${pz(1)} · 🥈 ${pz(2)} · 🥉 ${pz(3)} · 4th ${pz(4)} · out in the quarterfinals ${pz(5)}.
-		Every match also pays: ${Math.round(w / 2)} BP for a win and ${Math.round(l / 2)} for a loss vs a bot, ${TCG.WIN}/${TCG.LOSS} vs a player, plus the day's first-match bonus. Free packs open on any set, whenever you like.</div></details>`;
+		Every match also pays: ${w} BP for a win and ${l} for a loss vs a bot (like Claudio), ${TCG.WIN}/${TCG.LOSS} vs a player, plus the day's first-match bonus. Free packs open on any set, whenever you like.</div></details>`;
 };
 TOUR.createHTML = () => {
 	const e = TOUR.esc;

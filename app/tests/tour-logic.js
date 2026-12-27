@@ -92,12 +92,12 @@ ok(T.buyin({ level: 'easy' }) === 100 && T.buyin({ level: 'normal' }) === 200 &&
 const H = { level: 'hard' };
 ok(T.prize(H, 1).join() === '1500,3' && T.prize(H, 2).join() === '600,2' && T.prize(H, 3).join() === '375,1' && T.prize(H, 4).join() === '225,0' && T.prize(H, 5).join() === '180,0', 'Hard prizes: 1500 + 3 packs, 600 + 2, 375 + 1, 225, 180');
 ok(T.prize({ level: 'easy' }, 1)[1] === 1 && !T.prize({ level: 'easy' }, 2)[1] && T.prize({ level: 'expert' }, 3)[1] === 2, 'packs scale with the level too');
-// the balance at Hard: a champion (3 wins vs bots at half Claudio's pay) beats Claudio per match; out in the
-// quarterfinals costs a little (Claudio Hard: 300 + a free pack a win, 120 a loss; a pack counts as 100 BP)
-const pack = 100, half = { w: 150, l: 60 };
-const champ = 3 * half.w + T.prize(H, 1)[0] + T.prize(H, 1)[1] * pack - T.buyin(H);
-const qf = half.l + T.prize(H, 5)[0] - T.buyin(H);
-ok(champ / 3 > 400 + 100 && qf < 0 && qf > -100, `the balance: champion ${champ} BP (${Math.round(champ / 3)} a match, Claudio Hard: ~400–500 a win), out in the quarterfinals ${qf}`);
+// the balance at Hard: the same record pays about what it would against Claudio (300 + a free pack a win, 120 a
+// loss; a pack counts as 100 BP), and the prize is on top: the final pays more than Claudio, 3rd about the same, 4th or out early less
+const pack = 100, cl = { w: 400, l: 120 }, pay = { w: 300, l: 120 }; // in a tournament: Claudio's BP, not his pack
+const run = (place, w, l) => w * pay.w + l * pay.l + T.prize(H, place)[0] + T.prize(H, place)[1] * pack - T.buyin(H);
+const champ = run(1, 3, 0), third = run(3, 2, 1), fourth = run(4, 1, 2), qf = run(5, 0, 1);
+ok(champ > 2 * 3 * cl.w && Math.abs(third - (2 * cl.w + cl.l)) < 60 && run(2, 2, 1) > 2 * cl.w + cl.l && fourth < cl.w + 2 * cl.l && qf <= 0 && qf > -100, `the balance: champion ${champ} (Claudio 3–0: ${3 * cl.w}), 3rd ${third} (Claudio 2–1: ${2 * cl.w + cl.l}), 4th ${fourth} (Claudio 1–2: ${cl.w + 2 * cl.l}), out in the quarterfinals ${qf}`);
 
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exit(failures ? 1 : 0);
