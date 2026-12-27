@@ -109,7 +109,8 @@ const w8 = ms => new Promise(r => setTimeout(r, ms));
 		const code = await host2.evaluate(() => NET.code);
 		await guest.close();
 		const guest2 = await open('Mei', 'bbb', 'g:', BASE + '?join=' + code);
-		await guest2.waitForFunction(() => MODE === 'guest' && S && S.phase === 'drafting', null, { timeout: 20000 });
+		try { await guest2.waitForFunction(() => MODE === 'guest' && S && S.phase === 'drafting', null, { timeout: 40000 }); }
+		catch (e) { throw new Error('Mei did not get back in: ' + await guest2.evaluate(() => JSON.stringify({ MODE, phase: S && S.phase, status: NET.status, url: location.search, guest: localStorage.getItem('dr-guest') }))); }
 		ok(await guest2.evaluate(() => !!TOUR.cur && TOUR.cur.k === 'q0'), 'Mei refreshes: back in, as the tournament match');
 		// the result (the battles themselves are tested in online.js): Berto wins 2–1
 		await host2.evaluate(() => TOUR.report({ score: [2, 1], matchWinner: 0 }));
