@@ -182,10 +182,10 @@ BART.svg = (spec, o = {}) => {
 		const lip = enShape.map(p => [p[0] * 1.1, p[1] * 1.1]);
 		s += BART.bevel(lip, enShape, metal, true, 0.9);
 		s += `<path d="${pathOf(enShape)}" fill="url(#${id}e)"/>`;
-		if (spec.img && spec.logo) s += BART.smoke(spec, id, enShape, R * er);
+		if (spec.img && spec.logo) { s += BART.smoke(spec, id, enShape, R * er); BART.logoPalette(spec.img); }
 		else if (spec.img) s += `<g clip-path="url(#${id}c)"><path d="${pathOf(enShape)}" fill="${BART.ENAMELS.cream[2]}"/><image href="${BART.esc(spec.img)}" x="${-R * er * 0.72}" y="${-R * er * 0.72}" width="${R * er * 1.44}" height="${R * er * 1.44}" preserveAspectRatio="xMidYMid meet"/></g>`;
 		if (spec.imgs) s += `<g clip-path="url(#${id}c)">${spec.imgs.slice(0, 3).map((u, i) => { const p = [[-24, -12], [24, -12], [0, 26]][i]; return `<circle cx="${p[0]}" cy="${p[1]}" r="20" fill="${BART.ENAMELS.cream[2]}" opacity=".95"/><image href="${BART.esc(u)}" x="${p[0] - 15}" y="${p[1] - 15}" width="30" height="30" preserveAspectRatio="xMidYMid meet"/>`; }).join('')}</g>`;
-		s += `<g clip-path="url(#${id}c)"><ellipse cx="-12" cy="${-R * er * 0.62}" rx="${R * er * 0.95}" ry="${R * er * 0.5}" fill="url(#${id}g)" opacity=".55"/>
+		s += `<g clip-path="url(#${id}c)"><ellipse cx="-12" cy="${-R * er * 0.62}" rx="${R * er * 0.95}" ry="${R * er * 0.5}" fill="url(#${id}g)" opacity="${spec.logo ? .22 : .55}"/>
 			${spec.logo ? '' : `<path d="M${-R * er},${R * er * 0.15} Q0,${R * er * 0.45} ${R * er},${R * er * 0.05}" stroke="#fff" stroke-opacity=".12" stroke-width="6" fill="none"/>`}</g>`;
 		// rivets on the face for the larger shapes
 		if (spec.rivets) s += Array.from({ length: spec.rivets }, (_, i) => { const a = i / spec.rivets * Math.PI * 2 - Math.PI / 2, p = pt(a, R * 0.69); return `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.2" fill="${BART.shade(metal, 1, L)}"/><circle cx="${(p[0] - .9).toFixed(1)}" cy="${(p[1] - .9).toFixed(1)}" r="1.9" fill="${BART.shade(metal, -2.35, L)}"/>`; }).join('');
@@ -197,27 +197,71 @@ BART.svg = (spec, o = {}) => {
 };
 BART.esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-// a set's logo on smoke: the series' enamel as a deep glow, drifting smoke (different for every set), a soft light
-// behind the logo so it stands out, and a shadow under it
+// a set's logo on smoke, like a pack's art: a dark sky, three drifting smokes in the logo's own colors (read from the
+// logo once it loads; teal, violet and gold until then), embers, a warm light behind the logo and a shadow under it.
+// Every set gets its own smoke (seeded by its logo).
+BART.SMOKE_DEFAULT = ['#3fb6c4', '#9b5de5', '#f2a93b'];
+BART.pal = {};
 BART.smoke = (spec, id, enShape, r) => {
-	const en = BART.ENAMELS[spec.enamel] || BART.ENAMELS.navy, hx = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
 	let seed = 0; for (const c of String(spec.img)) seed = (seed * 31 + c.charCodeAt(0)) % 997;
-	const [lr, lg, lb] = hx(en[2]), [mr, mg, mb] = hx(BART.lerp(en[2], '#ffffff', 0.55));
+	const pal = BART.pal[spec.img] || BART.SMOKE_DEFAULT, rnd = (k => () => (k = (k * 16807) % 2147483647) / 2147483647)(seed + 11);
+	const mat = (hex, a, b) => { const [x, y, z] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255); return `0 0 0 0 ${x.toFixed(3)}  0 0 0 0 ${y.toFixed(3)}  0 0 0 0 ${z.toFixed(3)}  ${a} 0 0 0 ${b}`; };
+	const layer = (k, c, type, f1, f2, a, b, blur) => `<filter id="${id}s${k}" x="0" y="0" width="100%" height="100%"><feTurbulence type="${type}" baseFrequency="${f1} ${f2}" numOctaves="${type === 'turbulence' ? 2 : 4}" seed="${seed + k * 31}"/><feColorMatrix class="bsmk${c}" type="matrix" values="${mat(pal[c], a, b)}"/><feGaussianBlur stdDeviation="${blur}"/></filter>`;
+	const embers = Array.from({ length: 26 }, () => { const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * r * 0.95, sz = 0.4 + rnd() * 1.3; return `<circle cx="${(Math.cos(a) * d).toFixed(1)}" cy="${(Math.sin(a) * d).toFixed(1)}" r="${sz.toFixed(2)}" fill="${rnd() < 0.7 ? '#ffd27a' : '#fff'}" opacity="${(0.35 + rnd() * 0.6).toFixed(2)}"/>`; }).join('');
 	return `<defs>
-		<radialGradient id="${id}sg" cx=".5" cy=".45" r=".75"><stop offset="0" stop-color="${BART.lerp(en[1], '#ffffff', 0.12)}"/><stop offset=".6" stop-color="${en[0]}"/><stop offset="1" stop-color="${BART.lerp(en[0], '#000000', 0.55)}"/></radialGradient>
-		<filter id="${id}sm" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="${(0.011 + (seed % 7) * 0.0012).toFixed(4)} ${(0.02 + (seed % 5) * 0.002).toFixed(4)}" numOctaves="4" seed="${seed}"/>
-			<feColorMatrix type="matrix" values="0 0 0 0 ${lr.toFixed(3)}  0 0 0 0 ${lg.toFixed(3)}  0 0 0 0 ${lb.toFixed(3)}  2.4 0 0 0 -1.05"/></filter>
-		<filter id="${id}sm2" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.028 0.05" numOctaves="3" seed="${seed + 7}"/>
-			<feColorMatrix type="matrix" values="0 0 0 0 ${mr.toFixed(3)}  0 0 0 0 ${mg.toFixed(3)}  0 0 0 0 ${mb.toFixed(3)}  0 2.2 0 0 -1.25"/></filter>
-		<radialGradient id="${id}sl" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset=".55" stop-color="${en[2]}" stop-opacity=".22"/><stop offset="1" stop-color="${en[2]}" stop-opacity="0"/></radialGradient>
-		<filter id="${id}ls" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="2.5" stdDeviation="2.2" flood-color="#000" flood-opacity=".65"/></filter>
-	</defs><g clip-path="url(#${id}c)">
+		<radialGradient id="${id}sg" cx=".5" cy=".5" r=".62"><stop offset="0" stop-color="#1c1a33"/><stop offset=".7" stop-color="#0a0b1a"/><stop offset="1" stop-color="#030308"/></radialGradient>
+		${layer(0, 0, 'fractalNoise', 0.011, 0.02, 2.4, -1.05, 2)}${layer(1, 1, 'fractalNoise', 0.014, 0.024, 2.4, -1.1, 2)}${layer(2, 1, 'turbulence', 0.012, 0.03, -8, 1.2, 1.3)}${layer(3, 2, 'turbulence', 0.01, 0.024, -8, 1.15, 1.3)}${layer(4, 0, 'turbulence', 0.016, 0.034, -9, 1.1, 1)}
+		<radialGradient id="${id}sl" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff6d8" stop-opacity=".85"/><stop offset=".4" class="bsmglow" stop-color="${pal[2]}" stop-opacity=".55"/><stop offset="1" stop-color="${pal[2]}" stop-opacity="0"/></radialGradient>
+		<filter id="${id}ls" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#000" flood-opacity=".75"/></filter>
+	</defs><g clip-path="url(#${id}c)" class="bsmoke" data-logo="${BART.esc(spec.img)}">
 		<path d="${pathOf(enShape)}" fill="url(#${id}sg)"/>
-		<rect x="${-r}" y="${-r}" width="${2 * r}" height="${2 * r}" filter="url(#${id}sm)" opacity=".85" transform="rotate(${seed % 360})"/>
-		<rect x="${-r}" y="${-r}" width="${2 * r}" height="${2 * r}" filter="url(#${id}sm2)" opacity=".5" transform="rotate(${(seed * 7) % 360})"/>
+		${[[0, .8], [1, .75], [2, .7], [3, .55], [4, .45]].map(([k, op]) => `<rect x="${-r * 1.3}" y="${-r * 1.3}" width="${2.6 * r}" height="${2.6 * r}" filter="url(#${id}s${k})" opacity="${op}" transform="rotate(${(seed * (k * 6 + 1)) % 360})"/>`).join('')}
 		<ellipse cx="0" cy="0" rx="${r * 0.95}" ry="${r * 0.62}" fill="url(#${id}sl)"/>
-		<image href="${BART.esc(spec.img)}" x="${-r * 0.8}" y="${-r * 0.6}" width="${r * 1.6}" height="${r * 1.2}" preserveAspectRatio="xMidYMid meet" filter="url(#${id}ls)"/>
+		${embers}
+		<image href="${BART.esc(spec.img)}" x="${-r * 0.9}" y="${-r * 0.56}" width="${r * 1.8}" height="${r * 1.12}" preserveAspectRatio="xMidYMid meet" filter="url(#${id}ls)"/>
 	</g>`;
+};
+// the logo's three main colors (bright, saturated ones), so its smoke matches it; badges already drawn are recolored
+BART.logoPalette = url => {
+	if (BART.pal[url] || BART._palBusy?.[url] || typeof Image === 'undefined') return;
+	(BART._palBusy = BART._palBusy || {})[url] = true;
+	const img = new Image();
+	img.crossOrigin = 'anonymous';
+	img.onload = () => {
+		try {
+			const w = 48, h = Math.max(8, Math.round(48 * img.height / img.width)), c = document.createElement('canvas');
+			c.width = w; c.height = h; const g = c.getContext('2d'); g.drawImage(img, 0, 0, w, h);
+			const d = g.getImageData(0, 0, w, h).data, bins = {};
+			for (let i = 0; i < d.length; i += 4) {
+				if (d[i + 3] < 160) continue;
+				const R = d[i] / 255, G = d[i + 1] / 255, B = d[i + 2] / 255, mx = Math.max(R, G, B), mn = Math.min(R, G, B), l = (mx + mn) / 2, sat = mx === mn ? 0 : (mx - mn) / (1 - Math.abs(2 * l - 1));
+				if (sat < 0.35 || l < 0.18 || l > 0.9) continue;
+				let hue = mx === R ? ((G - B) / (mx - mn)) % 6 : mx === G ? (B - R) / (mx - mn) + 2 : (R - G) / (mx - mn) + 4;
+				hue = Math.round(((hue * 60 + 360) % 360) / 30) % 12;
+				const b = bins[hue] = bins[hue] || { n: 0, r: 0, g: 0, b: 0 }; b.n++; b.r += d[i]; b.g += d[i + 1]; b.b += d[i + 2];
+			}
+			const top = Object.values(bins).sort((a, b) => b.n - a.n).slice(0, 3).map(b => '#' + [b.r, b.g, b.b].map(v => Math.round(v / b.n).toString(16).padStart(2, '0')).join(''));
+			if (!top.length) return;
+			while (top.length < 3) top.push(BART.SMOKE_DEFAULT[top.length]);
+			// the warmest goes last: it lights up the logo from behind
+			// smoke 1: the logo's main color; smoke 2: a second color far enough from it (or teal / violet, whichever
+			// contrasts more); the light behind the logo: its warmest color
+			const hueOf = h => { const [R, G, B] = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255), mx = Math.max(R, G, B), mn = Math.min(R, G, B); if (mx === mn) return 0; const x = mx === R ? ((G - B) / (mx - mn)) % 6 : mx === G ? (B - R) / (mx - mn) + 2 : (R - G) / (mx - mn) + 4; return (x * 60 + 360) % 360; };
+			const far = (a, b) => { const d = Math.abs(hueOf(a) - hueOf(b)) % 360; return Math.min(d, 360 - d); };
+			const warm = h => parseInt(h.slice(1, 3), 16) - parseInt(h.slice(5, 7), 16);
+			const main = top[0], second = top.slice(1).find(h => far(h, main) >= 70) || ['#3fb6c4', '#9b5de5'].sort((a, b) => far(b, main) - far(a, main))[0];
+			const glow = top.slice().sort((a, b) => warm(b) - warm(a))[0];
+			top.length = 0; top.push(main, second, glow);
+			BART.pal[url] = top;
+			for (const el of document.querySelectorAll('.bsmoke')) {
+				if (el.dataset.logo !== url) continue;
+				const svg = el.ownerSVGElement;
+				top.forEach((hex, k) => svg.querySelectorAll(`.bsmk${k}`).forEach(m => { const [x, y, z] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255); m.setAttribute('values', m.getAttribute('values').replace(/^.*?(\s+\S+\s+0\s+0\s+0\s+\S+)$/, `0 0 0 0 ${x.toFixed(3)}  0 0 0 0 ${y.toFixed(3)}  0 0 0 0 ${z.toFixed(3)} $1`)); }));
+				svg.querySelectorAll('.bsmglow').forEach(st => st.setAttribute('stop-color', top[2]));
+			}
+		} catch (e) { /* the image server doesn't allow reading it: keep the default smoke */ }
+	};
+	img.src = url;
 };
 // the raised emblem: a shadow, a metal body, a light top edge
 BART.emblem = (spec, id, emMetal) => {
