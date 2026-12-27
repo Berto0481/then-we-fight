@@ -974,7 +974,7 @@ CPU.choose = async () => {
 	if (!board) return;
 	let choice;
 	// Expert (singles): the look-ahead brain; anything it can't handle falls back to Hard's
-	if (CPU.lv() >= 3 && !board.doubles && !req.teamPreview) {
+	if (CPU.lv() >= 3 && !req.teamPreview && (!board.doubles || !req.forceSwitch && !CPU.noDblLook && typeof DBL !== 'undefined')) {
 		try { choice = await CPU.expertChoice(); } catch (e) { console.warn('Claudio expert:', e); choice = null; }
 	}
 	if (choice) { /* decided */ }
@@ -1054,7 +1054,7 @@ CPU.expertEnv = () => {
 		const m = MV.get(id(moveName));
 		return (r.min + r.max) / 2 / d.maxhp * (m && m.a ? m.a / 100 : 1);
 	};
-	const field = b => ({ gameType: 'Singles', weather: CALC_WEATHER[b.field.weather] || undefined,
+	const field = b => ({ gameType: b.gameType === 'doubles' ? 'Doubles' : 'Singles', weather: CALC_WEATHER[b.field.weather] || undefined,
 		terrain: { electricterrain: 'Electric', grassyterrain: 'Grassy', psychicterrain: 'Psychic', mistyterrain: 'Misty' }[b.field.terrain] || undefined });
 	const clone = b => { const c = DraftBattleEngine.cloneBattle(b); c.prng = new c.prng.constructor(); return c; };
 	CPU._env = { clone, dmg: (a, d, m, f) => { try { return dmg(a, d, m, f); } catch (e) { return 0; } }, field, move: x => MV.get(x) || null };
@@ -1065,7 +1065,16 @@ CPU.expertChoice = async () => {
 	await Promise.all([loadBuilderData(), loadRecommendData(), window.DraftCalc ? null : loadCalc().catch(() => {})]);
 	if (!window.DraftCalc) return null;
 	const B = HB && HB.battle && HB.battle.battle;
-	if (!B || B.gameType !== 'singles') return null;
+	if (!B) return null;
+	const doubles = B.gameType === 'doubles';
+	if (!doubles && B.gameType !== 'singles') return null;
+	let pairs = null;
+	if (doubles) { // the Doubles rulebook's best pairs, to play forward
+		const req = BT.req.p2, board = CPU.board();
+		if (!req || !req.active || req.forceSwitch || !board) return null;
+		pairs = DBL.shortlist(req, board);
+		if (!pairs.length) return null;
+	}
 	if (!CPU.guess) CPU.guess = CPU.guessFoes();
 	const env = CPU.expertEnv();
 	CPU._ai = CPU._ai || makeExpertAI(env);
@@ -1083,7 +1092,7 @@ CPU.expertChoice = async () => {
 	makeExpertAI.hideUnknown(base, 'p1', info);
 	await new Promise(r => setTimeout(r, 0)); // let the page draw before the heavy part
 	const t0 = Date.now();
-	const choice = CPU._ai.choose(base, 'p2');
+	const choice = doubles ? CPU._ai.chooseDoubles(base, 'p2', pairs) : CPU._ai.choose(base, 'p2');
 	CPU.thinkMs = Date.now() - t0; CPU.thinkMax = Math.max(CPU.thinkMax || 0, CPU.thinkMs);
 	return choice && choice !== 'default' ? choice : null;
 };

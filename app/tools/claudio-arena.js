@@ -17,7 +17,8 @@ let seat0W = 0, seat1W = 0;
 const W1 = !process.env.W1 ? null : process.env.W1.trim().startsWith('{') ? JSON.parse(process.env.W1)
 	: Object.fromEntries(process.env.W1.split(',').map(kv => kv.split('=')).map(([k, v]) => [k, JSON.parse(v)]));
 const parseW = v => !v ? null : v.trim().startsWith('{') ? JSON.parse(v) : Object.fromEntries(v.split(',').map(kv => kv.split('=')).map(([k, x]) => [k, JSON.parse(x)]));
-const W0 = parseW(process.env.W0); // W0: the same for the other side
+const W0 = parseW(process.env.W0);
+const CPU1 = parseW(process.env.CPU1); // CPU1: settings on Claudio himself for the changed side, e.g. CPU1=noDblLook=1 (Expert without the Doubles look-ahead) // W0: the same for the other side
 const PICKS = process.env.PICKS === '1';
 const OLDDBL1 = process.env.OLDDBL1 === '1'; // OLDDBL1=1: seat 1 plays Doubles the old way (without cpu-doubles.js), to measure it // PICKS=1: each side sees the other's picks (so ✨ Recommend's team builder runs: it needs their team)
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.css': 'text/css' };
@@ -28,7 +29,7 @@ const server = http.createServer((req, res) => {
 }).listen(PORT);
 
 // one game in the page: levels = { 0: seat 0's level, 1: seat 1's }
-async function oneGame(levels, mode, mirror, format, w1, picks, oldDbl1, wSeat, w0) {
+async function oneGame(levels, mode, mirror, format, w1, picks, oldDbl1, wSeat, w0, cpu1) {
 	const doubles = format === 'doubles';
 	const sleep = ms => new Promise(r => setTimeout(r, ms));
 	localStorage.setItem('dr-cpu-talk', '0'); localStorage.setItem('dr-vol-fx', '0'); localStorage.setItem('dr-vol-music', '0');
@@ -108,7 +109,11 @@ async function oneGame(levels, mode, mirror, format, w1, picks, oldDbl1, wSeat, 
 				BT.logs = { p1: [], p2: who === 'p1' ? logs.p1.map(swapIds) : logs.p2, spectator: [] };
 				CPU.seat = seat; CPU.level = levels[seat]; Object.assign(CPU, side[seat]);
 				CPU.noDbl = !!(oldDbl1 && seat === wSeat);
-				MODE = 'cpu'; await CPU.choose(); MODE = 'test';
+				const cSave = {};
+				if (cpu1 && seat === wSeat) for (const k of Object.keys(cpu1)) { cSave[k] = CPU[k]; CPU[k] = cpu1[k]; }
+				const tt = Date.now();
+				try { MODE = 'cpu'; await CPU.choose(); MODE = 'test'; } finally { for (const k of Object.keys(cSave)) CPU[k] = cSave[k]; }
+				window.__think = Math.max(window.__think || 0, Date.now() - tt);
 				CPU.noDbl = false;
 				side[seat] = { seen: CPU.seen, logAt: CPU.logAt, sets: CPU.sets, picks: CPU.picks };
 				if (window.__trace) { const me = (who === 'p1' ? B.p1 : B.p2).active, fo = (who === 'p1' ? B.p2 : B.p1).active; console.log(`TRACE T${B.turn} seat${seat} [${me.map(p => p ? p.name + ' ' + Math.round(p.hp / p.maxhp * 100) + '% (' + p.moveSlots.map(m => m.id).join(',') + ')' : '-').join(' + ')}] vs [${fo.map(p => p ? p.name + ' ' + Math.round(p.hp / p.maxhp * 100) + '%' : '-').join(' + ')}] => ${choice}`); }
@@ -143,7 +148,7 @@ async function oneGame(levels, mode, mirror, format, w1, picks, oldDbl1, wSeat, 
 		for (let g = 0; g < GAMES; g++) {
 			const mode = MODES[g % MODES.length], hiSeat = g % 2; // alternate seats
 			const levels = hiSeat ? { 0: lo, 1: hi } : { 0: hi, 1: lo };
-			const r = await page.evaluate(([lv, m, mi, f, w, pk, od, ws, w0]) => window.__oneGame(lv, m, mi, f, w, pk, od, ws, w0), [levels, mode, MIRROR, FORMAT, W1, PICKS, OLDDBL1, hiSeat, W0]).catch(e => ({ err: String(e).slice(0, 200) }));
+			const r = await page.evaluate(([lv, m, mi, f, w, pk, od, ws, w0, c1]) => window.__oneGame(lv, m, mi, f, w, pk, od, ws, w0, c1), [levels, mode, MIRROR, FORMAT, W1, PICKS, OLDDBL1, hiSeat, W0, CPU1]).catch(e => ({ err: String(e).slice(0, 200) }));
 			if (r.err) { errs++; console.log('  error:', r.err); continue; }
 			refused += r.refused; turns += r.turns;
 			const bm = byMode[mode] = byMode[mode] || [0, 0];
@@ -154,7 +159,8 @@ async function oneGame(levels, mode, mirror, format, w1, picks, oldDbl1, wSeat, 
 		const pct = hiW / Math.max(1, hiW + loW) * 100;
 		console.log(`${hi} vs ${lo}: ${hi} wins ${hiW}–${loW} (${pct.toFixed(0)}%)${none ? `, ${none} unfinished` : ''}${errs ? `, ${errs} errors` : ''} · by mode: ${Object.entries(byMode).map(([m, [a, b]]) => `${m} ${a}–${b}`).join(', ')} · ${(turns / Math.max(1, GAMES - errs)).toFixed(0)} turns/game${refused ? ` · ${refused} refused choices` : ''}`);
 	}
-	if (W1 || OLDDBL1) console.log(`seat 0 (normal settings${W0 ? ' ' + JSON.stringify(W0) : ''}) ${seat0W} – seat 1 (W1 ${JSON.stringify(W1 || { oldDoubles: 1 })}) ${seat1W}`);
+	if (process.env.SHOW) console.log('slowest choice', await page.evaluate(() => window.__think), 'ms');
+	if (W1 || OLDDBL1 || CPU1) console.log(`seat 0 (normal settings${W0 ? ' ' + JSON.stringify(W0) : ''}) ${seat0W} – seat 1 (W1 ${JSON.stringify(W1 || CPU1 || { oldDoubles: 1 })}) ${seat1W}`);
 	console.log(`(${((Date.now() - t0) / 1000).toFixed(0)}s)`);
 	await browser.close(); server.close();
 })();

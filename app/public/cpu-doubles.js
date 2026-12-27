@@ -169,6 +169,19 @@ DBL.pairBonus = (a, b, board) => {
 	if (a.redirect && b.redirect) s -= 30;
 	return s;
 };
+// Expert's shortlist for the look-ahead: the best pairs by the rulebook (each slot's top options, paired)
+DBL.shortlist = (req, board, n = 14) => {
+	const slots = req.active.map((a, slot) => (board.mine[slot] && (board.mine[slot].fainted || board.mine[slot].hp <= 0)) ? null : DBL.options(req, slot, board));
+	const top = l => l.slice().sort((x, y) => y.s - x.s).slice(0, 7);
+	if (!slots[0] || !slots[1]) { const l = slots[0] || slots[1]; if (!l) return []; const one = top(l).slice(0, 6).map(o => slots[0] ? `${o.choice}, pass` : `pass, ${o.choice}`); return one; }
+	const A = top(slots[0]), Bs = top(slots[1]), pairs = [];
+	for (const a of A) for (const b of Bs) {
+		if (/terastallize/.test(a.choice) && /terastallize/.test(b.choice)) continue;
+		const v = a.s + b.s + DBL.pairBonus(a, b, board);
+		if (v > -1e8) pairs.push([v, `${a.choice}, ${b.choice}`]);
+	}
+	return pairs.sort((x, y) => y[0] - x[0]).slice(0, n).map(x => x[1]);
+};
 DBL.choose = (req, board) => {
 	const lv = CPU.lv(), noise = [60, 30, 3, 3][lv];
 	const slots = req.active.map((a, slot) => (board.mine[slot] && (board.mine[slot].fainted || board.mine[slot].hp <= 0)) || (req.forceSwitch && !req.forceSwitch[slot]) ? null : DBL.options(req, slot, board));
