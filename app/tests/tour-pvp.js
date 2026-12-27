@@ -56,7 +56,7 @@ const w8 = ms => new Promise(r => setTimeout(r, ms));
 			ACCOUNT.profile = { uid, name }; ACCOUNT.bypass = () => false;
 			TCG.st = { bp: 1000, cards: {}, awarded: [], bpLog: [], best: [], freeBank: 0, freeDay: tcgToday() }; TCG.db = { write: async () => {} }; TCG.load = async () => {}; TCG.test = () => false;
 			TOUR.unsub = null; TOUR.watch();
-			showMenu();
+			if (MODE === 'menu') showMenu(); // (a page rejoining a room on its own is left alone)
 		}, [uid, who]);
 		return p;
 	};
