@@ -358,21 +358,39 @@ const SYNC = {
 		await SYNC.ref('data/builds').set({ json: JSON.stringify(m), updated: Date.now() });
 	},
 	// ---- settings
+	// each setting keeps when it was last changed (dr-prefs-keyat here, `at` in the account's copy), so the newest
+	// change to each one wins: a device with old settings (open since before you changed something elsewhere) can't
+	// put an old value back when it saves another setting. (An account copy from before this has no `at`: its
+	// values count as changed when it was saved.)
+	keyAt() { return SYNC.get('dr-prefs-keyat', {}); },
+	remoteAt(d, k) { return (d.at && d.at[k]) || (d.at ? 0 : d.updated || 0); },
+	applyRemotePrefs(d) {
+		const mine = SYNC.keyAt();
+		let trainer = false;
+		for (const [k, v] of Object.entries(d.values || {})) {
+			if (!SYNC_PREFS.includes(k) || v === null || SYNC.remoteAt(d, k) <= (mine[k] || 0)) continue;
+			if (localStorage.getItem(k) !== String(v)) { SYNC.setRaw(k, String(v)); if (k === 'dr-trainer') trainer = true; }
+			mine[k] = SYNC.remoteAt(d, k);
+		}
+		if (trainer) { SYNC.quiet = true; localStorage.removeItem('dr-trainer-0'); localStorage.removeItem('dr-trainer-1'); SYNC.quiet = false; }
+		SYNC.setRaw('dr-prefs-keyat', mine);
+		return mine;
+	},
 	async pullPrefs() {
 		const snap = await SYNC.ref('data/prefs').get();
 		if (!snap.exists) return;
 		const d = snap.data();
-		if ((d.updated || 0) <= SYNC.get('dr-prefs-at', 0)) return;
-		for (const [k, v] of Object.entries(d.values || {})) if (SYNC_PREFS.includes(k) && v !== null) SYNC.setRaw(k, String(v));
-		if (d.values && d.values['dr-trainer']) { SYNC.quiet = true; localStorage.removeItem('dr-trainer-0'); localStorage.removeItem('dr-trainer-1'); SYNC.quiet = false; }
-		SYNC.setRaw('dr-prefs-at', d.updated);
+		SYNC.applyRemotePrefs(d);
+		SYNC.setRaw('dr-prefs-at', d.updated || 0);
 	},
 	async pushPrefs() {
+		const snap = await SYNC.ref('data/prefs').get();
+		const at = snap.exists ? SYNC.applyRemotePrefs(snap.data()) : SYNC.keyAt(); // newer changes from other devices first
 		const values = {};
 		for (const k of SYNC_PREFS) values[k] = localStorage.getItem(k);
 		const updated = Date.now();
 		SYNC.setRaw('dr-prefs-at', updated);
-		await SYNC.ref('data/prefs').set({ values, updated });
+		await SYNC.ref('data/prefs').set({ values, at, updated });
 	},
 	// ---- match history (one document per match, so replays have room)
 	mergeMatch(a, b) {
@@ -434,7 +452,7 @@ const SYNC = {
 		SYNC.started = true;
 		const origSet = Storage.prototype.setItem;
 		Storage.prototype.setItem = function (k, v) {
-			const before = this === localStorage && k === 'dr-builds' && !SYNC.quiet ? this.getItem(k) : null;
+			const before = this === localStorage && (k === 'dr-builds' || SYNC_PREFS.includes(k)) && !SYNC.quiet ? this.getItem(k) : null;
 			origSet.call(this, k, v);
 			if (this !== localStorage || SYNC.quiet || !ACCOUNT.profile) return;
 			if (k === 'dr-builds') {
@@ -445,7 +463,10 @@ const SYNC = {
 				SYNC.quiet = true; try { origSet.call(this, 'dr-builds-at', JSON.stringify(at)); } finally { SYNC.quiet = false; }
 				SYNC.schedule('builds');
 			} else if (k === 'dr-history') SYNC.schedule('history');
-			else if (SYNC_PREFS.includes(k)) SYNC.schedule('prefs');
+			else if (SYNC_PREFS.includes(k)) {
+				if (before !== String(v)) { const at = SYNC.keyAt(); at[k] = Date.now(); SYNC.quiet = true; try { origSet.call(this, 'dr-prefs-keyat', JSON.stringify(at)); } finally { SYNC.quiet = false; } } // changed now
+				SYNC.schedule('prefs');
+			}
 		};
 		// coming back to the tab (e.g. after playing on another device): get the latest
 		document.addEventListener('visibilitychange', () => {
