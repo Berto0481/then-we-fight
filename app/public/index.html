@@ -1611,8 +1611,12 @@ async function loadData() {
 	return DATA;
 }
 function setStatus(text) { NET.status = text; if (S) render(); }
+// your room, to rejoin after a refresh: a tournament match between players has its own (continued from the
+// Tournaments section, not "Resume your room")
+const hostSaveKey = () => typeof TOUR !== 'undefined' && TOUR.cur && !TOUR.cur.bot ? 'dr-tour-host' : 'dr-host';
 function saveHost() {
-	try { localStorage.setItem('dr-host', JSON.stringify({ code: NET.code, name: myName, at: Date.now(), state: LOCAL.exportState() })); } catch {}
+	const tour = typeof TOUR !== 'undefined' && TOUR.cur && !TOUR.cur.bot ? TOUR.cur : null;
+	try { localStorage.setItem(hostSaveKey(), JSON.stringify({ code: NET.code, name: myName, at: Date.now(), state: LOCAL.exportState(), tour })); } catch {}
 }
 
 // ---- host ----
@@ -1813,12 +1817,13 @@ function goHome() {
 }
 function leaveOnline(keep = false) {
 	clearTimeout(NET.retryT);
-	if (typeof TOUR !== 'undefined') TOUR.left(); // a tournament match left unfinished can be continued from the Tournaments section
 	try { NET.conn && NET.conn.close(); } catch {}
 	try { NET.peer && NET.peer.destroy(); } catch {}
-	if (MODE === 'host') { if (!keep) localStorage.removeItem('dr-host'); if (typeof GROUP !== 'undefined') GROUP.leaveRoom(); }
+	// (while the tournament match is still this page's: its own saves, not your room's or Claudio's)
+	if (MODE === 'host') { if (!keep) localStorage.removeItem(hostSaveKey()); if (typeof GROUP !== 'undefined') GROUP.leaveRoom(); }
 	if (MODE === 'guest') localStorage.removeItem('dr-guest');
 	if (MODE === 'cpu' && typeof CPU !== 'undefined') { CPU.stop(); if (!keep) CPU.clearSave(); hbReset(); }
+	if (typeof TOUR !== 'undefined') TOUR.left(); // a tournament match left unfinished continues from the Tournaments section
 	NET = { peer: null, conn: null, code: '', friend: false, status: '' };
 	history.replaceState(null, '', queryWith());
 	showMenu();
@@ -1938,6 +1943,7 @@ function bindMenu() {
 	if ($('resumeBtn')) $('resumeBtn').onclick = () => {
 		const n = nameOf(); if (!n) return;
 		const saved = JSON.parse(localStorage.getItem('dr-host'));
+		notTour();
 		startHosting(n, saved.code, saved.state);
 	};
 	if ($('joinBtn')) $('joinBtn').onclick = () => { const n = nameOf(); if (n) { notTour(); joinRoom(n, $('joinCode').value); } };
@@ -1994,7 +2000,7 @@ async function boot() {
 	const join = new URLSearchParams(location.search).get('join');
 	let guest = null;
 	try { guest = JSON.parse(localStorage.getItem('dr-guest') || 'null'); } catch {}
-	if (join && guest && guest.code === join.toUpperCase() && guest.name) return joinRoom(guest.name, join); // you refreshed: rejoin
+	if (join && guest && guest.code === join.toUpperCase() && guest.name) { if (typeof TOUR !== 'undefined') TOUR.rejoinGuest(join); return joinRoom(guest.name, join); } // you refreshed: rejoin (as the tournament match, if it is one)
 	const watch = new URLSearchParams(location.search).get('watch');
 	if (watch) return watchRoom(watch);
 	showMenu();
