@@ -458,7 +458,7 @@ TOUR.detailHTML = t => {
 	if (k) {
 		const m = t.m[k], mySlot = TOUR.mySlot(t, m), opp = mySlot === m.a ? m.b : m.a, O = t.slots[opp];
 		const canPlay = !O.h || mySlot === m.a || m.code;
-		body += `<div class="panel tyour"><b>Your match: ${e(TOUR.KEY_NAME[k])}</b> vs <b>${e(O.name)}</b>${O.h ? '' : ` (bot, ${e(TOUR.levelName(t.level))})`} · ${e(TOUR.modeName(t.rm[TOUR.roundOf(k)] || t.mode))} · ${m.need === 3 ? 'Bo5' : 'Bo3'}
+		body += `<div class="panel tyour"><div class="tyl"><b>Your match: ${e(TOUR.KEY_NAME[k])}</b> vs <b>${e(O.name)}</b>${O.h ? '' : ` (bot, ${e(TOUR.levelName(t.level))})`} · ${e(TOUR.modeName(t.rm[TOUR.roundOf(k)] || t.mode))} · ${m.need === 3 ? 'Bo5' : 'Bo3'}</div>
 			<div class="note">${TOUR.countdown(m.dl - Date.now())} to finish it, or it's lost.${!O.h ? '' : mySlot === m.a ? ' You open the room; they join.' : m.code ? '' : ` ${e(O.name)} opens the room first.`}</div>
 			<button class="primary" data-tplay="${e(t.id)}|${k}" ${canPlay ? '' : 'disabled'}>${O.h && mySlot !== m.a ? 'Join match' : m.st === 'live' && !O.h && TOUR.cur ? 'Back to the match' : 'Play match'}</button></div>`;
 	} else if (t.status === 'running' && inIt) {
@@ -554,7 +554,7 @@ TOUR.homeHTML = () => {
 	return `<section class="panel homecard htour"><h3 class="hometitle">🏆 Tournaments</h3>
 		${!TOUR.loaded ? '<div class="note">Loading…</div>' : ready.length ? ready.map(([t, k]) => `<div class="tgo">Your ${e(TOUR.KEY_NAME[k])} is ready · ${TOUR.countdown(t.m[k].dl - Date.now())}</div>`).join('')
 			: mine.length ? '<div class="note">You\'re in a tournament: waiting for the next round.</div>'
-			: open.length ? `<div class="note">${open.length} open to join (${TOUR.BUYIN} BP buy-in).</div>` : '<div class="note">8-player brackets: you, your friends and bot trainers. Prizes for the top 4.</div>'}
+			: open.length ? `<div class="note">${open.length} open to join (${TOUR.BUYIN} BP buy-in).</div>` : '<div class="note">8-player brackets: you, your friends and bot trainers. BP for every place, packs for the top 3.</div>'}
 		<button data-htour="1">${ready.length ? 'Go to your match' : 'Tournaments'}</button></section>`;
 };
 TOUR.homeBind = el => el.querySelectorAll('[data-htour]').forEach(b => b.onclick = () => { const r = TOUR.list.find(t => TOUR.myMatch(t)); TOUR.open(r ? r.id : null); });

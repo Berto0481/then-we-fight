@@ -269,7 +269,7 @@ header .spacer + .pill { margin-left: 0; }
 .gtabs, .gtools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0; }
 .gtabs .chip, .gtools .chip { font-size: 13px; padding: 5px 10px; }
 .gtabs .chip.on, .gtools .chip.on { background: var(--hi); color: #fff; }
-.tourcard { width: min(980px, 96vw); max-height: 92vh; overflow: auto; }
+.modal .modal-card.tourcard { width: min(980px, calc(94vw / var(--ui, 1))); max-width: none; max-height: calc(92vh / var(--ui, 1)); overflow-y: auto; }
 .tourcard .tbody { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 .trow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; text-align: left; padding: 10px 14px; }
 .trow b { flex: 1 1 auto; }
@@ -280,6 +280,7 @@ header .spacer + .pill { margin-left: 0; }
 .tents { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
 .tbtns { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .tyour { margin: 10px 0; padding: 12px 14px; border-left: 8px solid var(--good); display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.tyour .tyl { line-height: 1.4; }
 .tplaces { display: flex; flex-wrap: wrap; gap: 6px 18px; font-weight: 700; }
 .tcreate { display: flex; flex-direction: column; gap: 10px; max-width: 420px; }
 .tcreate label { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
