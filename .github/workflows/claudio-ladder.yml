@@ -52,7 +52,7 @@ jobs:
           ln -sf ../tests/node_modules node_modules
           mkdir -p ../out
           for k in 0 1; do
-            env PORT=$((8177 + k)) ${{ inputs.env }} node arena.js ${{ inputs.games }} ${{ inputs.modes }} ${{ inputs.pairs }} > ../out/a-${{ matrix.job }}-$k.txt 2>&1 &
+            env PORT=$((8177 + k)) JOBI=${{ matrix.job }} ${{ inputs.env }} node arena.js ${{ inputs.games }} ${{ inputs.modes }} ${{ inputs.pairs }} > ../out/a-${{ matrix.job }}-$k.txt 2>&1 &
           done
           wait
           cat ../out/a-*.txt
@@ -82,9 +82,9 @@ jobs:
               const k = m[1] + " vs " + m[2], o = agg[k] = agg[k] || { w: 0, l: 0, md: {} }; o.w += +m[3]; o.l += +m[4];
               for (const x of m[5].split(",")) { const q = x.trim().match(/^(\w+) (\d+)–(\d+)/); if (q) { const d = o.md[q[1]] = o.md[q[1]] || [0, 0]; d[0] += +q[2]; d[1] += +q[3]; } }
             }
-            let s0 = 0, s1 = 0, w1 = "";
-            for (const l of t.split("\n")) { const q = l.match(/^seat 0 \(normal settings[^)]*\) (\d+) – seat 1 \(W1 (.*)\) (\d+)/); if (q) { s0 += +q[1]; s1 += +q[3]; w1 = q[2]; } }
-            if (s0 + s1) console.log(`A/B: the side with ${w1} won ${(s1 / (s0 + s1) * 100).toFixed(1)}% of ${s0 + s1} games (normal settings ${s0}, changed ${s1})`);
+            const ab = {};
+            for (const l of t.split("\n")) { const q = l.match(/^seat 0 \(normal settings[^)]*\) (\d+) – seat 1 \(W1 (.*)\) (\d+)/); if (q) { const o = ab[q[2]] = ab[q[2]] || [0, 0]; o[0] += +q[1]; o[1] += +q[3]; } }
+            for (const [w1, [s0, s1]] of Object.entries(ab)) console.log(`A/B: the side with ${w1} won ${(s1 / (s0 + s1) * 100).toFixed(1)}% of ${s0 + s1} games (normal settings ${s0}, changed ${s1})`);
             for (const [k, o] of Object.entries(agg)) console.log(`${k}: ${(o.w / (o.w + o.l) * 100).toFixed(1)}% of ${o.w + o.l} games | ` + Object.entries(o.md).map(([m, [a, b]]) => `${m} ${(a / Math.max(1, a + b) * 100).toFixed(0)}%`).join("  "));
           ' | tee -a $GITHUB_STEP_SUMMARY
           grep -h "error" res/*.txt | head -5 || true

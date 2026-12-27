@@ -21,6 +21,9 @@ DBL.ABSORB = { Levitate: 'Ground', 'Earth Eater': 'Ground', 'Flash Fire': 'Fire'
 	'Volt Absorb': 'Electric', 'Lightning Rod': 'Electric', 'Motor Drive': 'Electric', 'Sap Sipper': 'Grass' };
 DBL.SPEED_DROP = new Set(['icywind', 'electroweb', 'bulldoze', 'rocktomb', 'lowsweep', 'bleakwindstorm', 'scaryface']);
 
+// the rulebook's numbers in one place (tuned in self-play: tools/claudio-arena.js with DW1 / DWLIST)
+DBL.W = { foBase: 30, foDanger: 45, prAt: 0.5, prThreat: 40, prFakeOut: 18, twBase: 18, twSlow: 14, trBase: 25, trPer: 12, rdBase: 12, rdAlly: 40,
+	allyHurt: 110, koThreat: 25, slowMul: 0.6, setupRisk: 22, overkill: 0.6, focusKO: 40, helping: 0.45, rdBig: 28 };
 DBL.on = () => typeof CPU !== 'undefined' && !CPU.noDbl && CPU.lv() >= 1;
 DBL.battle = () => HB && HB.battle && HB.battle.battle;
 // his partner as the damage calc sees a target (the shape of the board's foes)
@@ -56,6 +59,7 @@ DBL.threatTo = (mon, board) => !mon ? 0 : board.foe.reduce((a, f) => a + (f && !
 
 // the options for one slot, re-scored for Doubles (plus moves aimed at his partner)
 DBL.options = (req, slot, board) => {
+	const W = DBL.W;
 	const lv = CPU.lv(), full = lv >= 2;
 	const opts = CPU.options(req, slot, board, new Set());
 	const me = board.mine[slot], ally = board.mine[1 - slot];
@@ -85,7 +89,7 @@ DBL.options = (req, slot, board) => {
 			if (id === 'fakeout' && o.f) {
 				const immune = o.f.types.includes('Ghost') || ['Inner Focus', 'Shield Dust'].includes(o.f.ability) || board.terrain === 'psychicterrain' && !o.f.types.includes('Flying');
 				const danger = Math.max(CPU.threat(o.f, me, board), allyOk ? CPU.threat(o.f, ally, board) : 0);
-				o.s = immune ? -30 : o.s + 30 + Math.min(1, danger) * (full ? 45 : 25);
+				o.s = immune ? -30 : o.s + W.foBase + Math.min(1, danger) * (full ? W.foDanger : 25);
 			}
 			continue;
 		}
@@ -95,8 +99,8 @@ DBL.options = (req, slot, board) => {
 			if (again) { o.s = -50; continue; }
 			let s = 4;
 			if (full) {
-				if (threat >= myHp * 0.5) s += 40 * Math.min(1, threat / Math.max(0.1, myHp));
-				if (DBL.foeMayFakeOut(board) && board.turn <= 1) s += 18;
+				if (threat >= myHp * W.prAt) s += W.prThreat * Math.min(1, threat / Math.max(0.1, myHp));
+				if (DBL.foeMayFakeOut(board) && board.turn <= 1) s += W.prFakeOut;
 				if (me.getAbility().name === 'Speed Boost' && me.activeTurns === 0) s += 30;
 				if (board.foeSide.includes('tailwind') || board.trickRoom && sp && sp.fast > sp.slow) s += 8; // stall out their speed turns
 			} else s += threat >= myHp ? 20 : 0;
@@ -109,17 +113,17 @@ DBL.options = (req, slot, board) => {
 			continue;
 		}
 		// ---- Hard and Expert
-		if (id === 'tailwind') { o.s = board.mySide.includes('tailwind') ? -40 : board.trickRoom ? 2 : 18 + 14 * Math.min(3, sp.slow) - 6 * sp.fast; continue; }
+		if (id === 'tailwind') { o.s = board.mySide.includes('tailwind') ? -40 : board.trickRoom ? 2 : W.twBase + W.twSlow * Math.min(3, sp.slow) - 6 * sp.fast; continue; }
 		if (id === 'trickroom') {
 			const wantTR = sp.slow - sp.fast;
-			o.s = board.trickRoom ? (wantTR < 0 ? 40 : -45) : (wantTR > 0 ? 25 + 12 * wantTR : -20);
+			o.s = board.trickRoom ? (wantTR < 0 ? 40 : -45) : (wantTR > 0 ? W.trBase + W.trPer * wantTR : -20);
 			continue;
 		}
 		if (DBL.REDIRECT.has(id)) {
 			if (!allyOk) { o.s = -20; continue; }
 			const allyHp = ally.hp / ally.maxhp, allyThreat = DBL.threatTo(ally, board);
 			const powder = id === 'ragepowder' && board.foe.every(f => !f || f.fainted || f.types.includes('Grass') || f.ability === 'Overcoat');
-			o.s = powder ? -20 : 12 + 40 * Math.min(1, allyThreat / Math.max(0.1, allyHp)) - (threat >= myHp ? 25 : 0);
+			o.s = powder ? -20 : W.rdBase + W.rdAlly * Math.min(1, allyThreat / Math.max(0.1, allyHp)) - (threat >= myHp ? 25 : 0);
 			o.redirect = true;
 			continue;
 		}
@@ -133,35 +137,36 @@ DBL.options = (req, slot, board) => {
 			// spread moves: what it costs his partner (none if it's safe or gone)
 			if (mv.target === 'allAdjacent' && allyOk) {
 				o.s += 15; // undo cpu.js's flat cost, then the real one
-				if (!DBL.partnerSafe(mv.type, ally)) { const hurt = Math.min(1, CPU.damage(me, set, id, allyT, board)); o.allyHurt = hurt * 110; o.s -= o.allyHurt; }
+				if (!DBL.partnerSafe(mv.type, ally)) { const hurt = Math.min(1, CPU.damage(me, set, id, allyT, board)); o.allyHurt = hurt * W.allyHurt; o.s -= o.allyHurt; }
 			}
 			if (DBL.SPEED_DROP.has(id) && !board.trickRoom && sp.slow > sp.fast) o.s += 14;
 			if (o.f) {
 				o.d = CPU.damage(me, set, id, o.f, board);
 				// a knockout counts more when that foe is the bigger danger to his side
-				if (o.d >= o.f.hp) o.s += 25 * Math.min(1, Math.max(CPU.threat(o.f, me, board), allyOk ? CPU.threat(o.f, ally, board) : 0));
+				if (o.d >= o.f.hp) o.s += W.koThreat * Math.min(1, Math.max(CPU.threat(o.f, me, board), allyOk ? CPU.threat(o.f, ally, board) : 0));
 			}
 			// slower and likely to go down first: the attack may never happen
-			if (!faster && threat >= myHp && (mv.priority || 0) <= 0) o.s *= 0.6;
+			if (!faster && threat >= myHp && (mv.priority || 0) <= 0) o.s *= W.slowMul;
 		}
 		// set-up: in Doubles both foes can hit it, so only when that's safe
-		if (typeof CPU_SETUP !== 'undefined' && CPU_SETUP[id] && threat > myHp * 0.6) o.s -= 22;
+		if (typeof CPU_SETUP !== 'undefined' && CPU_SETUP[id] && threat > myHp * 0.6) o.s -= W.setupRisk;
 	}
 	return opts;
 };
 // Expert: the two moves together
 DBL.pairBonus = (a, b, board) => {
+	const W = DBL.W;
 	let s = 0;
 	if (a.k !== undefined && a.k === b.k) return -1e9; // the same Pokémon can't come in twice
 	const atk = o => o.mv && o.mv.category !== 'Status' && o.f;
 	if (atk(a) && atk(b) && a.f === b.f) {
 		const hp = a.f.hp, da = a.d || 0, db = b.d || 0;
-		if (da >= hp || db >= hp) s -= Math.min(a.s, b.s) * 0.6; // one alone knocks it out: the other is wasted there
-		else if (da + db >= hp) s += 40; // together they knock it out
+		if (da >= hp || db >= hp) s -= Math.min(a.s, b.s) * W.overkill; // one alone knocks it out: the other is wasted there
+		else if (da + db >= hp) s += W.focusKO; // together they knock it out
 	}
-	if (a.helping && atk(b)) s += b.s * 0.45; if (b.helping && atk(a)) s += a.s * 0.45;
+	if (a.helping && atk(b)) s += b.s * W.helping; if (b.helping && atk(a)) s += a.s * W.helping;
 	const big = o => o.mv && (typeof CPU_SETUP !== 'undefined' && CPU_SETUP[o.mv.id] || ['trickroom', 'tailwind'].includes(o.mv.id));
-	if (a.redirect && big(b)) s += 28; if (b.redirect && big(a)) s += 28;
+	if (a.redirect && big(b)) s += W.rdBig; if (b.redirect && big(a)) s += W.rdBig;
 	if (a.allyHurt && b.mv && DBL.PROTECT.has(b.mv.id)) s += a.allyHurt; if (b.allyHurt && a.mv && DBL.PROTECT.has(a.mv.id)) s += b.allyHurt;
 	if (a.mv && b.mv && DBL.PROTECT.has(a.mv.id) && DBL.PROTECT.has(b.mv.id)) s -= 15;
 	if (a.mv && b.mv && ['tailwind', 'trickroom'].includes(a.mv.id) && ['tailwind', 'trickroom'].includes(b.mv.id)) s -= 50;
