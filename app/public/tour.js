@@ -312,7 +312,8 @@ TOUR.play = async (id, k) => {
 	const c = { id, k, me, opp, need: m.need, rounds: m.need === 3 ? 8 : 7, mode: t.rm[TOUR.roundOf(k)] || t.mode, format: t.format, level: t.level,
 		bot: O.h ? null : { name: O.name, trainer: O.trainer }, oppName: O.name, title: TOUR.KEY_NAME[k] };
 	if (!c.bot && !m.code && me !== m.a) return toast(`${O.name} opens the match room: you'll see "Join" here once they have.`);
-	if (CPU.saved && CPU.saved() && c.bot && !confirm('Start your tournament match? Your unfinished match vs Claudio will be abandoned.')) return;
+	const sv = TOUR.saved();
+	if (c.bot && sv && sv.c.id === id && sv.c.k === k) return TOUR.resumeMatch(); // already started: carry on where you left it
 	await TOUR.tx(id, d => { const n = d.m[k]; if (n.st === 'done') return false; n.rd[TOUR.me()] = Date.now(); if (c.bot) n.st = 'live'; }).catch(e => console.warn('tour ready', e));
 	if (TOUR.box) { TOUR.box.remove(); TOUR.box = null; }
 	TOUR.begin(c);
@@ -328,7 +329,8 @@ TOUR.play = async (id, k) => {
 		await joinRoom(name, m.code);
 	}
 };
-// a tournament match on this page: Claudio becomes the bot trainer (quiet, under its name and sprite)
+// a tournament match on this page: Claudio becomes the bot trainer (quiet, under its name and sprite). Its save
+// (CPU.TOUR_SAVE) is separate from your match vs Claudio, so both can be left unfinished.
 TOUR.begin = c => {
 	TOUR.cur = c;
 	try { localStorage.setItem(TOUR.CUR, JSON.stringify(c)); } catch {}
@@ -337,20 +339,34 @@ TOUR.begin = c => {
 		CPU.name = c.bot.name; CPU.level = c.level;
 	}
 };
+// off this page (left or paused): the match's save and its details stay, to continue it later
 TOUR.end = () => {
 	if (!TOUR.cur) return;
 	TOUR.cur = null;
-	try { localStorage.removeItem(TOUR.CUR); } catch {}
 	if (TOUR.cpuSave) { CPU.name = TOUR.cpuSave.name; CPU.level = TOUR.cpuSave.level; TOUR.cpuSave = null; }
 };
-// after a refresh: a tournament match vs a bot carries on (its save is Claudio's), one between players rejoins
-TOUR.boot = () => {
+// the match is over (or its result is in): nothing to continue
+TOUR.finish = () => {
+	try { localStorage.removeItem(TOUR.CUR); localStorage.removeItem(CPU.TOUR_SAVE); } catch {}
+};
+// an unfinished tournament match vs a bot on this browser, still open in its tournament
+TOUR.saved = () => {
 	let c = null;
 	try { c = JSON.parse(localStorage.getItem(TOUR.CUR) || 'null'); } catch {}
-	if (!c) return;
-	if (c.bot && !(CPU.saved && CPU.saved())) { try { localStorage.removeItem(TOUR.CUR); } catch {} return; }
-	TOUR.begin(c);
+	const s = typeof CPU !== 'undefined' && CPU.saved ? CPU.saved('tour') : null;
+	if (!c || !c.bot || !s) return null;
+	const t = TOUR.get(c.id), m = t && t.m[c.k];
+	if (TOUR.loaded && (!m || m.st === 'done' || t.status !== 'running')) { TOUR.finish(); return null; } // finished or timed out meanwhile
+	return { c, s };
 };
+TOUR.resumeMatch = async () => {
+	const sv = TOUR.saved();
+	if (!sv) return toast('That match is over.');
+	if (TOUR.box) { TOUR.box.remove(); TOUR.box = null; }
+	TOUR.begin({ ...sv.c, reported: false });
+	await CPU.resume('tour');
+};
+TOUR.boot = () => {};
 TOUR.botAvatar = () => TOUR.cur && TOUR.cur.bot && TOUR.cur.bot.trainer ? TOUR.cur.bot.trainer : null;
 // the host's page (or yours, vs a bot) reports each game and the result
 TOUR.report = (st) => {
@@ -369,7 +385,7 @@ TOUR.report = (st) => {
 		const iWon = st.matchWinner === mine;
 		n.w = iWon ? c.me : c.opp; n.l = iWon ? c.opp : c.me; n.st = 'done'; n.done = Date.now();
 		TOUR.settle(d);
-	}).catch(e => { console.warn('tour report', e); c.reported = false; });
+	}).then(() => { if (over) TOUR.finish(); }).catch(e => { console.warn('tour report', e); c.reported = false; });
 };
 TOUR.left = () => { if (TOUR.cur) TOUR.end(); }; // leaving the match screen
 // the draft setup screen during a tournament match: its rules are fixed
@@ -460,7 +476,7 @@ TOUR.detailHTML = t => {
 		const canPlay = !O.h || mySlot === m.a || m.code;
 		body += `<div class="panel tyour"><div class="tyl"><b>Your match: ${e(TOUR.KEY_NAME[k])}</b> vs <b>${e(O.name)}</b>${O.h ? '' : ` (bot, ${e(TOUR.levelName(t.level))})`} · ${e(TOUR.modeName(t.rm[TOUR.roundOf(k)] || t.mode))} · ${m.need === 3 ? 'Bo5' : 'Bo3'}</div>
 			<div class="note">${TOUR.countdown(m.dl - Date.now())} to finish it, or it's lost.${!O.h ? '' : mySlot === m.a ? ' You open the room; they join.' : m.code ? '' : ` ${e(O.name)} opens the room first.`}</div>
-			<button class="primary" data-tplay="${e(t.id)}|${k}" ${canPlay ? '' : 'disabled'}>${O.h && mySlot !== m.a ? 'Join match' : m.st === 'live' && !O.h && TOUR.cur ? 'Back to the match' : 'Play match'}</button></div>`;
+			<button class="primary" data-tplay="${e(t.id)}|${k}" ${canPlay ? '' : 'disabled'}>${O.h && mySlot !== m.a ? 'Join match' : !O.h && (s => s && s.c.id === t.id && s.c.k === k)(TOUR.saved()) ? 'Continue match' : 'Play match'}</button></div>`;
 	} else if (t.status === 'running' && inIt) {
 		const lost = k => { const m = t.m[k]; return m.st === 'done' && m.l >= 0 && TOUR.isHuman(t, m.l) && t.slots[m.l].uid === me; };
 		const out = TOUR.ROUNDS[0].some(lost) || lost('t') || lost('f'); // a semifinal loss still has the match for 3rd
@@ -552,10 +568,14 @@ TOUR.homeHTML = () => {
 	const ready = mine.map(t => [t, TOUR.myMatch(t)]).filter(x => x[1]);
 	const open = TOUR.list.filter(t => t.status === 'open');
 	return `<section class="panel homecard htour"><h3 class="hometitle">🏆 Tournaments</h3>
-		${!TOUR.loaded ? '<div class="note">Loading…</div>' : ready.length ? ready.map(([t, k]) => `<div class="tgo">Your ${e(TOUR.KEY_NAME[k])} is ready · ${TOUR.countdown(t.m[k].dl - Date.now())}</div>`).join('')
+		${!TOUR.loaded ? '<div class="note">Loading…</div>' : TOUR.saved() ? `<div class="cpuresume"><div><b>Unfinished match</b><div class="note">${e(TOUR.KEY_NAME[TOUR.saved().c.k])} vs ${e(TOUR.saved().c.oppName)} · ${TOUR.countdown(TOUR.get(TOUR.saved().c.id).m[TOUR.saved().c.k].dl - Date.now())}</div></div><button class="primary" data-htcont="1">Continue</button></div>`
+			: ready.length ? ready.map(([t, k]) => `<div class="tgo">Your ${e(TOUR.KEY_NAME[k])} is ready · ${TOUR.countdown(t.m[k].dl - Date.now())}</div>`).join('')
 			: mine.length ? '<div class="note">You\'re in a tournament: waiting for the next round.</div>'
 			: open.length ? `<div class="note">${open.length} open to join (${TOUR.BUYIN} BP buy-in).</div>` : '<div class="note">8-player brackets: you, your friends and bot trainers. BP for every place, packs for the top 3.</div>'}
 		<button data-htour="1">${ready.length ? 'Go to your match' : 'Tournaments'}</button></section>`;
 };
-TOUR.homeBind = el => el.querySelectorAll('[data-htour]').forEach(b => b.onclick = () => { const r = TOUR.list.find(t => TOUR.myMatch(t)); TOUR.open(r ? r.id : null); });
+TOUR.homeBind = el => {
+	el.querySelectorAll('[data-htour]').forEach(b => b.onclick = () => { const r = TOUR.list.find(t => TOUR.myMatch(t)); TOUR.open(r ? r.id : null); });
+	el.querySelectorAll('[data-htcont]').forEach(b => b.onclick = () => TOUR.resumeMatch());
+};
 if (typeof window !== 'undefined') setTimeout(() => { if (typeof TSIM === 'undefined' || !TSIM.on()) TOUR.boot(); }, 0);

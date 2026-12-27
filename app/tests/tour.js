@@ -109,6 +109,19 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		ok(lob.name === lob.opp && lob.level === 'easy', `the bot plays under its trainer's name at the tournament's level (${lob.name}, ${lob.level})`);
 		ok(lob.best === 3 && lob.rounds === 7 && !lob.open && /Best of 3/.test(lob.text), 'the draft setup shows the tournament\'s fixed rules (Bo3, 7 drafted), nothing to change');
 		ok(lob.st === 'live', 'the match shows as being played');
+		// leave it mid-draft: it's kept apart from Claudio's matches, and continues from the Tournaments section
+		await page.click('#startBtn');
+		await page.waitForFunction(() => LOCAL.state.phase === 'drafting');
+		await sleep(600);
+		await page.evaluate(() => leaveOnline(true));
+		await page.evaluate(() => showMenu());
+		await page.waitForSelector('.htour');
+		const sep = await page.evaluate(() => ({ claudio: !!CPU.saved(), tour: !!TOUR.saved(), cur: !!TOUR.cur, name: CPU.name, cont: !!document.querySelector('.htour [data-htcont]'), claudioCard: !!document.querySelector('#cpuResume') }));
+		ok(!sep.claudio && !sep.claudioCard && sep.tour && sep.cont, `left mid-draft: "Continue" is in the Tournaments section, not Claudio's (${JSON.stringify(sep)})`);
+		ok(!sep.cur && sep.name === 'Claudio', 'and off the match, Claudio is Claudio again');
+		await page.click('.htour [data-htcont]');
+		await page.waitForFunction(() => MODE === 'cpu' && TOUR.cur && LOCAL.state.phase === 'drafting');
+		ok(await page.evaluate(() => CPU.name === TOUR.cur.oppName && CPU.level === 'easy'), 'Continue picks the tournament match up again, against the same bot');
 		// the result (the match itself is the normal match vs Claudio, tested elsewhere): you win 2–1
 		await page.evaluate(() => TOUR.report({ score: [2, 1], matchWinner: 0 }));
 		await page.waitForFunction(() => TOUR.list[0].m.s0.st !== 'wait' && TOUR.list[0].m.s1.st !== 'wait');

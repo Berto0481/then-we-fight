@@ -46,6 +46,11 @@ CPU.start = async name => {
 // resume) and what Claudio keeps in his head. The home screen then offers "Resume" or "Abandon". Cleared when the
 // match ends, when you leave it, or when a new one starts.
 CPU.SAVE = 'dr-cpu-match';
+// a tournament match vs a bot has its own save (this browser only), so a match vs Claudio and a tournament match can
+// both be left unfinished and picked up again, each from its own section
+CPU.TOUR_SAVE = 'dr-tour-match';
+CPU.tourOn = () => typeof TOUR !== 'undefined' && !!TOUR.cur;
+CPU.saveKey = () => CPU.tourOn() ? CPU.TOUR_SAVE : CPU.SAVE;
 // Signed in, the save also goes to your account (members/{uid}/cpu/match, only you can read it), so a match started
 // on one device can be finished on another. The newest save wins; resuming on another device takes the match over,
 // and the first device stops ("This match continued on another device"). Each page that plays has its own session id.
@@ -53,7 +58,7 @@ CPU.session = Math.random().toString(36).slice(2, 10);
 // this browser, across page loads (so "last played on…" only shows for a match from another device)
 CPU.deviceId = (() => { try { let id = localStorage.getItem('dr-device-id'); if (!id) { id = Math.random().toString(36).slice(2, 10); localStorage.setItem('dr-device-id', id); } return id; } catch { return 'x'; } })();
 CPU.device = () => /iPad|Tablet/i.test(navigator.userAgent) ? 'tablet' : /Mobi|Android|iPhone/i.test(navigator.userAgent) ? 'phone' : 'computer';
-CPU.cloudOn = () => typeof GROUP !== 'undefined' && GROUP.on();
+CPU.cloudOn = (claudio) => typeof GROUP !== 'undefined' && GROUP.on() && (claudio || !CPU.tourOn()); // tournament saves stay in this browser
 CPU.cloudRef = () => ACCOUNT.db.doc(`members/${ACCOUNT.profile.uid}/cpu/match`);
 CPU.cloud = undefined; // the account's copy: undefined = not checked yet, null = none
 CPU.snapshotNow = () => {
@@ -72,7 +77,7 @@ CPU.save = () => {
 		const st = LOCAL.state;
 		if (st.phase === 'lobby' || (BT.status && (BT.status.matchWinner === 0 || BT.status.matchWinner === 1))) { CPU.clearSave(); return; }
 		const snap = CPU.snapshotNow();
-		try { localStorage.setItem(CPU.SAVE, JSON.stringify(snap)); } catch (e) { console.warn('Claudio save', e); }
+		try { localStorage.setItem(CPU.saveKey(), JSON.stringify(snap)); } catch (e) { console.warn('Claudio save', e); }
 		CPU.cloudQueue(snap);
 	}, 250);
 };
@@ -110,7 +115,7 @@ if (typeof document !== 'undefined') {
 // new one since); Abandon on the home screen card clears whatever match the card shows (any: true).
 CPU.clearSave = (any = false) => {
 	clearTimeout(CPU.saveTimer); CPU.saveTimer = null; clearTimeout(CPU.cloudTimer); CPU.cloudTimer = null; CPU.cloudPending = null;
-	try { localStorage.removeItem(CPU.SAVE); } catch {}
+	try { localStorage.removeItem(CPU.saveKey()); } catch {}
 	if (CPU.cloudOn() && CPU.cloud !== null) {
 		const ref = CPU.cloudRef(), mine = CPU.session;
 		CPU.deleting = true;
@@ -125,10 +130,11 @@ CPU.clearSave = (any = false) => {
 const cpuFresh = s => s && s.state && s.state.phase !== 'lobby' && Date.now() - s.at <= 14 * 86400e3 ? s : null;
 // the save to offer: the newest of this browser's and the account's. Signed in, the account decides: a local save
 // that was synced but is no longer in the account was finished or abandoned on another device.
-CPU.saved = () => {
+CPU.saved = (kind = 'cpu') => {
 	let local = null;
+	if (kind === 'tour') { try { return cpuFresh(JSON.parse(localStorage.getItem(CPU.TOUR_SAVE) || 'null')); } catch { return null; } }
 	try { local = cpuFresh(JSON.parse(localStorage.getItem(CPU.SAVE) || 'null')); } catch {}
-	if (CPU.cloudOn()) {
+	if (CPU.cloudOn(true)) {
 		if (CPU.cloud === undefined) return local && !local.uid ? local : null; // still checking the account
 		// this browser's copy is out of date if the account has a newer one, or gone if it reached the account and
 		// was later removed from there (finished or abandoned on another device)
@@ -140,7 +146,7 @@ CPU.saved = () => {
 };
 // signed in: look for a match left unfinished on another device, and watch for one being taken over
 CPU.cloudStart = async () => {
-	if (!CPU.cloudOn() || CPU.cloudStarted) return;
+	if (!CPU.cloudOn(true) || CPU.cloudStarted) return;
 	CPU.cloudStarted = true;
 	const read = d => { if (!d) return null; try { return { ...JSON.parse(d.data), device: d.device, session: d.session, at: d.at }; } catch { return null; } };
 	try { CPU.cloud = read((await CPU.cloudRef().get()).data()); } catch (e) { console.warn('Claudio cloud', e.code || e); CPU.cloud = null; }
@@ -149,7 +155,7 @@ CPU.cloudStart = async () => {
 		const d = snap.data();
 		CPU.cloud = read(d);
 		// only a match still being played here reacts (a finished one, or one still in the lobby, doesn't)
-		const playing = CPU.on() && !CPU.yielded && !CPU.restoring && LOCAL && LOCAL.state.phase !== 'lobby' && !(BT.status && (BT.status.matchWinner === 0 || BT.status.matchWinner === 1));
+		const playing = CPU.on() && !CPU.tourOn() && !CPU.yielded && !CPU.restoring && LOCAL && LOCAL.state.phase !== 'lobby' && !(BT.status && (BT.status.matchWinner === 0 || BT.status.matchWinner === 1));
 		if (playing) {
 			if (d && d.session !== CPU.session && d.at > (CPU.claimedAt || 0)) CPU.yieldTo('moved');
 			else if (!d && !CPU.deleting && CPU.synced) CPU.yieldTo('ended');
@@ -234,8 +240,8 @@ CPU.savedSummary = s => {
 	const elsewhere = s.deviceId && s.deviceId !== CPU.deviceId && s.device ? ` · last played on ${s.device === 'computer' ? 'a computer' : `a ${s.device}`}, ${ago(Math.round((Date.now() - s.at) / 60000))}` : '';
 	return `${mode}, ${lvl} · ${where}${elsewhere}`;
 };
-CPU.resume = async () => {
-	const s = CPU.saved();
+CPU.resume = async (kind = 'cpu') => {
+	const s = CPU.saved(kind);
 	if (!s) return;
 	CPU.restoring = true;
 	try {
@@ -244,7 +250,7 @@ CPU.resume = async () => {
 		CPU.sets = null; clearTimeout(CPU.timer); CPU.timer = null;
 		LOCAL = DraftEngine.create(mons, abil, null, moveData);
 		LOCAL.restore(s.state);
-		CPU.setLevel(s.level);
+		if (kind === 'tour') CPU.level = s.level; else CPU.setLevel(s.level); // (a tournament's level isn't your Claudio level)
 		const m = s.mind || {};
 		CPU.sets = m.sets || null; CPU.picks = m.picks || null; CPU.seen = m.seen || { abilities: {} };
 		CPU.gameNotes = m.gameNotes || []; CPU.refusals = m.refusals || 0;

@@ -1813,7 +1813,7 @@ function goHome() {
 }
 function leaveOnline(keep = false) {
 	clearTimeout(NET.retryT);
-	if (typeof TOUR !== 'undefined' && !keep) TOUR.left();
+	if (typeof TOUR !== 'undefined') TOUR.left(); // a tournament match left unfinished can be continued from the Tournaments section
 	try { NET.conn && NET.conn.close(); } catch {}
 	try { NET.peer && NET.peer.destroy(); } catch {}
 	if (MODE === 'host') { if (!keep) localStorage.removeItem('dr-host'); if (typeof GROUP !== 'undefined') GROUP.leaveRoom(); }
