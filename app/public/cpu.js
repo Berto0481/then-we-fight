@@ -58,15 +58,20 @@ CPU.session = Math.random().toString(36).slice(2, 10);
 // this browser, across page loads (so "last played on…" only shows for a match from another device)
 CPU.deviceId = (() => { try { let id = localStorage.getItem('dr-device-id'); if (!id) { id = Math.random().toString(36).slice(2, 10); localStorage.setItem('dr-device-id', id); } return id; } catch { return 'x'; } })();
 CPU.device = () => /iPad|Tablet/i.test(navigator.userAgent) ? 'tablet' : /Mobi|Android|iPhone/i.test(navigator.userAgent) ? 'phone' : 'computer';
-CPU.cloudOn = (claudio) => typeof GROUP !== 'undefined' && GROUP.on() && (claudio || !CPU.tourOn()); // tournament saves stay in this browser
-CPU.cloudRef = () => ACCOUNT.db.doc(`members/${ACCOUNT.profile.uid}/cpu/match`);
-CPU.cloud = undefined; // the account's copy: undefined = not checked yet, null = none
+CPU.cloudOn = () => typeof GROUP !== 'undefined' && GROUP.on();
+// two kinds of saved match, each with its own copy in the account: vs Claudio (cpu/match) and a tournament match vs
+// a bot (cpu/tour). CPU.cloud / CPU.deleting are the ones of the match being played (or of Claudio's, off a match).
+CPU.kind = () => CPU.tourOn() ? 'tour' : 'cpu';
+CPU.cloudRef = (k = CPU.kind()) => ACCOUNT.db.doc(`members/${ACCOUNT.profile.uid}/cpu/${k === 'tour' ? 'tour' : 'match'}`);
+CPU.cs = { cpu: { cloud: undefined, deleting: false }, tour: { cloud: undefined, deleting: false } }; // cloud: undefined = not checked yet, null = none
+Object.defineProperty(CPU, 'cloud', { get: () => CPU.cs[CPU.kind()].cloud, set: v => { CPU.cs[CPU.kind()].cloud = v; } });
+Object.defineProperty(CPU, 'deleting', { get: () => CPU.cs[CPU.kind()].deleting, set: v => { CPU.cs[CPU.kind()].deleting = v; } });
 CPU.snapshotNow = () => {
 	const st = LOCAL.state;
 	const mind = { sets: CPU.sets, picks: CPU.picks || null, seen: CPU.seen, gameNotes: CPU.gameNotes || [], refusals: CPU.refusals || 0,
 		notedGame: CPU.notedGame || null, noted: CPU.noted || null, notedLead: CPU.notedLead || null, said: [...CPU.said], history: CPU.history || [] };
 	const battle = HB && HB.teams && (HB.teams[0] || HB.teams[1] || HB.score[0] || HB.score[1] || HB.bans[0].length || HB.bans[1].length) ? hbSnapshot() : null;
-	return { at: Date.now(), name: st.players[0].name, level: CPU.level, state: LOCAL.exportState(), battle, mind,
+	return { at: Date.now(), name: st.players[0].name, level: CPU.level, state: LOCAL.exportState(), battle, mind, tour: CPU.tourOn() ? { ...TOUR.cur, reported: false } : null, // (which tournament match, for another device)
 		device: CPU.device(), deviceId: CPU.deviceId, session: CPU.session, uid: CPU.cloudOn() ? ACCOUNT.profile.uid : null, synced: !!CPU.synced };
 };
 CPU.save = () => {
@@ -84,15 +89,15 @@ CPU.save = () => {
 // to the account at most every 4 seconds (and right away when you switch apps or close the tab)
 CPU.cloudQueue = snap => {
 	if (!CPU.cloudOn()) return;
-	CPU.cloudPending = snap;
+	CPU.cloudPending = snap; CPU.cloudPendingKind = CPU.kind(); // (it goes to its own kind's copy, even if you leave the match first)
 	if (CPU.cloudTimer) return;
 	CPU.cloudTimer = setTimeout(CPU.cloudFlush, 4000);
 };
 CPU.cloudFlush = async () => {
 	clearTimeout(CPU.cloudTimer); CPU.cloudTimer = null;
-	const snap = CPU.cloudPending; CPU.cloudPending = null;
+	const snap = CPU.cloudPending, k = CPU.cloudPendingKind || CPU.kind(); CPU.cloudPending = null;
 	if (!snap || !CPU.cloudOn() || CPU.yielded) return;
-	const ref = CPU.cloudRef();
+	const ref = CPU.cloudRef(k);
 	try {
 		// only if no other device has taken the match over since this page claimed it
 		await ACCOUNT.db.runTransaction(async tx => {
@@ -100,10 +105,10 @@ CPU.cloudFlush = async () => {
 			if (cur && cur.session !== CPU.session && cur.at > (CPU.claimedAt || 0)) throw new Error('taken');
 			tx.set(ref, { data: JSON.stringify(snap), at: snap.at, device: snap.device, session: snap.session });
 		});
-		CPU.cloud = { ...snap };
-		CPU.synced = true; // it's in the account now: if it disappears from there, it was ended elsewhere
+		CPU.cs[k].cloud = { ...snap };
+		if (CPU.kind() === k) CPU.synced = true; // it's in the account now: if it disappears from there, it was ended elsewhere
 	} catch (e) {
-		if (String(e && e.message) === 'taken') CPU.yieldTo('moved');
+		if (String(e && e.message) === 'taken') { if (CPU.kind() === k && CPU.on()) CPU.yieldTo('moved'); }
 		else console.warn('Claudio cloud save', e.code || e);
 	}
 };
@@ -132,36 +137,40 @@ const cpuFresh = s => s && s.state && s.state.phase !== 'lobby' && Date.now() - 
 // that was synced but is no longer in the account was finished or abandoned on another device.
 CPU.saved = (kind = 'cpu') => {
 	let local = null;
-	if (kind === 'tour') { try { return cpuFresh(JSON.parse(localStorage.getItem(CPU.TOUR_SAVE) || 'null')); } catch { return null; } }
-	try { local = cpuFresh(JSON.parse(localStorage.getItem(CPU.SAVE) || 'null')); } catch {}
-	if (CPU.cloudOn(true)) {
-		if (CPU.cloud === undefined) return local && !local.uid ? local : null; // still checking the account
+	try { local = cpuFresh(JSON.parse(localStorage.getItem(kind === 'tour' ? CPU.TOUR_SAVE : CPU.SAVE) || 'null')); } catch {}
+	if (CPU.cloudOn()) {
+		const cloud = CPU.cs[kind].cloud;
+		if (cloud === undefined) return local && !local.uid ? local : null; // still checking the account
 		// this browser's copy is out of date if the account has a newer one, or gone if it reached the account and
 		// was later removed from there (finished or abandoned on another device)
-		if (local && local.uid && ((CPU.cloud && CPU.cloud.at > local.at) || (!CPU.cloud && local.synced))) local = null;
-		const c = cpuFresh(CPU.cloud);
+		if (local && local.uid && ((cloud && cloud.at > local.at) || (!cloud && local.synced))) local = null;
+		const c = cpuFresh(cloud);
 		return c && (!local || c.at >= local.at) ? c : local;
 	}
 	return local;
 };
 // signed in: look for a match left unfinished on another device, and watch for one being taken over
 CPU.cloudStart = async () => {
-	if (!CPU.cloudOn(true) || CPU.cloudStarted) return;
+	if (!CPU.cloudOn() || CPU.cloudStarted) return;
 	CPU.cloudStarted = true;
 	const read = d => { if (!d) return null; try { return { ...JSON.parse(d.data), device: d.device, session: d.session, at: d.at }; } catch { return null; } };
-	try { CPU.cloud = read((await CPU.cloudRef().get()).data()); } catch (e) { console.warn('Claudio cloud', e.code || e); CPU.cloud = null; }
-	if (typeof MODE !== 'undefined' && MODE === 'menu') render();
-	CPU.unwatch = CPU.cloudRef().onSnapshot(snap => {
-		const d = snap.data();
-		CPU.cloud = read(d);
-		// only a match still being played here reacts (a finished one, or one still in the lobby, doesn't)
-		const playing = CPU.on() && !CPU.tourOn() && !CPU.yielded && !CPU.restoring && LOCAL && LOCAL.state.phase !== 'lobby' && !(BT.status && (BT.status.matchWinner === 0 || BT.status.matchWinner === 1));
-		if (playing) {
-			if (d && d.session !== CPU.session && d.at > (CPU.claimedAt || 0)) CPU.yieldTo('moved');
-			else if (!d && !CPU.deleting && CPU.synced) CPU.yieldTo('ended');
-		}
+	CPU.unwatch = {};
+	for (const k of ['cpu', 'tour']) {
+		const box = CPU.cs[k];
+		try { box.cloud = read((await CPU.cloudRef(k).get()).data()); } catch (e) { console.warn('Claudio cloud', e.code || e); box.cloud = null; }
 		if (typeof MODE !== 'undefined' && MODE === 'menu') render();
-	}, e => console.warn('Claudio cloud watch', e.code || e));
+		CPU.unwatch[k] = CPU.cloudRef(k).onSnapshot(snap => {
+			const d = snap.data();
+			box.cloud = read(d);
+			// only a match of this kind still being played here reacts (a finished one, or one still in the lobby, doesn't)
+			const playing = CPU.on() && CPU.kind() === k && !CPU.yielded && !CPU.restoring && LOCAL && LOCAL.state.phase !== 'lobby' && !(BT.status && (BT.status.matchWinner === 0 || BT.status.matchWinner === 1));
+			if (playing) {
+				if (d && d.session !== CPU.session && d.at > (CPU.claimedAt || 0)) CPU.yieldTo('moved');
+				else if (!d && !box.deleting && CPU.synced) CPU.yieldTo('ended');
+			}
+			if (typeof MODE !== 'undefined' && MODE === 'menu') render();
+		}, e => console.warn('Claudio cloud watch', e.code || e));
+	}
 };
 // another device took the match over (or ended it): stop here without touching the save
 CPU.yieldTo = why => {
@@ -169,7 +178,8 @@ CPU.yieldTo = why => {
 	CPU.yielded = true;
 	clearTimeout(CPU.saveTimer); CPU.saveTimer = null; clearTimeout(CPU.cloudTimer); CPU.cloudTimer = null; CPU.cloudPending = null;
 	CPU.stop();
-	try { localStorage.removeItem(CPU.SAVE); } catch {}
+	try { localStorage.removeItem(CPU.saveKey()); } catch {}
+	if (typeof TOUR !== 'undefined') TOUR.left();
 	if (typeof BT !== 'undefined' && BT.open) closeBattle();
 	if (typeof BUILD !== 'undefined' && BUILD) closeBuilder();
 	MODE = 'menu'; LOCAL = null; HB = null; BT.status = null; BT.logs = { p1: [], p2: [], spectator: [] }; BT.req = { p1: null, p2: null };
@@ -267,7 +277,7 @@ CPU.resume = async (kind = 'cpu') => {
 	render();
 	if (BT.status && BT.status.phase === 'battle') openBattle();
 	CPU.save();
-	if (CPU.cloudOn()) { CPU.cloudPending = CPU.snapshotNow(); CPU.cloudFlush(); } // claim it now: another device playing it stops
+	if (CPU.cloudOn()) { CPU.cloudPending = CPU.snapshotNow(); CPU.cloudPendingKind = CPU.kind(); CPU.cloudFlush(); } // claim it now: another device playing it stops
 	CPU.tick();
 	setTimeout(() => { CPU.lastSay = 0; CPU.say('welcome', {}, true); }, 900);
 };

@@ -348,12 +348,14 @@ TOUR.end = () => {
 // the match is over (or its result is in): nothing to continue
 TOUR.finish = () => {
 	try { localStorage.removeItem(TOUR.CUR); localStorage.removeItem(CPU.TOUR_SAVE); } catch {}
+	if (CPU.cloudOn() && CPU.cs.tour.cloud) { CPU.cs.tour.cloud = null; CPU.cloudRef('tour').delete().catch(() => {}); } // and the account's copy
 };
 // an unfinished tournament match vs a bot on this browser, still open in its tournament
 TOUR.saved = () => {
 	let c = null;
 	try { c = JSON.parse(localStorage.getItem(TOUR.CUR) || 'null'); } catch {}
 	const s = typeof CPU !== 'undefined' && CPU.saved ? CPU.saved('tour') : null;
+	if (s && s.tour && (!c || s.at > (c.at || 0))) c = s.tour; // started on another device: its details came with the save
 	if (!c || !c.bot || !s) return null;
 	const t = TOUR.get(c.id), m = t && t.m[c.k];
 	if (TOUR.loaded && (!m || m.st === 'done' || t.status !== 'running')) { TOUR.finish(); return null; } // finished or timed out meanwhile

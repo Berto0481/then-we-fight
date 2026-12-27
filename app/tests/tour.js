@@ -35,13 +35,14 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		await page.evaluate(() => {
 			const docs = new Map(), subs = new Set();
 			const fire = () => subs.forEach(f => f());
-			const clone = o => JSON.parse(JSON.stringify(o));
+			const clone = o => o === undefined ? undefined : JSON.parse(JSON.stringify(o));
 			// like Firestore: only plain objects and arrays made in this page (one from another page, like the hidden copy that plays bot matches, is refused)
 			const plain = v => { if (v && typeof v === 'object') { const pr = Object.getPrototypeOf(v); if (pr !== Object.prototype && pr !== Array.prototype && pr !== null) throw Object.assign(new Error('invalid-argument: not a plain object'), { code: 'invalid-argument' }); Object.values(v).forEach(plain); } };
 			const docRef = p => ({ id: p.split('/').pop(), path: p,
 				get: async () => ({ exists: docs.has(p), id: p.split('/').pop(), data: () => clone(docs.get(p)) }),
 				set: async d => { plain(d); docs.set(p, clone(d)); fire(); },
 				delete: async () => { docs.delete(p); fire(); },
+				onSnapshot: cb => { const run = () => cb({ exists: docs.has(p), data: () => docs.has(p) ? clone(docs.get(p)) : undefined }); subs.add(run); run(); return () => subs.delete(run); },
 				collection: c => coll(`${p}/${c}`) });
 			let n = 0;
 			const coll = (p, q = {}) => ({
@@ -61,13 +62,14 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 				},
 			});
 			window.FAKEDB = { docs, collection: p => coll(p), doc: p => docRef(p),
-				runTransaction: async fn => { const writes = []; const tr = { get: r => r.get(), set: (r, d) => writes.push([r, d]) }; const out = await fn(tr); for (const [r, d] of writes) await r.set(d); return out; } };
+				runTransaction: async fn => { const writes = []; const tr = { get: r => r.get(), set: (r, d) => writes.push([r, d]), delete: r => writes.push([r, null]) }; const out = await fn(tr); for (const [r, d] of writes) await (d === null ? r.delete() : r.set(d)); return out; } };
 			ACCOUNT.db = window.FAKEDB; ACCOUNT.profile = { uid: 'aaa', name: 'Berto' }; ACCOUNT.bypass = () => false;
 			GROUP.players = [{ uid: 'aaa', name: 'Berto', lastSeen: Date.now(), trainer: 'iono' }];
 			// the card collection: in memory (no saving)
 			TCG.st = { bp: 1000, cards: {}, awarded: [], bpLog: [], best: [], freeBank: 0, freeDay: tcgToday() };
 			TCG.db = { write: async () => {} }; TCG.load = async () => {}; TCG.test = () => false;
 			localStorage.setItem('dr-trainer', 'iono');
+			CPU.cloudStarted = false; CPU.cloudStart(); // the account's copies of unfinished matches (Claudio's and tournaments')
 			window.__said = 0; const say = CPU.say; CPU.say = (...a) => { if (CPU.on() && CPU.talks() && !TOUR.cur) window.__said++; return say(...a); };
 			showMenu();
 		});
@@ -121,6 +123,13 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		const sep = await page.evaluate(() => ({ claudio: !!CPU.saved(), tour: !!TOUR.saved(), cur: !!TOUR.cur, name: CPU.name, cont: !!document.querySelector('.htour [data-htcont]'), claudioCard: !!document.querySelector('#cpuResume') }));
 		ok(!sep.claudio && !sep.claudioCard && sep.tour && sep.cont, `left mid-draft: "Continue" is in the Tournaments section, not Claudio's (${JSON.stringify(sep)})`);
 		ok(!sep.cur && sep.name === 'Claudio', 'and off the match, Claudio is Claudio again');
+		// another device: nothing of it in this browser, only the account's copy
+		await sleep(4500); // (saved to the account every 4 seconds)
+		const cloudCopy = await page.evaluate(() => ({ ok: !!FAKEDB.docs.get('members/aaa/cpu/tour') && !FAKEDB.docs.get('members/aaa/cpu/match'), keys: [...FAKEDB.docs.keys()].filter(k => k.startsWith('members')), on: CPU.cloudOn(), pend: !!CPU.cloudPending, kind: CPU.cloudPendingKind, local: !!localStorage.getItem('dr-tour-match') }));
+		ok(cloudCopy.ok, `the tournament match is saved to the account, apart from Claudio's${cloudCopy.ok ? '' : ' ' + JSON.stringify(cloudCopy)}`);
+		await page.evaluate(() => { localStorage.removeItem('dr-tour-match'); localStorage.removeItem('dr-tour-cur'); render(); });
+		await page.waitForSelector('.htour [data-htcont]');
+		ok(true, 'on another device, the Tournaments section still offers to continue it');
 		await page.click('.htour [data-htcont]');
 		await page.waitForFunction(() => MODE === 'cpu' && TOUR.cur && LOCAL.state.phase === 'drafting');
 		ok(await page.evaluate(() => CPU.name === TOUR.cur.oppName && CPU.level === 'easy'), 'Continue picks the tournament match up again, against the same bot');
