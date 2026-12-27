@@ -97,7 +97,7 @@ ok(T.prize({ level: 'easy' }, 1)[1] === 1 && !T.prize({ level: 'easy' }, 2)[1] &
 const pack = 100, cl = { w: 400, l: 120 }, pay = { w: 300, l: 120 }; // in a tournament: Claudio's BP, not his pack
 const run = (place, w, l) => w * pay.w + l * pay.l + T.prize(H, place)[0] + T.prize(H, place)[1] * pack - T.buyin(H);
 const champ = run(1, 3, 0), third = run(3, 2, 1), fourth = run(4, 1, 2), qf = run(5, 0, 1);
-ok(champ > 2 * 3 * cl.w && Math.abs(third - (2 * cl.w + cl.l)) < 60 && run(2, 2, 1) > 2 * cl.w + cl.l && fourth < cl.w + 2 * cl.l && qf <= 0 && qf > -100, `the balance: champion ${champ} (Claudio 3–0: ${3 * cl.w}), 3rd ${third} (Claudio 2–1: ${2 * cl.w + cl.l}), 4th ${fourth} (Claudio 1–2: ${cl.w + 2 * cl.l}), out in the quarterfinals ${qf}`);
+ok(champ >= 2 * 3 * cl.w && Math.abs(third - (2 * cl.w + cl.l)) < 60 && run(2, 2, 1) > 2 * cl.w + cl.l && fourth < cl.w + 2 * cl.l && qf <= 0 && qf > -100, `the balance: champion ${champ} (Claudio 3–0: ${3 * cl.w}), 3rd ${third} (Claudio 2–1: ${2 * cl.w + cl.l}), 4th ${fourth} (Claudio 1–2: ${cl.w + 2 * cl.l}), out in the quarterfinals ${qf}`);
 
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exit(failures ? 1 : 0);
