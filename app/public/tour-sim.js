@@ -9,7 +9,8 @@ TSIM.on = () => new URLSearchParams(location.search).has('tsim');
 TSIM.run = async opt => {
 	const sleep = ms => new Promise(r => setTimeout(r, ms));
 	const need = opt.need || 2, doubles = opt.format === 'doubles';
-	localStorage.setItem('dr-cpu-talk', '0'); localStorage.setItem('dr-vol-fx', '0'); localStorage.setItem('dr-vol-music', '0');
+	// (no settings written here: this copy shares the player's saved settings, which sync to their account; it plays
+	// no sound and shows nothing anyway)
 	CPU.fast = true;
 	const saveName = CPU.name, saveLevel = CPU.level;
 	CPU.name = opt.names[1];
