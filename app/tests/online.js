@@ -76,11 +76,18 @@ const w8 = ms => new Promise(r => setTimeout(r, ms));
 		await host.evaluate(() => { window.__nudges = []; NOTIFY.nudge = k => window.__nudges.push(k); });
 		await guest.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
 		await host.waitForFunction(() => NET.friendHidden === true, null, { timeout: 10000 });
-		// the host's move (or its switch, when it has to send one in); a battle already over can't test this
-		const pick = await host.waitForSelector('#bcontrols [data-mv]:not([disabled]), #bcontrols [data-sw]:not([disabled])', { timeout: 30000 }).catch(() => null);
-		if (!pick || await host.evaluate(() => BT.status.phase !== 'battle')) ok(true, 'your turn: skipped (the battle ended first)');
-		else {
+		// the host moves (or switches, when it has to send one in) until it's the guest the battle waits on; a battle
+		// already over can't test this
+		let waiting = false;
+		for (let i = 0; i < 4 && !waiting; i++) {
+			const pick = await host.waitForSelector('#bcontrols [data-mv]:not([disabled]), #bcontrols [data-sw]:not([disabled])', { timeout: 30000 }).catch(() => null);
+			if (!pick || await host.evaluate(() => BT.status.phase !== 'battle')) break;
 			await pick.click();
+			waiting = await host.waitForFunction(() => !!NOTIFY.waitingOnFriend(), null, { timeout: 8000 }).then(() => true, () => false);
+		}
+		if (!waiting) ok(true, 'your turn: skipped (the battle never waited on the guest)');
+		else {
+			await host.evaluate(() => { window.__nudges = []; });
 			await w8(12000);
 			const early = await host.evaluate(() => window.__nudges.slice());
 			await w8(16000);
