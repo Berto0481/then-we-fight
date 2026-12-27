@@ -161,7 +161,7 @@ BADGES.esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<':
 
 // ---------- working out what you've earned ----------
 BADGES.on = () => typeof GROUP !== 'undefined' && GROUP.on() && !(typeof MODE !== 'undefined' && MODE === 'test');
-BADGES.me = () => ACCOUNT.profile.uid;
+BADGES.me = () => (typeof ACCOUNT !== 'undefined' && ACCOUNT.profile ? ACCOUNT.profile.uid : null);
 const day = (t = Date.now()) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 BADGES.stateRef = () => ACCOUNT.db.doc(`members/${BADGES.me()}/badges/state`);
 BADGES.loadState = async () => {
