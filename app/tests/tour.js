@@ -36,9 +36,11 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			const docs = new Map(), subs = new Set();
 			const fire = () => subs.forEach(f => f());
 			const clone = o => JSON.parse(JSON.stringify(o));
+			// like Firestore: only plain objects and arrays made in this page (one from another page, like the hidden copy that plays bot matches, is refused)
+			const plain = v => { if (v && typeof v === 'object') { const pr = Object.getPrototypeOf(v); if (pr !== Object.prototype && pr !== Array.prototype && pr !== null) throw Object.assign(new Error('invalid-argument: not a plain object'), { code: 'invalid-argument' }); Object.values(v).forEach(plain); } };
 			const docRef = p => ({ id: p.split('/').pop(), path: p,
 				get: async () => ({ exists: docs.has(p), id: p.split('/').pop(), data: () => clone(docs.get(p)) }),
-				set: async d => { docs.set(p, clone(d)); fire(); },
+				set: async d => { plain(d); docs.set(p, clone(d)); fire(); },
 				delete: async () => { docs.delete(p); fire(); },
 				collection: c => coll(`${p}/${c}`) });
 			let n = 0;

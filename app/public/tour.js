@@ -269,7 +269,7 @@ TOUR.simFrame = () => {
 	});
 	return TOUR.frameReady;
 };
-TOUR.simRun = async opt => { const w = await TOUR.simFrame(); return w.TSIM.run(opt); };
+TOUR.simRun = async opt => { const w = await TOUR.simFrame(); return JSON.parse(JSON.stringify(await w.TSIM.run(opt))); }; // a plain copy: Firestore refuses objects made in another page (the hidden copy)
 
 // ---------- prizes and refunds (each player's own page, once) ----------
 TOUR.claimSoon = () => { clearTimeout(TOUR.claimT); TOUR.claimT = setTimeout(TOUR.claim, 2000); };
