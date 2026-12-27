@@ -95,7 +95,7 @@ BADGES.SERIES = {
 	'Other': { shape: 'circle', metal: 'bronze', enamel: 'slate' },
 };
 BADGES.seriesOf = s => BADGES.SERIES[s.series] ? s.series : 'Other';
-BADGES.setArt = s => ({ ...BADGES.SERIES[BADGES.seriesOf(s)], ...(s.logo ? {} : { enamel: 'cream' }), emblem: 'symbol', img: s.logo || s.symbol, logo: !!s.logo, sid: s.id, enR: 0.68 }); // the set's logo (as on its pack in the Packs tab)
+BADGES.setArt = s => ({ ...BADGES.SERIES[BADGES.seriesOf(s)], ...(s.logo ? {} : { enamel: 'cream' }), emblem: 'symbol', img: s.logo || s.symbol, logo: true, sym: !s.logo, label: s.name, sid: s.id, enR: 0.68 }); // the set's logo (as on its pack in the Packs tab)
 BADGES.seriesArt = (name, sets) => ({ ...BADGES.SERIES[name], enR: 0.6, enamel: 'cream', imgs: sets.slice(-3).map(s => s.symbol), laurel: 'gold', ribbon: 'navy', banner: `${name}` });
 BADGES.seriesSets = name => ((typeof TCG !== 'undefined' && TCG.sets) || []).filter(s => BADGES.seriesOf(s) === name);
 

@@ -182,7 +182,7 @@ BART.svg = (spec, o = {}) => {
 		const lip = enShape.map(p => [p[0] * 1.1, p[1] * 1.1]);
 		s += BART.bevel(lip, enShape, metal, true, 0.9);
 		s += `<path d="${pathOf(enShape)}" fill="url(#${id}e)"/>`;
-		if (spec.img && spec.logo) s += BART.smoke(spec, id, enShape, R * er);
+		if (spec.logo) s += BART.smoke(spec, id, enShape, R * er);
 		else if (spec.img) s += `<g clip-path="url(#${id}c)"><path d="${pathOf(enShape)}" fill="${BART.ENAMELS.cream[2]}"/><image href="${BART.esc(spec.img)}" x="${-R * er * 0.72}" y="${-R * er * 0.72}" width="${R * er * 1.44}" height="${R * er * 1.44}" preserveAspectRatio="xMidYMid meet"/></g>`;
 		if (spec.imgs) s += `<g clip-path="url(#${id}c)">${spec.imgs.slice(0, 3).map((u, i) => { const p = [[-24, -12], [24, -12], [0, 26]][i]; return `<circle cx="${p[0]}" cy="${p[1]}" r="20" fill="${BART.ENAMELS.cream[2]}" opacity=".95"/><image href="${BART.esc(u)}" x="${p[0] - 15}" y="${p[1] - 15}" width="30" height="30" preserveAspectRatio="xMidYMid meet"/>`; }).join('')}</g>`;
 		s += `<g clip-path="url(#${id}c)"><ellipse cx="-12" cy="${-R * er * 0.62}" rx="${R * er * 0.95}" ry="${R * er * 0.5}" fill="url(#${id}g)" opacity="${spec.logo ? 0 : .55}"/>
@@ -204,7 +204,7 @@ BART.smoke = (spec, id, enShape, r) => {
 		<feDropShadow in="SourceGraphic" dx="0" dy="${(r * .03).toFixed(1)}" stdDeviation="${(r * .035).toFixed(1)}" flood-color="#05040c" flood-opacity=".85" result="s"/><feMerge><feMergeNode in="g"/><feMergeNode in="s"/></feMerge></filter></defs>
 		<g clip-path="url(#${id}c)"><path d="${pathOf(enShape)}" fill="#0a0b1a"/>
 		<image data-smoke="${BART.esc(spec.sid || '')}" href="${bg}" x="${-r}" y="${-r}" width="${2 * r}" height="${2 * r}" preserveAspectRatio="xMidYMid slice"/>
-		<image href="${BART.esc(spec.img)}" x="${-r * 0.82}" y="${-r * 0.5}" width="${r * 1.64}" height="${r * 1.0}" preserveAspectRatio="xMidYMid meet" filter="url(#${id}ls)"/></g>`;
+		${!spec.img ? (() => { const w = String(spec.label || '').split(' '), mid = Math.ceil(w.length / 2), ls = w.length > 2 ? [w.slice(0, mid).join(' '), w.slice(mid).join(' ')] : [w.join(' ')]; return ls.map((l, i) => `<text x="0" y="${(i - (ls.length - 1) / 2) * r * 0.3 + r * 0.09}" text-anchor="middle" font-size="${(r * (ls.length > 1 ? 0.24 : 0.28)).toFixed(1)}" font-weight="900" font-family="Arial Black, Arial, sans-serif" fill="#ffd77a" stroke="#3a2400" stroke-width="${(r * 0.03).toFixed(1)}" paint-order="stroke" filter="url(#${id}ls)">${BART.esc(l)}</text>`).join(''); })() : spec.sym ? `<image href="${BART.esc(spec.img)}" x="${-r * 0.42}" y="${-r * 0.42}" width="${r * 0.84}" height="${r * 0.84}" preserveAspectRatio="xMidYMid meet" filter="url(#${id}ls)"/>` : `<image href="${BART.esc(spec.img)}" x="${-r * 0.82}" y="${-r * 0.5}" width="${r * 1.64}" height="${r * 1.0}" preserveAspectRatio="xMidYMid meet" filter="url(#${id}ls)"/>`}</g>`;
 };
 // the raised emblem: a shadow, a metal body, a light top edge
 BART.emblem = (spec, id, emMetal) => {
