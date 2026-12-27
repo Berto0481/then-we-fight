@@ -182,10 +182,10 @@ BART.svg = (spec, o = {}) => {
 		const lip = enShape.map(p => [p[0] * 1.1, p[1] * 1.1]);
 		s += BART.bevel(lip, enShape, metal, true, 0.9);
 		s += `<path d="${pathOf(enShape)}" fill="url(#${id}e)"/>`;
-		if (spec.img && spec.logo) { s += BART.smoke(spec, id, enShape, R * er); BART.logoPalette(spec.img); }
+		if (spec.img && spec.logo) s += BART.smoke(spec, id, enShape, R * er);
 		else if (spec.img) s += `<g clip-path="url(#${id}c)"><path d="${pathOf(enShape)}" fill="${BART.ENAMELS.cream[2]}"/><image href="${BART.esc(spec.img)}" x="${-R * er * 0.72}" y="${-R * er * 0.72}" width="${R * er * 1.44}" height="${R * er * 1.44}" preserveAspectRatio="xMidYMid meet"/></g>`;
 		if (spec.imgs) s += `<g clip-path="url(#${id}c)">${spec.imgs.slice(0, 3).map((u, i) => { const p = [[-24, -12], [24, -12], [0, 26]][i]; return `<circle cx="${p[0]}" cy="${p[1]}" r="20" fill="${BART.ENAMELS.cream[2]}" opacity=".95"/><image href="${BART.esc(u)}" x="${p[0] - 15}" y="${p[1] - 15}" width="30" height="30" preserveAspectRatio="xMidYMid meet"/>`; }).join('')}</g>`;
-		s += `<g clip-path="url(#${id}c)"><ellipse cx="-12" cy="${-R * er * 0.62}" rx="${R * er * 0.95}" ry="${R * er * 0.5}" fill="url(#${id}g)" opacity="${spec.logo ? .22 : .55}"/>
+		s += `<g clip-path="url(#${id}c)"><ellipse cx="-12" cy="${-R * er * 0.62}" rx="${R * er * 0.95}" ry="${R * er * 0.5}" fill="url(#${id}g)" opacity="${spec.logo ? 0 : .55}"/>
 			${spec.logo ? '' : `<path d="M${-R * er},${R * er * 0.15} Q0,${R * er * 0.45} ${R * er},${R * er * 0.05}" stroke="#fff" stroke-opacity=".12" stroke-width="6" fill="none"/>`}</g>`;
 		// rivets on the face for the larger shapes
 		if (spec.rivets) s += Array.from({ length: spec.rivets }, (_, i) => { const a = i / spec.rivets * Math.PI * 2 - Math.PI / 2, p = pt(a, R * 0.69); return `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.2" fill="${BART.shade(metal, 1, L)}"/><circle cx="${(p[0] - .9).toFixed(1)}" cy="${(p[1] - .9).toFixed(1)}" r="1.9" fill="${BART.shade(metal, -2.35, L)}"/>`; }).join('');
@@ -197,80 +197,14 @@ BART.svg = (spec, o = {}) => {
 };
 BART.esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-// a set's logo on smoke, like a pack's art: a dark sky, three drifting smokes in the logo's own colors (read from the
-// logo once it loads; teal, violet and gold until then), embers, a warm light behind the logo and a shadow under it.
-// Every set gets its own smoke (seeded by its logo).
-BART.SMOKE_DEFAULT = ['#3fb6c4', '#9b5de5', '#f2a93b'];
-BART.pal = {};
+// a set's logo on its smoke (painted by badges-smoke.js, filled in when ready), with a warm glow and a shadow
 BART.smoke = (spec, id, enShape, r) => {
-	let seed = 0; for (const c of String(spec.img)) seed = (seed * 31 + c.charCodeAt(0)) % 997;
-	const pal = BART.pal[spec.img] || BART.SMOKE_DEFAULT, rnd = (k => () => (k = (k * 16807) % 2147483647) / 2147483647)(seed + 11);
-	const mat = (hex, a, b) => { const [x, y, z] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255); return `0 0 0 0 ${x.toFixed(3)}  0 0 0 0 ${y.toFixed(3)}  0 0 0 0 ${z.toFixed(3)}  ${a} 0 0 0 ${b}`; };
-	const layer = (k, c, type, f1, f2, a, b, blur) => `<filter id="${id}s${k}" x="0" y="0" width="100%" height="100%"><feTurbulence type="${type}" baseFrequency="${f1} ${f2}" numOctaves="${type === 'turbulence' ? 2 : 4}" seed="${seed + k * 31}"/><feColorMatrix class="bsmk${c}" type="matrix" values="${mat(pal[c], a, b)}"/><feGaussianBlur stdDeviation="${blur}"/></filter>`;
-	const embers = Array.from({ length: 26 }, () => { const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * r * 0.95, sz = 0.4 + rnd() * 1.3; return `<circle cx="${(Math.cos(a) * d).toFixed(1)}" cy="${(Math.sin(a) * d).toFixed(1)}" r="${sz.toFixed(2)}" fill="${rnd() < 0.7 ? '#ffd27a' : '#fff'}" opacity="${(0.35 + rnd() * 0.6).toFixed(2)}"/>`; }).join('');
-	return `<defs>
-		<radialGradient id="${id}sg" cx=".5" cy=".5" r=".62"><stop offset="0" stop-color="#1c1a33"/><stop offset=".7" stop-color="#0a0b1a"/><stop offset="1" stop-color="#030308"/></radialGradient>
-		${layer(0, 0, 'fractalNoise', 0.011, 0.02, 2.4, -1.05, 2)}${layer(1, 1, 'fractalNoise', 0.014, 0.024, 2.4, -1.1, 2)}${layer(2, 1, 'turbulence', 0.012, 0.03, -8, 1.2, 1.3)}${layer(3, 2, 'turbulence', 0.01, 0.024, -8, 1.15, 1.3)}${layer(4, 0, 'turbulence', 0.016, 0.034, -9, 1.1, 1)}
-		<radialGradient id="${id}sl" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff6d8" stop-opacity=".85"/><stop offset=".4" class="bsmglow" stop-color="${pal[2]}" stop-opacity=".55"/><stop offset="1" stop-color="${pal[2]}" stop-opacity="0"/></radialGradient>
-		<radialGradient id="${id}pmg" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#fff" stop-opacity=".85"/><stop offset="1" stop-color="#fff" stop-opacity=".15"/></radialGradient>
-		<mask id="${id}pm"><rect x="${-r}" y="${-r}" width="${2 * r}" height="${2 * r}" fill="url(#${id}pmg)"/></mask>
-		<filter id="${id}ls" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#05040c" flood-opacity=".9"/></filter>
-		<filter id="${id}p1" x="-50%" y="-50%" width="200%" height="200%"><feTurbulence type="fractalNoise" baseFrequency="0.022 0.04" numOctaves="3" seed="${seed + 3}" result="n"/><feGaussianBlur in="SourceGraphic" stdDeviation="${(r * 0.13).toFixed(1)}" result="b"/><feDisplacementMap in="b" in2="n" scale="${(r * 0.7).toFixed(0)}" xChannelSelector="R" yChannelSelector="G"/><feColorMatrix type="saturate" values="2.2"/><feComponentTransfer><feFuncA type="linear" slope=".9"/></feComponentTransfer></filter>
-		<filter id="${id}p2" x="-50%" y="-50%" width="200%" height="200%"><feTurbulence type="turbulence" baseFrequency="0.016 0.03" numOctaves="3" seed="${seed + 9}" result="n"/><feGaussianBlur in="SourceGraphic" stdDeviation="${(r * 0.05).toFixed(1)}" result="b"/><feDisplacementMap in="b" in2="n" scale="${(r * 1.1).toFixed(0)}" xChannelSelector="R" yChannelSelector="B"/><feGaussianBlur stdDeviation="${(r * 0.025).toFixed(1)}"/><feColorMatrix type="hueRotate" values="75"/><feColorMatrix type="saturate" values="2.6"/><feComponentTransfer><feFuncA type="linear" slope=".85"/></feComponentTransfer></filter>
-		<filter id="${id}p3" x="-50%" y="-50%" width="200%" height="200%"><feTurbulence type="turbulence" baseFrequency="0.016 0.03" numOctaves="3" seed="${seed + 21}" result="n"/><feGaussianBlur in="SourceGraphic" stdDeviation="${(r * 0.05).toFixed(1)}" result="b"/><feDisplacementMap in="b" in2="n" scale="${(r * 1.1).toFixed(0)}" xChannelSelector="R" yChannelSelector="B"/><feGaussianBlur stdDeviation="${(r * 0.025).toFixed(1)}"/><feColorMatrix type="hueRotate" values="-105"/><feColorMatrix type="saturate" values="2.6"/><feComponentTransfer><feFuncA type="linear" slope=".85"/></feComponentTransfer></filter>
-	</defs><g clip-path="url(#${id}c)" class="bsmoke" data-logo="${BART.esc(spec.img)}">
-		<path d="${pathOf(enShape)}" fill="url(#${id}sg)"/>
-		${[[0, .55], [1, .5], [2, .45], [3, .35], [4, .3]].map(([k, op]) => `<rect x="${-r * 1.3}" y="${-r * 1.3}" width="${2.6 * r}" height="${2.6 * r}" filter="url(#${id}s${k})" opacity="${op}" transform="rotate(${(seed * (k * 6 + 1)) % 360})"/>`).join('')}
-		<g mask="url(#${id}pm)"><g opacity=".8"><image href="${BART.esc(spec.img)}" x="${-r * 1.25}" y="${-r * 0.85}" width="${r * 2.5}" height="${r * 1.7}" preserveAspectRatio="xMidYMid meet" filter="url(#${id}p1)"/></g>
-		<g opacity=".5" transform="scale(-1.15 1.25) rotate(8)"><image href="${BART.esc(spec.img)}" x="${-r * 1.2}" y="${-r * 0.8}" width="${r * 2.4}" height="${r * 1.6}" preserveAspectRatio="xMidYMid meet" filter="url(#${id}p2)"/></g>
-		<g opacity=".5" transform="scale(1.35 -1.5) rotate(-12)"><image href="${BART.esc(spec.img)}" x="${-r * 1.1}" y="${-r * 0.75}" width="${r * 2.2}" height="${r * 1.5}" preserveAspectRatio="xMidYMid meet" filter="url(#${id}p3)"/></g></g>
-		<ellipse cx="0" cy="0" rx="${r * 0.8}" ry="${r * 0.5}" fill="url(#${id}sl)" opacity=".7"/>
-		${embers}
-		${Array.from({ length: 6 }, () => { const a = rnd() * Math.PI * 2, d = (0.45 + rnd() * 0.5) * r, x = Math.cos(a) * d, y = Math.sin(a) * d, k = 1.5 + rnd() * 2.2; return `<path d="M${x},${y - k * 2} L${x + k * .35},${y - k * .35} L${x + k * 2},${y} L${x + k * .35},${y + k * .35} L${x},${y + k * 2} L${x - k * .35},${y + k * .35} L${x - k * 2},${y} L${x - k * .35},${y - k * .35}Z" fill="#fff8e0" opacity="${(0.6 + rnd() * 0.4).toFixed(2)}"/>`; }).join('')}
-		<image href="${BART.esc(spec.img)}" x="${-r * 0.9}" y="${-r * 0.56}" width="${r * 1.8}" height="${r * 1.12}" preserveAspectRatio="xMidYMid meet" filter="url(#${id}ls)"/>
-	</g>`;
-};
-// the logo's three main colors (bright, saturated ones), so its smoke matches it; badges already drawn are recolored
-BART.logoPalette = url => {
-	if (BART.pal[url] || BART._palBusy?.[url] || typeof Image === 'undefined') return;
-	(BART._palBusy = BART._palBusy || {})[url] = true;
-	const img = new Image();
-	img.crossOrigin = 'anonymous';
-	img.onload = () => {
-		try {
-			const w = 48, h = Math.max(8, Math.round(48 * img.height / img.width)), c = document.createElement('canvas');
-			c.width = w; c.height = h; const g = c.getContext('2d'); g.drawImage(img, 0, 0, w, h);
-			const d = g.getImageData(0, 0, w, h).data, bins = {};
-			for (let i = 0; i < d.length; i += 4) {
-				if (d[i + 3] < 160) continue;
-				const R = d[i] / 255, G = d[i + 1] / 255, B = d[i + 2] / 255, mx = Math.max(R, G, B), mn = Math.min(R, G, B), l = (mx + mn) / 2, sat = mx === mn ? 0 : (mx - mn) / (1 - Math.abs(2 * l - 1));
-				if (sat < 0.35 || l < 0.18 || l > 0.9) continue;
-				let hue = mx === R ? ((G - B) / (mx - mn)) % 6 : mx === G ? (B - R) / (mx - mn) + 2 : (R - G) / (mx - mn) + 4;
-				hue = Math.round(((hue * 60 + 360) % 360) / 30) % 12;
-				const b = bins[hue] = bins[hue] || { n: 0, r: 0, g: 0, b: 0 }; b.n++; b.r += d[i]; b.g += d[i + 1]; b.b += d[i + 2];
-			}
-			const top = Object.values(bins).sort((a, b) => b.n - a.n).slice(0, 3).map(b => '#' + [b.r, b.g, b.b].map(v => Math.round(v / b.n).toString(16).padStart(2, '0')).join(''));
-			if (!top.length) return;
-			while (top.length < 3) top.push(BART.SMOKE_DEFAULT[top.length]);
-			// the warmest goes last: it lights up the logo from behind
-			// smoke 1: the logo's main color; smoke 2: a second color far enough from it (or teal / violet, whichever
-			// contrasts more); the light behind the logo: its warmest color
-			const hueOf = h => { const [R, G, B] = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255), mx = Math.max(R, G, B), mn = Math.min(R, G, B); if (mx === mn) return 0; const x = mx === R ? ((G - B) / (mx - mn)) % 6 : mx === G ? (B - R) / (mx - mn) + 2 : (R - G) / (mx - mn) + 4; return (x * 60 + 360) % 360; };
-			const far = (a, b) => { const d = Math.abs(hueOf(a) - hueOf(b)) % 360; return Math.min(d, 360 - d); };
-			const warm = h => parseInt(h.slice(1, 3), 16) - parseInt(h.slice(5, 7), 16);
-			const main = top[0], second = top.slice(1).find(h => far(h, main) >= 70) || ['#3fb6c4', '#9b5de5'].sort((a, b) => far(b, main) - far(a, main))[0];
-			const glow = top.slice().sort((a, b) => warm(b) - warm(a))[0];
-			top.length = 0; top.push(main, second, glow);
-			BART.pal[url] = top;
-			for (const el of document.querySelectorAll('.bsmoke')) {
-				if (el.dataset.logo !== url) continue;
-				const svg = el.ownerSVGElement;
-				top.forEach((hex, k) => svg.querySelectorAll(`.bsmk${k}`).forEach(m => { const [x, y, z] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255); m.setAttribute('values', m.getAttribute('values').replace(/^.*?(\s+\S+\s+0\s+0\s+0\s+\S+)$/, `0 0 0 0 ${x.toFixed(3)}  0 0 0 0 ${y.toFixed(3)}  0 0 0 0 ${z.toFixed(3)} $1`)); }));
-				svg.querySelectorAll('.bsmglow').forEach(st => st.setAttribute('stop-color', top[2]));
-			}
-		} catch (e) { /* the image server doesn't allow reading it: keep the default smoke */ }
-	};
-	img.src = url;
+	const bg = typeof SMOKE !== 'undefined' && spec.sid ? SMOKE.get(spec.sid) : '';
+	return `<defs><filter id="${id}ls" x="-25%" y="-40%" width="150%" height="180%"><feGaussianBlur in="SourceAlpha" stdDeviation="${(r * .08).toFixed(1)}" result="b"/><feFlood flood-color="#ffd27a" flood-opacity=".55"/><feComposite in2="b" operator="in" result="g"/>
+		<feDropShadow in="SourceGraphic" dx="0" dy="${(r * .03).toFixed(1)}" stdDeviation="${(r * .035).toFixed(1)}" flood-color="#05040c" flood-opacity=".85" result="s"/><feMerge><feMergeNode in="g"/><feMergeNode in="s"/></feMerge></filter></defs>
+		<g clip-path="url(#${id}c)"><path d="${pathOf(enShape)}" fill="#0a0b1a"/>
+		<image data-smoke="${BART.esc(spec.sid || '')}" href="${bg}" x="${-r}" y="${-r}" width="${2 * r}" height="${2 * r}" preserveAspectRatio="xMidYMid slice"/>
+		<image href="${BART.esc(spec.img)}" x="${-r * 0.82}" y="${-r * 0.5}" width="${r * 1.64}" height="${r * 1.0}" preserveAspectRatio="xMidYMid meet" filter="url(#${id}ls)"/></g>`;
 };
 // the raised emblem: a shadow, a metal body, a light top edge
 BART.emblem = (spec, id, emMetal) => {
