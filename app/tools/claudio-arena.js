@@ -22,7 +22,8 @@ const W0 = parseW(process.env.W0);
 // (JOBI picks it), e.g. DWLIST='prThreat=60;prThreat=20;allyHurt=55'
 const DWL = (process.env.DWLIST || '').split(';').filter(Boolean);
 const DW1 = DWL.length ? parseW(DWL[(+process.env.JOBI || 0) % DWL.length]) : parseW(process.env.DW1);
-const CPU1 = parseW(process.env.CPU1); // CPU1: settings on Claudio himself for the changed side, e.g. CPU1=noDblLook=1 (Expert without the Doubles look-ahead) // W0: the same for the other side
+const CPU1 = parseW(process.env.CPU1);
+const AB_P2 = process.env.AB_P2 === '1'; // the changed side always plays p2 (where Claudio sits on the site; Expert's look-ahead needs it) // CPU1: settings on Claudio himself for the changed side, e.g. CPU1=noDblLook=1 (Expert without the Doubles look-ahead) // W0: the same for the other side
 const PICKS = process.env.PICKS === '1';
 const OLDDBL1 = process.env.OLDDBL1 === '1'; // OLDDBL1=1: seat 1 plays Doubles the old way (without cpu-doubles.js), to measure it // PICKS=1: each side sees the other's picks (so ✨ Recommend's team builder runs: it needs their team)
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.css': 'text/css' };
@@ -154,12 +155,13 @@ async function oneGame(levels, mode, mirror, format, w1, picks, oldDbl1, wSeat, 
 		for (let g = 0; g < GAMES; g++) {
 			const mode = MODES[g % MODES.length], hiSeat = g % 2; // alternate seats
 			const levels = hiSeat ? { 0: lo, 1: hi } : { 0: hi, 1: lo };
-			const r = await page.evaluate(([lv, m, mi, f, w, pk, od, ws, w0, c1, d1]) => window.__oneGame(lv, m, mi, f, w, pk, od, ws, w0, c1, d1), [levels, mode, MIRROR, FORMAT, W1, PICKS, OLDDBL1, hiSeat, W0, CPU1, DW1]).catch(e => ({ err: String(e).slice(0, 200) }));
+			const r = await page.evaluate(([lv, m, mi, f, w, pk, od, ws, w0, c1, d1]) => window.__oneGame(lv, m, mi, f, w, pk, od, ws, w0, c1, d1), [levels, mode, MIRROR, FORMAT, W1, PICKS, OLDDBL1, AB_P2 ? 1 : hiSeat, W0, CPU1, DW1]).catch(e => ({ err: String(e).slice(0, 200) }));
 			if (r.err) { errs++; console.log('  error:', r.err); continue; }
 			refused += r.refused; turns += r.turns;
 			const bm = byMode[mode] = byMode[mode] || [0, 0];
 			if (r.w === -1) none++; else if (r.w === hiSeat) { hiW++; bm[0]++; } else { loW++; bm[1]++; }
-			if (r.w === hiSeat) seat1W++; else if (r.w === 1 - hiSeat) seat0W++; // the changed side (W1 / OLDDBL1) alternates seats with hiSeat
+			const ws = AB_P2 ? 1 : hiSeat;
+			if (r.w === ws) seat1W++; else if (r.w === 1 - ws) seat0W++; // the changed side (W1 / OLDDBL1) alternates seats with hiSeat
 			if (process.env.SHOW) console.log(JSON.stringify(r));
 		}
 		const pct = hiW / Math.max(1, hiW + loW) * 100;
