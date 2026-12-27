@@ -65,11 +65,9 @@ SMOKE.setup = () => {
 	} catch (e) { console.warn('smoke', e); return (SMOKE.gl = false); }
 };
 const smokeRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
-// on trial (one set first): the logo's own colors only, softer in the grid, and moving in the big view
-SMOKE.TRIAL = new Set(['me6']);
+// the logo's own colors only (its two main ones and darker shades of them), softer in the grid, moving in the big view
 SMOKE.palOf = (sid, pals) => {
 	const p = pals[sid] || SMOKE.DEFAULT;
-	if (!SMOKE.TRIAL.has(sid)) return p;
 	const dk = h => (typeof BART !== 'undefined' ? BART.lerp(h, '#000000', .4) : h);
 	return [p[0], dk(p[0]), p[1], dk(p[1]), p[2] || p[0]];
 };
@@ -120,7 +118,7 @@ SMOKE.compose = (g, N, sid, dust, soft, t = 0) => {
 SMOKE.paint = (sid, pal) => {
 	if (!SMOKE.shade(sid, pal, 0)) return null;
 	const N = SMOKE.SIZE, o = document.createElement('canvas'); o.width = o.height = N;
-	SMOKE.compose(o.getContext('2d'), N, sid, SMOKE.dust(sid, N), SMOKE.TRIAL.has(sid), Math.PI / 2);
+	SMOKE.compose(o.getContext('2d'), N, sid, SMOKE.dust(sid, N), true, Math.PI / 2);
 	return o.toDataURL('image/jpeg', .9);
 };
 // the big view: the smoke keeps pouring out of the logo, slowly (stops when the view closes or the tab is hidden;
