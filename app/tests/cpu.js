@@ -125,7 +125,7 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			ok(r.done, `${tag}: full match vs Claudio (${r.score.join('–')}, ${r.winner === 1 ? 'Claudio' : 'Ash'} wins, ${r.turns} turns, ${r.bans} bans)`);
 			ok(r.allMoves, `${tag}: Claudio built every Pokémon (${r.hisTeam.slice(0, 3).join(', ')}…)`);
 			ok(r.hiddenFromHim, `${tag}: your picks stayed hidden from him during the draft`);
-			if (level === 'expert' && format === 'singles') ok(r.think != null, `${tag}: the look-ahead brain played (slowest turn ${r.thinkMax} ms)`);
+			if (level === 'expert') ok(r.think != null && r.thinkMax < 6000, `${tag}: the look-ahead brain played (slowest turn ${r.thinkMax} ms)`);
 			ok(!refused.length, `${tag}: no refused choices${refused.length ? ': ' + refused.slice(0, 3).join(' | ') : ''}`);
 		}
 		// forfeiting vs Claudio: no Battle Points (no farming by forfeiting), and quitting a match ends that level's streak
