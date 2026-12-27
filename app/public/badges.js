@@ -463,7 +463,10 @@ BADGES.openCollection = async (uid = BADGES.me(), tab = 'battles') => {
 BADGES.openBadge = (key, uid = BADGES.me()) => {
 	const info = BADGES.info(key); if (!info) return;
 	document.querySelectorAll('.modal.bzoom').forEach(m => m.remove());
-	const e = BADGES.esc, earned = BADGES.of(uid), have = earned[key], t = have ? have.t : 0, mine = uid === BADGES.me();
+	const e = BADGES.esc, earned = BADGES.of(uid), have = earned[key], mine = uid === BADGES.me();
+	// the smoke on trial: on the preview, the admin sees that set's badge in color even before earning it
+	const trial = key.startsWith('set:') && typeof SMOKE !== 'undefined' && SMOKE.TRIAL.has(key.slice(4)) && /--preview-/.test(location.hostname) && ACCOUNT.profile && ACCOUNT.profile.admin;
+	const t = have ? have.t : trial ? 1 : 0;
 	const p = mine && BADGES.prog ? BADGES.prog[key] : null, parts = p && p.parts ? p.parts : null;
 	const art = BADGES.artOf(key, t || 1, parts), tiers = info.tiers || [1];
 	const owners = BADGES.owners(key), look = GROUP.lookOf(BADGES.me()), shown = (look.showcase || []);
@@ -483,12 +486,12 @@ BADGES.openBadge = (key, uid = BADGES.me()) => {
 		<div class="b3wrap"><div class="b3d ${t ? '' : 'lockd'}">${stack}</div></div>
 		<div class="bzinfo panel">
 			<h2>${e(info.name)}</h2>
-			${t ? `<div class="bgot">${tiers.length > 1 || info.placeTiers ? e(BADGES.tierName(info, t) || '') + ' · ' : ''}Earned ${have.at ? new Date(have.at).toLocaleDateString() : ''}</div>` : `<div class="note">${mine ? 'Not earned yet' : 'Not earned'}</div>`}
+			${t ? `<div class="bgot">${tiers.length > 1 || info.placeTiers ? e(BADGES.tierName(info, t) || '') + ' · ' : ''}${have ? `Earned ${have.at ? new Date(have.at).toLocaleDateString() : ''}` : 'Preview: shown in color for the smoke trial'}</div>` : `<div class="note">${mine ? 'Not earned yet' : 'Not earned'}</div>`}
 			${tierRows}${partRows}
 			${p && !info.placeTiers && (!t || t < tiers.length) && (p.next || p.parts) ? `<div class="bbar big"><i style="width:${Math.min(100, (p.n / (p.next || 1)) * 100).toFixed(0)}%"></i></div><div class="note">${p.text || `${Math.min(p.n, p.next || p.n).toLocaleString()} / ${(p.next || 0).toLocaleString()}`}</div>` : ''}
 			${titles}
 			<div class="bwho"><b>${owners.length ? `${owners.length} of ${(GROUP.players || []).length} players have it` : 'Nobody has it yet'}</b>${owners.length ? `<div>${owners.map(o => `<span class="chip">${e(o.name || 'Player')}${o.t > 1 || info.placeTiers ? ` · ${e(BADGES.tierName(info, o.t))}` : ''}</span>`).join('')}</div>` : ''}</div>
-			${mine && t ? `<button id="bPin">${shown.includes(key) ? '★ On your profile' : '☆ Show on my profile'}</button>` : ''}
+			${mine && have ? `<button id="bPin">${shown.includes(key) ? '★ On your profile' : '☆ Show on my profile'}</button>` : ''}
 			<button id="bZClose">Close</button>
 			<div class="note bdrag">Drag the badge to turn it.</div>
 		</div></div>`;
@@ -502,6 +505,18 @@ BADGES.openBadge = (key, uid = BADGES.me()) => {
 		try { await GROUP.saveLook({ showcase: list }); pin.textContent = list.includes(key) ? '★ On your profile' : '☆ Show on my profile'; BADGES.refreshProfile(); }
 		catch { toast("Couldn't save. Check your connection."); }
 	};
+	// on trial: the set's smoke moves in the big view
+	const sid = key.startsWith('set:') ? key.slice(4) : '';
+	if (sid && typeof SMOKE !== 'undefined' && SMOKE.TRIAL.has(sid) && SMOKE.setup()) {
+		const im = box.querySelector('.b3l.bbody image[data-smoke]');
+		if (im) {
+			const ns = 'http://www.w3.org/2000/svg', fo = document.createElementNS(ns, 'foreignObject');
+			['x', 'y', 'width', 'height'].forEach(a => fo.setAttribute(a, im.getAttribute(a)));
+			const cv = document.createElement('canvas'); cv.width = cv.height = 480; cv.style.cssText = 'width:100%;height:100%;display:block;border-radius:50%';
+			fo.appendChild(cv); im.replaceWith(fo);
+			SMOKE.live(cv, sid);
+		}
+	}
 	BADGES.tilt(box.querySelector('.b3d'), box.querySelector('.b3wrap'));
 };
 BADGES.refreshProfile = () => { const m = document.querySelector('.modal.profilem'); if (m && GROUP.drawProfile && m.dataset.uid) GROUP.drawProfile(m, m.dataset.uid); };
