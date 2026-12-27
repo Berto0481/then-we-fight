@@ -182,10 +182,11 @@ BART.svg = (spec, o = {}) => {
 		const lip = enShape.map(p => [p[0] * 1.1, p[1] * 1.1]);
 		s += BART.bevel(lip, enShape, metal, true, 0.9);
 		s += `<path d="${pathOf(enShape)}" fill="url(#${id}e)"/>`;
-		if (spec.img) s += `<g clip-path="url(#${id}c)"><path d="${pathOf(enShape)}" fill="${BART.ENAMELS.cream[2]}"/>${spec.logo ? `<image href="${BART.esc(spec.img)}" x="${-R * er * 0.94}" y="${-R * er * 0.66}" width="${R * er * 1.88}" height="${R * er * 1.32}" preserveAspectRatio="xMidYMid meet"/>` : `<image href="${BART.esc(spec.img)}" x="${-R * er * 0.72}" y="${-R * er * 0.72}" width="${R * er * 1.44}" height="${R * er * 1.44}" preserveAspectRatio="xMidYMid meet"/>`}</g>`;
+		if (spec.img && spec.logo) s += BART.smoke(spec, id, enShape, R * er);
+		else if (spec.img) s += `<g clip-path="url(#${id}c)"><path d="${pathOf(enShape)}" fill="${BART.ENAMELS.cream[2]}"/><image href="${BART.esc(spec.img)}" x="${-R * er * 0.72}" y="${-R * er * 0.72}" width="${R * er * 1.44}" height="${R * er * 1.44}" preserveAspectRatio="xMidYMid meet"/></g>`;
 		if (spec.imgs) s += `<g clip-path="url(#${id}c)">${spec.imgs.slice(0, 3).map((u, i) => { const p = [[-24, -12], [24, -12], [0, 26]][i]; return `<circle cx="${p[0]}" cy="${p[1]}" r="20" fill="${BART.ENAMELS.cream[2]}" opacity=".95"/><image href="${BART.esc(u)}" x="${p[0] - 15}" y="${p[1] - 15}" width="30" height="30" preserveAspectRatio="xMidYMid meet"/>`; }).join('')}</g>`;
 		s += `<g clip-path="url(#${id}c)"><ellipse cx="-12" cy="${-R * er * 0.62}" rx="${R * er * 0.95}" ry="${R * er * 0.5}" fill="url(#${id}g)" opacity=".55"/>
-			<path d="M${-R * er},${R * er * 0.15} Q0,${R * er * 0.45} ${R * er},${R * er * 0.05}" stroke="#fff" stroke-opacity=".12" stroke-width="6" fill="none"/></g>`;
+			${spec.logo ? '' : `<path d="M${-R * er},${R * er * 0.15} Q0,${R * er * 0.45} ${R * er},${R * er * 0.05}" stroke="#fff" stroke-opacity=".12" stroke-width="6" fill="none"/>`}</g>`;
 		// rivets on the face for the larger shapes
 		if (spec.rivets) s += Array.from({ length: spec.rivets }, (_, i) => { const a = i / spec.rivets * Math.PI * 2 - Math.PI / 2, p = pt(a, R * 0.69); return `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.2" fill="${BART.shade(metal, 1, L)}"/><circle cx="${(p[0] - .9).toFixed(1)}" cy="${(p[1] - .9).toFixed(1)}" r="1.9" fill="${BART.shade(metal, -2.35, L)}"/>`; }).join('');
 	}
@@ -196,6 +197,28 @@ BART.svg = (spec, o = {}) => {
 };
 BART.esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
+// a set's logo on smoke: the series' enamel as a deep glow, drifting smoke (different for every set), a soft light
+// behind the logo so it stands out, and a shadow under it
+BART.smoke = (spec, id, enShape, r) => {
+	const en = BART.ENAMELS[spec.enamel] || BART.ENAMELS.navy, hx = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+	let seed = 0; for (const c of String(spec.img)) seed = (seed * 31 + c.charCodeAt(0)) % 997;
+	const [lr, lg, lb] = hx(en[2]), [mr, mg, mb] = hx(BART.lerp(en[2], '#ffffff', 0.55));
+	return `<defs>
+		<radialGradient id="${id}sg" cx=".5" cy=".45" r=".75"><stop offset="0" stop-color="${BART.lerp(en[1], '#ffffff', 0.12)}"/><stop offset=".6" stop-color="${en[0]}"/><stop offset="1" stop-color="${BART.lerp(en[0], '#000000', 0.55)}"/></radialGradient>
+		<filter id="${id}sm" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="${(0.011 + (seed % 7) * 0.0012).toFixed(4)} ${(0.02 + (seed % 5) * 0.002).toFixed(4)}" numOctaves="4" seed="${seed}"/>
+			<feColorMatrix type="matrix" values="0 0 0 0 ${lr.toFixed(3)}  0 0 0 0 ${lg.toFixed(3)}  0 0 0 0 ${lb.toFixed(3)}  2.4 0 0 0 -1.05"/></filter>
+		<filter id="${id}sm2" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.028 0.05" numOctaves="3" seed="${seed + 7}"/>
+			<feColorMatrix type="matrix" values="0 0 0 0 ${mr.toFixed(3)}  0 0 0 0 ${mg.toFixed(3)}  0 0 0 0 ${mb.toFixed(3)}  0 2.2 0 0 -1.25"/></filter>
+		<radialGradient id="${id}sl" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset=".55" stop-color="${en[2]}" stop-opacity=".22"/><stop offset="1" stop-color="${en[2]}" stop-opacity="0"/></radialGradient>
+		<filter id="${id}ls" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="2.5" stdDeviation="2.2" flood-color="#000" flood-opacity=".65"/></filter>
+	</defs><g clip-path="url(#${id}c)">
+		<path d="${pathOf(enShape)}" fill="url(#${id}sg)"/>
+		<rect x="${-r}" y="${-r}" width="${2 * r}" height="${2 * r}" filter="url(#${id}sm)" opacity=".85" transform="rotate(${seed % 360})"/>
+		<rect x="${-r}" y="${-r}" width="${2 * r}" height="${2 * r}" filter="url(#${id}sm2)" opacity=".5" transform="rotate(${(seed * 7) % 360})"/>
+		<ellipse cx="0" cy="0" rx="${r * 0.95}" ry="${r * 0.62}" fill="url(#${id}sl)"/>
+		<image href="${BART.esc(spec.img)}" x="${-r * 0.8}" y="${-r * 0.6}" width="${r * 1.6}" height="${r * 1.2}" preserveAspectRatio="xMidYMid meet" filter="url(#${id}ls)"/>
+	</g>`;
+};
 // the raised emblem: a shadow, a metal body, a light top edge
 BART.emblem = (spec, id, emMetal) => {
 	const k = spec.emScale || (spec.enR ? spec.enR / 0.56 : 1), M = BART.METALS[emMetal];
