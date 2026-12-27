@@ -1157,7 +1157,8 @@ const REC_W = {
 	wallOff: 95, wallBulk: 90, fastSpe: 80, foeHeal: 1, foePrio: 1, foeLefties: 1, roll: 0.5, // what we assume about their Pokémon; roll: 0 min damage … 1 max
 	setupMargin: 0.05, setupMax: 2, combos: 1, itemsPer: 3, predict: 1, learn: 0.1, // learn: weight of REC_LEARN in the team score
 	// library / libClassic: also use the proven-sets library in the search / always (both tested: no gain)
-	learnSort: 0, library: 0, libBonus: 0, libClassic: 0, hc: 1, hcStarts: 2, hcPasses: 2, hcMs: 2500, hcPrior: 0.4, swMix: 0.3, teraFights: 1, sane: 1, tb: 1, tbFit: 3, tbBan: 0.5, tbBanL: 2, tbSeeds: 0, tbTune: 1, tbTuneMs: 2500, tbTuneRounds: 2, tbD: 0, tbFitD: 4, tbKD: {}, blind: 9, // tbD (the Doubles team score): off for now, 1,000-game tests had the Singles-style builds winning 56–62% in Claudio's hands
+	learnSort: 0, library: 0, libBonus: 0, libClassic: 0, hc: 1, hcStarts: 2, hcPasses: 2, hcMs: 2500, hcPrior: 0.4, swMix: 0.3, teraFights: 1, sane: 1, tb: 1, tbFit: 3, tbBan: 0.5, tbBanL: 2, tbSeeds: 0, tbTune: 1, tbTuneMs: 2500, tbTuneRounds: 2, tbD: 1, tbFitD: 4, tbKD: {}, blind: 9, // tbD: the Doubles team score, on for every Doubles build (players and Claudio) so everyone gets the same kind of builds
+	// (in self-play the Singles-style builds won 56–62%, 5 points less with Expert's look-ahead; tbD 0 brings them back)
 	// blind: hidden picks, the team builder against 9 stand-ins (won 53% of 1,000 Expert games against the rules; not in Fusion Draft, where it lost)
 	// tbK: how much each part of the team score counts, fitted on 123,372 games (tools/team-fit.js): coverage of their team
 	// and shared weaknesses win; role moves that cost an attack slot (hazards, Haze, removal, Trick Room, weather) didn't
