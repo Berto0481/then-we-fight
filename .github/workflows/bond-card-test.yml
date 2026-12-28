@@ -1,0 +1,25 @@
+# On demand: draw one test Bond Card with Gemini (nothing is saved to the site); the card is in the run's artifacts
+name: Bond card test
+on:
+  workflow_dispatch:
+    inputs:
+      trainer: { description: 'berto or mei', default: 'berto' }
+      pokemon: { description: 'Pokémon (PokéAPI name, e.g. zoroark)', default: 'zoroark' }
+      shiny: { description: '1 for shiny', default: '0' }
+      model: { description: 'Gemini image model', default: 'gemini-2.5-flash-image' }
+jobs:
+  draw:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python tcg-data/bond_card.py "${{ inputs.trainer }}" "${{ inputs.pokemon }}" "${{ inputs.shiny }}" "${{ inputs.model }}"
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bond-card
+          path: |
+            bond-card.png
+            bond-card.json
+          if-no-files-found: ignore
