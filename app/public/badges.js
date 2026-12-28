@@ -412,7 +412,7 @@ BADGES.tile = (key, uid) => {
 	let bar = '';
 	if (p && (!have || t < tiers.length) && !info.placeTiers) {
 		const n = p.parts ? p.n : p.n, goal = p.parts ? p.next : (p.next ?? tiers[0]);
-		if (goal > 1) bar = `<div class="bbar"><i style="width:${Math.min(100, n / goal * 100).toFixed(0)}%"></i></div><div class="bnum">${p.text || `${Math.min(n, goal).toLocaleString()} / ${goal.toLocaleString()}`}</div>`;
+		if (goal > 1) bar = `<div class="bgbar"><i style="width:${Math.min(100, n / goal * 100).toFixed(0)}%"></i></div><div class="bnum">${p.text || `${Math.min(n, goal).toLocaleString()} / ${goal.toLocaleString()}`}</div>`;
 	}
 	const parts = p && p.parts ? p.parts : null;
 	return `<button class="btile ${have ? 'got' : 'lock'}" data-bkey="${e(key)}">${BADGES.pic(key, t, 92, parts)}
@@ -436,18 +436,18 @@ BADGES.openCollection = async (uid = BADGES.me(), tab = 'battles') => {
 			let keys = BADGES.DEFS.filter(d => d.cat === k).map(d => d.id);
 			if (k === 'season') keys = Object.keys(earned).filter(x => x.startsWith('season:')).sort().reverse();
 			if (k === 'season' && !keys.length) { body += `<h3 class="bcat">${label}</h3><div class="note bseasonnote">Seasonal badges start with the Jan–Mar 2027 season: finish in the top 3 of the Friends, Claudio or Tournaments leaderboard (at least ${BADGES.SEASON_MIN} matches) to earn one. They can only be earned that season.</div>`; continue; }
-			body += `<h3 class="bcat">${label}</h3><div class="bgrid">${keys.map(x => BADGES.tile(x, uid)).join('')}</div>`;
+			body += `<h3 class="bcat">${label}</h3><div class="bggrid">${keys.map(x => BADGES.tile(x, uid)).join('')}</div>`;
 		}
 		else {
-			body += `<h3 class="bcat">Milestones</h3><div class="bgrid">${BADGES.DEFS.filter(d => d.cat === 'cards').map(d => BADGES.tile(d.id, uid)).join('')}</div>`;
+			body += `<h3 class="bcat">Milestones</h3><div class="bggrid">${BADGES.DEFS.filter(d => d.cat === 'cards').map(d => BADGES.tile(d.id, uid)).join('')}</div>`;
 			for (const name of Object.keys(BADGES.SERIES)) {
 				const sets = BADGES.seriesSets(name); if (!sets.length) continue;
 				const n = sets.filter(s => earned[`set:${s.id}`]).length;
-				body += `<details class="bseries" data-series="${e(name)}"><summary><span class="bsmini">${BADGES.pic(`series:${name}`, earned[`series:${name}`] ? 1 : 0, 40)}</span><b>${e(name)}</b><span class="note">${n} / ${sets.length} sets</span></summary><div class="bgrid"></div></details>`;
+				body += `<details class="bseries" data-series="${e(name)}"><summary><span class="bsmini">${BADGES.pic(`series:${name}`, earned[`series:${name}`] ? 1 : 0, 40)}</span><b>${e(name)}</b><span class="note">${n} / ${sets.length} sets</span></summary><div class="bggrid"></div></details>`;
 			}
 		}
 		const got = Object.keys(earned).length;
-		box.querySelector('.bcollcard').innerHTML = `<div class="bhead"><h2>${mine ? 'Your badges' : `${e(name)}'s badges`}</h2><span class="note">${got} earned</span><button class="bx" id="bClose" aria-label="Close">✕</button></div>
+		box.querySelector('.bcollcard').innerHTML = `<div class="bghead"><h2>${mine ? 'Your badges' : `${e(name)}'s badges`}</h2><span class="note">${got} earned</span><button class="bgx" id="bClose" aria-label="Close">✕</button></div>
 			<div class="btabs"><button class="chip ${tab === 'battles' ? 'on' : ''}" data-btab="battles">Battles</button><button class="chip ${tab === 'cards' ? 'on' : ''}" data-btab="cards">Cards</button></div>
 			<div class="bbody">${body}</div>`;
 		box.querySelector('#bClose').onclick = () => box.remove();
@@ -456,7 +456,7 @@ BADGES.openCollection = async (uid = BADGES.me(), tab = 'battles') => {
 		bindTiles(box);
 		// the set badges are drawn when a series is opened (there are a lot of them)
 		box.querySelectorAll('.bseries').forEach(d => d.addEventListener('toggle', () => {
-			const g = d.querySelector('.bgrid'); if (!d.open || g.childElementCount) return;
+			const g = d.querySelector('.bggrid'); if (!d.open || g.childElementCount) return;
 			const sets = BADGES.seriesSets(d.dataset.series);
 			g.innerHTML = BADGES.tile(`series:${d.dataset.series}`, uid) + sets.map(s => BADGES.tile(`set:${s.id}`, uid)).join('');
 			bindTiles(g);
@@ -491,7 +491,7 @@ BADGES.openBadge = (key, uid = BADGES.me()) => {
 			<h2>${e(info.name)}</h2>
 			${t ? `<div class="bgot">${tiers.length > 1 || info.placeTiers ? e(BADGES.tierName(info, t) || '') + ' · ' : ''}Earned ${have.at ? new Date(have.at).toLocaleDateString() : ''}</div>` : `<div class="note">${mine ? 'Not earned yet' : 'Not earned'}</div>`}
 			${tierRows}${partRows}
-			${p && !info.placeTiers && (!t || t < tiers.length) && (p.next || p.parts) ? `<div class="bbar big"><i style="width:${Math.min(100, (p.n / (p.next || 1)) * 100).toFixed(0)}%"></i></div><div class="note">${p.text || `${Math.min(p.n, p.next || p.n).toLocaleString()} / ${(p.next || 0).toLocaleString()}`}</div>` : ''}
+			${p && !info.placeTiers && (!t || t < tiers.length) && (p.next || p.parts) ? `<div class="bgbar big"><i style="width:${Math.min(100, (p.n / (p.next || 1)) * 100).toFixed(0)}%"></i></div><div class="note">${p.text || `${Math.min(p.n, p.next || p.n).toLocaleString()} / ${(p.next || 0).toLocaleString()}`}</div>` : ''}
 			${titles}
 			<div class="bwho"><b>${owners.length ? `${owners.length} of ${(GROUP.players || []).length} players have it` : 'Nobody has it yet'}</b>${owners.length ? `<div>${owners.map(o => `<span class="chip">${e(o.name || 'Player')}${o.t > 1 || info.placeTiers ? ` · ${e(BADGES.tierName(info, o.t))}` : ''}</span>`).join('')}</div>` : ''}</div>
 			${mine && have ? `<button id="bPin">${shown.includes(key) ? '★ On your profile' : '☆ Show on my profile'}</button>` : ''}
@@ -611,21 +611,21 @@ BADGES.css = `
 .btitle { display: inline-block; font-size: 12px; font-weight: 800; color: var(--bgold); letter-spacing: .2px; padding: 1px 8px; border-radius: 999px; background: linear-gradient(180deg, rgba(246,210,122,.22), rgba(246,210,122,.08)); border: 1px solid rgba(214,160,40,.55); white-space: nowrap; }
 .btitle.small { font-size: 11px; padding: 0 6px; }
 .bcollcard { width: min(980px, 96vw); max-height: 92dvh; display: flex; flex-direction: column; }
-.bhead { display: flex; align-items: baseline; gap: 10px; } .bhead h2 { margin: 0; } .bx { margin-left: auto; }
+.bghead { display: flex; align-items: baseline; gap: 10px; } .bghead h2 { margin: 0; } .bgx { margin-left: auto; }
 .btabs { display: flex; gap: 6px; margin: 8px 0; }
 .bbody { overflow-y: auto; padding-right: 4px; }
 .bcat { margin: 14px 0 6px; }
-.bgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; }
+.bggrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; }
 .btile { height: 100%; justify-content: flex-start; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 6px; border-radius: 12px; background: var(--box2); border: 2px solid transparent; cursor: pointer; text-align: center; color: inherit; font: inherit; }
 .btile:hover { border-color: var(--frame-in); }
 .btile b { font-size: 13px; line-height: 1.2; } .btile .bline, .btile .bown, .btile .bnum { font-size: 11px; opacity: .7; }
 .btile.got b { color: var(--bgold); }
-.bbar { width: 86%; height: 5px; border-radius: 3px; background: var(--frame-in); overflow: hidden; margin-top: 3px; }
-.bbar i { display: block; height: 100%; background: linear-gradient(90deg, #e0a92e, #ffe08a); }
-.bbar.big { width: 100%; height: 8px; margin: 8px 0 2px; }
+.bgbar { width: 86%; height: 5px; border-radius: 3px; background: var(--frame-in); overflow: hidden; margin-top: 3px; }
+.bgbar i { display: block; height: 100%; background: linear-gradient(90deg, #e0a92e, #ffe08a); }
+.bgbar.big { width: 100%; height: 8px; margin: 8px 0 2px; }
 .bseries { margin: 6px 0; border-radius: 10px; background: var(--box2); }
 .bseries summary { display: flex; align-items: center; gap: 8px; padding: 4px 8px; cursor: pointer; }
-.bseries .bgrid { padding: 6px; }
+.bseries .bggrid { padding: 6px; }
 .bsmini svg { display: block; }
 .bzoom { display: grid; place-items: center; }
 .bzin { display: flex; gap: 22px; align-items: center; justify-content: center; flex-wrap: wrap; max-height: 96dvh; overflow-y: auto; padding: 10px; }
