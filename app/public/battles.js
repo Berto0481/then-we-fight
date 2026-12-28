@@ -70,6 +70,8 @@ const TRAINERS = 'red,red-gen7,blue,blue-gen7,leaf-gen3,ethan,lyra,lyra-masters,
 const CUSTOM_TRAINERS = {
 	mei: { name: 'MEI', img: 'trainers/mei.png', owner: 'lDnMrIfmWPZDt8rdgfQOYvRNt643', gift: true }, // gift: set as hers when she next signs in
 	'mei-mew': { name: 'MEI & Mew', img: 'trainers/mei-mew.png', owner: 'lDnMrIfmWPZDt8rdgfQOYvRNt643' },
+	berto: { name: 'Berto', img: 'trainers/berto.png', owner: 'gmxCw9i4aUNO92qoKEDlkEoI5pN2' },
+	'berto-zeraora': { name: 'Berto & Zeraora', img: 'trainers/berto-zeraora.png', owner: 'gmxCw9i4aUNO92qoKEDlkEoI5pN2' },
 };
 const knownTrainer = t => TRAINERS.includes(t) || Object.prototype.hasOwnProperty.call(CUSTOM_TRAINERS, t || ''); // can be shown
 function canUseTrainer(t) { // can be chosen by the player signed in on this device
