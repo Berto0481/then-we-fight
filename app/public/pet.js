@@ -13,7 +13,7 @@ const PET = {
 	SLEEP_GAIN: 120,                                   // energy per hour while asleep (2 a minute: empty to full in under an hour)
 	POOP_EVERY: 4 * 3600e3,                            // a poop every 4 awake hours (if it has eaten), at most 3
 	BOND_STEPS: [0, 10, 40, 100, 200, 400],            // bond points for 0..5 hearts
-	BOND_DAY: 30,                                      // most bond points a day
+	BOND_DAY: 50,                                      // most bond points a day
 	BERRIES: [{ n: 'Cheri Berry', i: 63, taste: 'spicy' }, { n: 'Oran Berry', i: 319, taste: 'bitter' }, { n: 'Pecha Berry', i: 333, taste: 'sweet' }],
 	FRIEND_GAP: 10 * 60e3,                             // how often you can pet the same friend's Pokémon
 	st: null, box: null, game: null, saveTimer: null,

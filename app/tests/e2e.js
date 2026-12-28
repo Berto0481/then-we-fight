@@ -283,7 +283,7 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			const z = { ...PET.fresh('pikachu', 0), energy: 40, sleeping: true };
 			out.sleep = PET.step(z, H / 4).energy === 70 && PET.step(z, H / 4).food > 79 && PET.mood(z).k === 'sleep';
 			out.hungry = PET.mood({ ...a, sleeping: false }).k === 'hungry';
-			const bd = PET.fresh('x'); PET.addBond(bd, 25); PET.addBond(bd, 25); out.bondCap = bd.bond === PET.BOND_DAY;
+			const bd = PET.fresh('x'); PET.addBond(bd, 30); PET.addBond(bd, 30); out.bondCap = bd.bond === PET.BOND_DAY;
 			out.berry = new Set(['pikachu', 'eevee', 'mew', 'snorlax', 'gengar', 'ditto', 'lucario', 'garchomp'].map(PET.favBerry)).size > 1;
 			localStorage.removeItem('dr-pet:eevee');
 			await PET.open({ s: 'eevee', n: 'Eevee', shiny: false });

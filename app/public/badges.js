@@ -271,9 +271,9 @@ BADGES.context = async () => {
 		const [a, b] = await Promise.all([db.collection('trades').where('from', '==', me).get(), db.collection('trades').where('to', '==', me).get()]);
 		c.trades = [...a.docs, ...b.docs].filter(d => ['accepted', 'done'].includes(d.data().status)).length;
 	} catch (e) { console.warn('badges trades', e.code || e); }
-	// partner care: days counted since badges came, or at least what the bond shows (at most 30 bond points a day)
+	// partner care: days counted since badges came, or at least what the bond shows (at most PET.BOND_DAY bond points a day)
 	let bondDays = 0;
-	try { (await db.collection(`members/${me}/pets`).get()).docs.forEach(d => { bondDays = Math.max(bondDays, Math.ceil((d.data().bond || 0) / 30)); }); } catch (e) { console.warn('badges pets', e.code || e); }
+	try { (await db.collection(`members/${me}/pets`).get()).docs.forEach(d => { bondDays = Math.max(bondDays, Math.ceil((d.data().bond || 0) / (typeof PET !== 'undefined' ? PET.BOND_DAY : 50))); }); } catch (e) { console.warn('badges pets', e.code || e); }
 	c.careDays = Math.max(st.careDays || 0, bondDays);
 	if (bondDays > (st.careDays || 0)) BADGES.saveState({ careDays: bondDays });
 	c.original = (ACCOUNT.profile.created || Date.now()) < BADGES.ORIGINAL_BEFORE ? 1 : 0;
