@@ -15,6 +15,13 @@ TCG.PROMO = {
 };
 TCG.isPromo = c => !!c && (typeof c === 'string' ? c.startsWith('atwf-') : String(c.t) === '5');
 TCG.promoCard = id => TCG.PROMO.cards.find(c => c.i === id);
+// 1-of-1s that have ever been in your binder (opened or traded in): once held, always shown face up (greyed when gone)
+TCG.promoSeen = id => { const st = TCG.st || {}; return (st.cards || {})[id] > 0 || (st.promoSeen || []).includes(id) || (st.promoOpened || []).includes(id); };
+TCG.notePromoSeen = () => {
+	const st = TCG.st; if (!st || !st.cards) return;
+	const add = TCG.PROMO.cards.map(c => c.i).filter(id => st.cards[id] > 0 && !(st.promoSeen || []).includes(id));
+	if (add.length) TCG.apply({ set: { promoSeen: [...(st.promoSeen || []), ...add] } });
+};
 
 // the set and its cards, alongside the real ones
 (() => {
@@ -27,7 +34,9 @@ TCG.promoCard = id => TCG.PROMO.cards.find(c => c.i === id);
 	TCG.sell = (c, n) => TCG.isPromo(c) ? 0 : sell(c, n);
 	TCG.craft = c => { if (TCG.isPromo(c)) { toast('Only one of this card exists. It can only be traded.'); return false; } return craft(c); };
 	const load = TCG.load;
-	TCG.load = async (...a) => { const r = await load(...a); try { TCG.promoNudge(); } catch { /* not ready */ } return r; };
+	TCG.load = async (...a) => { const r = await load(...a); try { TCG.promoNudge(); TCG.notePromoSeen(); } catch { /* not ready */ } return r; };
+	const refresh = TCG.refresh;
+	TCG.refresh = (...a) => { const r = refresh(...a); try { TCG.notePromoSeen(); } catch { /* not ready */ } return r; };
 	const packsHTML = TCG.packsHTML, bind = TCG.bind;
 	TCG.packsHTML = () => TCG.promoPackHTML() + packsHTML();
 	TCG.bind = card => { bind(card); card.querySelectorAll('[data-promo]').forEach(b => b.onclick = () => TCG.openPromo(b.dataset.promo)); };
@@ -150,7 +159,7 @@ TCG.promoNudge = () => {
 .tcgpromopack i, .pmpack i { position: absolute; inset: 0; background: linear-gradient(115deg, transparent 30%, rgba(255,255,255,.9) 45%, transparent 60%); animation: pmsheen 2.6s ease-in-out infinite; }
 @keyframes pmsheen { 0% { transform: translateX(-120%); } 60%, 100% { transform: translateX(120%); } }
 .tcgslot.t5 img, .tcgsumc.t5 { box-shadow: 0 0 0 3px #f2cf6b, 0 0 16px #fff2c0, 0 0 30px rgba(255,214,120,.6); }
-.tcgslot.miss.t5 img { filter: none; opacity: 1; }
+.tcgslot.miss.t5 img[alt='Face down'] { filter: none; opacity: 1; }
 .promoov { position: fixed; inset: 0; z-index: 10000; overflow: hidden; display: grid; place-items: center; color: #4a3b12; transition: opacity .6s; }
 .promoov.out { opacity: 0; }
 .pmsky { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 45%, #ffffff 0%, #fff8ea 35%, #f3ead6 70%, #e8dcc2 100%); opacity: 0; transition: opacity .8s; }

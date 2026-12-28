@@ -863,7 +863,7 @@ TCG.binderHTML = async () => {
 			${Object.values(st.cards).some(n => n > 1) ? '<button id="tcgSellEvery" title="Sell the duplicates of every set at once">Sell all duplicates (every set)</button>' : ''}
 		</div>
 		<div class="tcggrid">${shown.map(c => { const n = st.cards[c.i] || 0; return `<button class="tcgslot ${n ? 'own' : 'miss'} t${c.t}" data-card="${c.i}" title="${tcgEsc(c.n)} · ${tcgEsc(c.r)} · #${tcgEsc(c.no)}">
-			<img src="${tcgEsc(!n && TCG.isPromo && TCG.isPromo(c) ? 'tcg/img/back.jpg' : c.img)}" alt="${!n && TCG.isPromo && TCG.isPromo(c) ? 'Face down' : tcgEsc(c.n)}" loading="lazy">${n > 1 ? `<b class="tcgcount">×${n}</b>` : ''}${(st.showcase || []).includes(c.i) ? '<b class="tcgpinmark">📌</b>' : ''}</button>`; }).join('') || '<div class="sub center">None yet: open a pack of this set.</div>'}</div>`;
+			<img src="${tcgEsc(!n && TCG.isPromo && TCG.isPromo(c) && !TCG.promoSeen(c.i) ? 'tcg/img/back.jpg' : c.img)}" alt="${!n && TCG.isPromo && TCG.isPromo(c) && !TCG.promoSeen(c.i) ? 'Face down' : tcgEsc(c.n)}" loading="lazy">${n > 1 ? `<b class="tcgcount">×${n}</b>` : ''}${(st.showcase || []).includes(c.i) ? '<b class="tcgpinmark">📌</b>' : ''}</button>`; }).join('') || '<div class="sub center">None yet: open a pack of this set.</div>'}</div>`;
 };
 // a card up close: rarity, how many you have, sell / pin / trade
 // (over the pack results too: opts.over = the opening screen; closing goes back to it without redrawing)
@@ -880,11 +880,12 @@ TCG.zoom = async (id, opts = {}) => {
 	z.className = 'tcgzoom';
 	const foil = TCG.rank(c.t) >= 3 || (opts.rev && n);
 	// a 1-of-1 (tcg-promo.js) you don't have stays face down: only its holder sees it up close
-	const promo = TCG.isPromo && TCG.isPromo(c), hidden = promo && !n, img = hidden ? 'tcg/img/back.jpg' : c.img;
+	const promo = TCG.isPromo && TCG.isPromo(c), hidden = promo && !n && !TCG.promoSeen(id), img = hidden ? 'tcg/img/back.jpg' : c.img;
+	const nowWith = promo && !n && !hidden && typeof GROUP !== 'undefined' && GROUP.players ? (GROUP.players.find(p => p.uid !== TCG.uid() && TCG.ownOf(p)[id]) || {}).name : '';
 	// top: what it is · middle: the card, and what it's worth (tcg-prices.js) · bottom: friends who have it, links, buttons
 	z.innerHTML = `<div class="tcgzoomin zv2">
 		<div class="tcgzhead"><h3>${hidden ? 'A 1 of 1 card' : tcgEsc(c.n)}</h3>
-			<div class="note">${tcgEsc(set.name)} · #${tcgEsc(c.no)} · ${tcgEsc(c.r)} · <span class="tcgzhave">${n ? `You have <b>${n}</b>` : hidden ? 'Only one exists. It can only be traded.' : 'Not in your binder yet'}</span></div>${promo && !hidden ? `<div class="note">Original trainer: <span class="tcgot">${tcgEsc(c.ot)}</span></div>` : ''}</div>
+			<div class="note">${tcgEsc(set.name)} · #${tcgEsc(c.no)} · ${tcgEsc(c.r)} · <span class="tcgzhave">${n ? `You have <b>${n}</b>` : hidden ? 'Only one exists. It can only be traded.' : promo ? `Once in your binder${nowWith ? ` · now with ${tcgEsc(nowWith)}` : ''}` : 'Not in your binder yet'}</span></div>${promo && !hidden ? `<div class="note">Original trainer: <span class="tcgot">${tcgEsc(c.ot)}</span></div>` : ''}</div>
 		<div class="tcgzmid">
 			<div class="tcgtilt ${n || hidden ? '' : 'miss'} ${foil && !hidden ? 'foil' : ''}" style="background-image:url('${tcgEsc(img).replace(/'/g, '%27')}')"><img class="tcgbig" src="${tcgEsc(hidden ? img : TCG.big(img))}" alt="${hidden ? 'Face down' : tcgEsc(c.n)}" draggable="false"><i class="tcgtiltshine"></i></div>
 			${promo ? '<div class="tcgprice tcgpriceless"><b>Priceless</b><div class="note">1 of 1: it can be traded, never sold</div></div>' : TCG.priceHTML ? '<div class="tcgprice"><span class="note">Loading prices…</span></div>' : ''}

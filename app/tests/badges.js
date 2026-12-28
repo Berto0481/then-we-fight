@@ -187,6 +187,15 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		await page.waitForSelector('.tcgzoom');
 		ok(await page.evaluate(() => /A 1 of 1 card/.test(document.querySelector('.tcgzoom h3').textContent) && !document.querySelector('#zCraft') && /Priceless/.test(document.querySelector('.tcgzoom').textContent)), 'a 1-of-1 you don\'t have stays face down, priceless, not craftable');
 		await page.evaluate(() => document.querySelectorAll('.tcgzoom').forEach(z => z.remove()));
+		// held once, always remembered: traded away, it stays face up (greyed); one never held stays face down
+		await page.evaluate(async () => { await TCG.apply({ cards: { 'atwf-2': -1 } }); });
+		const seen = await page.evaluate(async () => { TCG.view.tab = 'binder'; TCG.view.set = 'atwf'; await TCG.open('binder'); await new Promise(r => setTimeout(r, 300));
+			const imgs = [...document.querySelectorAll('.tcgslot img')].map(i => i.getAttribute('src')); TCG.close(); return { imgs, list: TCG.st.promoSeen || [] }; });
+		ok(seen.list.includes('atwf-2') && seen.imgs.some(u => /atwf-2/.test(u)) && seen.imgs.some(u => /back\.jpg/.test(u)), `a 1-of-1 you held stays face up after it's gone; the other stays face down (${seen.imgs.join(', ')})`);
+		await page.evaluate(() => TCG.zoom('atwf-2'));
+		await page.waitForSelector('.tcgzoom');
+		ok(await page.evaluate(() => /Once in your binder/.test(document.querySelector('.tcgzoom').textContent) && document.querySelector('.tcgzoom .tcgtilt').classList.contains('miss')), 'up close: greyed, "once in your binder"');
+		await page.evaluate(() => document.querySelectorAll('.tcgzoom').forEach(z => z.remove()));
 		// a new match is noted with its format, Pokémon lost and tournament
 		ok(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
 	} catch (err) { console.error(err); failures++; }
