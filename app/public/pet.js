@@ -78,8 +78,13 @@ PET.load = async s => {
 		const d = (await ACCOUNT.db.doc(`members/${uid}/pets/${s}`).get()).data();
 		if (d && (!best || (d.saved || 0) > (best.saved || 0))) best = d;
 	} catch (e) { console.warn('pet load', e.code || e); }
-	return { ...PET.fresh(s), ...(best || {}), hi: { ball: 0, react: 0, bag: 0, ...((best && best.hi) || {}) }, s };
+	const st = { ...PET.fresh(s), ...(best || {}), hi: { ball: 0, react: 0, bag: 0, ...((best && best.hi) || {}) }, s };
+	// gifts from the admin: a partner that already has its Bond Card goes straight to max bond (its heart rewards follow as usual)
+	const gift = uid && (PET.GIFTS[uid] || {})[s];
+	if (gift && (st.bond || 0) < gift) { st.bond = gift; st.gifted = true; }
+	return st;
 };
+PET.GIFTS = { lDnMrIfmWPZDt8rdgfQOYvRNt643: { mew: 400 } }; // MEI's Mew (its 1-of-1 card came first)
 PET.snapshot = st => {
 	const r = v => Math.round(v * 10) / 10;
 	return { s: st.s, food: r(st.food), joy: r(st.joy), energy: r(st.energy), hyg: r(st.hyg), poops: st.poops, weight: r(st.weight), sleeping: !!st.sleeping, t: st.t, poopT: st.poopT, bond: st.bond || 0 };
@@ -136,6 +141,7 @@ PET.open = async (fav) => {
 	PET.save(true);
 	if (typeof TCG !== 'undefined' && TCG.petVisit) { TCG.petVisit().then(() => { TCG.petHearts(st.s, PET.hearts(st.bond)); PET.drawBars(); }).catch(e => console.warn('pet rewards', e)); }
 	for (const k of ['ball', 'react', 'bag']) PET.shareBest(k, st.hi[k]); // scores from before the Pets tab existed
+	if (st.gifted) { delete st.gifted; PET.save(true); if (typeof BADGES !== 'undefined') BADGES.soon(); setTimeout(() => PET.say(`💖 ${st.n} is at max bond! Its Bond Card is already in your binder, so the 5th heart is yours.`, 5000), gift ? 4200 : 300); }
 	if (gift) PET.say(`💕 Friends petted ${st.n} ${gift === 1 ? 'once' : gift + ' times'} while you were away.`, 4000);
 	PET.cry(st.s);
 	clearInterval(PET.tickTimer);
