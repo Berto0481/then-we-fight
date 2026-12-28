@@ -150,7 +150,7 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			for (const c of popCards) st.cards[c.i] = 1;
 			for (const c of base.slice(0, 90)) st.cards[c.i] = 1;
 			for (const c of svCards.slice(0, 120)) st.cards[c.i] = 1;
-			const data = { pets: [{ s: 'Zeraora', bond: 45 }, { s: 'Eevee', bond: 5 }], cpu: { easy: { w: 2, l: 1 }, hard: { w: 3, l: 0 } }, matches: [
+			const data = { pets: [{ s: 'Zeraora', bond: 120 }, { s: 'Eevee', bond: 40 }], cpu: { easy: { w: 2, l: 1 }, hard: { w: 3, l: 0 } }, matches: [
 				{ id: 'm1', rewarded: true, uids: ['u1', 'x'], names: ['Ash', 'Brock'], winner: 'Ash' },
 				{ id: 'm2', rewarded: true, uids: ['x', 'u1'], names: ['Brock', 'Ash'], winner: 'Brock' },
 				{ id: 'm3', rewarded: true, vs: 'claudio', uids: ['u1', 'claudio'], names: ['Ash', 'Claudio'], winner: 'Ash' },

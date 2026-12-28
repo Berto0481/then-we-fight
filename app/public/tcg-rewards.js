@@ -11,7 +11,7 @@ Object.assign(TCG, {
 	GIFT: { bp: 1000, packs: 10 },                           // everyone, once, with the back pay
 });
 TCG.yesterday = () => { const d = new Date(); d.setDate(d.getDate() - 1); return d.toLocaleDateString('en-CA'); };
-TCG.heartsOf = bond => typeof PET !== 'undefined' ? PET.hearts(bond || 0) : [0, 10, 40, 100, 200, 400].filter(x => (bond || 0) >= x).length - 1;
+TCG.heartsOf = bond => typeof PET !== 'undefined' ? PET.hearts(bond || 0) : [0, 50, 100, 150, 250, 400].filter(x => (bond || 0) >= x).length - 1;
 // free packs go into the saved bank (top it up for today first, so the two writes agree)
 TCG.packsInc = n => { TCG.freeTopUp(); return n ? { freeBank: n } : {}; };
 

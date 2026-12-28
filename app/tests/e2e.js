@@ -285,6 +285,10 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			out.hungry = PET.mood({ ...a, sleeping: false }).k === 'hungry';
 			const bd = PET.fresh('x'); PET.addBond(bd, 30); PET.addBond(bd, 30); out.bondCap = bd.bond === PET.BOND_DAY;
 			{ const me0 = PET.me; PET.me = () => 'giftee'; PET.GIFTS.giftee = { x2: 400 }; const g = await PET.load('x2'); PET.me = me0; out.gift = PET.hearts(g.bond) === 5 && g.gifted === true; out.giftOnce = PET.GIFTS.lDnMrIfmWPZDt8rdgfQOYvRNt643.mew === 400; }
+			// the new heart steps never take a heart away: an old 3-heart pet (120 bond) moves up to 150; once only
+			for (const [bond, want, hearts] of [[120, 150, 3], [40, 100, 2], [5, 5, 0], [210, 250, 4], [300, 300, 4]]) { localStorage.setItem('dr-pet:old' + bond, JSON.stringify({ s: 'old' + bond, bond, saved: Date.now() })); const o = await PET.load('old' + bond); out['keepHearts' + bond] = o.bond === want && PET.hearts(o.bond) === hearts && o.steps2 === true; }
+			{ localStorage.setItem('dr-pet:new40', JSON.stringify({ s: 'new40', bond: 40, steps2: true, saved: Date.now() })); out.stepsOnce = (await PET.load('new40')).bond === 40; }
+			out.steps = [1, 2, 3, 5, 8].every((d, k) => PET.hearts(d * PET.BOND_DAY) === k + 1 && PET.hearts((d - 1) * PET.BOND_DAY) === k);
 			out.berry = new Set(['pikachu', 'eevee', 'mew', 'snorlax', 'gengar', 'ditto', 'lucario', 'garchomp'].map(PET.favBerry)).size > 1;
 			localStorage.removeItem('dr-pet:eevee');
 			await PET.open({ s: 'eevee', n: 'Eevee', shiny: false });

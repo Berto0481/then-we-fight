@@ -12,7 +12,8 @@ const PET = {
 	DRAIN: { food: 5, joy: 4, energy: 3, hyg: 3 },     // points per hour while awake (a quarter of that while asleep)
 	SLEEP_GAIN: 120,                                   // energy per hour while asleep (2 a minute: empty to full in under an hour)
 	POOP_EVERY: 4 * 3600e3,                            // a poop every 4 awake hours (if it has eaten), at most 3
-	BOND_STEPS: [0, 10, 40, 100, 200, 400],            // bond points for 0..5 hearts
+	BOND_STEPS: [0, 50, 100, 150, 250, 400],           // bond points for 0..5 hearts (at 50 a day: days 1, 2, 3, 5, 8)
+	OLD_STEPS: [0, 10, 40, 100, 200, 400],             // before 2026-12-28: a pet never shows fewer hearts than it had then
 	BOND_DAY: 50,                                      // most bond points a day
 	BERRIES: [{ n: 'Cheri Berry', i: 63, taste: 'spicy' }, { n: 'Oran Berry', i: 319, taste: 'bitter' }, { n: 'Pecha Berry', i: 333, taste: 'sweet' }],
 	FRIEND_GAP: 10 * 60e3,                             // how often you can pet the same friend's Pokémon
@@ -80,6 +81,12 @@ PET.load = async s => {
 	} catch (e) { console.warn('pet load', e.code || e); }
 	const st = { ...PET.fresh(s), ...(best || {}), hi: { ball: 0, react: 0, bag: 0, ...((best && best.hi) || {}) }, s };
 	// gifts from the admin: a partner that already has its Bond Card goes straight to max bond (its heart rewards follow as usual)
+	// the hearts moved on 2026-12-28: a pet that had more hearts under the old steps gets the bond for them now (once)
+	if (!st.steps2) {
+		const old = PET.OLD_STEPS.filter(x => (st.bond || 0) >= x).length - 1;
+		if (PET.hearts(st.bond || 0) < old) st.bond = PET.BOND_STEPS[old];
+		st.steps2 = true;
+	}
 	const gift = uid && (PET.GIFTS[uid] || {})[s];
 	if (gift && (st.bond || 0) < gift) { st.bond = gift; st.gifted = true; }
 	return st;
