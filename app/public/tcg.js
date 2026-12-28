@@ -781,13 +781,14 @@ TCG.refresh = () => { TCG.button(); if (typeof HOME !== 'undefined' && typeof MO
 TCG.draw = async () => {
 	const box = TCG.box;
 	if (!box) return;
+	const gen = TCG._drawGen = (TCG._drawGen || 0) + 1; // a newer draw wins (an older one still loading cards doesn't overwrite it)
 	const st = TCG.st, v = TCG.view, card = box.querySelector('.tcgcard'), today = tcgToday(), free = !TCG.test() && TCG.freeCount() > 0;
 	const keepScroll = card.querySelector('.tcgbody') ? card.querySelector('.tcgbody').scrollTop : 0;
 	let body = '';
 	if (v.tab === 'packs') body = TCG.packsHTML();
 	else if (v.tab === 'binder') body = await TCG.binderHTML();
 	else if (v.tab === 'trades') body = await TCG.tradesHTML();
-	if (TCG.box !== box) return;
+	if (TCG.box !== box || gen !== TCG._drawGen) return;
 	card.innerHTML = `<div class="tcghead">
 			<h2>Cards</h2>
 			<div class="tcgbp">${TCG.test() ? '<b>∞</b> test packs' : `<b>${st.bp}</b> BP`}</div>

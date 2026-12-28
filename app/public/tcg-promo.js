@@ -19,7 +19,7 @@ TCG.promoCard = id => TCG.PROMO.cards.find(c => c.i === id);
 // the set and its cards, alongside the real ones
 (() => {
 	const loadSets = TCG.loadSets, loadSet = TCG.loadSet;
-	TCG.loadSets = async () => { const s = await loadSets(); if (!s.some(x => x.id === TCG.PROMO.set.id)) s.push(TCG.PROMO.set); return s; };
+	TCG.loadSets = async () => { const s = await loadSets(); if (!s.some(x => x.id === TCG.PROMO.set.id)) s.unshift(TCG.PROMO.set); return s; }; // first in the list (the binder shows the newest first, so it sits at the end)
 	TCG.loadSet = async id => id === TCG.PROMO.set.id ? (TCG.cards[id] = TCG.PROMO.cards) : loadSet(id);
 	// priceless: no BP for it, no crafting it
 	const sellValue = TCG.sellValue, sell = TCG.sell, craft = TCG.craft;
