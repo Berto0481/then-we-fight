@@ -167,6 +167,7 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		await page.waitForFunction(() => ((FAKEDB.docs.get('players/aaa') || {}).showcase || []).includes('set:sve'));
 		ok(true, 'a badge can be pinned to the profile');
 		await page.click('#bZClose');
+		ok(await page.evaluate(() => { const s = TCG.sets.find(x => x.logo && !x.promo); const svg = BART.svg(BADGES.setArt(s), { size: 92 }); return svg.includes('data-smoke') && !svg.includes('fill="#fffaf0"'); }), 'a set badge shows its logo on smoke (no plain white disc over it)');
 		// 🌟 the 1-of-1 promo cards: a pack only its owner can open, once
 		await page.evaluate(() => { document.querySelectorAll('.modal').forEach(m => m.remove()); TCG.PROMO.cards[1].owner = 'aaa'; });
 		ok(await page.evaluate(() => TCG.promoPending().map(c => c.i).join() === 'atwf-2' && TCG.promoPackHTML().includes('data-promo')), 'your promo pack waits in Packs (only yours)');

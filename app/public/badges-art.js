@@ -184,9 +184,9 @@ BART.svg = (spec, o = {}) => {
 		s += BART.bevel(lip, enShape, metal, true, 0.9);
 		s += `<path d="${pathOf(enShape)}" fill="url(#${id}e)"/>`;
 		if (spec.logo) s += BART.smoke(spec, id, enShape, R * er);
+		else if (spec.img) s += `<g clip-path="url(#${id}c)"><path d="${pathOf(enShape)}" fill="${BART.ENAMELS.cream[2]}"/><image href="${BART.esc(spec.img)}" x="${-R * er * 0.72}" y="${-R * er * 0.72}" width="${R * er * 1.44}" height="${R * er * 1.44}" preserveAspectRatio="xMidYMid meet"/></g>`;
 		// heavenly light inside the enamel (the One of One badge): golden beams from the middle and a glow
 		if (spec.innerRays) { const rr = R * er; s += `<g clip-path="url(#${id}c)">${Array.from({ length: 28 }, (_, i) => { const a = i / 28 * Math.PI * 2, w = i % 2 ? .05 : .09; return `<polygon points="0,0 ${P(pt(a - w, rr * 1.2))} ${P(pt(a + w, rr * 1.2))}" fill="${i % 2 ? '#ffe9a8' : '#f2c14e'}" opacity="${i % 2 ? .55 : .8}"/>`; }).join('')}<circle r="${rr * .55}" fill="#fff8e1" opacity=".85"/><circle r="${rr * .3}" fill="#ffffff"/></g>`; }
-		else if (spec.img) s += `<g clip-path="url(#${id}c)"><path d="${pathOf(enShape)}" fill="${BART.ENAMELS.cream[2]}"/><image href="${BART.esc(spec.img)}" x="${-R * er * 0.72}" y="${-R * er * 0.72}" width="${R * er * 1.44}" height="${R * er * 1.44}" preserveAspectRatio="xMidYMid meet"/></g>`;
 		if (spec.imgs) s += `<g clip-path="url(#${id}c)">${spec.imgs.slice(0, 3).map((u, i) => { const p = [[-24, -12], [24, -12], [0, 26]][i]; return `<circle cx="${p[0]}" cy="${p[1]}" r="20" fill="${BART.ENAMELS.cream[2]}" opacity=".95"/><image href="${BART.esc(u)}" x="${p[0] - 15}" y="${p[1] - 15}" width="30" height="30" preserveAspectRatio="xMidYMid meet"/>`; }).join('')}</g>`;
 		s += `<g clip-path="url(#${id}c)"><ellipse cx="-12" cy="${-R * er * 0.62}" rx="${R * er * 0.95}" ry="${R * er * 0.5}" fill="url(#${id}g)" opacity="${spec.logo ? 0 : .55}"/>
 			${spec.logo ? '' : `<path d="M${-R * er},${R * er * 0.15} Q0,${R * er * 0.45} ${R * er},${R * er * 0.05}" stroke="#fff" stroke-opacity=".12" stroke-width="6" fill="none"/>`}</g>`;
