@@ -47,7 +47,7 @@ if (typeof document !== 'undefined') document.addEventListener('error', e => {
 	if (alt) { img.dataset.alt = '1'; img.src = alt; }
 }, true);
 TCG.brief = c => ({ i: c.i, n: c.n, img: c.img, t: c.t, r: c.r });
-TCG.rank = t => ({ C: 0, U: 1, R: 2, H: 3, 1: 4, 2: 5, 3: 6, 4: 7 })[t] || 0; // 4: the chase cards (RGB Mew), about 1 in 4,000 packs
+TCG.rank = t => ({ C: 0, U: 1, R: 2, H: 3, 1: 4, 2: 5, 3: 6, 4: 7, 5: 8 })[t] || 0; // 4: the chase cards (RGB Mew), about 1 in 4,000 packs
 
 // ---------- storage: a tiny layer (Firestore when signed in, this browser otherwise; tests swap it) ----------
 TCG.uid = () => (typeof GROUP !== 'undefined' && GROUP.on() ? ACCOUNT.profile.uid : null);
@@ -862,7 +862,7 @@ TCG.binderHTML = async () => {
 			${Object.values(st.cards).some(n => n > 1) ? '<button id="tcgSellEvery" title="Sell the duplicates of every set at once">Sell all duplicates (every set)</button>' : ''}
 		</div>
 		<div class="tcggrid">${shown.map(c => { const n = st.cards[c.i] || 0; return `<button class="tcgslot ${n ? 'own' : 'miss'} t${c.t}" data-card="${c.i}" title="${tcgEsc(c.n)} · ${tcgEsc(c.r)} · #${tcgEsc(c.no)}">
-			<img src="${tcgEsc(c.img)}" alt="${tcgEsc(c.n)}" loading="lazy">${n > 1 ? `<b class="tcgcount">×${n}</b>` : ''}${(st.showcase || []).includes(c.i) ? '<b class="tcgpinmark">📌</b>' : ''}</button>`; }).join('') || '<div class="sub center">None yet: open a pack of this set.</div>'}</div>`;
+			<img src="${tcgEsc(!n && TCG.isPromo && TCG.isPromo(c) ? 'tcg/img/back.jpg' : c.img)}" alt="${!n && TCG.isPromo && TCG.isPromo(c) ? 'Face down' : tcgEsc(c.n)}" loading="lazy">${n > 1 ? `<b class="tcgcount">×${n}</b>` : ''}${(st.showcase || []).includes(c.i) ? '<b class="tcgpinmark">📌</b>' : ''}</button>`; }).join('') || '<div class="sub center">None yet: open a pack of this set.</div>'}</div>`;
 };
 // a card up close: rarity, how many you have, sell / pin / trade
 // (over the pack results too: opts.over = the opening screen; closing goes back to it without redrawing)
@@ -878,19 +878,21 @@ TCG.zoom = async (id, opts = {}) => {
 	const z = document.createElement('div');
 	z.className = 'tcgzoom';
 	const foil = TCG.rank(c.t) >= 3 || (opts.rev && n);
+	// a 1-of-1 (tcg-promo.js) you don't have stays face down: only its holder sees it up close
+	const promo = TCG.isPromo && TCG.isPromo(c), hidden = promo && !n, img = hidden ? 'tcg/img/back.jpg' : c.img;
 	// top: what it is · middle: the card, and what it's worth (tcg-prices.js) · bottom: friends who have it, links, buttons
 	z.innerHTML = `<div class="tcgzoomin zv2">
-		<div class="tcgzhead"><h3>${tcgEsc(c.n)}</h3>
-			<div class="note">${tcgEsc(set.name)} · #${tcgEsc(c.no)} · ${tcgEsc(c.r)} · <span class="tcgzhave">${n ? `You have <b>${n}</b>` : 'Not in your binder yet'}</span></div></div>
+		<div class="tcgzhead"><h3>${hidden ? 'A 1 of 1 card' : tcgEsc(c.n)}</h3>
+			<div class="note">${tcgEsc(set.name)} · #${tcgEsc(c.no)} · ${tcgEsc(c.r)} · <span class="tcgzhave">${n ? `You have <b>${n}</b>` : hidden ? 'Only one exists. It can only be traded.' : 'Not in your binder yet'}</span></div>${promo && !hidden ? `<div class="note">Original trainer: <span class="tcgot">${tcgEsc(c.ot)}</span></div>` : ''}</div>
 		<div class="tcgzmid">
-			<div class="tcgtilt ${n ? '' : 'miss'} ${foil ? 'foil' : ''}" style="background-image:url('${tcgEsc(c.img).replace(/'/g, '%27')}')"><img class="tcgbig" src="${tcgEsc(TCG.big(c.img))}" alt="${tcgEsc(c.n)}" draggable="false"><i class="tcgtiltshine"></i></div>
-			${TCG.priceHTML ? '<div class="tcgprice"><span class="note">Loading prices…</span></div>' : ''}
+			<div class="tcgtilt ${n || hidden ? '' : 'miss'} ${foil && !hidden ? 'foil' : ''}" style="background-image:url('${tcgEsc(img).replace(/'/g, '%27')}')"><img class="tcgbig" src="${tcgEsc(hidden ? img : TCG.big(img))}" alt="${hidden ? 'Face down' : tcgEsc(c.n)}" draggable="false"><i class="tcgtiltshine"></i></div>
+			${promo ? '<div class="tcgprice tcgpriceless"><b>Priceless</b><div class="note">1 of 1: it can be traded, never sold</div></div>' : TCG.priceHTML ? '<div class="tcgprice"><span class="note">Loading prices…</span></div>' : ''}
 		</div>
 		${holders.length ? `<div class="tcgholders"><div class="note">Friends who have it:</div>${holders.map(h => `<button data-zask="${tcgEsc(h.p.uid)}">🤝 ${tcgEsc(h.p.name || 'Player')} <span class="note">${h.x > 1 ? `${h.x} (spare)` : 'their only copy'}</span></button>`).join('')}</div>` : ''}
 		<div class="tcgzfoot"><div class="tcgplinks"></div>
 			<div class="tcgzoombtns">
 				${n > 1 ? `<button id="zSell">Sell 1 · +${TCG.sellValue(c)} BP</button>` : ''}
-				${!n && !opts.over ? `<button id="zCraft" ${TCG.test() || TCG.st.bp >= TCG.craftPrice(c) ? '' : 'disabled'} title="Make this card with Battle Points">🔨 Craft · ${TCG.test() ? 'free (test)' : `${TCG.craftPrice(c).toLocaleString()} BP`}</button>` : ''}
+				${!n && !opts.over && !promo ? `<button id="zCraft" ${TCG.test() || TCG.st.bp >= TCG.craftPrice(c) ? '' : 'disabled'} title="Make this card with Battle Points">🔨 Craft · ${TCG.test() ? 'free (test)' : `${TCG.craftPrice(c).toLocaleString()} BP`}</button>` : ''}
 				${n ? `<button id="zPin">${pinned ? 'Unpin from profile' : '📌 Pin to profile'}</button>` : ''}
 				<button id="zClose" class="primary">Close</button>
 			</div></div></div>`;
@@ -917,7 +919,7 @@ TCG.zoom = async (id, opts = {}) => {
 	if (z.querySelector('#zSell')) z.querySelector('#zSell').onclick = () => { TCG.sell(c, 1); close(); };
 	if (z.querySelector('#zCraft')) z.querySelector('#zCraft').onclick = () => { if (!confirm(`Craft ${c.n} for ${TCG.test() ? 'free (test)' : `${TCG.craftPrice(c)} BP`}?`)) return; if (TCG.craft(c)) close(); };
 	if (z.querySelector('#zPin')) z.querySelector('#zPin').onclick = () => { pinned ? TCG.unpin(c) : TCG.pin(c); close(); };
-	if (TCG.pricePanel) TCG.pricePanel(z, c, set);
+	if (TCG.pricePanel && !promo) TCG.pricePanel(z, c, set);
 };
 
 // ---------- opening a pack ----------

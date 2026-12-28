@@ -167,6 +167,26 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		await page.waitForFunction(() => ((FAKEDB.docs.get('players/aaa') || {}).showcase || []).includes('set:sve'));
 		ok(true, 'a badge can be pinned to the profile');
 		await page.click('#bZClose');
+		// 🌟 the 1-of-1 promo cards: a pack only its owner can open, once
+		await page.evaluate(() => { document.querySelectorAll('.modal').forEach(m => m.remove()); TCG.PROMO.cards[1].owner = 'aaa'; });
+		ok(await page.evaluate(() => TCG.promoPending().map(c => c.i).join() === 'atwf-2' && TCG.promoPackHTML().includes('data-promo')), 'your promo pack waits in Packs (only yours)');
+		await page.evaluate(() => TCG.openPromo('atwf-2'));
+		await page.waitForSelector('.promoov .pmpack');
+		await sleep(1000); await page.click('.promoov .pmpack');
+		await page.waitForSelector('.promoov.card', { timeout: 10000 }); await sleep(1400);
+		await page.screenshot({ path: '/tmp/promo-reveal.png' });
+		const pr = await page.evaluate(() => ({ have: TCG.st.cards['atwf-2'], opened: (TCG.st.promoOpened || []).join(), pending: TCG.promoPending().length, sell: TCG.sellValue(TCG.promoCard('atwf-2')), craft: TCG.craft(TCG.promoCard('atwf-1')) }));
+		ok(pr.have === 1 && pr.opened === 'atwf-2' && pr.pending === 0, `opened once: the card is yours and the pack is gone (${JSON.stringify(pr)})`);
+		ok(pr.sell === 0 && pr.craft === false, 'priceless: no BP for it, and a 1-of-1 can\'t be crafted');
+		await page.waitForSelector('.promoov.done', { timeout: 10000 });
+		await page.click('#pmDone');
+		await sleep(800);
+		await page.evaluate(() => BADGES.check(true));
+		ok(await page.evaluate(() => (BADGES.earned['one-of-one'] || {}).t === 1 && !BADGES.earned['set:atwf'] && BADGES.setTiers().slice(-1)[0] === TCG.sets.filter(s => !s.promo).length), 'the One of One badge; the promo set stays out of the set badges');
+		await page.evaluate(() => TCG.zoom('atwf-1'));
+		await page.waitForSelector('.tcgzoom');
+		ok(await page.evaluate(() => /A 1 of 1 card/.test(document.querySelector('.tcgzoom h3').textContent) && !document.querySelector('#zCraft') && /Priceless/.test(document.querySelector('.tcgzoom').textContent)), 'a 1-of-1 you don\'t have stays face down, priceless, not craftable');
+		await page.evaluate(() => document.querySelectorAll('.tcgzoom').forEach(z => z.remove()));
 		// a new match is noted with its format, Pokémon lost and tournament
 		ok(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
 	} catch (err) { console.error(err); failures++; }

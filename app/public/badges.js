@@ -63,6 +63,9 @@ BADGES.DEFS = [
 		prog: c => c.setsDone, titles: { 4: 'Set Hunter', 6: 'Master Collector', 7: 'Living Pokédex of Cards' } },
 	{ id: 'blessed', cat: 'cards', name: 'Blessed', how: () => 'Pull a god pack.', tiers: [1], art: () => ({ shape: 'sun', metal: 'prism', enamel: 'white', emblem: 'burst', rays: true, ribbon: 'violet', banner: 'Blessed' }), prog: c => c.godPacks, titles: { 1: 'Blessed by the Pack Gods' } },
 	{ id: 'trader', cat: 'cards', name: 'Trader', how: () => 'Complete 5 trades.', tiers: [5], art: () => ({ shape: 'circle', metal: 'silver', enamel: 'green', emblem: 'swap', ribbon: 'green', banner: 'Trader', rivets: 8 }), prog: c => c.trades },
+	{ id: 'one-of-one', cat: 'cards', name: 'One of One', how: n => n > 1 ? 'Hold both 1 of 1 cards at once.' : 'Own a 1 of 1 card: a card only one person can have.', tiers: [1, 2], metals: ['gold', 'prism'],
+		art: t => ({ shape: 'sun', metal: t > 1 ? 'prism' : 'pearl', enamel: 'white', innerRays: true, emblem: 'number', text: '1/1', emMetal: 'gold', laurel: 'gold', rays: true, ribbon: 'yellow', banner: 'One of One', rivets: 0 }),
+		prog: c => c.promoOwned, titles: { 1: 'One of One' } },
 	{ id: 'hoarder', cat: 'cards', name: 'Hoarder', how: n => `Own ${n.toLocaleString()} cards.`, tiers: [1000, 5000], metals: ['silver', 'gold'], art: t => ({ shape: 'hex', metal: ['silver', 'gold'][t - 1], enamel: 'maroon', emblem: 'cards', ribbon: 'maroon', banner: `${[1000, 5000][t - 1].toLocaleString()} cards` }), prog: c => c.cardsTotal },
 	// partner Pokémon
 	{ id: 'best-friends', cat: 'pet', name: 'Best Friends', how: n => `Care for your partner Pokémon on ${n} days (they don't need to be in a row).`, tiers: [7, 30, 100], art: t => ({ shape: 'star6', metal: ['bronze', 'rose', 'gold'][t - 1], enamel: 'pink', emblem: 'heart', ribbon: 'pink', banner: `${[7, 30, 100][t - 1]} days` }), prog: c => c.careDays, titles: { 3: 'Best Buddies' } },
@@ -72,7 +75,7 @@ BADGES.DEFS = [
 ];
 BADGES.CATS = [['claudio', 'Claudio'], ['tours', 'Tournaments'], ['friends', 'Friends'], ['draft', 'Drafting'], ['pet', 'Partner Pokémon'], ['season', 'Seasons'], ['special', 'Special'], ['cards', 'Cards']];
 BADGES.def = id => BADGES.DEFS.find(d => d.id === id);
-BADGES.setTiers = () => { const n = ((typeof TCG !== 'undefined' && TCG.sets) || []).length || 144; return [1, 5, 10, 25, 50, 100, n]; };
+BADGES.setTiers = () => { const n = BADGES.realSets().length || 144; return [1, 5, 10, 25, 50, 100, n]; };
 BADGES.tiersOf = d => d.id === 'sets-done' ? BADGES.setTiers() : d.tiers;
 
 // ---------- card series: each has its own frame for its set badges ----------
@@ -97,7 +100,9 @@ BADGES.SERIES = {
 BADGES.seriesOf = s => BADGES.SERIES[s.series] ? s.series : 'Other';
 BADGES.setArt = s => ({ ...BADGES.SERIES[BADGES.seriesOf(s)], ...(s.logo ? {} : { enamel: 'cream' }), emblem: 'symbol', img: s.logo || s.symbol, logo: true, sym: !s.logo, label: s.name, sid: s.id, enR: 0.68 }); // the set's logo (as on its pack in the Packs tab)
 BADGES.seriesArt = (name, sets) => ({ ...BADGES.SERIES[name], enR: 0.6, enamel: 'cream', imgs: sets.slice(-3).map(s => s.symbol), laurel: 'gold', ribbon: 'navy', banner: `${name}` });
-BADGES.seriesSets = name => ((typeof TCG !== 'undefined' && TCG.sets) || []).filter(s => BADGES.seriesOf(s) === name);
+// the real sets (not the 1-of-1 promos, which have their own badge)
+BADGES.realSets = () => ((typeof TCG !== 'undefined' && TCG.sets) || []).filter(s => !s.promo);
+BADGES.seriesSets = name => BADGES.realSets().filter(s => BADGES.seriesOf(s) === name);
 
 // ---------- seasons ----------
 BADGES.SEASON_BOARDS = { friends: ['Friends', 'swords', 'crimson'], claudio: ['Claudio', 'versus', 'teal'], tours: ['Tournaments', 'trophy', 'navy'] };
@@ -139,7 +144,7 @@ BADGES.titlesFor = earned => {
 		for (const k in i.titles) if (i.placeTiers ? t === +k : t >= +k) add(i.titles[k], i.name + (i.tiers && i.tiers.length > 1 && !i.placeTiers ? ` (${BADGES.tierName(i, +k)})` : ''));
 	}
 	if (BADGES.LEVELS.every(lv => (earned || {})[`champ-${lv}`])) add('Grand Champion', 'Champion at every level');
-	if (Object.keys(earned || {}).filter(k => k.startsWith('set:')).length >= (((typeof TCG !== 'undefined' && TCG.sets) || []).length || 999)) add('Living Pokédex of Cards', 'Every set complete');
+	if (Object.keys(earned || {}).filter(k => k.startsWith('set:')).length >= (BADGES.realSets().length || 999)) add('Living Pokédex of Cards', 'Every set complete');
 	return out;
 };
 BADGES.titleOk = (title, earned) => !title || BADGES.titlesFor(earned).some(x => x.text === title);
@@ -251,7 +256,7 @@ BADGES.context = async () => {
 		BADGES.tours = ts;
 	} catch (e) { console.warn('badges tours', e.code || e); BADGES.tours = BADGES.tours || []; }
 	// cards: your real collection (on the preview the admin plays with a test one, which doesn't count)
-	c.opened = 0; c.godPacks = 0; c.cardsTotal = 0; c.setsDone = 0; c.sets = {}; c.trades = 0;
+	c.opened = 0; c.godPacks = 0; c.cardsTotal = 0; c.setsDone = 0; c.sets = {}; c.trades = 0; c.promoOwned = 0;
 	try {
 		await TCG.loadSets();
 		let tc = !TCG.test() && TCG.st && TCG.uid && TCG.uid() ? TCG.st : null;
@@ -259,7 +264,8 @@ BADGES.context = async () => {
 		c.opened = tc.opened || 0; c.godPacks = tc.godPacks || 0;
 		const per = {};
 		for (const id in tc.cards || {}) { c.cardsTotal += tc.cards[id] || 0; if (tc.cards[id] > 0) { const sid = TCG.setIdOf(id); per[sid] = (per[sid] || 0) + 1; } }
-		for (const s of TCG.sets) { c.sets[s.id] = per[s.id] || 0; if (s.cards && per[s.id] >= s.cards) c.setsDone++; }
+		for (const s of BADGES.realSets()) { c.sets[s.id] = per[s.id] || 0; if (s.cards && per[s.id] >= s.cards) c.setsDone++; }
+		c.promoOwned = Object.keys(tc.cards || {}).filter(id => id.startsWith('atwf-') && tc.cards[id] > 0).length;
 	} catch (e) { console.warn('badges cards', e.code || e); }
 	try {
 		const [a, b] = await Promise.all([db.collection('trades').where('from', '==', me).get(), db.collection('trades').where('to', '==', me).get()]);
@@ -285,7 +291,7 @@ BADGES.measure = (d, c) => {
 BADGES.compute = c => {
 	const out = {}, prog = {};
 	for (const d of BADGES.DEFS) { const m = BADGES.measure(d, c); prog[d.id] = m; if (m.t) out[d.id] = m.t; }
-	for (const s of (TCG.sets || [])) {
+	for (const s of BADGES.realSets()) {
 		const have = c.sets[s.id] || 0;
 		prog[`set:${s.id}`] = { t: s.cards && have >= s.cards ? 1 : 0, n: have, next: s.cards };
 		if (prog[`set:${s.id}`].t) out[`set:${s.id}`] = 1;
@@ -579,6 +585,7 @@ BADGES.showSummary = (keys, first) => {
 // the set's badge on its binder page
 BADGES.setHTML = setId => {
 	if (typeof GROUP === 'undefined' || !GROUP.on()) return '';
+	if (((TCG.sets || []).find(s => s.id === setId) || {}).promo) return '';
 	const key = `set:${setId}`, t = BADGES.earned[key] ? 1 : 0;
 	return `<button class="bsetbadge ${t ? 'got' : ''}" data-bkey="${key}" title="${t ? 'Set badge: earned' : 'Complete this set to earn its badge'}">${BADGES.pic(key, t, 54)}</button>`;
 };
