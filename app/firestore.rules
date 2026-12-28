@@ -89,6 +89,18 @@ service cloud.firestore {
 
     // Card trades between two players. The sender creates the offer (their cards are held in it); only the receiver
     // can accept or decline it; only the sender can cancel it (while open) and finish it (after the answer).
+    // Bond Cards (bondcards.js): a player asks for theirs when a partner reaches max bond; the admin makes it
+    match /bondcards/{id} {
+      allow read: if member() && (resource == null || resource.data.uid == request.auth.uid || admin());
+      allow create: if member() && request.resource.data.uid == request.auth.uid && id == request.auth.uid + '_' + request.resource.data.s
+        && request.resource.data.status == 'waiting' && request.resource.data.keys().hasOnly(['uid', 'name', 's', 'n', 'shiny', 'at', 'status']);
+      allow update, delete: if admin();
+    }
+    // the made 1-of-1 cards (the picture inside): everyone in the group sees them, only the admin adds them
+    match /promocards/{id} {
+      allow read: if member();
+      allow write: if admin();
+    }
     match /trades/{id} {
       function onlyStatus() { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updated']); }
       allow read: if member() && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);

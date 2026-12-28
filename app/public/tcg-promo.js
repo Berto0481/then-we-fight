@@ -15,6 +15,16 @@ TCG.PROMO = {
 };
 TCG.isPromo = c => !!c && (typeof c === 'string' ? c.startsWith('atwf-') : String(c.t) === '5');
 TCG.promoCard = id => TCG.PROMO.cards.find(c => c.i === id);
+// Bond Cards made since (bondcards.js): kept in the database, loaded once a visit (again after the admin sends one)
+TCG.loadPromo = async () => {
+	if (TCG.promoLoaded || typeof ACCOUNT === 'undefined' || !ACCOUNT.db || !ACCOUNT.profile) return;
+	try {
+		const made = (await ACCOUNT.db.collection('promocards').get()).docs.map(d => d.data()).filter(c => c && c.i && c.img).sort((a, b) => (a.at || 0) - (b.at || 0));
+		for (const c of made) if (!TCG.PROMO.cards.some(x => x.i === c.i)) TCG.PROMO.cards.push(c);
+		TCG.PROMO.set.cards = TCG.PROMO.cards.length;
+		TCG.promoLoaded = true;
+	} catch (e) { console.warn('promo cards', e.code || e); }
+};
 // 1-of-1s that have ever been in your binder (opened or traded in): once held, always shown face up (greyed when gone)
 TCG.promoSeen = id => { const st = TCG.st || {}; return (st.cards || {})[id] > 0 || (st.promoSeen || []).includes(id) || (st.promoOpened || []).includes(id); };
 TCG.notePromoSeen = () => {
@@ -27,14 +37,14 @@ TCG.notePromoSeen = () => {
 (() => {
 	const loadSets = TCG.loadSets, loadSet = TCG.loadSet;
 	TCG.loadSets = async () => { const s = await loadSets(); if (!s.some(x => x.id === TCG.PROMO.set.id)) s.unshift(TCG.PROMO.set); return s; }; // first in the list (the binder shows the newest first, so it sits at the end)
-	TCG.loadSet = async id => id === TCG.PROMO.set.id ? (TCG.cards[id] = TCG.PROMO.cards) : loadSet(id);
+	TCG.loadSet = async id => { if (id !== TCG.PROMO.set.id) return loadSet(id); await TCG.loadPromo(); return (TCG.cards[id] = TCG.PROMO.cards); };
 	// priceless: no BP for it, no crafting it
 	const sellValue = TCG.sellValue, sell = TCG.sell, craft = TCG.craft;
 	TCG.sellValue = c => TCG.isPromo(c) ? 0 : sellValue(c);
 	TCG.sell = (c, n) => TCG.isPromo(c) ? 0 : sell(c, n);
 	TCG.craft = c => { if (TCG.isPromo(c)) { toast('Only one of this card exists. It can only be traded.'); return false; } return craft(c); };
 	const load = TCG.load;
-	TCG.load = async (...a) => { const r = await load(...a); try { TCG.promoNudge(); TCG.notePromoSeen(); } catch { /* not ready */ } return r; };
+	TCG.load = async (...a) => { const r = await load(...a); try { await TCG.loadPromo(); TCG.promoNudge(); TCG.notePromoSeen(); } catch { /* not ready */ } return r; };
 	const refresh = TCG.refresh;
 	TCG.refresh = (...a) => { const r = refresh(...a); try { TCG.notePromoSeen(); } catch { /* not ready */ } return r; };
 	const packsHTML = TCG.packsHTML, bind = TCG.bind;

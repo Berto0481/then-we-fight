@@ -398,6 +398,7 @@ GROUP.drawProfile = (box, uid) => {
 		<div class="psection"><h3>Recent matches</h3>${recent.length ? recent.map(res).join('') : '<div class="note">No matches yet.</div>'}</div>
 		${mine && ACCOUNT.profile.admin ? `<div class="psection padmin"><h3>Admin</h3>
 			<div class="pfrow"><span>Test mode</span><span class="note">One screen, you play both seats. Test games aren't saved to history or records.</span><button id="pTest">Open</button></div>
+			<div class="pfrow"><span>Bond Cards</span><span class="note">Make the cards for partners that reached max bond: a ready prompt and pictures for Gemini, then upload.</span><button id="pBond">Open</button></div>
 			<div class="pfrow"><span>Group admin</span><span class="note">Members, invite code, match results, open rooms, the card economy, problem reports.</span><button id="pAdmin">Open</button></div></div>` : ''}
 		${mine ? `<details class="psection pacct"><summary>Account & sync</summary>${accountSectionHTML()}</details>` : ''}
 		<div class="center" style="padding-top:8px"><button id="pClose">Close</button></div>`;
@@ -411,6 +412,7 @@ GROUP.drawProfile = (box, uid) => {
 	if (q('#pPet')) q('#pPet').onclick = () => PET.open(look.fav);
 	bindAccountSection(box, close);
 	if (q('#pAdmin')) q('#pAdmin').onclick = () => GROUP.openAdmin();
+	if (q('#pBond')) q('#pBond').onclick = () => BOND.openAdmin();
 	if (q('#pTest')) q('#pTest').onclick = () => { close(); document.querySelectorAll('.modal').forEach(m => m.remove()); startTestMode(); };
 	q('#pTrainer').onclick = () => openTrainerPicker(0, t => { localStorage.setItem('dr-trainer', t || ''); localStorage.removeItem('dr-trainer-0'); localStorage.removeItem('dr-trainer-1');
 		GROUP.saveLook({ trainer: t || '' }).catch(() => toast("Couldn't save. Check your connection.")).then(redraw); });
@@ -642,6 +644,7 @@ GROUP.start = () => {
 	if (typeof CHAT !== 'undefined') CHAT.start();
 	if (typeof NOTIFY !== 'undefined') NOTIFY.start();
 	if (typeof BADGES !== 'undefined') BADGES.start();
+	if (typeof BOND !== 'undefined') BOND.start();
 	// a room left behind when the host closed the tab without leaving: clear it (unless this tab is hosting again)
 	setTimeout(() => { if (typeof MODE === 'undefined' || MODE !== 'host') ACCOUNT.db.doc(`rooms/${ACCOUNT.profile.uid}`).delete().catch(() => {}); }, 5000);
 };

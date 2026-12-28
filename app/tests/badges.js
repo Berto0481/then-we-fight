@@ -197,6 +197,32 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		await page.waitForSelector('.tcgzoom');
 		ok(await page.evaluate(() => /Once in your binder/.test(document.querySelector('.tcgzoom').textContent) && document.querySelector('.tcgzoom .tcgtilt').classList.contains('miss')), 'up close: greyed, "once in your binder"');
 		await page.evaluate(() => document.querySelectorAll('.tcgzoom').forEach(z => z.remove()));
+		// 💞 Bond Cards: max bond asks for one; the admin uploads the art; the player's ONE OF ONE pack appears
+		await page.evaluate(async () => { ACCOUNT.profile.admin = true; BOND.started = false; await BOND.check({ s: 'zoroark', n: 'Zoroark', shiny: true, bond: 400 }); });
+		const req = await page.evaluate(() => FAKEDB.docs.get('bondcards/aaa_zoroark'));
+		ok(req && req.status === 'waiting' && req.shiny === true && req.n === 'Zoroark', 'max bond asks for a Bond Card (shiny partner → shiny card)');
+		await page.evaluate(() => BOND.check({ s: 'zoroark', n: 'Zoroark', bond: 400 }));
+		ok(await page.evaluate(() => [...FAKEDB.docs.keys()].filter(k => k.startsWith('bondcards/')).length === 1), 'only one per Pokémon');
+		await page.evaluate(() => BOND.check({ s: 'eevee', n: 'Eevee', bond: 399 }));
+		ok(await page.evaluate(() => !FAKEDB.docs.get('bondcards/aaa_eevee')), 'not before max bond');
+		await page.evaluate(() => BOND.openAdmin());
+		await page.waitForSelector('.bondadm .bdrow');
+		ok(await page.evaluate(() => /aaa|Berto/.test(document.querySelector('.bdhead').textContent) && /shiny/.test(document.querySelector('.bdhead').textContent)), 'the admin sees it waiting');
+		ok(await page.evaluate(() => BOND.prompt({ name: 'Berto', n: 'Zoroark', shiny: true, uid: 'x' }, { hp: 110, energy: 'Darkness' }).includes('"Berto\'s Zoroark"')), 'the prompt has the card text');
+		const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+		await page.setInputFiles('.bondadm input[type=file]', { name: 'card.png', mimeType: 'image/png', buffer: png });
+		await page.waitForSelector('.bondadm .bdsend');
+		await page.click('.bondadm .bdsend');
+		await page.waitForFunction(() => FAKEDB.docs.get('bondcards/aaa_zoroark').status === 'done');
+		const made = await page.evaluate(() => FAKEDB.docs.get('promocards/atwf-b-aaa-zoroark'));
+		ok(made && made.owner === 'aaa' && made.shiny && /^data:image\/jpeg/.test(made.img) && made.n.endsWith("'s Zoroark"), 'sent: the card is saved with its picture');
+		await page.evaluate(() => document.querySelectorAll('.modal').forEach(m => m.remove()));
+		await page.evaluate(async () => { TCG.promoLoaded = false; await TCG.loadPromo(); });
+		ok(await page.evaluate(() => TCG.promoPending().some(c => c.i === 'atwf-b-aaa-zoroark') && TCG.PROMO.set.cards === TCG.PROMO.cards.length), 'and its ONE OF ONE pack is waiting');
+		await page.evaluate(() => TCG.openPromo('atwf-b-aaa-zoroark'));
+		await page.waitForSelector('.promoov .pmpack'); await sleep(900); await page.click('.promoov .pmpack');
+		await page.waitForSelector('.promoov.done', { timeout: 10000 }); await page.click('#pmDone'); await sleep(600);
+		ok(await page.evaluate(() => TCG.st.cards['atwf-b-aaa-zoroark'] === 1 && BOND.status('zoroark') === '💞 Bond Card earned'), 'opened: it\'s in the binder');
 		// a new match is noted with its format, Pokémon lost and tournament
 		ok(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
 	} catch (err) { console.error(err); failures++; }

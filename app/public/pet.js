@@ -63,6 +63,7 @@ PET.addBond = (st, n) => {
 	const before = PET.hearts(st.bond);
 	st.bondToday += add; st.bond += add;
 	if (add > 0 && typeof BADGES !== 'undefined') BADGES.care(); // a day of caring for your partner (badges)
+	if (typeof BOND !== 'undefined' && PET.hearts(st.bond) >= BOND.MAX) BOND.check(st); // max bond: a Bond Card
 	if (PET.hearts(st.bond) > before && typeof TCG !== 'undefined' && TCG.petHearts) TCG.petHearts(st.s, PET.hearts(st.bond)); // free packs for a new heart
 	return add;
 };
@@ -160,7 +161,7 @@ PET.draw = () => {
 	const night = PET.isNight();
 	card.innerHTML = `
 		<div class="pethead">
-			<div><h2>${st.shiny ? '✨ ' : ''}${e(st.n)}</h2><div class="petsub"><span class="pethearts" title="Bond: grows a little with each bit of care (up to ${PET.BOND_DAY} a day)">${'♥'.repeat(PET.hearts(st.bond))}<span class="off">${'♥'.repeat(5 - PET.hearts(st.bond))}</span></span> <span class="petmood"></span></div></div>
+			<div><h2>${st.shiny ? '✨ ' : ''}${e(st.n)}</h2><div class="petsub"><span class="pethearts" title="Bond: grows a little with each bit of care (up to ${PET.BOND_DAY} a day)">${'♥'.repeat(PET.hearts(st.bond))}<span class="off">${'♥'.repeat(5 - PET.hearts(st.bond))}</span></span> <span class="petmood"></span></div>${typeof BOND !== 'undefined' && BOND.status(st.s) ? `<div class="petbond">${BOND.status(st.s)}</div>` : ''}</div>
 			<div class="petbtns">${VOL.button('fx', ['fx', 'music'], 'chip')}<button class="chip" id="petClose" aria-label="Close">✕</button></div>
 		</div>
 		<div class="petstage ${night ? 'night' : ''} ${st.sleeping ? 'asleep' : ''}" style="background-image:url('${SD_COPY}sprites/gen6bgs/${night ? 'bg-darkmeadow' : 'bg-meadow'}.jpg')">
