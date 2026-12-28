@@ -97,8 +97,8 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			const cards = await TCG.loadSet('sve'); TCG.st.cards = {}; cards.forEach(c => { TCG.st.cards[c.i] = 2; }); TCG.st.opened = 120; TCG.st.godPacks = 1;
 			for (let i = 0; i < 5; i++) await db.doc(`trades/tr${i}`).set({ from: i % 2 ? 'aaa' : 'bbb', to: i % 2 ? 'bbb' : 'aaa', status: i < 3 ? 'done' : 'accepted' });
 			await db.doc('trades/tr9').set({ from: 'aaa', to: 'bbb', status: 'declined' });
-			// a partner with 220 bond points (at least 8 days of care)
-			await db.doc('members/aaa/pets/807').set({ s: '807', bond: 220 });
+			// a partner with 400 bond points (at least 8 days of care at 50 a day)
+			await db.doc('members/aaa/pets/807').set({ s: '807', bond: 400 });
 			GROUP.loaded = false;
 		});
 		await page.evaluate(() => BADGES.check());
@@ -173,7 +173,7 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		ok(await page.evaluate(() => TCG.promoPending().map(c => c.i).join() === 'atwf-2' && TCG.promoPackHTML().includes('data-promo')), 'your promo pack waits in Packs (only yours)');
 		await page.evaluate(() => TCG.openPromo('atwf-2'));
 		await page.waitForSelector('.promoov .pmpack');
-		await sleep(1000); await page.click('.promoov .pmpack');
+		await sleep(1000); await page.click('.promoov .pmpack', { force: true });
 		await page.waitForSelector('.promoov.card', { timeout: 10000 }); await sleep(1400);
 		await page.screenshot({ path: '/tmp/promo-reveal.png' });
 		const pr = await page.evaluate(() => ({ have: TCG.st.cards['atwf-2'], opened: (TCG.st.promoOpened || []).join(), pending: TCG.promoPending().length, sell: TCG.sellValue(TCG.promoCard('atwf-2')), craft: TCG.craft(TCG.promoCard('atwf-1')) }));
@@ -220,7 +220,7 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		await page.evaluate(async () => { TCG.promoLoaded = false; await TCG.loadPromo(); });
 		ok(await page.evaluate(() => TCG.promoPending().some(c => c.i === 'atwf-b-aaa-zoroark') && TCG.PROMO.set.cards === TCG.PROMO.cards.length), 'and its ONE OF ONE pack is waiting');
 		await page.evaluate(() => TCG.openPromo('atwf-b-aaa-zoroark'));
-		await page.waitForSelector('.promoov .pmpack'); await sleep(900); await page.click('.promoov .pmpack');
+		await page.waitForSelector('.promoov .pmpack'); await sleep(900); await page.click('.promoov .pmpack', { force: true });
 		await page.waitForSelector('.promoov.done', { timeout: 10000 }); await page.click('#pmDone'); await sleep(600);
 		ok(await page.evaluate(() => TCG.st.cards['atwf-b-aaa-zoroark'] === 1 && BOND.status('zoroark') === '💞 Bond Card earned'), 'opened: it\'s in the binder');
 		// a new match is noted with its format, Pokémon lost and tournament
