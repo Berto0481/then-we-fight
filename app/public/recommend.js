@@ -1980,12 +1980,14 @@ function searchTeam(base, I) {
 		if (pick[i] && pick[i].item) takenItems.add(pick[i].item);
 	}
 	if (which.some(i => !pick[i])) return base;
+	// each item once per team: a build may not take an item another Pokémon already holds
+	const clash = (i, c) => !!(c && c.item) && Object.keys(pick).some(j => +j !== +i && pick[j] && pick[j].item === c.item);
 	let cur = total(pick);
 	for (let pass = 0; pass < 6; pass++) {
 		let improved = false;
 		for (const i of which) {
 			for (const c of cands[i]) {
-				if (c === pick[i]) continue;
+				if (c === pick[i] || clash(i, c)) continue;
 				const old = pick[i]; pick[i] = c;
 				const sc = total(pick);
 				if (sc > cur + 1e-6) { cur = sc; improved = true; } else pick[i] = old;
@@ -2002,7 +2004,7 @@ function searchTeam(base, I) {
 			const value = c => { evalC(i, c); if (W.swMix) { const C = candModel(team[i], profiles[i], c, level(i)); c.sw = foes.map(F => sim.switchIn(C, F)); } const o = pick[i]; pick[i] = c; const v = total(pick); pick[i] = o; return v; };
 			value.team = true;
 			const res = climb(i, pick[i], value, tStop, P, pool, slotLists, hcPools[i] ? null : pool.filter(m => m.c !== 'Status').slice(0, 12), hcPools[i] ? null : HC_ITEMS.filter(n => BD.itemByName.get(n.toLowerCase())));
-			if (res !== pick[i]) {
+			if (res !== pick[i] && !clash(i, res)) {
 				const removed = pick[i].picked.filter(m => !res.picked.includes(m)).map(m => m.n);
 				res.why = ['Tuned for the team: swaps kept when the whole team scored higher', ...res.why.filter(w => w && !/^Tuned/.test(w) && !removed.some(n => w.includes(n)))];
 				pick[i] = res; cur = total(pick);
