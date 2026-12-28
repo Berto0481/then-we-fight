@@ -194,6 +194,9 @@ test('forms: one Pokémon, regional forms separate', () => {
 		d.act('settings', { settings: { mode, megas: true } }, 0);
 		same('ogerpon', 'ogerpon-wellspring'); same('urshifu', 'urshifu-rapidstrike'); same('keldeo', 'keldeo-resolute');
 		same('tatsugiri-curlymega', 'tatsugiri-droopymega'); same('magearna-mega', 'magearna-originalmega');
+		same('giratina', 'giratina-origin'); same('kyurem', 'kyurem-black', 'kyurem-white'); same('necrozma', 'necrozma-duskmane', 'necrozma-dawnwings');
+		same('calyrex', 'calyrex-shadow'); same('dialga', 'dialga-origin'); same('deoxys', 'deoxys-speed');
+		diff('solgaleo', 'lunala'); diff('charizard-megax', 'charizard-megay');
 	}
 });
 

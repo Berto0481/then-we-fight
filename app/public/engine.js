@@ -87,6 +87,8 @@
 	// (Pikachu-Alola is a cap, not a regional form.)
 	const REGION = /-(Alola|Galar|Hisui|Paldea)\b/;
 	// Forms that count as one Pokémon in Legendary / Mega Draft (Standard already counts whole evolution lines).
+
+	// Megas of these count as one Pokémon too (Tatsugiri's Megas, Magearna's Megas); other Megas (Charizard X and Y) stay apart
 	const SAME_MON = ['Arceus', 'Silvally', 'Genesect', 'Magearna', 'Zarude', 'Ogerpon', 'Urshifu', 'Keldeo', 'Tatsugiri', 'Meowstic', 'Rotom', 'Oricorio'];
 
 	const GENS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -230,13 +232,13 @@
 		const filteredPool = () => POKEMON.filter(p => !NOT_ROLLED(p.s) && allowedByFilters(p, state.settings));
 		// one Pokémon per evolution line: that's the most a draft can ever show
 		// what can't repeat in a draft: Standard blocks whole evolution lines; Legendary and Mega block only
-		// that exact Pokémon (Solgaleo and Lunala, or Charizard-Mega-X and -Y, can both show up)
-		// (forms of one Pokémon count as one: see SAME_MON; regional forms are their own line)
+		// that Pokémon, all its forms together (Solgaleo and Lunala, or Charizard-Mega-X and -Y, can both show up; Giratina and Giratina-Origin can't)
+		// (forms of one Pokémon count as one; regional forms are their own line)
 		const lineKey = p => { const r = regionOf(p); return r ? `${p.f}:${r}` : p.f; };
 		// Generations: a line only blocks itself within one Gen (Scyther in Gen 1, Scizor in Gen 2, Kleavor in Gen 8 are separate)
 		const blockKey = p => state.settings.mode === 'generations' ? `${lineKey(p)}:${p.g}`
 			: ['standard', 'innate', 'fusion', 'megastone'].includes(state.settings.mode) || !state.settings.mode ? lineKey(p)
-			: SAME_MON.includes(p.b) ? `${p.b}:${regionOf(p)}` : p.n;
+			: (p.m || p.x) && !SAME_MON.includes(p.b) ? p.n : `${p.b}:${regionOf(p)}`; // every form of one Pokémon counts once (Giratina and Giratina-Origin); Megas and Gigantamax stay apart
 		const linesAvailable = () => new Set(filteredPool().map(blockKey)).size;
 		function optionsForRound(r) {
 			const s = state.settings;
