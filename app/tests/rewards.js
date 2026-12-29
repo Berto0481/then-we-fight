@@ -115,6 +115,14 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			out.weekCost = TCG.packCost(ws.id, 25, false).cost === 20 * 60 + 5 * 100 && TCG.packCost(other.id, 2, false).cost === 200;
 			await TCG.buyMany(ws.id, 3, false);
 			out.weekBuy = TCG.st.bp === 1000 - 180 && TCG.weekLeft(ws.id) === 17;
+			// free packs are never spent on the cheap weekly packs: 5 saved, 3 weekly packs → 180 BP, the 5 kept
+			TCG.st.freeBank = 5; TCG.st.freeDay = today;
+			await TCG.buyMany(ws.id, 3, true);
+			out.weekKeepsFree = TCG.st.bp === 1000 - 360 && TCG.st.freeBank === 5 && TCG.weekLeft(ws.id) === 14;
+			// past the weekly packs, free packs are used again; and with no BP, free packs still open the weekly set
+			out.weekThenFree = (c => c.weekN === 14 && c.freeN === 2 && c.cost === 14 * 60)(TCG.packCost(ws.id, 16, true));
+			TCG.st.bp = 0; out.weekBroke = (c => c.weekN === 0 && c.freeN === 2 && c.cost === 0)(TCG.packCost(ws.id, 2, true));
+			TCG.st.bp = 1000 - 360;
 			// ---------- daily check-in ----------
 			const ck = [];
 			TCG.st.bp = 0; TCG.st.freeBank = 0; TCG.st.freeDay = today;

@@ -482,10 +482,12 @@ TCG.weekSet = () => {
 // weeks whose set is fixed: Dec 14-20 2026 keeps Shining Fates (adding Aura Seeker had switched it from Neo Revelation mid-week)
 TCG.WEEK_PIN = { '2026-w51': 'swsh45' };
 TCG.weekLeft = setId => { const ws = TCG.weekSet(); if (!ws || ws.id !== setId) return 0; const w = TCG.st.weekBuy || {}; return Math.max(0, TCG.WEEK_MAX - (w.k === TCG.weekKey() ? w.n : 0)); };
-// what n packs of a set cost: saved free packs first (when used), then this week's cheap packs, then the full price
+// what n packs of a set cost: this week's cheap packs first (free packs are never spent on those: they'd waste the
+// discount), then saved free packs (when used), then the full price. Out of BP for the cheap ones: free packs still open.
 TCG.packCost = (setId, n, useFree) => {
 	if (TCG.test()) return { freeN: n, weekN: 0, cost: 0 };
-	const freeN = useFree ? Math.min(TCG.freeCount(), n) : 0, weekN = Math.min(TCG.weekLeft(setId), n - freeN);
+	const wp = TCG.weekPriceOf(setId), afford = useFree ? Math.floor((TCG.st.bp || 0) / wp) : Infinity;
+	const weekN = Math.min(TCG.weekLeft(setId), n, afford), freeN = useFree ? Math.min(TCG.freeCount(), n - weekN) : 0;
 	return { freeN, weekN, cost: weekN * TCG.weekPriceOf(setId) + (n - freeN - weekN) * TCG.priceOf(setId) };
 };
 TCG.PICK_MAX = 10; // the how-many window goes up to 10; more than that is what the booster box is for
