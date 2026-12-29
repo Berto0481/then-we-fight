@@ -58,6 +58,17 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			return out;
 		});
 		ok(help.easy.panel && help.easy.badges === 1 && help.easy.stars === help.easy.options && !help.hard.panel && help.hard.toggle && help.hardOn.panel && help.hardOn.badges === 1, `✨ Draft help: on for Easy (1 suggestion, stars on all ${help.easy.options}), off on Hard until switched on (${JSON.stringify(help)})`);
+		// ✨ what an ability does for this Pokémon: Contrary/Triage/Intrepid Sword on Zapdos, Contrary on Serperior
+		const fx = await page.evaluate(async () => {
+			if (typeof loadMoveData === 'function') await loadMoveData();
+			const P = s => DATA.allMons.find(p => p.s === s), z = P('zapdos'), f = a => DHELP.abEffect(a, z);
+			const sleep = ms => new Promise(r => setTimeout(r, ms));
+			for (let i = 0; i < 100 && !(f('Triage') && f('Triage').v > 0); i++) await sleep(100);
+			return { contrary: f('Contrary'), triage: f('Triage'), sword: f('Intrepid Sword'), serp: DHELP.abEffect('Contrary', P('serperior')), lev: DHELP.abEffect('Levitate', P('gengar')),
+				score: DHELP.abScore('Triage', z, [], false, false) > DHELP.abScore('Contrary', z, [], false, false) };
+		});
+		ok(fx.contrary && fx.contrary.v < 0 && /no attacks that lower/.test(fx.contrary.t) && /Intimidate/.test(fx.contrary.t) && fx.triage && /Roost/.test(fx.triage.t) && fx.triage.v > 0 && fx.sword && fx.sword.v < 0
+			&& fx.serp && /Leaf Storm/.test(fx.serp.t) && fx.score, `✨ abilities say what they do for this Pokémon (${JSON.stringify(fx)})`);
 		for (const [mode, level, format] of games) {
 			refused.length = 0;
 			const r = await page.evaluate(async ([mode, level, format]) => {

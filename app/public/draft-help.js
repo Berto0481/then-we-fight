@@ -234,7 +234,52 @@ const DHELP = (() => {
 		const pen = best >= 75 ? 0 : best >= 55 ? -25 : -60;
 		return { pen, best, bestMove };
 	};
-	const abScore = (name, mon, team, dead, sig, entry) => { const w = W(), ka = w.kab ?? w.k; return (dead ? -300 : 0) + (sig ? 60 : 0) + asHard(() => CPU.abFit(name, mon, team)) + boostFit(name, mon, entry).pen + (ka ? ka * rAb(name, mon && mon.n) : 0); };
+	// what an ability does for THIS Pokémon, in a line for its card ("On Zapdos: …"), and how much that changes the pick:
+	// Contrary with no stat-lowering attacks, Triage with no healing moves, an Attack booster on a special attacker…
+	const STAT = ['HP', 'Attack', 'Defense', 'Sp. Atk', 'Sp. Def', 'Speed'];
+	const IMMUNE = { 'Levitate': ['Ground'], 'Earth Eater': ['Ground'], 'Flash Fire': ['Fire'], 'Well-Baked Body': ['Fire'], 'Water Absorb': ['Water'], 'Storm Drain': ['Water'], 'Dry Skin': ['Water'],
+		'Volt Absorb': ['Electric'], 'Lightning Rod': ['Electric'], 'Motor Drive': ['Electric'], 'Sap Sipper': ['Grass'], 'Thick Fat': ['Fire', 'Ice'], 'Heatproof': ['Fire'], 'Purifying Salt': ['Ghost'], 'Water Bubble': ['Fire'] };
+	const PHYS_ONLY = ['Huge Power', 'Pure Power', 'Intrepid Sword', 'Hustle', 'Gorilla Tactics', 'Guts', 'Moxie', 'Toxic Boost', 'Tough Claws', 'Iron Fist', 'Strong Jaw', 'Sharpness', 'Reckless', 'Supreme Overlord', 'Defiant'];
+	const names = (ms, n = 3) => { const u = [...new Map(ms.map(m => [m.n, m])).values()].sort((x, y) => (y.p || 0) - (x.p || 0)).map(m => m.n); return u.length > n ? `${u.slice(0, n).join(', ')} and more` : u.join(' and ').replace(/ and (?=.* and )/g, ', '); };
+	const abEffect = (name, mon, entry) => {
+		if (!mon) return null;
+		const lists = (entry ? speciesOfEntry(entry) : [mon.s]).map(movesOf);
+		const ms = lists.length && !lists.some(l => !l) ? [...new Set(lists.flat())] : null;
+		const st = stOf(mon), ty = mon.t || (CPU.full(mon) || {}).t || [], n = mon.n, phys = st[1] >= st[3] + 10, spec = st[3] >= st[1] + 10;
+		const attack = m => m.c !== 'Status' && m.p >= 60 && !AWKWARD.has(m.n);
+		if (name === 'Contrary' && ms) {
+			const drops = ms.filter(m => attack(m) && /Lowers the user's/.test(m.d || ''));
+			const ups = ms.filter(m => m.c === 'Status' && /Raises the user's/.test(m.d || ''));
+			const foes = 'drops from foes (Intimidate, Snarl, Icy Wind…) become boosts';
+			return drops.length ? { t: `turns the stat drops of ${names(drops)} into boosts; ${foes} too${ups.length ? `, but ${names(ups, 2)} would lower its stats` : ''}`, v: 30 }
+				: { t: `only ${foes}: ${n} learns no attacks that lower its own stats${ups.length ? `, and ${names(ups, 2)} would lower its stats instead` : ''}`, v: ups.length ? -70 : -40 };
+		}
+		if (name === 'Simple' && ms) {
+			const ups = ms.filter(m => /Raises the user's/.test(m.d || ''));
+			return ups.length ? { t: `doubles the boosts from ${names(ups)}`, v: 0 } : { t: `does little: ${n} learns no moves that raise its stats`, v: -80 };
+		}
+		if (name === 'Triage' && ms) {
+			const heal = ms.filter(m => (m.f || '').includes('H'));
+			return heal.length ? { t: `${names(heal)} go${heal.length > 1 ? '' : 'es'} first (+3 priority)`, v: 25 } : { t: `does nothing: ${n} learns no healing moves`, v: -150 };
+		}
+		if (PHYS_ONLY.includes(name)) {
+			if (name === 'Huge Power' || name === 'Pure Power') return { t: `doubles its Attack (${st[1]} → ${st[1] * 2})${st[1] * 2 > st[3] ? '' : `, still below its Sp. Atk ${st[3]}`}`, v: 0 };
+			if (spec) return { t: `only helps physical attacks, but ${n} hits harder with Sp. Atk (${st[3]}) than Attack (${st[1]})`, v: -45 };
+		}
+		if (IMMUNE[name]) {
+			const weak = IMMUNE[name].filter(t => eff(t, ty) > 1), what = name === 'Thick Fat' || name === 'Heatproof' || name === 'Water Bubble' || name === 'Purifying Salt' ? 'halves' : 'blocks';
+			return { t: `${what} ${IMMUNE[name].join(' and ')} attacks${weak.length ? `: covers its ${weak.join(' and ')} weakness` : ''}`, v: weak.length ? 20 : 0 };
+		}
+		if (name === 'Adaptability') return { t: `its ${ty.join(' and ')} attacks hit harder (×2 instead of ×1.5)`, v: 0 };
+		if (name === 'Speed Boost') return { t: `+1 Speed every turn (Speed ${st[5]})`, v: 0 };
+		const need = typeof DraftEngine !== 'undefined' && DraftEngine.MOVE_NEEDS && DraftEngine.MOVE_NEEDS[name];
+		if (need && ms && !NOT_BOOSTS.has(name)) {
+			const hit = ms.filter(m => attack(m) && need(m));
+			return hit.length ? { t: `boosts ${names(hit)}`, v: 0 } : { t: `boosts nothing ${n} learns`, v: 0 };
+		}
+		return null;
+	};
+	const abScore = (name, mon, team, dead, sig, entry) => { const w = W(), ka = w.kab ?? w.k, fx = abEffect(name, mon, entry); return (dead ? -300 : 0) + (sig ? 60 : 0) + asHard(() => CPU.abFit(name, mon, team)) + boostFit(name, mon, entry).pen + (fx ? fx.v : 0) + (ka ? ka * rAb(name, mon && mon.n) : 0); };
 	const abWhy = (name, mon, team, sig, entry) => {
 		const W = typeof WEATHER_AB !== 'undefined' ? WEATHER_AB : {}, U = typeof WEATHER_USERS !== 'undefined' ? WEATHER_USERS : {};
 		for (const w of Object.keys(U)) {
@@ -276,6 +321,8 @@ const DHELP = (() => {
 			const el = document.querySelector(`[data-ab="${i}"]`); if (!el) return;
 			if (i === b) badge(el);
 			const a = P.options[i];
+			const fx = abEffect(a.n, r.mon, r.e);
+			if (fx) tag(el, `<span class="dh-fx${fx.v < 0 ? ' dh-w' : ''}">On ${esc(r.mon.n)}: ${esc(fx.t)}</span>`);
 			tag(el, `${i === b ? `<span>${esc(abWhy(a.n, r.mon, team, a.sig, r.e))}${free ? ` · best on <b>${esc(r.mon.n)}</b>` : ''}</span>` : r.v < -100 ? '<span class="dh-w">does nothing here</span>' : free ? `<span class="note">best on ${esc(r.mon.n)}</span>` : ''}`);
 		});
 		// choosing who gets the selected ability
@@ -381,7 +428,7 @@ const DHELP = (() => {
 			else if (P.stage === 'fuse') markFuse(P, seat);
 		} catch (e) { console.warn('draft help:', e); }
 	};
-	return { decorate, on, allowed, toggle, setSeat: k => { helpSeat = k; }, monScore, advInnate, advAbility, advFuse, advMegaAssign, advMegaBan, advMegaPick, bestOf, abScore };
+	return { decorate, on, allowed, toggle, setSeat: k => { helpSeat = k; }, monScore, advInnate, advAbility, advFuse, advMegaAssign, advMegaBan, advMegaPick, bestOf, abScore, abEffect };
 })();
 
 (() => {
@@ -401,6 +448,8 @@ const DHELP = (() => {
 .dh-note { margin-top: 6px; font-size: 12px; line-height: 1.35; text-align: center; display: flex; flex-direction: column; gap: 2px; }
 .dh-stars { color: #e3a300; letter-spacing: 1px; font-size: 14px; } .dh-off { color: rgba(0,0,0,.15); }
 .dh-w { color: #b3412c; }
+.dh-fx { font-weight: 600; color: #8fd0ff; }
+.dh-fx.dh-w { color: #ff9a85; }
 .dh-mini { display: block; font-style: normal; font-size: 11px; font-weight: 700; color: #a06b00; margin-top: 3px; }
 .dh-fuse { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; padding: 8px 12px; margin: 0 0 10px; border-radius: 12px; background: rgba(255, 236, 170, .3); border: 1px dashed #e0b84a; font-size: 13px; text-align: center; }
 .dh-fuse button { font-size: 12px; padding: 4px 12px; }
