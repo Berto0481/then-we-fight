@@ -16,6 +16,7 @@ const PET = {
 	OLD_STEPS: [0, 10, 40, 100, 200, 400],             // before 2026-12-28: a pet never shows fewer hearts than it had then
 	BOND_DAY: 50,                                      // most bond points a day
 	BERRIES: [{ n: 'Cheri Berry', i: 63, taste: 'spicy' }, { n: 'Oran Berry', i: 319, taste: 'bitter' }, { n: 'Pecha Berry', i: 333, taste: 'sweet' }],
+	GAME_BOND: 5,                                      // bond for a minigame with any score (10 games fill a day)
 	FRIEND_GAP: 10 * 60e3,                             // how often you can pet the same friend's Pokémon
 	st: null, box: null, game: null, saveTimer: null,
 };
@@ -56,6 +57,8 @@ PET.mood = st => {
 	if (st.joy >= 75 && low >= 60) return { k: 'happy', e: '😊', t: 'Happy' };
 	return { k: 'ok', e: '🙂', t: 'Content' };
 };
+// bond so far today and to the next heart
+PET.bondLine = st => { const day = new Date().toDateString(), today = st.bondDay === day ? st.bondToday || 0 : 0, h = PET.hearts(st.bond || 0); return `💞 Bond today ${today}/${PET.BOND_DAY}` + (h < 5 ? ` · ${PET.BOND_STEPS[h + 1] - (st.bond || 0)} to the next heart` : ' · max bond'); };
 PET.hearts = bond => PET.BOND_STEPS.filter(x => bond >= x).length - 1;
 PET.addBond = (st, n) => {
 	const day = new Date().toDateString();
@@ -63,6 +66,7 @@ PET.addBond = (st, n) => {
 	const add = Math.max(0, Math.min(n, PET.BOND_DAY - st.bondToday));
 	const before = PET.hearts(st.bond);
 	st.bondToday += add; st.bond += add;
+	if (add > 0 && st === PET.st) setTimeout(() => PET.float(`+${add} bond`, undefined, undefined, 'bondplus'), 250); // shown as it grows
 	if (add > 0 && typeof BADGES !== 'undefined') BADGES.care(); // a day of caring for your partner (badges)
 	if (typeof BOND !== 'undefined' && PET.hearts(st.bond) >= BOND.MAX) BOND.check(st); // max bond: a Bond Card
 	if (PET.hearts(st.bond) > before && typeof TCG !== 'undefined' && TCG.petHearts) TCG.petHearts(st.s, PET.hearts(st.bond)); // free packs for a new heart
@@ -174,7 +178,7 @@ PET.draw = () => {
 	const night = PET.isNight();
 	card.innerHTML = `
 		<div class="pethead">
-			<div><h2>${st.shiny ? '✨ ' : ''}${e(st.n)}</h2><div class="petsub"><span class="pethearts" title="Bond: grows a little with each bit of care (up to ${PET.BOND_DAY} a day)">${'♥'.repeat(PET.hearts(st.bond))}<span class="off">${'♥'.repeat(5 - PET.hearts(st.bond))}</span></span> <span class="petmood"></span></div>${typeof BOND !== 'undefined' && BOND.status(st.s) ? `<div class="petbond">${BOND.status(st.s)}</div>` : ''}</div>
+			<div><h2>${st.shiny ? '✨ ' : ''}${e(st.n)}</h2><div class="petsub"><span class="pethearts" title="Bond: grows a little with each bit of care (up to ${PET.BOND_DAY} a day)">${'♥'.repeat(PET.hearts(st.bond))}<span class="off">${'♥'.repeat(5 - PET.hearts(st.bond))}</span></span> <span class="petmood"></span></div><div class="petbondday" title="Bond grows with care: minigames +5, favorite berry +3, bath +2, other care +1 (up to ${PET.BOND_DAY} a day). Hearts at ${PET.BOND_STEPS.slice(1).join(' / ')} bond.">${PET.bondLine(st)}</div>${typeof BOND !== 'undefined' && BOND.status(st.s) ? `<div class="petbond">${BOND.status(st.s)}</div>` : ''}</div>
 			<div class="petbtns">${VOL.button('fx', ['fx', 'music'], 'chip')}<button class="chip" id="petClose" aria-label="Close">✕</button></div>
 		</div>
 		<div class="petstage ${night ? 'night' : ''} ${st.sleeping ? 'asleep' : ''}" style="background-image:url('${SD_COPY}sprites/gen6bgs/${night ? 'bg-darkmeadow' : 'bg-meadow'}.jpg')">
@@ -211,6 +215,10 @@ PET.drawBars = () => {
 	const st = PET.st, card = PET.box.querySelector('.petcard'), m = PET.mood(st);
 	card.querySelector('.petbars').innerHTML = PET.bar('food', '🍎', 'Food', st.food) + PET.bar('joy', '😊', 'Joy', st.joy) + PET.bar('energy', '⚡', 'Energy', st.energy) + PET.bar('hyg', '🫧', 'Clean', st.hyg);
 	card.querySelector('.petmood').textContent = `${m.e} ${m.t}`;
+	const ph = card.querySelector('.pethearts'), h = PET.hearts(st.bond);
+	if (ph) ph.innerHTML = `${'♥'.repeat(h)}<span class="off">${'♥'.repeat(5 - h)}</span>`;
+	const bt = card.querySelector('.petbondday');
+	if (bt) bt.textContent = PET.bondLine(st);
 	// once a day, a happy partner gives Battle Points (more with more hearts)
 	const hb = card.querySelector('.pethappy');
 	if (hb) {
@@ -463,7 +471,7 @@ PET.endGame = (kind, score, joy, energy, weight, label) => {
 	if (best) st.hi[kind] = score;
 	PET.shareBest(kind, score);
 	st.joy = PET.clamp(st.joy + joy); st.energy = PET.clamp(st.energy - energy); st.weight = Math.max(0, st.weight - weight);
-	if (score) PET.addBond(st, 2);
+	if (score) PET.addBond(st, PET.GAME_BOND);
 	PET.draw();
 	if (score) PET.anim('hop', 600);
 	PET.say(`${label}${best && score ? ' New best!' : ''}${joy ? ` (+${joy} joy)` : ''}`, 3200);
@@ -485,7 +493,7 @@ PET.ballGame = () => {
 	const stop = (quiet) => {
 		if (over) return; over = true; cancelAnimationFrame(raf); stage.removeEventListener('pointerdown', hit);
 		shell.layer.innerHTML = '';
-		if (!quiet) PET.endGame('ball', rally, rally ? Math.min(35, 5 + 2 * rally) : 0, 5, 3, `Rally of ${rally}!`); else PET.game = null;
+		if (!quiet) PET.endGame('ball', rally, rally ? Math.min(35, 5 + 2 * rally) : 0, 2, 3, `Rally of ${rally}!`); else PET.game = null;
 	};
 	const hit = ev => {
 		const r = stage.getBoundingClientRect(), px = ev.clientX - r.left, py = ev.clientY - r.top;
@@ -518,7 +526,7 @@ PET.reactGame = () => {
 	const stop = (quiet) => {
 		if (over) return; over = true; clearTimeout(timer); clearTimeout(spawnT); clearInterval(clock);
 		shell.layer.innerHTML = '';
-		if (!quiet) PET.endGame('react', hits, hits ? Math.min(25, 3 + hits) : 0, 4, 2, `${hits} caught!`); else PET.game = null;
+		if (!quiet) PET.endGame('react', hits, hits ? Math.min(25, 3 + hits) : 0, 2, 2, `${hits} caught!`); else PET.game = null;
 	};
 	const clock = setInterval(() => { const left = Math.ceil((end - Date.now()) / 1000); shell.hud(`${'✕'.repeat(miss)}${'○'.repeat(3 - miss)}  ${Math.max(0, left)}s`); if (left <= 0) stop(); }, 250);
 	const spawn = () => {
@@ -555,7 +563,7 @@ PET.bagGame = () => {
 	const stop = (quiet) => {
 		if (over) return; over = true; clearInterval(clock);
 		shell.layer.innerHTML = ''; PET.box && PET.box.querySelector('.petwrap').classList.remove('boxing');
-		if (!quiet) PET.endGame('bag', hits, hits ? Math.min(20, 4 + Math.floor(hits / 4)) : 0, 5, 4, `${hits} hits!`); else PET.game = null;
+		if (!quiet) PET.endGame('bag', hits, hits ? Math.min(20, 4 + Math.floor(hits / 4)) : 0, 2, 4, `${hits} hits!`); else PET.game = null;
 	};
 	bag.onpointerdown = ev => {
 		ev.preventDefault(); ev.stopPropagation();
@@ -711,6 +719,8 @@ if (typeof document !== 'undefined') (function () {
 .petfloat.big { font-size: 44px; }
 .petfloat.pow { color: #ffd23f; font-size: 18px; -webkit-text-stroke: 1px #7a3b00; }
 .petfloat.plus { color: #58d858; }
+.petfloat.bondplus { color: #ff7eb6; margin-top: -28px; }
+.petbondday { font-size: 12px; opacity: .8; margin-top: 2px; }
 @keyframes petfloat { from { opacity: 1; margin-top: 0; } to { opacity: 0; margin-top: -60px; } }
 .petfly { position: absolute; z-index: 5; transform: translate(-50%,-50%) scale(1.4); transition: left .42s ease-in, top .42s cubic-bezier(.3,-.6,.7,1), opacity .42s, transform .42s; font-size: 22px; pointer-events: none; }
 .bubble { position: absolute; width: var(--sz); height: var(--sz); border-radius: 50%; background: radial-gradient(circle at 30% 30%, #fff 0 18%, rgba(190,230,255,.55) 40%, rgba(150,210,255,.25) 70%); border: 1px solid rgba(255,255,255,.8); animation: bubble 1.9s ease-in-out both; }
