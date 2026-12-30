@@ -299,6 +299,8 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			{ localStorage.setItem('dr-pet:new40', JSON.stringify({ s: 'new40', bond: 40, steps2: true, saved: Date.now() })); out.stepsOnce = (await PET.load('new40')).bond === 40; }
 			// a day's bond in 10 minigames, even from the lowest energy; the line shows it
 			{ const t = { ...PET.fresh('farm'), energy: PET.FLOOR }; let games = 0; while (t.energy >= 10 && games < 20) { PET.addBond(t, PET.GAME_BOND); t.energy -= 2; games++; } out.farm = games >= 10 && t.bond === PET.BOND_DAY && /Bond today 50\/50/.test(PET.bondLine(t)); }
+			// friends' pets: +5 bond each on top of the daily 50, up to 2 per friend a day
+			{ const t = { ...PET.fresh('fr'), bond: 100, bondToday: 50, bondDay: new Date().toDateString() }; const g1 = PET.friendBond(t, 1), g2 = PET.friendBond(t, 5); out.friendBond = g1 === 5 && t.bond === 100 + 5 + g2 && t.friendToday <= PET.FRIEND_DAY * PET.FRIEND_BOND * Math.max(1, ((GROUP.players || []).length || 2) - 1) && PET.friendBond(t, 3) === 0; }
 			out.steps = [1, 2, 3, 5, 8].every((d, k) => PET.hearts(d * PET.BOND_DAY) === k + 1 && PET.hearts((d - 1) * PET.BOND_DAY) === k);
 			out.berry = new Set(['pikachu', 'eevee', 'mew', 'snorlax', 'gengar', 'ditto', 'lucario', 'garchomp'].map(PET.favBerry)).size > 1;
 			localStorage.removeItem('dr-pet:eevee');

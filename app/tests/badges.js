@@ -207,7 +207,7 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		ok(await page.evaluate(() => !FAKEDB.docs.get('bondcards/aaa_eevee')), 'not before max bond');
 		await page.evaluate(() => BOND.openAdmin());
 		await page.waitForSelector('.bondadm .bdrow');
-		ok(await page.evaluate(() => /aaa|Berto/.test(document.querySelector('.bdhead').textContent) && /shiny/.test(document.querySelector('.bdhead').textContent)), 'the admin sees it waiting');
+		ok(await page.evaluate(() => /aaa|Berto/.test(document.querySelector('.bdhead').textContent) && /shiny/.test(document.querySelector('.bdhead').textContent) && !!document.querySelector('.bondadm .bddl')), 'the admin sees it waiting, with a button for both pictures');
 		ok(await page.evaluate(() => BOND.prompt({ name: 'Berto', n: 'Zoroark', shiny: true, uid: 'x' }, { hp: 110, energy: 'Darkness' }).includes('"Berto\'s Zoroark"')), 'the prompt has the card text');
 		const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 		await page.setInputFiles('.bondadm input[type=file]', { name: 'card.png', mimeType: 'image/png', buffer: png });
@@ -237,6 +237,8 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 				pet: pet && pet.bond === 150, log: /Removed by Berto: fix/.test(st.bpLog[0].w), gone: ![...FAKEDB.docs.keys()].some(k => k.startsWith('members/aaa/gifts/')) };
 		});
 		ok(Object.values(adj).every(Boolean), `⚙ Adjust: BP, free packs, discounted packs back, cards (no 1-of-1s), partner bond, logged, gift used up (${JSON.stringify(adj)})`);
+		const fbp = await page.evaluate(async () => { const b0 = TCG.st.bp; const a = await TCG.petFriendBP('bbb'), b = await TCG.petFriendBP('bbb'), c = await TCG.petFriendBP('ccc'); return a === 25 && b === 0 && c === 25 && TCG.st.bp === b0 + 50 && /Petted/.test(TCG.st.bpLog[0].w); });
+		ok(fbp, 'petting a friend\'s partner: +25 BP, once a day per friend');
 		await page.evaluate(() => document.querySelectorAll('.modal').forEach(m => m.remove()));
 		// a new match is noted with its format, Pokémon lost and tournament
 		ok(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);

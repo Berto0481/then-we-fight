@@ -36,7 +36,11 @@ BOND.start = async () => {
 		const pets = (await ACCOUNT.db.collection(`members/${uid}/pets`).get()).docs.map(d => d.data());
 		for (const st of pets) await BOND.check(st);
 	} catch (e) { console.warn('bond cards', e.code || e); }
-	if (ACCOUNT.profile.admin) setTimeout(async () => { const n = (await BOND.waiting()).length; if (n) toast(`🎨 ${n} Bond Card${n > 1 ? 's' : ''} waiting to be made (your profile → Admin).`); }, 4000);
+	if (ACCOUNT.profile.admin) setTimeout(async () => {
+		const list = await BOND.waiting(), n = list.length; if (!n) return;
+		const old = list.filter(r => Date.now() - r.at > 86400e3), days = old.length ? Math.floor((Date.now() - old[0].at) / 86400e3) : 0;
+		toast(old.length ? `⏰ ${old[0].name}'s Bond Card with ${old[0].n} has waited ${days} day${days > 1 ? 's' : ''}${n > 1 ? ` (${n} waiting)` : ''}: your profile → Bond Cards.` : `🎨 ${n} Bond Card${n > 1 ? 's' : ''} waiting to be made (your profile → Bond Cards).`);
+	}, 4000);
 };
 BOND.waiting = async () => {
 	try { return (await ACCOUNT.db.collection('bondcards').where('status', '==', 'waiting').get()).docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.at - b.at); }
@@ -115,13 +119,25 @@ BOND.openAdmin = async () => {
 			<div class="bdhead"><b>${e(r.name)}'s ${e(r.n)}</b>${r.shiny ? ' <span class="chip">✨ shiny</span>' : ''}<span class="note">max bond ${new Date(r.at).toLocaleDateString()}</span></div>
 			<div class="bdrefs"><a href="${e(BOND.refCard(r.uid))}" target="_blank" download><img src="${e(BOND.refCard(r.uid))}" alt="Style and likeness reference"><span>1 · Card (style, likeness)</span></a>
 				${infos[i] && infos[i].art ? `<a href="${e(infos[i].art)}" target="_blank" download><img src="${e(infos[i].art)}" alt="${e(r.n)}"><span>2 · ${e(r.n)}${r.shiny ? ' (shiny)' : ''}</span></a>` : `<span class="note">Couldn't find ${e(r.n)}'s artwork: attach any good picture of it.</span>`}</div>
-			<div class="bdbtns"><button class="bdcopy">📋 Copy prompt</button><label class="bdup"><input type="file" accept="image/*" hidden><span class="chip">⬆ Upload card</span></label></div>
+			<div class="bdbtns"><button class="bdcopy">📋 Copy prompt</button><button class="bddl">⬇ Both pictures</button><label class="bdup"><input type="file" accept="image/*" hidden><span class="chip">⬆ Upload card</span></label></div>
 			<div class="bdprev"></div>
 		</div>`).join('')}
 		<div class="center"><button id="bdClose">Close</button></div>`;
 	card.querySelector('#bdClose').onclick = () => box.remove();
 	card.querySelectorAll('.bdrow').forEach(row => {
 		const r = list[+row.dataset.i], info = infos[+row.dataset.i];
+		row.querySelector('.bddl').onclick = async () => {
+			const files = [[BOND.refCard(r.uid), `1-card-${r.name}.jpg`], [info && info.art, `2-${r.n}${r.shiny ? '-shiny' : ''}.png`]].filter(f => f[0]);
+			for (const [url, name] of files) {
+				try {
+					const blob = await fetch(url).then(x => { if (!x.ok) throw new Error(x.status); return x.blob(); });
+					const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name.replace(/[^\w.-]+/g, '-');
+					document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+				} catch { window.open(url, '_blank'); }
+				await new Promise(res => setTimeout(res, 400));
+			}
+			toast('Saved both pictures: attach them in Gemini, the card first.');
+		};
 		row.querySelector('.bdcopy').onclick = async () => { try { await navigator.clipboard.writeText(BOND.prompt(r, info)); toast('Prompt copied: paste it into Gemini with the two pictures.'); } catch { prompt('Copy this prompt:', BOND.prompt(r, info)); } };
 		row.querySelector('input[type=file]').onchange = async ev => {
 			const f = ev.target.files[0]; if (!f) return;

@@ -18,6 +18,9 @@ const PET = {
 	BERRIES: [{ n: 'Cheri Berry', i: 63, taste: 'spicy' }, { n: 'Oran Berry', i: 319, taste: 'bitter' }, { n: 'Pecha Berry', i: 333, taste: 'sweet' }],
 	GAME_BOND: 5,                                      // bond for a minigame with any score (10 games fill a day)
 	FRIEND_GAP: 10 * 60e3,                             // how often you can pet the same friend's Pokémon
+	FRIEND_DAY: 2,                                     // pets that count per friend per day: each gives their partner +5 bond
+	FRIEND_BOND: 5,                                    // bond per friend's pet (on top of the daily 50)
+	FRIEND_BP: 25,                                     // BP for the one who pets, once a day per friend
 	st: null, box: null, game: null, saveTimer: null,
 };
 // a bar counts as full only when it looks full: anything short of it can be topped up
@@ -161,13 +164,14 @@ PET.open = async (fav) => {
 	const hearts = Number(look.hearts) || 0;
 	let gift = 0;
 	if (st.seenHearts === null || st.seenHearts === undefined) st.seenHearts = hearts;
-	else if (hearts > st.seenHearts) { gift = hearts - st.seenHearts; st.seenHearts = hearts; st.joy = PET.clamp(st.joy + Math.min(15, gift * 3)); }
+	else if (hearts > st.seenHearts) { gift = hearts - st.seenHearts; st.seenHearts = hearts; st.joy = PET.clamp(st.joy + Math.min(15, gift * 3)); PET.friendBond(st, gift); }
 	PET.draw();
 	PET.save(true);
 	if (typeof TCG !== 'undefined' && TCG.petVisit) { TCG.petVisit().then(() => { TCG.petHearts(st.s, PET.hearts(st.bond)); PET.drawBars(); }).catch(e => console.warn('pet rewards', e)); }
 	for (const k of ['ball', 'react', 'bag']) PET.shareBest(k, st.hi[k]); // scores from before the Pets tab existed
 	if (st.gifted) { delete st.gifted; PET.save(true); if (typeof BADGES !== 'undefined') BADGES.soon(); setTimeout(() => PET.say(`💖 ${st.n} is at max bond! Its Bond Card is already in your binder, so the 5th heart is yours.`, 5000), gift ? 4200 : 300); }
-	if (gift) PET.say(`💕 Friends petted ${st.n} ${gift === 1 ? 'once' : gift + ' times'} while you were away.`, 4000);
+	if (gift) PET.say(`💕 Friends petted ${st.n} ${gift === 1 ? 'once' : gift + ' times'} while you were away${st.friendGot ? ` (+${st.friendGot} bond)` : ''}.`, 4000);
+	delete st.friendGot;
 	PET.cry(st.s);
 	clearInterval(PET.tickTimer);
 	PET.tickTimer = setInterval(() => { if (!PET.box || !document.body.contains(PET.box)) return clearInterval(PET.tickTimer); if (PET.game) return; PET.st = PET.step(PET.st); PET.drawBars(); }, 5e3);
@@ -598,16 +602,33 @@ PET.friendHTML = (look, name) => {
 	if (!m) return '';
 	return `<div class="pfmood">${m.e} ${GROUP.esc(m.t)}</div><button class="chip ppet" title="Give ${GROUP.esc(name)}'s ${GROUP.esc(look.fav.n || 'Pokémon')} a pet">🐾 Pet</button>`;
 };
+// friends' pets add bond on top of the daily 50: +5 each (they can send 2 a day each; a few friends at most, so up to
+// 10 a day per other player in the group, which also caps a pile-up from before this existed)
+PET.friendBond = (st, n) => {
+	const day = new Date().toDateString(), friends = typeof GROUP !== 'undefined' && GROUP.players ? Math.max(1, GROUP.players.length - 1) : 1;
+	if (st.friendDay !== day) { st.friendDay = day; st.friendToday = 0; }
+	const add = Math.max(0, Math.min(n * PET.FRIEND_BOND, PET.FRIEND_DAY * PET.FRIEND_BOND * friends - st.friendToday));
+	if (!add) return 0;
+	const before = PET.hearts(st.bond);
+	st.friendToday += add; st.bond = Math.min(PET.BOND_STEPS[5], (st.bond || 0) + add); st.friendGot = add;
+	if (PET.hearts(st.bond) > before && typeof TCG !== 'undefined' && TCG.petHearts) TCG.petHearts(st.s, PET.hearts(st.bond));
+	if (typeof BOND !== 'undefined' && PET.hearts(st.bond) >= BOND.MAX) BOND.check(st);
+	return add;
+};
 PET.petFriend = async (uid, btn) => {
 	const key = 'dr-petfriend:' + uid, lastT = Number(localStorage.getItem(key)) || 0;
+	const dkey = 'dr-petfriend-day:' + uid, today = new Date().toDateString();
+	let dayN = 0; try { const d = JSON.parse(localStorage.getItem(dkey) || 'null'); if (d && d.d === today) dayN = d.n; } catch { /* */ }
 	const r = btn.getBoundingClientRect();
 	const heart = () => { const h = document.createElement('span'); h.className = 'petfloat heart fixed'; h.textContent = '♥'; h.style.left = (r.left + r.width / 2 + Math.random() * 30 - 15) + 'px'; h.style.top = (r.top - 4) + 'px'; document.body.appendChild(h); setTimeout(() => h.remove(), 1300); };
 	for (let i = 0; i < 3; i++) setTimeout(heart, i * 120);
+	if (dayN >= PET.FRIEND_DAY) { toast(`It enjoyed that! (Your ${PET.FRIEND_DAY} pets for today already count. Come back tomorrow.)`); return; }
 	if (Date.now() - lastT < PET.FRIEND_GAP) { toast('It enjoyed that! (Your pets count again in a few minutes.)'); return; }
 	try {
 		await ACCOUNT.db.doc(`players/${uid}`).update({ hearts: firebase.firestore.FieldValue.increment(1), heartBy: ACCOUNT.profile.uid, heartAt: firebase.firestore.FieldValue.serverTimestamp() });
-		localStorage.setItem(key, String(Date.now()));
-		toast('💕 It loved that! They\'ll see it next time they visit.');
+		localStorage.setItem(key, String(Date.now())); localStorage.setItem(dkey, JSON.stringify({ d: today, n: dayN + 1 }));
+		const bp = typeof TCG !== 'undefined' && TCG.petFriendBP ? await TCG.petFriendBP(uid).catch(() => 0) : 0;
+		toast(`💕 It loved that! +${PET.FRIEND_BOND} bond for their partner${bp ? `, +${bp} BP for you` : ''}.`);
 	} catch (e) { console.warn('pet friend', e.code || e); toast('It enjoyed that! (Try again in a moment to send it.)'); }
 };
 

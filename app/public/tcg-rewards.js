@@ -97,6 +97,16 @@ TCG.petVisit = async () => {
 	if (TCG.st.petDay === today) return;
 	TCG.apply({ inc: { bp: TCG.PET_VISIT, earnPet: TCG.PET_VISIT }, set: { petDay: today } }, `🐾 Daily visit: +${TCG.PET_VISIT} BP`);
 };
+// petting a friend's partner: a little BP, once a day per friend (kept with the collection, so it's paid once)
+TCG.petFriendBP = async uid => {
+	if (!TCG.st) await TCG.load();
+	if (!TCG.st || TCG.test()) return 0;
+	const today = tcgToday(), fp = TCG.st.friendPets && TCG.st.friendPets.d === today ? TCG.st.friendPets : { d: today, u: [] };
+	if (fp.u.includes(uid)) return 0;
+	const bp = typeof PET !== 'undefined' ? PET.FRIEND_BP : 25, who = ((typeof GROUP !== 'undefined' && GROUP.players) || []).filter(p => p.uid === uid).map(p => p.name)[0] || '';
+	const ok = await TCG.apply({ why: `Petted ${who ? who + "'s" : "a friend's"} partner`, inc: { bp, earnPet: bp }, set: { friendPets: { d: today, u: [...fp.u, uid] } } });
+	return ok ? bp : 0;
+};
 TCG.petHappyBP = hearts => TCG.PET_HAPPY[0] + TCG.PET_HAPPY[1] * (hearts || 0);
 TCG.petHappyReady = () => !!TCG.st && TCG.st.happyDay !== tcgToday();
 TCG.petHappy = hearts => {
