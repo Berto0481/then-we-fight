@@ -64,11 +64,11 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			const P = s => DATA.allMons.find(p => p.s === s), z = P('zapdos'), f = a => DHELP.abEffect(a, z);
 			const sleep = ms => new Promise(r => setTimeout(r, ms));
 			for (let i = 0; i < 100 && !(f('Triage') && f('Triage').v > 0); i++) await sleep(100);
-			return { contrary: f('Contrary'), triage: f('Triage'), sword: f('Intrepid Sword'), serp: DHELP.abEffect('Contrary', P('serperior')), lev: DHELP.abEffect('Levitate', P('gengar')),
+			return { contrary: f('Contrary'), triage: f('Triage'), sword: f('Intrepid Sword'), serp: DHELP.abEffect('Contrary', P('serperior')), lev: DHELP.abEffect('Levitate', P('gengar')), more: [['Intimidate', 'gyarados'], ['Multiscale', 'dragonite'], ['Regenerator', 'slowbro'], ['Drizzle', 'pelipper'], ['Swift Swim', 'kingdra'], ['Magic Guard', 'clefable'], ['Prankster', 'whimsicott'], ['Serene Grace', 'togekiss']].map(([a, m]) => [a, m, (DHELP.abEffect(a, P(m)) || {}).t || '']),
 				score: DHELP.abScore('Triage', z, [], false, false) > DHELP.abScore('Contrary', z, [], false, false) };
 		});
 		ok(fx.contrary && fx.contrary.v < 0 && /no attacks that lower/.test(fx.contrary.t) && /Intimidate/.test(fx.contrary.t) && fx.triage && /Roost/.test(fx.triage.t) && fx.triage.v > 0 && fx.sword && fx.sword.v < 0
-			&& fx.serp && /Leaf Storm/.test(fx.serp.t) && fx.score, `✨ abilities say what they do for this Pokémon (${JSON.stringify(fx)})`);
+			&& fx.serp && /Leaf Storm/.test(fx.serp.t) && fx.score && fx.more.every(x => x[2]) && /Roost/.test(fx.more[1][2]) && /U-turn|Teleport|Flip Turn/.test(fx.more[2][2]) && /Hurricane/.test(fx.more[3][2]) && /Air Slash/.test(fx.more[7][2]), `✨ abilities say what they do for this Pokémon (${JSON.stringify(fx)})`);
 		for (const [mode, level, format] of games) {
 			refused.length = 0;
 			const r = await page.evaluate(async ([mode, level, format]) => {

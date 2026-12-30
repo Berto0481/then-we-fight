@@ -270,8 +270,28 @@ const DHELP = (() => {
 			const weak = IMMUNE[name].filter(t => eff(t, ty) > 1), what = name === 'Thick Fat' || name === 'Heatproof' || name === 'Water Bubble' || name === 'Purifying Salt' ? 'halves' : 'blocks';
 			return { t: `${what} ${IMMUNE[name].join(' and ')} attacks${weak.length ? `: covers its ${weak.join(' and ')} weakness` : ''}`, v: weak.length ? 20 : 0 };
 		}
+		const pick = re => ms ? ms.filter(m => re(m)) : [];
+		const PRANK = ['Thunder Wave', 'Will-O-Wisp', 'Taunt', 'Encore', 'Tailwind', 'Spore', 'Roost', 'Recover', 'Moonlight', 'Reflect', 'Light Screen', 'Nasty Plot', 'Swords Dance', 'Calm Mind', 'Substitute', 'Destiny Bond', 'Parting Shot', 'Haze', 'Toxic', 'Leech Seed', 'Memento', 'Trick Room'];
+		const hasType = t => ty.includes(t), sun = { Drought: 1, 'Orichalcum Pulse': 1, 'Desolate Land': 1 }, rain = { Drizzle: 1, 'Primordial Sea': 1 };
+		if (sun[name]) { const fire = pick(m => attack(m) && m.t === 'Fire'), sb = pick(m => m.n === 'Solar Beam' || m.n === 'Solar Blade'); return { t: `sets sun: Fire attacks ×1.5${fire.length ? ` (${names(fire, 2)})` : ''}, Water attacks halved${sb.length ? `, ${names(sb)} in one turn` : ''}${hasType('Water') ? `, which hurts ${n}'s own Water attacks` : ''}`, v: 0 }; }
+		if (rain[name]) { const wat = pick(m => attack(m) && m.t === 'Water'), acc = pick(m => ['Thunder', 'Hurricane', 'Bleakwind Storm', 'Wildbolt Storm', 'Sandsear Storm'].includes(m.n)); return { t: `sets rain: Water attacks ×1.5${wat.length ? ` (${names(wat, 2)})` : ''}, Fire attacks halved${acc.length ? `, ${names(acc)} never miss${acc.length > 1 ? '' : 'es'}` : ''}`, v: 0 }; }
+		if (name === 'Sand Stream') return { t: `sets sand: chip damage to non-Rock/Ground/Steel foes${hasType('Rock') ? `, and ${n}'s Sp. Def ×1.5 (Rock type)` : ''}`, v: 0 };
+		if (name === 'Snow Warning') { const bz = pick(m => m.n === 'Blizzard'); return { t: `sets snow${hasType('Ice') ? `: ${n}'s Defense ×1.5 (Ice type)` : ''}${bz.length ? `${hasType('Ice') ? ',' : ':'} Blizzard never misses` : ''}`, v: 0 }; }
+		const wspeed = { 'Swift Swim': 'rain', Chlorophyll: 'sun', 'Sand Rush': 'sand', 'Slush Rush': 'snow' };
+		if (wspeed[name]) return { t: `doubles its Speed in ${wspeed[name]} (${st[5]} → ${st[5] * 2}); needs a teammate that sets ${wspeed[name]}`, v: 0 };
+		if (name === 'Solar Power') return { t: `Sp. Atk ×1.5 in sun (${st[3]} → ${Math.round(st[3] * 1.5)}), loses a little HP each turn; needs sun`, v: spec ? 0 : -30 };
+		if (name === 'Intimidate') return { t: `lowers the foe's Attack when it comes in: helps ${n} (Defense ${st[2]}) and the team take physical hits`, v: 0 };
+		if (name === 'Regenerator') { const piv = pick(m => MOVEROLE.pivot.includes(mid(m.n))); return { t: `heals 1/3 of its HP each time it switches out${piv.length ? `: great with its ${names(piv, 2)}` : ''}`, v: piv.length ? 10 : 0 }; }
+		if (name === 'Multiscale' || name === 'Shadow Shield') { const heal = pick(m => (m.f || '').includes('H') && m.c === 'Status'); return { t: `takes half damage at full HP${heal.length ? `: ${names(heal, 2)} get${heal.length > 1 ? '' : 's'} it back to full` : ', so it wants Leftovers or Heavy-Duty Boots to stay topped up'}`, v: heal.length ? 10 : 0 }; }
+		if (name === 'Magic Guard') { const rec = pick(m => attack(m) && /recoil|damage to the user|User loses/i.test(m.d || '')); return { t: `only attacks hurt it: no hazard, poison, burn or Life Orb damage${rec.length ? `, and no recoil from ${names(rec, 2)}` : ': Life Orb is free power'}`, v: 0 }; }
+		if (name === 'Sturdy') return { t: `survives any one hit from full HP with 1 HP left`, v: 0 };
+		if (name === 'Prankster') { const stm = pick(m => m.c === 'Status' && !/Swagger|Flatter/.test(m.n)); return stm.length ? { t: `status moves go first: ${(k => k.length ? k.slice(0, 3) : stm.slice(0, 3).map(m => m.n))(PRANK.filter(x => stm.some(m => m.n === x))).join(', ').replace(/, ([^,]*)$/, ' and $1')}`, v: 0 } : { t: `does nothing: ${n} learns no status moves`, v: -100 }; }
+		if (name === 'Serene Grace') { const se = pick(m => attack(m) && (m.f || '').includes('E')).sort((x, y) => /flinch|paralyz/i.test(y.d || '') - /flinch|paralyz/i.test(x.d || '')).map(m => ({ ...m, p: (/flinch/i.test(m.d || '') ? 2000 : /paralyz/i.test(m.d || '') ? 1000 : 0) + m.p * (m.a ? Math.min(100, m.a) / 100 : 1) })); return se.length ? { t: `doubles the chance of added effects: ${names(se)}`, v: 0 } : { t: `does nothing: no attacks with added effects`, v: -80 }; }
+		if (name === 'Protean' || name === 'Libero') return { t: `every attack gets the same-type ×1.5 bonus (${ms ? `${new Set(ms.filter(attack).map(m => m.t)).size} types` : 'all its moves'})`, v: 0 };
+		if (name === 'Poison Heal') return { t: `heals 1/8 each turn while poisoned (give it a Toxic Orb)`, v: 0 };
+		if (name === 'Unburden') return { t: `doubles its Speed (${st[5]} → ${st[5] * 2}) once its item is used up (a berry, a Gem, a seed)`, v: 0 };
+		if (name === 'Speed Boost') return { t: `+1 Speed every turn (${st[5]} → ${Math.round(st[5] * 1.5)} after one turn)`, v: 0 };
 		if (name === 'Adaptability') return { t: `its ${ty.join(' and ')} attacks hit harder (×2 instead of ×1.5)`, v: 0 };
-		if (name === 'Speed Boost') return { t: `+1 Speed every turn (Speed ${st[5]})`, v: 0 };
 		const need = typeof DraftEngine !== 'undefined' && DraftEngine.MOVE_NEEDS && DraftEngine.MOVE_NEEDS[name];
 		if (need && ms && !NOT_BOOSTS.has(name)) {
 			const hit = ms.filter(m => attack(m) && need(m));
