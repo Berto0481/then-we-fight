@@ -679,7 +679,7 @@ TCG.adminHTML = (data, nameOf) => {
 		<table class="gtable atable"><thead><tr><th>Player</th><th>BP</th><th>Packs</th><th class="ahide">Cards</th><th>Value</th><th class="ahide">Earned / spent</th><th class="ahide">Best pull</th><th></th></tr></thead><tbody>
 		${rows.map(r => `<tr><td><b>${e(nameOf(r.name, r.uid))}</b></td><td>${n(r.st.bp)}</td><td>${n(r.st.opened)}</td><td class="ahide">${n(r.unique)} <span class="note">(${n(r.total)})</span></td><td>${n(r.value)}</td>
 			<td class="ahide">${n(r.earned)} / ${n(r.spent)}</td><td class="ahide">${r.best ? `${e(r.best.n)} <span class="note">${e(r.best.r)}</span>` : '–'}</td>
-			<td><button class="chip" data-agift="${e(r.uid)}" data-aname="${e(nameOf(r.name, r.uid))}" title="Add Battle Points to their collection">🎁 Give BP</button></td></tr>`).join('') || '<tr><td colspan="8" class="note">Nobody has started collecting yet.</td></tr>'}</tbody></table>
+			<td><button class="chip" data-agift="${e(r.uid)}" data-aname="${e(nameOf(r.name, r.uid))}" title="Change their BP, free packs, cards or partner, or see their BP history">⚙ Adjust</button></td></tr>`).join('') || '<tr><td colspan="8" class="note">Nobody has started collecting yet.</td></tr>'}</tbody></table>
 		${empty ? `<div class="note">${empty} member${empty === 1 ? " hasn't" : "s haven't"} opened the cards yet.</div>` : ''}
 		${denied ? `<div class="note">Couldn't read ${denied} collection${denied === 1 ? '' : 's'} (database rules).</div>` : ''}
 		${best.length ? `<h4>Top pulls</h4><div class="tcgadmbest">${best.map(({ r, c }) => `<figure><img src="${e(c.img)}" alt="${e(c.n)}" loading="lazy"><figcaption>${e(c.n)}<br><span class="note">${e(nameOf(r.name, r.uid))} · ${TCG.sellValue(c)} BP</span></figcaption></figure>`).join('')}</div>` : ''}

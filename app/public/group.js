@@ -613,6 +613,10 @@ GROUP.drawAdmin = box => {
 	box.querySelectorAll('[data-aresult]').forEach(b => b.onclick = () => { if (confirm('Delete this match result from everyone\'s records?')) act(() => db.doc(`results/${b.dataset.aresult}`).delete(), 'Result deleted.'); });
 	// Cards → Give BP: leaves a gift their site pays out next time it loads (or right away if they're on)
 	box.querySelectorAll('[data-agift]').forEach(b => b.onclick = () => {
+		if (typeof ADJ !== 'undefined') {
+			const pl = ((D.tcg && D.tcg.players) || []).find(x => x.uid === b.dataset.agift), m = D.members.find(x => x.uid === b.dataset.agift);
+			return ADJ.open({ uid: b.dataset.agift, name: b.dataset.aname, st: pl && pl.st, pet: m && m.look && m.look.pet });
+		}
 		const name = b.dataset.aname, raw = prompt(`How many Battle Points to give ${name}?\n\nUse a minus sign to take BP away (for example -500).`, '100');
 		if (raw === null) return;
 		const bp = Math.round(Number(String(raw).replace(/[,\s]/g, '').replace('−', '-')));

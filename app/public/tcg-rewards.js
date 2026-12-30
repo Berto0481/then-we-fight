@@ -68,11 +68,20 @@ TCG.claimGifts = async () => {
 			if (!got.includes(doc.id)) {
 				let bp = Math.round(Number(g.bp) || 0);
 				if (bp < 0) bp = -Math.min(-bp, Math.max(0, TCG.st.bp || 0)); // taking BP away: never below 0
-				const by = g.by || 'the admin', note = g.note ? `: ${g.note}` : '';
-				const saved = await TCG.apply(bp > 0 ? { why: `Gift from ${by}${note}`, inc: { bp, earnGift: bp }, set: { giftsGot: [doc.id, ...got].slice(0, 50) } }
-					: { why: `Removed by ${by}${note}`, inc: bp ? { bp, earnGift: bp } : {}, set: { giftsGot: [doc.id, ...got].slice(0, 50) } },
-					bp > 0 ? `🎁 +${bp} BP from ${by}${note}` : bp < 0 ? `${by} took ${-bp} BP${note}` : null);
+				const by = g.by || 'the admin', note = g.note ? `: ${g.note}` : '', set = { giftsGot: [doc.id, ...got].slice(0, 50) }, say = [];
+				if (bp) say.push(bp > 0 ? `+${bp.toLocaleString()} BP` : `${bp.toLocaleString()} BP`);
+				// ⚙ Adjust (admin-adjust.js): saved free packs, this week's discounted packs back, cards
+				const free = Math.round(Number(g.free) || 0);
+				if (free) { set.freeBank = Math.max(0, (TCG.st.freeBank || 0) + free); say.push(`${free > 0 ? '+' : ''}${free} free pack${Math.abs(free) === 1 ? '' : 's'}`); }
+				const week = Math.round(Number(g.week) || 0), wb = TCG.st.weekBuy || {};
+				if (week > 0 && wb.k === TCG.weekKey()) { set.weekBuy = { k: wb.k, n: Math.max(0, (wb.n || 0) - week) }; say.push(`${week} discounted pack${week === 1 ? '' : 's'} back`); }
+				const cards = {};
+				for (const [id, n0] of Object.entries(g.cards || {})) { const n = Math.round(Number(n0) || 0), have = TCG.st.cards[id] || 0; const d = n < 0 ? -Math.min(-n, have) : n; if (d && !TCG.isPromo(id)) cards[id] = d; }
+				if (Object.keys(cards).length) say.push(`${Object.values(cards).reduce((a, b) => a + b, 0) > 0 ? '+' : ''}${Object.values(cards).reduce((a, b) => a + b, 0)} card${Math.abs(Object.values(cards).reduce((a, b) => a + b, 0)) === 1 ? '' : 's'}`);
+				const ch = { why: `${bp >= 0 ? 'Gift from' : 'Removed by'} ${by}${note}`, inc: bp ? { bp, earnGift: bp } : {}, set, cards };
+				const saved = await TCG.apply(ch, say.length ? `🎁 ${by}: ${say.join(', ')}${note}` : null);
 				if (!saved) continue;
+				if (g.pet && g.pet.s && typeof PET !== 'undefined') await PET.adminSet(g.pet.s, Number(g.pet.bond) || 0, `${by}${note}`).catch(err => console.warn('pet gift', err));
 			}
 			await doc.ref.delete().catch(() => {});
 		}

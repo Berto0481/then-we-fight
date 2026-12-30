@@ -223,6 +223,21 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		await page.waitForSelector('.promoov .pmpack'); await sleep(900); await page.click('.promoov .pmpack', { force: true });
 		await page.waitForSelector('.promoov.done', { timeout: 10000 }); await page.click('#pmDone'); await sleep(600);
 		ok(await page.evaluate(() => TCG.st.cards['atwf-b-aaa-zoroark'] === 1 && BOND.status('zoroark') === '💞 Bond Card earned'), 'opened: it\'s in the binder');
+		// ⚙ Adjust from the admin: BP, free packs, discounted packs back, cards and a partner's bond, applied by the player's site
+		const adj = await page.evaluate(async () => {
+			const st = TCG.st, wk = TCG.weekKey();
+			const bp0 = st.bp; st.freeBank = 2; st.weekBuy = { k: wk, n: 20 }; st.cards['sv1-1'] = 1;
+			ADJ.open({ uid: 'aaa', name: 'Berto', st, pet: { s: 'eevee', bond: 40 } });
+			const ui = !!document.querySelector('.adjm #adjBp') && /BP history/.test(document.querySelector('.adjm').textContent) && document.querySelectorAll('.adjm #adjPet option').length === 7;
+			document.querySelectorAll('.modal.adjm').forEach(m => m.remove());
+			await FAKEDB.collection('members/aaa/gifts').add({ bp: -200, free: 18, week: 18, cards: { 'sv1-1': -3, 'sv1-2': 2, 'atwf-1': 1 }, pet: { s: 'eevee', bond: 150 }, note: 'fix', by: 'Berto', at: Date.now() });
+			TCG.claiming = false; await TCG.claimGifts();
+			const pet = FAKEDB.docs.get('members/aaa/pets/eevee');
+			return { ui, bp: st.bp === bp0 - 200, free: st.freeBank >= 20, week: st.weekBuy.n === 2, cards: !st.cards['sv1-1'] && st.cards['sv1-2'] === 2 && !st.cards['atwf-1'],
+				pet: pet && pet.bond === 150, log: /Removed by Berto: fix/.test(st.bpLog[0].w), gone: ![...FAKEDB.docs.keys()].some(k => k.startsWith('members/aaa/gifts/')) };
+		});
+		ok(Object.values(adj).every(Boolean), `⚙ Adjust: BP, free packs, discounted packs back, cards (no 1-of-1s), partner bond, logged, gift used up (${JSON.stringify(adj)})`);
+		await page.evaluate(() => document.querySelectorAll('.modal').forEach(m => m.remove()));
 		// a new match is noted with its format, Pokémon lost and tournament
 		ok(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
 	} catch (err) { console.error(err); failures++; }

@@ -95,6 +95,20 @@ PET.load = async s => {
 	if (gift && (st.bond || 0) < gift) { st.bond = gift; st.gifted = true; }
 	return st;
 };
+// ⚙ Adjust from the admin: set a partner's bond (its heart rewards follow when it goes up, as if earned)
+PET.adminSet = async (s, bond, why) => {
+	const st = PET.st && PET.st.s === s ? PET.st : await PET.load(s), before = PET.hearts(st.bond || 0);
+	st.bond = Math.max(0, Math.min(PET.BOND_STEPS[5], bond));
+	st.saved = Date.now();
+	localStorage.setItem('dr-pet:' + s, JSON.stringify(st));
+	const uid = PET.me();
+	if (uid) { await ACCOUNT.db.doc(`members/${uid}/pets/${s}`).set(JSON.parse(JSON.stringify(st))); GROUP.saveLook({ pet: PET.snapshot(st) }).catch(() => {}); }
+	const h = PET.hearts(st.bond);
+	if (h > before && typeof TCG !== 'undefined' && TCG.petHearts) TCG.petHearts(s, h);
+	if (typeof BOND !== 'undefined' && h >= 5) BOND.check(st);
+	if (PET.st === st && typeof PET.drawBars === 'function') try { PET.drawBars(); } catch { /* not on screen */ }
+	toast(`💞 ${why}: ${st.n || s} is at ${h}♥ now.`);
+};
 PET.GIFTS = { lDnMrIfmWPZDt8rdgfQOYvRNt643: { mew: 400 } }; // MEI's Mew (its 1-of-1 card came first)
 PET.snapshot = st => {
 	const r = v => Math.round(v * 10) / 10;

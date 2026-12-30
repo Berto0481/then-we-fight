@@ -260,9 +260,15 @@ service cloud.firestore {
       }
       // BP from the admin (Group admin → Cards → Give BP; a negative amount takes BP away): only the admin can leave one; the player's site pays it out and deletes it
       match /gifts/{id} {
+        // ⚙ Adjust (admin-adjust.js) can also send free packs, discounted packs back, cards and a partner's bond
         allow create: if admin()
-          && request.resource.data.keys().hasOnly(['bp', 'note', 'at', 'by'])
-          && request.resource.data.bp is int && request.resource.data.bp != 0 && request.resource.data.bp >= -100000 && request.resource.data.bp <= 100000
+          && request.resource.data.keys().hasOnly(['bp', 'note', 'at', 'by', 'free', 'week', 'cards', 'pet'])
+          && request.resource.data.keys().hasAny(['bp', 'free', 'week', 'cards', 'pet'])
+          && (!('bp' in request.resource.data) || (request.resource.data.bp is int && request.resource.data.bp != 0 && request.resource.data.bp >= -100000 && request.resource.data.bp <= 100000))
+          && (!('free' in request.resource.data) || (request.resource.data.free is int && request.resource.data.free >= -500 && request.resource.data.free <= 500))
+          && (!('week' in request.resource.data) || (request.resource.data.week is int && request.resource.data.week >= 1 && request.resource.data.week <= 20))
+          && (!('cards' in request.resource.data) || (request.resource.data.cards is map && request.resource.data.cards.size() <= 30))
+          && (!('pet' in request.resource.data) || (request.resource.data.pet is map && request.resource.data.pet.keys().hasOnly(['s', 'bond']) && request.resource.data.pet.bond is int))
           && request.resource.data.note is string && request.resource.data.note.size() <= 120
           && request.resource.data.by is string && request.resource.data.by.size() <= 40
           && request.resource.data.at is int;
