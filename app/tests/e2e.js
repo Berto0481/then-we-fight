@@ -142,7 +142,8 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 
 		// team preview, then a move: hover it and look for the damage calc
 		let calcSeen = false;
-		for (let turn = 0; turn < 20 && !calcSeen; turn++) {
+		const turnLog = [];
+		for (let turn = 0; turn < 60 && !calcSeen; turn++) {
 			await page.waitForTimeout(400);
 			if (await page.evaluate(() => BT.status.phase !== 'battle')) break;
 			// team preview: both sides take their default order
@@ -154,7 +155,14 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			await page.evaluate(() => { const me = sideOf(battleSeat()); if (!BT.req[me] || BT.req[me].wait || !BT.req[me].active) { testSeat = 1 - testSeat; renderBattle(); } });
 			// an attacking move (status moves have no damage calc)
 			const atkIdx = await page.evaluate(() => [...document.querySelectorAll('#bcontrols [data-tip-move]')].findIndex(b => !b.disabled && (BD.moveByName.get(b.dataset.tipMove.toLowerCase()) || BD.moveByName.get(b.dataset.tipMove.toLowerCase().replace(/ \d+$/, '')) || {}).c !== 'Status'));
-			if (atkIdx < 0) continue;
+			if (atkIdx < 0) {
+				// no attack to hover right now (still waiting on the server, a forced switch, or only status moves): move the
+				// battle along with a default choice for whoever is asked, and look again
+				const st = await page.evaluate(() => { const me = sideOf(battleSeat()), r = BT.req[me]; return { me, wait: !r || !!r.wait, force: !!(r && r.forceSwitch), moves: document.querySelectorAll('#bcontrols [data-tip-move]').length, phase: BT.status.phase }; });
+				turnLog.push(st);
+				if (!st.wait && (st.force || st.moves)) await page.evaluate(() => battleAct('choose', { choice: 'default' })).catch(() => {});
+				continue;
+			}
 			const sel = `#bcontrols [data-tip-move] >> nth=${atkIdx}`;
 			const stub = async () => {
 			// the Showdown viewer may not load offline: give the calc a minimal battle state if so
@@ -216,6 +224,7 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			await page.click(sel);
 			await page.waitForTimeout(400);
 		}
+		if (!calcSeen) console.log('     turns:', JSON.stringify(turnLog.slice(-8)), await page.evaluate(() => BT.status.phase));
 		ok(calcSeen, 'reached a move choice');
 
 		// Revival Blessing asks for a fainted Pokémon, not a healthy one
