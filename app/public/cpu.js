@@ -1005,8 +1005,31 @@ CPU.setFor = mon => {
 	return (CPU.sets && CPU.sets[teamIdx]) || { nature: 'Serious', evs: {}, ivs: {} };
 };
 // pick who comes in: after a knockout, or a forced switch
+// did your Pokémon just use U-turn (Volt Switch, Flip Turn, Parting Shot…) this turn? Then it is leaving: when he picks
+// his replacement at the same time as you pick yours, the one on the field now is the one he WON'T face
+CPU.PIVOTS = ['U-turn', 'Volt Switch', 'Flip Turn', 'Parting Shot', 'Teleport', 'Baton Pass', 'Shed Tail', 'Chilly Reception'];
+CPU.foePivoting = () => {
+	const log = (typeof BT !== 'undefined' && BT.logs && BT.logs.p2) || [];
+	for (let i = log.length - 1; i >= 0 && i > log.length - 80; i--) {
+		const a = log[i].split('|');
+		if (a[1] === 'turn') return false;
+		if (a[1] === 'switch' && a[2] && a[2].startsWith('p1')) return false; // already came in
+		if (a[1] === 'move' && a[2] && a[2].startsWith('p1') && CPU.PIVOTS.includes(a[3])) return true;
+	}
+	return false;
+};
 CPU.switchIn = (req, board, used) => {
-	const foes = board.foe.filter(f => f && !f.fainted);
+	let foes = board.foe.filter(f => f && !f.fainted);
+	// Hard: after your pivot, rate his options against everything you could bring in (on average), not the one leaving
+	if (CPU.lv() >= 2 && !board.doubles && CPU.foePivoting()) {
+		const bench = board.foeTeam.filter(p => p && !p.fainted && !foes.some(f => f.species === p.species));
+		if (bench.length) {
+			const opts0 = req.side.pokemon.map((p, k) => ({ p, k })).filter(x => !x.p.active && !x.p.condition.endsWith(' fnt') && !used.has(x.k));
+			if (!opts0.length) return null;
+			const i = CPU.best(opts0, x => CPU.matchup(board.myTeam[x.k], bench, board) / bench.length);
+			return opts0[i].k;
+		}
+	}
 	const opts = req.side.pokemon.map((p, k) => ({ p, k })).filter(x => !x.p.active && !x.p.condition.endsWith(' fnt') && !used.has(x.k));
 	if (!opts.length) return null;
 	const i = CPU.best(opts, x => CPU.matchup(board.myTeam[x.k], foes, board));

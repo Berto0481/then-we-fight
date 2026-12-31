@@ -189,6 +189,15 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 				BT.logs.p2.push(`|-immune|p1a: ${p1.name}|[from] ability: Water Absorb`); CPU.readLog();
 				im.read = CPU.seen.abilities[p1.species.name] === 'Water Absorb';
 				BT.logs.p2.pop(); CPU.logAt = at; if (was) CPU.seen.abilities[p1.species.name] = was; else delete CPU.seen.abilities[p1.species.name];
+				// your U-turn this turn: he knows the one on the field is leaving (until it has switched, or a new turn starts)
+				const L = BT.logs.p2, n0 = L.length, pv = [];
+				L.push(`|move|p1a: ${p1.name}|U-turn|p2a: x`); pv.push(CPU.foePivoting() === true);
+				L.push(`|-damage|p2a: x|0 fnt`); pv.push(CPU.foePivoting() === true);
+				L.push(`|switch|p1a: ${p1.name}|${p1.species.name}, L50|100/100|[from] U-turn`); pv.push(CPU.foePivoting() === false);
+				L.length = n0; L.push(`|move|p1a: ${p1.name}|Tackle|p2a: x`); pv.push(CPU.foePivoting() === false);
+				L.length = n0; L.push(`|move|p1a: ${p1.name}|U-turn|p2a: x`, '|turn|9'); pv.push(CPU.foePivoting() === false);
+				L.length = n0; CPU.logAt = at;
+				im.pivot = pv.every(Boolean);
 				r.imm = im;
 			}
 			// and a match played to the end pays and clears the open one
@@ -198,7 +207,7 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		});
 		ok(ff.lost && ff.forfeitBp === 0 && ff.streakAfter === 0 && ff.bonusKept, `forfeiting vs Claudio gives no Battle Points (not even the first-match bonus) and ends the streak (${JSON.stringify(ff)})`);
 		ok(ff.keptMid && ff.abandoned, 'leaving a Claudio match unfinished ends that level\'s streak when the next one starts');
-		ok(ff.imm && Object.values(ff.imm).every(Boolean), `Claudio counts immunities he has seen as 0 damage only while they hold: Air Balloon (until popped, Gravity, Smack Down), Water Absorb (unless Neutralizing Gas, Gastro Acid, Mold Breaker), read from the log (${JSON.stringify(ff.imm)})`);
+		ok(ff.imm && Object.values(ff.imm).every(Boolean), `Claudio counts immunities he has seen as 0 damage only while they hold: Air Balloon (until popped, Gravity, Smack Down), Water Absorb (unless Neutralizing Gas, Gastro Acid, Mold Breaker), read from the log; and he sees your U-turn coming (${JSON.stringify(ff.imm)})`);
 		ok(ff.played, 'a match played to the end still pays');
 
 		// match history: Claudio matches show up (labelled), with 💾 Save team
