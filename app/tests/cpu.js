@@ -169,6 +169,27 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			HB.battle.ended = true; await hbAction(0, 'newmatch');   // walk away from it (as a new draft or leaving would)
 			HB.battle = null; await ready(); for (let i = 0; i < 400 && BT.status.phase !== 'battle'; i++) await sleep(5);
 			r.abandoned = TCG.st.streak.hard === 0 && TCG.st.cpuOpen && TCG.st.cpuOpen.id !== first;
+			// immunities he has seen, only while they still hold (the Heatran game: Air Balloon, Water Absorb)
+			{
+				for (let i = 0; i < 1500 && !(HB.battle && HB.battle.battle && HB.battle.battle.p1.active[0] && HB.battle.battle.p2.active[0]); i++) { const q = BT.req.p1; if (q && q.teamPreview && !BT.chosen.p1) await hbAction(0, 'choose', { choice: 'default' }); await sleep(5); }
+				const B = HB.battle.battle, me = B.p2.active[0], set = CPU.setFor(me), board = CPU.board(), Dx = cpuDex(), im = {};
+				const heat = { species: 'Heatran', types: ['Fire', 'Steel'], hp: 1, fainted: false, level: 50, boosts: {}, status: '', tera: null, ability: null, st: CPU.baseStats('Heatran'), item: 'Air Balloon', abOff: false, grounded: false };
+				im.balloon = CPU.damage(me, set, 'earthquake', heat, board) === 0;
+				im.popped = CPU.damage(me, set, 'earthquake', { ...heat, item: '' }, board) > 0.3;
+				im.gravity = CPU.damage(me, set, 'earthquake', heat, { ...board, gravity: true }) > 0.3;
+				im.smack = CPU.damage(me, set, 'earthquake', { ...heat, grounded: true }, board) > 0.3;
+				const wa = { ...heat, item: '', ability: 'Water Absorb' };
+				im.absorb = CPU.damage(me, set, 'surf', wa, board) === 0;
+				im.nGas = CPU.immune({ ability: 'pressure' }, Dx.moves.get('surf'), wa, { ...board, nGas: true }) === false;
+				im.gastro = CPU.immune({ ability: 'pressure' }, Dx.moves.get('surf'), { ...wa, abOff: true }, board) === false;
+				im.mold = CPU.immune({ ability: 'moldbreaker' }, Dx.moves.get('surf'), wa, board) === false && CPU.immune({ ability: 'pressure' }, Dx.moves.get('surf'), wa, board) === 'Water Absorb';
+				// the log line with no "of" now teaches him the ability, for his whole team
+				const p1 = B.p1.active[0], at = CPU.logAt, was = CPU.seen.abilities[p1.species.name];
+				BT.logs.p2.push(`|-immune|p1a: ${p1.name}|[from] ability: Water Absorb`); CPU.readLog();
+				im.read = CPU.seen.abilities[p1.species.name] === 'Water Absorb';
+				BT.logs.p2.pop(); CPU.logAt = at; if (was) CPU.seen.abilities[p1.species.name] = was; else delete CPU.seen.abilities[p1.species.name];
+				r.imm = im;
+			}
 			// and a match played to the end pays and clears the open one
 			bp0 = TCG.st.bp; const st3 = await playOut(false); await sleep(300);
 			r.played = TCG.st.bp > bp0 && !TCG.st.cpuOpen && st3.matchWinner !== undefined;
@@ -176,6 +197,7 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		});
 		ok(ff.lost && ff.forfeitBp === 0 && ff.streakAfter === 0 && ff.bonusKept, `forfeiting vs Claudio gives no Battle Points (not even the first-match bonus) and ends the streak (${JSON.stringify(ff)})`);
 		ok(ff.keptMid && ff.abandoned, 'leaving a Claudio match unfinished ends that level\'s streak when the next one starts');
+		ok(ff.imm && Object.values(ff.imm).every(Boolean), `Claudio counts immunities he has seen as 0 damage only while they hold: Air Balloon (until popped, Gravity, Smack Down), Water Absorb (unless Neutralizing Gas, Gastro Acid, Mold Breaker), read from the log (${JSON.stringify(ff.imm)})`);
 		ok(ff.played, 'a match played to the end still pays');
 
 		// match history: Claudio matches show up (labelled), with 💾 Save team

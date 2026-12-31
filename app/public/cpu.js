@@ -729,13 +729,17 @@ CPU.board = () => {
 		species: p.species.name, types: p.getTypes(), hp: p.hp / p.maxhp, fainted: p.fainted || p.hp <= 0, level: p.level,
 		boosts: { ...p.boosts }, status: p.status, tera: p.terastallized || null,
 		ability: CPU.seen.abilities[p.species.name] || null, st: CPU.baseStats(p.species.name),
+		item: p.item || '', // an item it has shown and still holds ('' once used up, like a popped Air Balloon)
+		abOff: !!(p.volatiles && (p.volatiles.gastroacid || p.volatiles.neutralizinggas)), grounded: !!(p.volatiles && (p.volatiles.smackdown || p.volatiles.ingrain)),
 	};
 	return {
 		foe: foe.active.map(pub), foeTeam: foe.pokemon.map(pub),
 		mine: mine.active, myTeam: mine.pokemon,
 		weather: B.field.weather, terrain: B.field.terrain, trickRoom: !!B.field.pseudoWeather.trickroom,
 		foeSide: Object.keys(foe.sideConditions), mySide: Object.keys(mine.sideConditions),
-		doubles: B.gameType === 'doubles', turn: B.turn,
+		doubles: B.gameType === 'doubles', turn: B.turn, gravity: !!B.field.pseudoWeather.gravity,
+		// Neutralizing Gas on the field turns every other ability off (his own Pokémon's he knows; yours once shown)
+		nGas: [...foe.active.map(p => p && !p.fainted && CPU.seen.abilities[p.species.name]), ...mine.active.map(p => p && !p.fainted && p.ability && cpuDex().abilities.get(p.ability).name)].includes('Neutralizing Gas'),
 	};
 };
 CPU.baseStats = name => {
@@ -755,6 +759,9 @@ CPU.readLog = () => {
 		if (a[1] === '-ability' && a[2] && a[2].startsWith('p1')) { const sp = CPU.speciesOf(a[2]); if (sp) CPU.seen.abilities[sp] = a[3]; }
 		const from = line.match(/\[from\] ability: ([^|]+)\|\[of\] (p1[ab]?: [^|]+)/);
 		if (from) { const sp = CPU.speciesOf(from[2]); if (sp) CPU.seen.abilities[sp] = from[1]; }
+		// …and on the Pokémon's own line, with no "of": "-immune|p1a: Heatran|[from] ability: Water Absorb"
+		const own = !from && a[2] && a[2].startsWith('p1') && line.match(/\[from\] ability: ([^|]+)/);
+		if (own) { const sp = CPU.speciesOf(a[2]); if (sp) CPU.seen.abilities[sp] = own[1].trim(); }
 		// items your Pokémon have shown (Expert's look-ahead guesses the rest)
 		if (['-item', '-enditem'].includes(a[1]) && a[2] && a[2].startsWith('p1')) { const sp = CPU.speciesOf(a[2]); if (sp) (CPU.seen.items = CPU.seen.items || {})[sp] = true; }
 		const it = line.match(/\[from\] item: [^|]+(?:\|\[of\] (p[12][ab]?: [^|]+))?/);
@@ -775,9 +782,25 @@ CPU.speciesOf = ident => {
 };
 
 // expected damage as a share of the target's max HP, plus the chance part
+// an immunity he has SEEN and that still holds right now: an Air Balloon not yet popped, an ability not turned off
+// (Neutralizing Gas, Gastro Acid) or broken through (his Mold Breaker, Teravolt, Turboblaze). Normal and up.
+CPU.ABSORB = { Levitate: ['Ground'], 'Earth Eater': ['Ground'], 'Flash Fire': ['Fire'], 'Well-Baked Body': ['Fire'], 'Water Absorb': ['Water'], 'Storm Drain': ['Water'], 'Dry Skin': ['Water'],
+	'Volt Absorb': ['Electric'], 'Lightning Rod': ['Electric'], 'Motor Drive': ['Electric'], 'Sap Sipper': ['Grass'] };
+CPU.immune = (att, mv, def, board) => {
+	if (!def || !mv || mv.category === 'Status') return false;
+	const groundOk = board && board.gravity || def.grounded || mv.id === 'thousandarrows';
+	if (mv.type === 'Ground' && def.item === 'Air Balloon' && !groundOk) return 'Air Balloon';
+	const ab = def.ability, D = cpuDex();
+	const mine = att && att.ability ? D.abilities.get(att.ability).name : '';
+	if (!ab || def.abOff || (board && board.nGas) || ['Mold Breaker', 'Teravolt', 'Turboblaze'].includes(mine)) return false;
+	if ((CPU.ABSORB[ab] || []).includes(mv.type) && !(ab === 'Levitate' && groundOk)) return ab;
+	if (ab === 'Wonder Guard' && CPU.eff(mv.type, def.types) <= 1) return ab;
+	return false;
+};
 CPU.damage = (att, attSet, move, def, board) => {
 	const D = cpuDex(), mv = D.moves.get(move);
 	if (!mv || mv.category === 'Status' || !mv.basePower && !['seismictoss', 'nightshade', 'superfang', 'finalgambit'].includes(mv.id)) return 0;
+	if (CPU.lv() >= 1 && CPU.immune(att, mv, def, board)) return 0;
 	if (['seismictoss', 'nightshade'].includes(mv.id)) return CPU.eff(mv.type, def.types) === 0 ? 0 : 50 / CPU.hpOf(def.st[0]);
 	// the real damage calc when it's loaded (it knows items, abilities, weather...), else the formula
 	if (window.DraftCalc && CPU.lv() >= 2) { // Hard: the real damage calc; Normal estimates with the basic formula
@@ -785,7 +808,8 @@ CPU.damage = (att, attSet, move, def, board) => {
 			{ species: att.species.name, opts: { level: att.level, ability: att.ability ? D.abilities.get(att.ability).name : undefined, item: att.item ? D.items.get(att.item).name : undefined,
 				nature: attSet.nature, evs: attSet.evs, ivs: attSet.ivs, boosts: { ...att.boosts }, status: att.status || undefined, teraType: att.terastallized || undefined,
 				overrides: { types: att.getTypes(true, true) } } }, // its real types before Tera (a fusion's come from its type donor)
-			{ species: def.species, opts: { level: def.level, ability: def.ability || undefined, boosts: { ...def.boosts }, status: def.status || undefined, teraType: def.tera || undefined,
+			{ species: def.species, opts: { level: def.level, ability: def.abOff || (board && board.nGas) || (def.ability === 'Levitate' && (board && board.gravity || def.grounded)) ? undefined : def.ability || undefined,
+				item: def.item === 'Air Balloon' && (board && board.gravity || def.grounded) ? undefined : def.item || undefined, boosts: { ...def.boosts }, status: def.status || undefined, teraType: def.tera || undefined,
 				overrides: def.tera || !def.types ? undefined : { types: def.types } } },
 			mv.name, { gameType: board.doubles ? 'Doubles' : 'Singles', weather: CALC_WEATHER[board.weather] || undefined,
 				terrain: { electricterrain: 'Electric', grassyterrain: 'Grassy', psychicterrain: 'Psychic', mistyterrain: 'Misty' }[board.terrain] || undefined },
@@ -884,6 +908,12 @@ CPU.options = (req, slot, board, used) => {
 					}
 				}
 				if (d >= left) s += 45 + (mv.priority > 0 && !faster ? 25 : 0); // a knockout, better still if it moves first
+				// Hard: any hit pops an Air Balloon, so a hit now can open the way for a much stronger Ground move next turn
+				if (CPU.lv() >= 2 && d > 0 && d < left && f.item === 'Air Balloon' && mv.type !== 'Ground') {
+					const popped = { ...f, item: '' };
+					const g = Math.max(0, ...act.moves.filter(x => !x.disabled && x.pp !== 0 && D.moves.get(x.id).type === 'Ground').map(x => CPU.damage(me, set, x.id, popped, board)));
+					if (g > d) s += Math.min(g, left - d) * 100 * 0.5;
+				}
 				if (mv.priority > 0 && d < left) s -= 5;
 				if (mv.self && mv.self.volatileStatus === 'mustrecharge') s -= 25;
 				if (mv.recoil || mv.mindBlownRecoil) s -= 6;
@@ -900,7 +930,7 @@ CPU.options = (req, slot, board, used) => {
 				const d = CPU.damage(me, set, m.id, f, board) * 1.5;
 				if (d >= f.hp) out.push({ choice: `move ${k + 1}${target} terastallize`, s: s + 40, mv, f });
 			}
-			if (canTera && CPU.lv() >= 2 && mv.category !== 'Status' && threat > myHp) {
+			if (canTera && CPU.lv() >= 2 && mv.category !== 'Status' && threat > myHp && f && CPU.damage(me, set, m.id, f, board) > 0) {
 				const teraTypes = [act.canTerastallize];
 				const after = Math.max(0, ...foes.map(x => { const fake = { ...me, getTypes: () => teraTypes, storedStats: me.storedStats, boosts: me.boosts, maxhp: me.maxhp }; return CPU.threat(x.f, fake); }));
 				if (after < myHp * 0.6) out.push({ choice: `move ${k + 1}${target} terastallize`, s: s + 30, mv, f });
