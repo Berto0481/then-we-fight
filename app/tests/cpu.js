@@ -179,7 +179,8 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 				im.gravity = CPU.damage(me, set, 'earthquake', heat, { ...board, gravity: true }) > 0.3;
 				im.smack = CPU.damage(me, set, 'earthquake', { ...heat, grounded: true }, board) > 0.3;
 				const wa = { ...heat, item: '', ability: 'Water Absorb' };
-				im.absorb = CPU.damage(me, set, 'surf', wa, board) === 0;
+				const breaks = me.ability && ['Mold Breaker', 'Teravolt', 'Turboblaze'].includes(Dx.abilities.get(me.ability).name); // his own random Pokémon may break through
+				im.absorb = CPU.immune({ ability: 'pressure' }, Dx.moves.get('surf'), wa, { ...board, nGas: false }) === 'Water Absorb' && (breaks ? CPU.damage(me, set, 'surf', wa, { ...board, nGas: false }) > 0 : CPU.damage(me, set, 'surf', wa, { ...board, nGas: false }) === 0);
 				im.nGas = CPU.immune({ ability: 'pressure' }, Dx.moves.get('surf'), wa, { ...board, nGas: true }) === false;
 				im.gastro = CPU.immune({ ability: 'pressure' }, Dx.moves.get('surf'), { ...wa, abOff: true }, board) === false;
 				im.mold = CPU.immune({ ability: 'moldbreaker' }, Dx.moves.get('surf'), wa, board) === false && CPU.immune({ ability: 'pressure' }, Dx.moves.get('surf'), wa, board) === 'Water Absorb';
