@@ -1976,7 +1976,13 @@ function searchTeam(base, I) {
 	const takenItems = new Set();
 	for (const i of keepIdx) { pick[i] = cands[i][0]; if (pick[i].item) takenItems.add(pick[i].item); }
 	for (const i of [...which].sort((a, b) => (cands[b][0] ? cands[b][0].mean : 0) - (cands[a][0] ? cands[a][0].mean : 0))) {
-		pick[i] = cands[i].find(c => !c.item || !takenItems.has(c.item)) || cands[i][0];
+		pick[i] = cands[i].find(c => !c.item || !takenItems.has(c.item));
+		// every build it has uses an item already taken (two Meteor Beam users both want Power Herb): keep its best build
+		// with a free, safe item instead, rather than hold the same item twice
+		if (!pick[i] && cands[i][0]) {
+			const free = ['Leftovers', 'Sitrus Berry', 'Expert Belt', 'Life Orb', 'Lum Berry', 'Shuca Berry', 'Chesto Berry'].find(n => !takenItems.has(n));
+			pick[i] = { ...cands[i][0], item: free || '' };
+		}
 		if (pick[i] && pick[i].item) takenItems.add(pick[i].item);
 	}
 	if (which.some(i => !pick[i])) return base;

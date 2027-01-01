@@ -53,5 +53,9 @@ const rf = build(fz, foes)[0];
 ok(rf.set.moves.some(m => ['Liquidation', 'Play Rough', 'Aqua Tail', 'Waterfall', 'Moonblast'].includes(m)), `fusion: attacks of its new types get same-type power (${rf.set.moves.join(', ')})`);
 const un = build([mon('Unown'), mon('Wobbuffet'), mon('Ditto')]);
 ok(un.every(x => x.set.moves.filter(Boolean).length >= 1), `Pokémon whose only attack is Hidden Power still get a move (${un.map(x => x.set.moves.filter(Boolean).join('/')).join('; ')})`);
+// two Pokémon that both want the same item (Meteor Beam users and Power Herb): never the same item twice
+const mb = build([mon('Archaludon'), mon('Minior'), mon('Cradily'), mon('Iron Moth'), mon('Garchomp'), mon('Toxapex')].filter(e => e.final), foes);
+const mbItems = mb.map(x => x.set.item).filter(Boolean);
+ok(new Set(mbItems).size === mbItems.length, `two Meteor Beam users: each item once (${mb.map(x => `${x.set.item || '-'}: ${x.set.moves.filter(Boolean).join('/')}`).join('; ')})`);
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exit(failures ? 1 : 0);
