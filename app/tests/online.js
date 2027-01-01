@@ -79,10 +79,11 @@ const w8 = ms => new Promise(r => setTimeout(r, ms));
 		// the host moves (or switches, when it has to send one in) until it's the guest the battle waits on; a battle
 		// already over can't test this
 		let waiting = false;
-		for (let i = 0; i < 4 && !waiting; i++) {
+		for (let i = 0; i < 8 && !waiting; i++) {
 			const pick = await host.waitForSelector('#bcontrols [data-mv]:not([disabled]), #bcontrols [data-sw]:not([disabled])', { timeout: 30000 }).catch(() => null);
 			if (!pick || await host.evaluate(() => BT.status.phase !== 'battle')) break;
-			await pick.click();
+			// the buttons can redraw under the click (a new request): a click that lands on a removed button just tries again
+			if (!await pick.click({ timeout: 5000 }).then(() => true, () => false)) continue;
 			waiting = await host.waitForFunction(() => !!NOTIFY.waitingOnFriend(), null, { timeout: 8000 }).then(() => true, () => false);
 		}
 		if (!waiting) ok(true, 'your turn: skipped (the battle never waited on the guest)');
