@@ -489,7 +489,9 @@ function syncViewer() {
 function teamEntries(seat) { return (S.players[seat] && S.players[seat].team) || []; }
 function monFromDetails(seat, details) { // our drafted Pokémon (for sprites), from a Showdown "details" string
 	const name = details.split(',')[0];
-	return teamEntries(seat).map(e => e.final).find(f => f && (f.n === name || name.startsWith(f.n.split('-')[0]))) || null;
+	const fs = teamEntries(seat).map(e => e.final).filter(Boolean);
+	// the exact name first (Zapdos is not Zapdos-Galar), then a form Showdown names differently (a Mega, a battle form)
+	return fs.find(f => f.n === name) || fs.find(f => name.startsWith(f.n.split('-')[0])) || null;
 }
 const hpText = cond => { if (!cond) return ''; if (cond.endsWith(' fnt')) return 'fainted'; const [hp] = cond.split(' '); const [a, b] = hp.split('/').map(Number); return b ? Math.max(1, Math.round(a / b * 100)) + '%' : hp; };
 function renderBattle(forceFrame) {

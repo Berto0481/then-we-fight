@@ -335,3 +335,13 @@ test('Mega Stone Draft: too many rounds for the stones', () => {
 	d.act('settings', { settings: { mode: 'megastone', rounds: 20 } }, 0);
 	assert.throws(() => d.act('start', {}, 0), /Not enough Mega Stones/);
 });
+
+test('battle buttons show the right form: Zapdos is not Zapdos-Galar', () => {
+	const src = fs.readFileSync(path.join(__dirname, '../public/battles.js'), 'utf8');
+	const i = src.indexOf('function monFromDetails'), j = src.indexOf('\n}\n', i) + 3;
+	const team = ['Genesect', 'Zapdos-Galar', 'Zapdos', 'Magearna-Original', 'Charizard'].map(n => ({ final: { n } }));
+	const find = new Function('teamEntries', src.slice(i, j) + ';return monFromDetails;')(() => team);
+	assert.strictEqual(find(0, 'Zapdos, L50').n, 'Zapdos');
+	assert.strictEqual(find(0, 'Zapdos-Galar, L50').n, 'Zapdos-Galar');
+	assert.strictEqual(find(0, 'Charizard-Mega-X, L50').n, 'Charizard'); // a form Showdown names differently still finds its Pokémon
+});
