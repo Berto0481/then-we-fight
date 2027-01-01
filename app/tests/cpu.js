@@ -247,8 +247,9 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 			const out = { level: CPU.level, stage: me.stage, mons: me.team.map(e => e.final.n + '/' + e.ability.n), rules: LOCAL.state.settings.mode + '/' + LOCAL.state.settings.rounds };
 			for (let i = 0; i < 400 && LOCAL.state.phase !== 'done'; i++) await new Promise(r => setTimeout(r, 25));
 			const line = m => { const f = DATA.allMons.find(x => x.s === m.s) || DATA.allMons.find(x => x.n === m.n); return f && f.f; };
-			const mine = new Set(me.team.flatMap(e => [e.mon, e.final]).map(line));
-			out.claudioClean = LOCAL.state.players[1].team.every(e => !mine.has(line(e.final)) && !mine.has(line(e.mon)));
+			const mine = new Set(me.team.flatMap(e => [e.mon, e.final]).map(line).filter(Boolean)); // a Pokémon with no line on record matches nothing
+			const hit = LOCAL.state.players[1].team.filter(e => mine.has(line(e.final)) || mine.has(line(e.mon)));
+			out.claudioClean = !hit.length; if (hit.length) out.clash = hit.map(e => e.final.n + '/' + line(e.final));
 			await openBuilder(0);
 			out.builds = BUILD.sets.map(x => x.moves.join('+'));
 			return out;
@@ -256,7 +257,7 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 		ok(!replay.err && replay.level === 'hard' && replay.stage === 'done', `"Play" starts vs Hard Claudio with her team already drafted ${replay.err || ''}`);
 		ok(JSON.stringify(replay.mons) === JSON.stringify(st1.mons) && replay.rules === `${st1.rules.mode}/${st1.rules.rounds}`, 'same Pokémon, abilities and rules');
 		ok(JSON.stringify(replay.builds) === JSON.stringify(st1.sets), 'her builds load into the builder');
-		ok(replay.claudioClean, 'Claudio drafted a fresh team without her Pokémon or their lines');
+		ok(replay.claudioClean, `Claudio drafted a fresh team without her Pokémon or their lines${replay.clash ? ` (${replay.clash.join(', ')} vs ${replay.mons.join(', ')})` : ''}`);
 		// up to 5: the 6th asks which to replace
 		const cap = await page.evaluate(() => {
 			const t = CPU.teams()[0];
