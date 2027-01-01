@@ -182,8 +182,9 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 				const breaks = me.ability && ['Mold Breaker', 'Teravolt', 'Turboblaze'].includes(Dx.abilities.get(me.ability).name); // his own random Pokémon may break through
 				im.absorb = CPU.immune({ ability: 'pressure' }, Dx.moves.get('surf'), wa, { ...board, nGas: false }) === 'Water Absorb' && (breaks ? CPU.damage(me, set, 'surf', wa, { ...board, nGas: false }) > 0 : CPU.damage(me, set, 'surf', wa, { ...board, nGas: false }) === 0);
 				im.nGas = CPU.immune({ ability: 'pressure' }, Dx.moves.get('surf'), wa, { ...board, nGas: true }) === false;
-				im.gastro = CPU.immune({ ability: 'pressure' }, Dx.moves.get('surf'), { ...wa, abOff: true }, board) === false;
-				im.mold = CPU.immune({ ability: 'moldbreaker' }, Dx.moves.get('surf'), wa, board) === false && CPU.immune({ ability: 'pressure' }, Dx.moves.get('surf'), wa, board) === 'Water Absorb';
+				im.gastro = CPU.immune({ ability: 'pressure' }, Dx.moves.get('surf'), { ...wa, abOff: true }, { ...board, nGas: false }) === false;
+				const calm = { ...board, nGas: false }; // his own random Pokémon may have Neutralizing Gas
+				im.mold = CPU.immune({ ability: 'moldbreaker' }, Dx.moves.get('surf'), wa, calm) === false && CPU.immune({ ability: 'pressure' }, Dx.moves.get('surf'), wa, calm) === 'Water Absorb';
 				// the log line with no "of" now teaches him the ability, for his whole team
 				const p1 = B.p1.active[0], at = CPU.logAt, was = CPU.seen.abilities[p1.species.name];
 				BT.logs.p2.push(`|-immune|p1a: ${p1.name}|[from] ability: Water Absorb`); CPU.readLog();
