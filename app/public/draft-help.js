@@ -237,7 +237,7 @@ const DHELP = (() => {
 	// what an ability does for THIS Pokémon, in a line for its card ("On Zapdos: …"), and how much that changes the pick:
 	// Contrary with no stat-lowering attacks, Triage with no healing moves, an Attack booster on a special attacker…
 	const STAT = ['HP', 'Attack', 'Defense', 'Sp. Atk', 'Sp. Def', 'Speed'];
-	const IMMUNE = { 'Levitate': ['Ground'], 'Earth Eater': ['Ground'], 'Flash Fire': ['Fire'], 'Well-Baked Body': ['Fire'], 'Water Absorb': ['Water'], 'Storm Drain': ['Water'], 'Dry Skin': ['Water'],
+	const IMMUNE = { 'Levitate': ['Ground'], 'Eelevate': ['Ground'], 'Earth Eater': ['Ground'], 'Flash Fire': ['Fire'], 'Well-Baked Body': ['Fire'], 'Water Absorb': ['Water'], 'Storm Drain': ['Water'], 'Dry Skin': ['Water'],
 		'Volt Absorb': ['Electric'], 'Lightning Rod': ['Electric'], 'Motor Drive': ['Electric'], 'Sap Sipper': ['Grass'], 'Thick Fat': ['Fire', 'Ice'], 'Heatproof': ['Fire'], 'Purifying Salt': ['Ghost'], 'Water Bubble': ['Fire'] };
 	const PHYS_ONLY = ['Huge Power', 'Pure Power', 'Intrepid Sword', 'Hustle', 'Gorilla Tactics', 'Guts', 'Moxie', 'Toxic Boost', 'Tough Claws', 'Iron Fist', 'Strong Jaw', 'Sharpness', 'Reckless', 'Supreme Overlord', 'Defiant'];
 	const names = (ms, n = 3) => { const u = [...new Map(ms.map(m => [m.n, m])).values()].sort((x, y) => (y.p || 0) - (x.p || 0)).map(m => m.n); return u.length > n ? `${u.slice(0, n).join(', ')} and more` : u.join(' and ').replace(/ and (?=.* and )/g, ', '); };
@@ -268,7 +268,9 @@ const DHELP = (() => {
 		}
 		if (IMMUNE[name]) {
 			const weak = IMMUNE[name].filter(t => eff(t, ty) > 1), what = name === 'Thick Fat' || name === 'Heatproof' || name === 'Water Bubble' || name === 'Purifying Salt' ? 'halves' : 'blocks';
-			return { t: `${what} ${IMMUNE[name].join(' and ')} attacks${weak.length ? `: covers its ${weak.join(' and ')} weakness` : ''}`, v: weak.length ? 20 : 0 };
+			// Eelevate is Levitate plus a boost to its best stat after each knockout (Levitate with something on top)
+			const ko = name === 'Eelevate' ? `, and +1 to its best stat (${STAT[[1, 2, 3, 4, 5].reduce((b, i) => st[i] > st[b] ? i : b, 1)]}) after each KO` : '';
+			return { t: `${what} ${IMMUNE[name].join(' and ')} attacks${weak.length ? `: covers its ${weak.join(' and ')} weakness` : ''}${ko}`, v: (weak.length ? 20 : 0) + (ko ? 15 : 0) };
 		}
 		const pick = re => ms ? ms.filter(m => re(m)) : [];
 		const PRANK = ['Thunder Wave', 'Will-O-Wisp', 'Taunt', 'Encore', 'Tailwind', 'Spore', 'Roost', 'Recover', 'Moonlight', 'Reflect', 'Light Screen', 'Nasty Plot', 'Swords Dance', 'Calm Mind', 'Substitute', 'Destiny Bond', 'Parting Shot', 'Haze', 'Toxic', 'Leech Seed', 'Memento', 'Trick Room'];

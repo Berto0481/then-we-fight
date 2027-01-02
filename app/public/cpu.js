@@ -784,7 +784,7 @@ CPU.speciesOf = ident => {
 // expected damage as a share of the target's max HP, plus the chance part
 // an immunity he has SEEN and that still holds right now: an Air Balloon not yet popped, an ability not turned off
 // (Neutralizing Gas, Gastro Acid) or broken through (his Mold Breaker, Teravolt, Turboblaze). Normal and up.
-CPU.ABSORB = { Levitate: ['Ground'], 'Earth Eater': ['Ground'], 'Flash Fire': ['Fire'], 'Well-Baked Body': ['Fire'], 'Water Absorb': ['Water'], 'Storm Drain': ['Water'], 'Dry Skin': ['Water'],
+CPU.ABSORB = { Levitate: ['Ground'], Eelevate: ['Ground'], 'Earth Eater': ['Ground'], 'Flash Fire': ['Fire'], 'Well-Baked Body': ['Fire'], 'Water Absorb': ['Water'], 'Storm Drain': ['Water'], 'Dry Skin': ['Water'],
 	'Volt Absorb': ['Electric'], 'Lightning Rod': ['Electric'], 'Motor Drive': ['Electric'], 'Sap Sipper': ['Grass'] };
 CPU.immune = (att, mv, def, board) => {
 	if (!def || !mv || mv.category === 'Status') return false;
@@ -793,7 +793,7 @@ CPU.immune = (att, mv, def, board) => {
 	const ab = def.ability, D = cpuDex();
 	const mine = att && att.ability ? D.abilities.get(att.ability).name : '';
 	if (!ab || def.abOff || (board && board.nGas) || ['Mold Breaker', 'Teravolt', 'Turboblaze'].includes(mine)) return false;
-	if ((CPU.ABSORB[ab] || []).includes(mv.type) && !(ab === 'Levitate' && groundOk)) return ab;
+	if ((CPU.ABSORB[ab] || []).includes(mv.type) && !((ab === 'Levitate' || ab === 'Eelevate') && groundOk)) return ab;
 	if (ab === 'Wonder Guard' && CPU.eff(mv.type, def.types) <= 1) return ab;
 	return false;
 };
@@ -808,7 +808,7 @@ CPU.damage = (att, attSet, move, def, board) => {
 			{ species: att.species.name, opts: { level: att.level, ability: att.ability ? D.abilities.get(att.ability).name : undefined, item: att.item ? D.items.get(att.item).name : undefined,
 				nature: attSet.nature, evs: attSet.evs, ivs: attSet.ivs, boosts: { ...att.boosts }, status: att.status || undefined, teraType: att.terastallized || undefined,
 				overrides: { types: att.getTypes(true, true) } } }, // its real types before Tera (a fusion's come from its type donor)
-			{ species: def.species, opts: { level: def.level, ability: def.abOff || (board && board.nGas) || (def.ability === 'Levitate' && (board && board.gravity || def.grounded)) ? undefined : def.ability || undefined,
+			{ species: def.species, opts: { level: def.level, ability: def.abOff || (board && board.nGas) || ((def.ability === 'Levitate' || def.ability === 'Eelevate') && (board && board.gravity || def.grounded)) ? undefined : def.ability || undefined,
 				item: def.item === 'Air Balloon' && (board && board.gravity || def.grounded) ? undefined : def.item || undefined, boosts: { ...def.boosts }, status: def.status || undefined, teraType: def.tera || undefined,
 				overrides: def.tera || !def.types ? undefined : { types: def.types } } },
 			mv.name, { gameType: board.doubles ? 'Doubles' : 'Singles', weather: CALC_WEATHER[board.weather] || undefined,
