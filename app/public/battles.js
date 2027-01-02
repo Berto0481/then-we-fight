@@ -445,7 +445,7 @@ function closeBattle() {
 // ---------- the viewer iframe ----------
 window.addEventListener('message', e => {
 	const d = e.data || {};
-	if (d.from !== 'battle-view') return;
+	if (d.from !== 'battle-view' || e.origin !== location.origin || e.source !== viewerWin()) return; // our own viewer only
 	if (d.ev === 'ready') { BT.view.ready = true; BT.view.plain = !!d.plain; BT.view.side = null; syncViewer(); }
 	else if (d.ev === 'idle') { BT.view.idle = true; clearTimeout(BT.view.watchdog); renderControls(); }
 	else if (d.ev === 'busy') { BT.view.idle = false; armWatchdog(); renderControls(); }
@@ -473,16 +473,16 @@ function syncViewer() {
 	const side = viewSide(), log = BT.logs[side];
 	if (BT.view.side !== side || BT.view.game !== BT.status.game || BT.view.sent > log.length) {
 		BT.view.side = side; BT.view.game = BT.status.game; BT.view.sent = log.length; BT.view.idle = false; armWatchdog();
-		w.postMessage({ cmd: 'volume', ...BT.vol }, '*');
+		w.postMessage({ cmd: 'volume', ...BT.vol }, location.origin);
 		BT.view.req = null;
-		w.postMessage({ cmd: 'reset', side, lines: log.slice(), num: stageNumber() }, '*');
+		w.postMessage({ cmd: 'reset', side, lines: log.slice(), num: stageNumber() }, location.origin);
 	} else if (BT.view.sent < log.length) {
 		const lines = log.slice(BT.view.sent);
 		BT.view.sent = log.length; BT.view.idle = false; armWatchdog();
-		w.postMessage({ cmd: 'add', lines }, '*');
+		w.postMessage({ cmd: 'add', lines }, location.origin);
 	}
 	const req = BT.req[side];
-	if (req && req.side && BT.view.req !== req) { BT.view.req = req; w.postMessage({ cmd: 'request', req }, '*'); }
+	if (req && req.side && BT.view.req !== req) { BT.view.req = req; w.postMessage({ cmd: 'request', req }, location.origin); }
 }
 
 // ---------- rendering ----------

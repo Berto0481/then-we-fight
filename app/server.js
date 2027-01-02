@@ -49,6 +49,10 @@ function handleAction(msg) {
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
 
 const server = http.createServer((req, res) => {
+	// a malformed address ("//[", "/%", a null byte) must never take the server and the draft in memory down with it
+	try { handle(req, res); } catch (e) { try { send(res, 400, 'Bad request', 'text/plain'); } catch { /* already answered */ } }
+});
+function handle(req, res) {
 	const url = new URL(req.url, 'http://x');
 	if (url.pathname === '/api/state') {
 		const since = Number(url.searchParams.get('since') || 0);
@@ -77,13 +81,14 @@ const server = http.createServer((req, res) => {
 		return;
 	}
 	const file = path.normalize(url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname));
+	if (file.includes('\0')) return send(res, 400, 'Bad request', 'text/plain');
 	const full = path.join(PUBLIC, file);
 	if (!full.startsWith(PUBLIC)) return send(res, 403, 'Forbidden', 'text/plain');
 	fs.readFile(full, (err, data) => {
 		if (err) return send(res, 404, 'Not found', 'text/plain');
 		send(res, 200, data, MIME[path.extname(full)] || 'application/octet-stream');
 	});
-});
+}
 
 server.listen(PORT, () => {
 	console.log(`And Then We Fight running: open http://localhost:${PORT}`);

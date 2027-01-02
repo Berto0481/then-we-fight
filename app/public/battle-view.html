@@ -59,7 +59,7 @@
 //   { cmd: 'mute', on: true|false }
 //   { cmd: 'request', req }                            your side's details (stats, item, ability, moves) for the tooltips
 // Messages to the page: { ev: 'ready' | 'idle' | 'busy', plain: bool }
-const post = msg => parent.postMessage({ from: 'battle-view', ...msg }, '*');
+const post = msg => parent.postMessage({ from: 'battle-view', ...msg }, location.origin);
 const fancy = typeof Battle === 'function' && typeof $ === 'function';
 let battle = null, muted = true, myRequest = null, vol = { music: 50, fx: 50 };
 window.peekBattle = () => battle; // the page reads the visible battle state for its damage calcs
@@ -216,7 +216,8 @@ function plainReset(side, lines) { plainSide = side; document.getElementById('pl
 function plainAdd(lines) {
 	const el = document.getElementById('plain');
 	for (const line of lines) {
-		const a = line.split('|');
+		// every part is text, never HTML: a nickname or a line from anywhere can't add tags or scripts
+		const a = line.split('|').map(x => x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'));
 		let html = '';
 		switch (a[1]) {
 		case 'turn': html = `<div class="turn">Turn ${a[2]}</div>`; break;
@@ -230,7 +231,7 @@ function plainAdd(lines) {
 		case '-crit': html = '<div>A critical hit!</div>'; break;
 		case '-status': html = `<div>${nm(a[2])} is now ${a[3]}.</div>`; break;
 		case '-terastallize': html = `<div><b>${nm(a[2])}</b> terastallized into ${a[3]}!</div>`; break;
-		case 'message': case 'raw': html = `<div>${a.slice(2).join('|').replace(/</g, '&lt;')}</div>`; break;
+		case 'message': case 'raw': html = `<div>${a.slice(2).join('|')}</div>`; break;
 		case 'win': html = `<div class="turn">${a[2]} won the battle!</div>`; break;
 		}
 		if (html) el.insertAdjacentHTML('beforeend', html);
@@ -240,6 +241,8 @@ function plainAdd(lines) {
 }
 
 window.addEventListener('message', e => {
+	// only the battle page that holds this viewer may drive it: not another site that frames or opens it
+	if (e.source !== window.parent || e.origin !== location.origin) return;
 	const d = e.data || {};
 	if (d.cmd === 'reset') reset(d.side, d.lines || [], d.num);
 	else if (d.cmd === 'add') add(d.lines || []);
