@@ -3,7 +3,7 @@ const http = require('http'), fs = require('fs'), path = require('path');
 const PUB = path.join(__dirname, '../public'), PORT = 8197;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.gif': 'image/gif', '.jpg': 'image/jpeg' };
 const server = http.createServer((req, res) => { const rel = decodeURIComponent(req.url.split('?')[0]).replace(/^\/+/, '') || 'index.html'; const file = path.join(PUB, rel);
- if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' }); fs.createReadStream(file).pipe(res); }).listen(PORT);
+ if (!file.startsWith(PUB + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' }); fs.createReadStream(file).pipe(res); }).listen(PORT, '127.0.0.1');
 (async () => {
 	const b = await chromium.launch();
 	for (const [w, h, theme, tag] of [[1600, 950, 'night', 'dash-night'], [1600, 950, 'day', 'dash-day'], [400, 860, 'night', 'dash-phone'], [1100, 860, 'night', 'dash-mid']]) {

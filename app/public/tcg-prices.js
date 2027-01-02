@@ -2,14 +2,15 @@
 //   Market price: TCGplayer, via tcgcsv.com, saved daily per set in tcg/prices/<set>.json by .github/workflows/fetch-prices.yml
 //     ({ at, cat, p: { cardId: [usd, tcgplayer product id] } }).
 //   Graded prices: PokeInvest (completed sales, by grade), looked up by TCGplayer product id when someone asks, then kept for
-//     everyone in Firestore cardprices/<product id> for a week (their free tier: 1,000 calls a month). The key lives in
-//     config/pokeinvest { key } (set in the Firebase console). They ask for "Prices by PokeInvest" with a link wherever it shows.
+//     everyone in Firestore cardprices/<product id> for a week (their free tier: 1,000 calls a month). The gradedPrice
+//     function asks for them: the key lives in config/pokeinvest { key } (set in the Firebase console), out of players' reach. They ask for "Prices by PokeInvest" with a link wherever it shows.
 'use strict';
 TCG.PRICE_DAYS = 7;
+TCG.PRICE_FN = 'https://us-central1-andthenwefight.cloudfunctions.net/gradedPrice';
 TCG.marketSets = {};
 TCG.market = setId => TCG.marketSets[setId] || (TCG.marketSets[setId] =
 	fetch(`tcg/prices/${encodeURIComponent(setId)}.json?d=${new Date().toISOString().slice(0, 10)}`).then(r => (r.ok ? r.json() : null)).catch(() => null));
-TCG.usd = v => v == null ? '–' : v >= 1000 ? `$${Math.round(v).toLocaleString('en-US')}` : v >= 100 ? `$${Math.round(v)}` : `$${v.toFixed(2)}`;
+TCG.usd = v0 => { const v = Number(v0); return v0 == null || !Number.isFinite(v) ? '–' : v >= 1000 ? `$${Math.round(v).toLocaleString('en-US')}` : v >= 100 ? `$${Math.round(v)}` : `$${v.toFixed(2)}`; };
 TCG.dayLabel = d => { try { const [y, m, dd] = d.split('-').map(Number); return new Date(y, m - 1, dd).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); } catch { return d; } };
 
 // graded prices: from the shared week-long cache, or (ask = true) from PokeInvest
@@ -21,10 +22,22 @@ TCG.graded = async (pid, ask) => {
 	if (!db) return null;
 	const ref = db.doc(`cardprices/${pid}`);
 	try {
-		const d = (await ref.get()).data();
-		if (d && Date.now() - d.at < TCG.PRICE_DAYS * 864e5) return (TCG.gradedCache[pid] = d);
+		// any member's page can write this cache: numbers as numbers, the link only https, a date not in the future
+		const raw = (await ref.get()).data(), d = raw && CLEAN.prices(raw);
+		if (d && d.at <= Date.now() + 864e5 && Date.now() - d.at < TCG.PRICE_DAYS * 864e5) return (TCG.gradedCache[pid] = d);
 	} catch (e) { console.warn('graded cache', e.code || e); }
 	if (!ask) return null;
+	// the gradedPrice function (app/functions): it holds the PokeInvest key and writes the shared cache
+	try {
+		const user = typeof firebase !== 'undefined' && firebase.auth && firebase.auth().currentUser;
+		if (user) {
+			const r = await fetch(`${TCG.PRICE_FN}?pid=${encodeURIComponent(pid)}`, { headers: { Authorization: 'Bearer ' + await user.getIdToken() } });
+			if (r.status === 429) return { err: 1 };
+			if (r.ok) { const j = await r.json(); if (j.off) return { off: 1 }; if (j.err) return { err: 1 }; return (TCG.gradedCache[pid] = CLEAN.prices(j)); }
+			if (r.status !== 404) return { err: 1 };
+		}
+	} catch (e) { console.warn('graded price', e); }
+	// until that function is installed: the old way, from this page
 	if (TCG.piKey === undefined) { try { TCG.piKey = ((await db.doc('config/pokeinvest').get()).data() || {}).key || null; } catch { TCG.piKey = null; } }
 	if (!TCG.piKey) return { off: 1 };
 	let j;
@@ -36,9 +49,9 @@ TCG.graded = async (pid, ask) => {
 	const d = { at: Date.now(), url: (j && (j.page_url || (j.card && j.card.page_url))) || '',
 		raw: j && j.ungraded && j.ungraded.median_usd ? [j.ungraded.median_usd, j.ungraded.sales || 0] : null,
 		g: g.slice(0, 40).map(x => ({ by: String(x.grader || ''), gr: String(x.grade || ''), v: x.median_usd, n: x.sales || 0, last: x.basis === 'last' ? 1 : 0, ch: x.change_vs_previous_window ?? null })).filter(x => x.v) };
-	TCG.gradedCache[pid] = d;
+	TCG.gradedCache[pid] = CLEAN.prices(d);
 	ref.set(d).catch(e => console.warn('graded save', e.code || e));
-	return d;
+	return TCG.gradedCache[pid];
 };
 
 // the panel beside the card: market price, then the grade ladder (Raw, PSA 8, 9, 10), other graders' 10s, links
@@ -60,7 +73,7 @@ TCG.priceHTML = (c, set, m, g) => {
 		ladder = (rows.some(r => r[1] && r[0] !== 'Raw') ? `<div class="tcgpsub">Graded · recent sales</div>
 			<div class="tcgladder">${rows.map(([lab, x]) => `<div class="tcgrung ${lab === 'PSA 10' ? 'ten' : ''} ${x && (x.last || (x.n && x.n < 3)) ? 'thin' : ''}">
 				<span>${lab}</span><i><b style="width:${x ? Math.max(3, Math.round(x.v / max * 100)) : 0}%"></b></i>
-				<span>${x ? `${TCG.usd(x.v)}${arrow(x)} <em>${x.last ? 'last sale' : x.n ? `${x.n} sale${x.n > 1 ? 's' : ''}` : 'market'}</em>` : '<em>too few sales</em>'}</span></div>`).join('')}</div>`
+				<span>${x ? `${TCG.usd(x.v)}${arrow(x)} <em>${x.last ? 'last sale' : x.n ? `${Number(x.n) || 0} sale${x.n > 1 ? 's' : ''}` : 'market'}</em>` : '<em>too few sales</em>'}</span></div>`).join('')}</div>`
 			: '<div class="note">No graded sales of this card yet.</div>')
 			+ (other.length ? `<div class="tcgpchips">${other.map(x => `<span>${e(x.by)} ${e(x.gr)} · ${TCG.usd(x.v)}</span>`).join('')}</div>` : '')
 			+ `<div class="tcgpcredit">Graded prices by <a href="${e(g.url || 'https://www.pokeinvest.io')}" target="_blank" rel="noopener">PokeInvest</a></div>`;
@@ -69,7 +82,7 @@ TCG.priceHTML = (c, set, m, g) => {
 	// no sales on TCGplayer (the rarest cards, like Gold Stars, sell on eBay): the price from recent eBay sales instead
 	const raw = !usd && g && g.raw ? g.raw : null;
 	const head = usd ? `<span class="note">Market price</span> <b>${TCG.usd(usd)}</b>${mult}<div class="note">TCGplayer · ${e(TCG.dayLabel(m.at))}</div>`
-		: raw ? `<span class="note">Recent sales</span> <b>${TCG.usd(raw[0])}</b>${psa10 && psa10.v / raw[0] >= 1.2 ? `<span class="tcgpx">×${(psa10.v / raw[0]).toFixed(1)} as PSA 10</span>` : ''}<div class="note">Ungraded${raw[1] ? `, ${raw[1]} sale${raw[1] > 1 ? 's' : ''}` : ''} · not sold on TCGplayer lately</div>`
+		: raw ? `<span class="note">Recent sales</span> <b>${TCG.usd(raw[0])}</b>${psa10 && psa10.v / raw[0] >= 1.2 ? `<span class="tcgpx">×${(psa10.v / raw[0]).toFixed(1)} as PSA 10</span>` : ''}<div class="note">Ungraded${raw[1] ? `, ${Number(raw[1]) || 0} sale${raw[1] > 1 ? 's' : ''}` : ''} · not sold on TCGplayer lately</div>`
 		: !m ? '<span class="note">Loading prices…</span>'
 		: pid && g && g.loading ? '<span class="note">No recent TCGplayer sales. Looking up eBay sales…</span>'
 		: pid && g && (g.off || g.err) ? '<span class="note">No recent sales on TCGplayer.</span>'

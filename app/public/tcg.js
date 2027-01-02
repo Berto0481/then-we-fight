@@ -616,7 +616,7 @@ TCG.adminLoad = async (db, members) => {
 	await TCG.loadSets();
 	const players = await Promise.all(members.map(async m => {
 		let st = null;
-		try { const d = await db.doc(`members/${m.uid}/tcg/state`).get(); st = d.exists ? d.data() : null; } catch (e) { console.warn('tcg admin', e.code || e); return { uid: m.uid, name: m.name, denied: true }; }
+		try { const d = await db.doc(`members/${m.uid}/tcg/state`).get(); st = d.exists ? CLEAN.tcgState(d.data()) : null; } catch (e) { console.warn('tcg admin', e.code || e); return { uid: m.uid, name: m.name, denied: true }; } // the player writes it: numbers only
 		return { uid: m.uid, name: m.name, st };
 	}));
 	// card values: load the sets these collections use
@@ -992,17 +992,18 @@ TCG.trades = {
 			return d;
 		});
 	},
-	watch(field, cb) { return TCG.trades.col().where(field, '==', TCG.uid()).onSnapshot(s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), e => console.warn('trades watch', e.code || e)); },
+	// the sender writes the offer (and can pick its id): a safe id, a known status, and cards only from the card data
+	watch(field, cb) { return TCG.trades.col().where(field, '==', TCG.uid()).onSnapshot(s => cb(s.docs.filter(d => CLEAN.tradeOk(d.id)).map(d => CLEAN.trade(d.id, d.data()))), e => console.warn('trades watch', e.code || e)); },
 };
 TCG.incoming = []; TCG.outgoing = [];
 // a trade's cards: ids (or, in older trades, card briefs) → full cards, loading their sets
-TCG.tid = x => (typeof x === 'string' ? x : x && x.i);
-TCG.tradeIds = list => (list || []).map(TCG.tid).filter(Boolean);
+TCG.tid = x => { const i = typeof x === 'string' ? x : x && x.i; return typeof i === 'string' ? CLEAN.id(i) : null; };
+TCG.tradeIds = list => (Array.isArray(list) ? list : []).map(TCG.tid).filter(Boolean);
 TCG.cardById = id => { const sid = TCG.setIdOf(id); return (TCG.cards[sid] || []).find(x => x.i === id); };
 TCG.tradeCards = async list => {
 	const ids = TCG.tradeIds(list);
 	await Promise.all([...new Set(ids.map(TCG.setIdOf))].map(sid => TCG.loadSet(sid).catch(() => null)));
-	return ids.map((id, k) => { const c = TCG.cardById(id), o = list[k]; return c ? TCG.brief(c) : (o && typeof o === 'object' ? o : { i: id, n: id, img: '', t: 'C', r: '' }); });
+	return ids.map((id, k) => { const c = TCG.cardById(id), o = list[k]; return c ? TCG.brief(c) : (o && typeof o === 'object' ? CLEAN.card(o) : { i: id, n: id, img: '', t: 'C', r: '' }); });
 };
 TCG.countIds = ids => { const m = {}; for (const id of ids) m[id] = (m[id] || 0) + 1; return m; };
 TCG.cardsWord = n => `${n.toLocaleString()} card${n === 1 ? '' : 's'}`;
@@ -1065,7 +1066,7 @@ TCG.tradeSide = list => {
 		return `<details><summary>${tcgEsc(set ? set.name : sid)} · <b>${cs.length}</b>${hits ? ` <span class="note">(${hits} hit${hits > 1 ? 's' : ''})</span>` : ''}</summary>${TCG.cardsRow(cs.sort((a, b) => TCG.rank(b.t) - TCG.rank(a.t)))}</details>`;
 	}).join('')}</div>`;
 };
-TCG.cardsRow = list => `<div class="tcgrow">${list.map(c => `<img class="t${c.t}" src="${tcgEsc(c.img)}" alt="${tcgEsc(c.n)}" title="${tcgEsc(c.n)} · ${tcgEsc(c.r)}">`).join('') || '<span class="note">nothing</span>'}</div>`;
+TCG.cardsRow = list => `<div class="tcgrow">${list.map(c => `<img class="t${tcgEsc(c.t)}" src="${tcgEsc(c.img)}" alt="${tcgEsc(c.n)}" title="${tcgEsc(c.n)} · ${tcgEsc(c.r)}">`).join('') || '<span class="note">nothing</span>'}</div>`;
 TCG.tradesHTML = async () => {
 	if (TCG.test()) return '<div class="sub center" style="padding:20px">Trading is off in the test collection. Use the live site to trade real cards.</div>';
 	if (!TCG.uid()) return '<div class="sub center" style="padding:20px">Sign in to trade with friends.</div>';
@@ -1093,7 +1094,7 @@ TCG.tradesHTML = async () => {
 TCG.ownOf = p => {
 	const t = (p && p.tcg) || {}, out = {};
 	if (typeof t.own === 'string' && t.own) for (const part of t.own.split(',')) { const k = part.lastIndexOf(':'); out[part.slice(0, k)] = +part.slice(k + 1) || 1; }
-	else for (const c of t.dupes || []) out[c.i] = (c.x || 1) + 1; // older summary: only duplicates were shared
+	else for (const c of t.dupes || []) out[c.i] = (Number(c.x) || 1) + 1; // older summary: only duplicates were shared
 	return out;
 };
 // cards (full data) for a { id: count } collection, optionally one set only, rarest first
@@ -1140,7 +1141,7 @@ TCG.newTradeHTML = async () => {
 	const q = (TCG.view.tq || '').toLowerCase();
 	const pickRow = (list, side) => `<div class="tcggrid small">${list.filter(c => !q || c.n.toLowerCase().includes(q)).slice(0, 150).map(c => {
 		const k = tr[side].filter(x => x.i === c.i).length;
-		return `<button class="tcgslot own t${c.t} ${k ? 'picked' : ''}" data-tpick="${side}|${c.i}" title="${tcgEsc(c.n)} · ${tcgEsc(c.r)}${c.x === 1 ? ' · only copy' : ''}"><img src="${tcgEsc(c.img)}" alt="${tcgEsc(c.n)}" loading="lazy"><b class="tcgcount">${k ? `${k}/` : ''}${c.x}</b>${c.x === 1 ? '<b class="tcglast">only 1</b>' : ''}</button>`;
+		return `<button class="tcgslot own t${tcgEsc(c.t)} ${k ? 'picked' : ''}" data-tpick="${side}|${tcgEsc(c.i)}" title="${tcgEsc(c.n)} · ${tcgEsc(c.r)}${c.x === 1 ? ' · only copy' : ''}"><img src="${tcgEsc(c.img)}" alt="${tcgEsc(c.n)}" loading="lazy"><b class="tcgcount">${k ? `${k}/` : ''}${c.x}</b>${c.x === 1 ? '<b class="tcglast">only 1</b>' : ''}</button>`;
 	}).join('') || `<div class="note">${side === 'give' ? `Nothing of yours here that ${tcgEsc(friend.name)} is missing.` : `${tcgEsc(friend.name)} has nothing here that you're missing.`} Try another filter or set.</div>`}</div>`;
 	const setPick = (id, counts, cur) => `<select id="${id}" class="tcgsetsel"><option value="">All sets</option>${setOpts(counts).map(s => `<option value="${s.id}" ${s.id === cur ? 'selected' : ''}>${tcgEsc(s.name)}</option>`).join('')}</select>`;
 	TCG.tradeLists = { mine: mineAll, theirs: theirsAll };
@@ -1208,8 +1209,8 @@ TCG.profileHTML = (look, mine) => {
 	if (own && own.length) t.showcase = own;
 	const cards = (t.showcase && t.showcase.length ? t.showcase : t.best || []).slice(0, TCG.SHOWCASE_MAX), pinned = !!(t.showcase && t.showcase.length);
 	return `<div class="psection"><h3>Cards</h3>
-		<div class="note">${t.unique} different cards · ${t.total} in total${t.sets ? ` · ${t.sets} set${t.sets > 1 ? 's' : ''} complete` : ''}</div>
-		${cards.length ? `<div class="tcgshow">${cards.map(c => `<button class="tcgshowc" data-scard="${tcgEsc(c.i)}" ${mine && pinned ? 'data-pin="1"' : ''} title="${tcgEsc(c.n)} · ${tcgEsc(c.r)}"><img class="t${c.t} ${TCG.rank(c.t) >= 3 ? 'holo' : ''}" src="${tcgEsc(TCG.big(c.img))}" alt="${tcgEsc(c.n)}" draggable="false"></button>`).join('')}</div>
+		<div class="note">${Number(t.unique) || 0} different cards · ${Number(t.total) || 0} in total${Number(t.sets) ? ` · ${Number(t.sets)} set${t.sets > 1 ? 's' : ''} complete` : ''}</div>
+		${cards.length ? `<div class="tcgshow">${cards.map(c => `<button class="tcgshowc" data-scard="${tcgEsc(c.i)}" ${mine && pinned ? 'data-pin="1"' : ''} title="${tcgEsc(c.n)} · ${tcgEsc(c.r)}"><img class="t${tcgEsc(c.t)} ${TCG.rank(c.t) >= 3 ? 'holo' : ''}" src="${tcgEsc(TCG.big(c.img))}" alt="${tcgEsc(c.n)}" draggable="false"></button>`).join('')}</div>
 			<div class="note">${pinned ? `Pinned cards${mine && cards.length > 1 ? ' · tap one to see it up close, drag one onto another to swap them' : ''}` : 'Best pulls'}</div>` : ''}</div>`;
 };
 TCG.groupHTML = (people, names, me) => {
@@ -1219,7 +1220,7 @@ TCG.groupHTML = (people, names, me) => {
 	return `<div class="gtools"><span class="note">Sort by</span> ${[['unique', 'Different cards'], ['total', 'Total cards'], ['sets', 'Sets complete']].map(([k, n]) => `<button class="chip ${sort === k ? 'on' : ''}" data-csort="${k}">${n}</button>`).join('')}</div>
 		${rows.length ? `<table class="gtable"><thead><tr><th>#</th><th>Player</th><th>Different</th><th>Total</th><th>Sets</th><th>Best pull</th></tr></thead>
 		<tbody>${rows.map((r, i) => { const b = (r.t.best || [])[0]; return `<tr class="${r.uid === me ? 'me' : ''}"><td>${i + 1}</td><td><button class="linkish gname" data-gplayer="${tcgEsc(r.uid)}">${GROUP.favHTML(r.uid)}${tcgEsc(names[r.uid] || 'Player')}</button></td>
-			<td>${r.t.unique}</td><td>${r.t.total}</td><td>${r.t.sets || 0}</td><td>${b ? `<img class="gbest t${b.t}" src="${tcgEsc(b.img)}" alt="" title="${tcgEsc(b.n)} · ${tcgEsc(b.r)}"> <span class="note">${tcgEsc(b.n)}</span>` : '<span class="note">–</span>'}</td></tr>`; }).join('')}</tbody></table>`
+			<td>${Number(r.t.unique) || 0}</td><td>${Number(r.t.total) || 0}</td><td>${Number(r.t.sets) || 0}</td><td>${b ? `<img class="gbest t${tcgEsc(b.t)}" src="${tcgEsc(b.img)}" alt="" title="${tcgEsc(b.n)} · ${tcgEsc(b.r)}"> <span class="note">${tcgEsc(b.n)}</span>` : '<span class="note">–</span>'}</td></tr>`; }).join('')}</tbody></table>`
 		: '<div class="sub center" style="padding:16px">Nobody has opened a pack yet. Open the 🃏 button at the top.</div>'}
 		<div class="note">Win matches for Battle Points, then open packs of any set from the 🃏 button.</div>`;
 };

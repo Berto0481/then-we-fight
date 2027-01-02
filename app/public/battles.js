@@ -62,6 +62,20 @@ function hbStatus() {
 }
 // Bo3 match rules: bring up to 6 per game; with more than 6 drafted, the loser of a game bans one of the
 // Pokémon the winner brought (for the rest of the match); first to 2 wins takes the match.
+function hbSafeSet(t, e) {
+	t = t && typeof t === 'object' ? t : {};
+	const int = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
+	const txt = v => String(v == null ? '' : v).replace(/[<>"|\]\n\r]/g, '').slice(0, 40);
+	const stats = (o, max, d) => Object.fromEntries(['hp', 'atk', 'def', 'spa', 'spd', 'spe'].map(k => [k, int((o || {})[k], 0, max, d)]));
+	return {
+		name: e.mega ? e.mega.stone : '', species: e.final.n, ability: e.ability.n, shiny: !!e.final.shiny, gender: '',
+		item: txt(t.item), nature: txt(t.nature) || 'Serious', teraType: txt(t.teraType) || e.final.t[0],
+		moves: (Array.isArray(t.moves) ? t.moves : []).slice(0, 4).map(txt).filter(Boolean),
+		level: int(t.level, 1, 100, 50), evs: stats(t.evs, 252, 0), ivs: stats(t.ivs, 31, 31),
+		...(e.fusion || e.mega ? { fusionTypes: e.final.t.slice() } : {}),
+		...(e.mega ? { megaStats: e.final.st.slice(), megaStone: e.mega.stone } : {}),
+	};
+}
 function draftedTeam(seat) { const p = LOCAL && LOCAL.state.players[seat]; return (p && p.team) || []; }
 // ---------- trainers (cosmetic): the trainer sprite that stands for you in battle ----------
 const TRAINERS = 'red,red-gen7,blue,blue-gen7,leaf-gen3,ethan,lyra,lyra-masters,kris,brendan,may,lucas,dawn,barry,hilbert,hilda,rosa,nate,n,cheren,bianca,calem,serena,shauna,tierno,trevor,elio,selene,hau,gladion,lillie,lillie-z,victor,victor-dojo,gloria,gloria-dojo,hop,marnie,bede,leon,florian-s,juliana-s,nemona-s,arven-s,penny,kieran,carmine,akari,rei,volo,ash,ash-alola,ash-hoenn,serena-anime,liko,roy,cynthia,cynthia-gen7,steven,steven-gen6,wallace,lance,diantha,lysandre,alder,iris,lusamine,guzma,acerola,mallow,lana,kiawe,sophocles,hapu,olivia,kukui,nessa,kabu,bea,allister,opal,piers,raihan,rose,sonia,mustard,peony,iono,geeta,rika,poppy,larry,hassel,grusha,ryme,tulip,katy,brassius,kofu,jacq,sada,turo,briar,drayton,lacey,crispin,amarys,giacomo,mela,atticus,ortega,eri,brock,misty,ltsurge,erika,sabrina,blaine,giovanni,whitney,morty,clair,jasmine,elesa,skyla,roxie,korrina,valerie,olympia,wikstrom,malva,drasna,siebold,zinnia,wally,colress,ghetsis,cyrus,mars,jupiter,teamrocket,rocketgrunt,rocketgruntf,galacticgrunt,plasmagrunt,youngster,lass,acetrainer,acetrainerf,veteran,veteranf,hiker,fisherman,swimmer,swimmerf,beauty,blackbelt,battlegirl,psychic,psychicf,scientist,pokemonranger,pokemonrangerf,dragontamer,kimonogirl,ninjaboy,clown,maid,nurse,doctor,gentleman,lady,richboy,bugcatcher,artist,baker,dancer,musician,guitarist,pilot,worker,policeman,sailor,cowgirl,rancher,skier,jogger,cyclist,tuber,tuberf,camper,picnicker,schoolkid,schoolkidf,twins,pokefan,pokefanf,idol,sage,medium,supernerd'.split(',');
@@ -232,6 +246,9 @@ async function hbAction(seat, action, data = {}) {
 		if (!picks || picks.length !== data.team.length || new Set(picks).size !== picks.length) return 'Choose which Pokémon to bring.';
 		if (picks.some(i => h.bans[seat].includes(i) || !draftedTeam(seat)[i])) return 'You can\'t bring a banned Pokémon.';
 		if (picks.length !== bringCount(seat)) return `Bring ${bringCount(seat)} Pokémon.`;
+		// the guest's page isn't trusted: each Pokémon is what they drafted (species, ability, Mega or fusion stats and
+		// types come from our own copy of the draft), with a real level, EVs, IVs and at most 4 moves
+		if (MODE === 'host' && seat === 1) data.team = data.team.map((t, k) => hbSafeSet(t, draftedTeam(seat)[picks[k]]));
 		h.teams[seat] = data.team; h.picks[seat] = picks;
 		h.avatars = h.avatars || [null, null];
 		h.avatars[seat] = knownTrainer(data.avatar) || (MODE === 'cpu' && seat === 1 && data.avatar === 'claudio') ? data.avatar : null;
@@ -245,6 +262,7 @@ async function hbAction(seat, action, data = {}) {
 		h.bans[b.target].push(i); h.banPending = null;
 	} else if (action === 'newmatch') {
 		if (h.battle && !h.battle.ended) return 'Finish or forfeit the current game first.';
+		if (MODE === 'host' && seat === 1 && h.matchWinner === null && (h.score[0] + h.score[1]) > 0) return 'The match isn\'t over yet.'; // the guest can't wipe a score they're losing
 		HB = null; hbInit().game = 1; BT.logs = { p1: [], p2: [], spectator: [] }; BT.req = { p1: null, p2: null };
 	} else if (action === 'unready') {
 		if (h.battle && !h.battle.ended) return 'The battle already started.';

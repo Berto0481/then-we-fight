@@ -74,7 +74,7 @@ HOME.groupHTML = () => {
 		${!GROUP.loaded ? '<div class="note">Loading…</div>' : online.length ? `<div class="hgonline">${online.slice(0, 6).map(p => `<button class="hgp" data-hgplayer="${e(p.uid)}">${GROUP.favHTML(p.uid)}<span>${e(p.name)}</span></button>`).join('')}</div>`
 			: '<div class="note">Nobody else right now.</div>'}
 		<div class="hgsub">Latest matches</div>
-		${!GROUP.loaded ? '' : recent.length ? `<div class="hgres">${recent.map(r => `<div><b class="${r.winner === 0 ? 'w' : ''}">${nm(r, 0)}</b> ${(r.score || [0, 0]).join('–')} <b class="${r.winner === 1 ? 'w' : ''}">${nm(r, 1)}</b><span class="note">${ago(r.updated)}</span></div>`).join('')}</div>`
+		${!GROUP.loaded ? '' : recent.length ? `<div class="hgres">${recent.map(r => `<div><b class="${r.winner === 0 ? 'w' : ''}">${nm(r, 0)}</b> ${(r.score || [0, 0]).map(x => Number(x) || 0).join('–')} <b class="${r.winner === 1 ? 'w' : ''}">${nm(r, 1)}</b><span class="note">${ago(r.updated)}</span></div>`).join('')}</div>`
 			: '<div class="note">No matches yet this season.</div>'}
 		<button data-hgroup="1">Leaderboard &amp; players</button>
 	</section>`;

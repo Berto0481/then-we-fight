@@ -36,6 +36,9 @@ function bump() {
 function handleAction(msg) {
 	const me = seatOf(msg.token);
 	if (msg.type === 'whoami') return { seat: me === undefined ? null : me };
+	// a seat that already has a key can only be taken again with that key (shared through the tunnel, anyone with the
+	// link sees the players' names). Lost your key (another device, cleared storage)? Restart the server.
+	if (msg.type === 'join' && me === undefined && tokens[Number(msg.seat)]) throw 'That seat is taken.';
 	const result = draft.act(msg.type, msg, me);
 	if (msg.type === 'join') {
 		result.token = crypto.randomBytes(16).toString('hex');

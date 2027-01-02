@@ -155,3 +155,45 @@ async function backupAll() {
 	return { day, docs, bytes: body.length };
 }
 exports.monthlyBackup = onSchedule({ schedule: '17 6 1 * *', timeZone: 'UTC', timeoutSeconds: 540, memory: '1GiB' }, async () => { await backupAll(); });
+
+// ---------- graded card prices (tcg-prices.js) ----------
+// The PokeInvest key stays here: a member's page asks with their session, this asks PokeInvest, keeps the answer a
+// week in cardprices/{pid} (which only this function writes, so nobody can plant fake prices) and sends it back.
+// Fresh answers come from that cache; each member can start at most PRICE_DAY_MAX new lookups a day.
+const { onRequest } = require('firebase-functions/v2/https');
+const PRICE_DAYS = 7, PRICE_DAY_MAX = 60;
+const priceNum = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+exports.gradedPrice = onRequest({ cors: [/^https:\/\/andthenwefight(--[\w-]+)?\.web\.app$/, /^https:\/\/andthenwefight\.firebaseapp\.com$/, /^http:\/\/localhost(:\d+)?$/], invoker: 'public', timeoutSeconds: 30 }, async (req, res) => {
+	let uid;
+	try { uid = (await admin.auth().verifyIdToken(String(req.get('authorization') || '').replace(/^Bearer /, ''))).uid; }
+	catch { return res.status(401).json({ error: 'Sign in first.' }); }
+	if (!(await db.doc(`members/${uid}`).get()).exists) return res.status(403).json({ error: 'Members only.' });
+	const pid = String(req.query.pid || '');
+	if (!/^\d{1,10}$/.test(pid)) return res.status(400).json({ error: 'Bad card.' });
+	const ref = db.doc(`cardprices/${pid}`), cached = (await ref.get()).data();
+	if (cached && Date.now() - cached.at < PRICE_DAYS * 864e5 && cached.at <= Date.now() + 864e5) return res.json(cached);
+	// a member's daily lookups (the monthly quota is shared by everyone)
+	const day = new Date().toISOString().slice(0, 10), qref = db.doc(`pricequota/${uid}`);
+	const used = await db.runTransaction(async tr => {
+		const q = (await tr.get(qref)).data() || {}, n = q.day === day ? q.n || 0 : 0;
+		if (n >= PRICE_DAY_MAX) return -1;
+		tr.set(qref, { day, n: n + 1 });
+		return n + 1;
+	});
+	if (used < 0) return res.status(429).json({ error: 'Enough price lookups for today.' });
+	const key = ((await db.doc('config/pokeinvest').get()).data() || {}).key;
+	if (!key) return res.json({ off: 1 });
+	let j = null;
+	try {
+		const r = await fetch(`https://www.pokeinvest.io/api/prices/${pid}`, { headers: { 'X-API-Key': key } });
+		if (r.status !== 404) { if (!r.ok) throw new Error(`PokeInvest ${r.status}`); j = await r.json(); }
+	} catch (e) { logger.warn('pokeinvest', String(e)); return res.status(502).json({ err: 1 }); }
+	const g = j && Array.isArray(j.graded) ? j.graded : [], url = String((j && (j.page_url || (j.card && j.card.page_url))) || '');
+	const d = {
+		at: Date.now(), url: /^https:\/\/[^\s"'<>]+$/.test(url) ? url.slice(0, 300) : '',
+		raw: j && j.ungraded && priceNum(j.ungraded.median_usd) ? [priceNum(j.ungraded.median_usd), priceNum(j.ungraded.sales)] : null,
+		g: g.slice(0, 40).map(x => ({ by: String(x.grader || '').slice(0, 20), gr: String(x.grade || '').slice(0, 20), v: priceNum(x.median_usd), n: priceNum(x.sales), last: x.basis === 'last' ? 1 : 0, ch: x.change_vs_previous_window == null ? null : priceNum(x.change_vs_previous_window) })).filter(x => x.v),
+	};
+	await ref.set(d);
+	res.json(d);
+});

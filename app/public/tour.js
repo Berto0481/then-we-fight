@@ -136,7 +136,7 @@ TOUR.watch = () => {
 	TOUR.unsub = () => {}; // (set first: the first snapshot can arrive before onSnapshot returns)
 	try {
 		TOUR.unsub = TOUR.col().orderBy('created', 'desc').limit(60).onSnapshot(snap => {
-			TOUR.list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+			TOUR.list = snap.docs.map(d => ({ ...CLEAN.tour(d.data()), id: d.id })); // every member's page writes these: scores as numbers
 			TOUR.loaded = true;
 			TOUR.changed();
 		}, e => console.warn('tournaments', e.code || e));
@@ -516,8 +516,8 @@ TOUR.matchHTML = (t, k) => {
 	const done = m.st === 'done' && !hid;
 	let note = '';
 	if (m.st === 'done' && hid) note = 'played · the result shows when this round\'s players finish';
-	else if (done) note = m.wo ? 'walkover' : `${m.sc[0]}–${m.sc[1]}${m.why === 'time' ? ' · time ran out' : ''}${m.replay ? ` · <button class="linkish" data-treplay="${e(t.id)}|${k}">replays</button>` : ''}`;
-	else if (m.st === 'open' || m.st === 'live') note = TOUR.isBot(t, m.a) && TOUR.isBot(t, m.b) ? 'being played' : `${m.st === 'live' ? `playing · ${m.sc[0]}–${m.sc[1]} · ` : ''}${TOUR.countdown(m.dl - Date.now())}`;
+	else if (done) note = m.wo ? 'walkover' : `${Number(m.sc[0]) || 0}–${Number(m.sc[1]) || 0}${m.why === 'time' ? ' · time ran out' : ''}${m.replay ? ` · <button class="linkish" data-treplay="${e(t.id)}|${k}">replays</button>` : ''}`;
+	else if (m.st === 'open' || m.st === 'live') note = TOUR.isBot(t, m.a) && TOUR.isBot(t, m.b) ? 'being played' : `${m.st === 'live' ? `playing · ${Number(m.sc[0]) || 0}–${Number(m.sc[1]) || 0} · ` : ''}${TOUR.countdown(m.dl - Date.now())}`;
 	return `<div class="tmatch ${k}"><div class="tmname">${e(TOUR.KEY_NAME[k])}${m.need === 3 ? ' · Bo5' : ''}</div>${TOUR.slotHTML(t, a, done && m.w === a)}${TOUR.slotHTML(t, b, done && m.w === b)}<div class="note">${note}</div></div>`;
 };
 TOUR.bracketHTML = t => `<div class="tbracket">
@@ -560,7 +560,7 @@ TOUR.detailHTML = t => {
 TOUR.prizesHTML = level => {
 	const t = { level }, pz = p => { const [bp, n] = TOUR.prize(t, p); return `${bp} BP${n ? ` + ${n} free pack${n > 1 ? 's' : ''}` : ''}`; };
 	const [w, l] = TCG.CPU[level] || TCG.CPU.normal;
-	return `<details class="tprize" open><summary>Prizes · ${TOUR.levelName(level)} (buy-in ${TOUR.buyin(t)} BP)</summary><div class="note">🥇 ${pz(1)} · 🥈 ${pz(2)} · 🥉 ${pz(3)} · 4th ${pz(4)} · out in the quarterfinals ${pz(5)}.
+	return `<details class="tprize" open><summary>Prizes · ${TOUR.esc(TOUR.levelName(level))} (buy-in ${TOUR.buyin(t)} BP)</summary><div class="note">🥇 ${pz(1)} · 🥈 ${pz(2)} · 🥉 ${pz(3)} · 4th ${pz(4)} · out in the quarterfinals ${pz(5)}.
 		Every match also pays: ${w} BP for a win and ${l} for a loss vs a bot (like Claudio), ${TCG.WIN}/${TCG.LOSS} vs a player, plus the day's first-match bonus. Free packs open on any set, whenever you like.</div></details>`;
 };
 TOUR.createHTML = () => {

@@ -171,7 +171,7 @@ function stayHint(seat, p, list) {
 
 // ---------- the type chart ----------
 const TH_SHORT = { Normal: 'NOR', Fire: 'FIR', Water: 'WAT', Electric: 'ELE', Grass: 'GRA', Ice: 'ICE', Fighting: 'FIG', Poison: 'POI', Ground: 'GRO', Flying: 'FLY', Psychic: 'PSY', Bug: 'BUG', Rock: 'ROC', Ghost: 'GHO', Dragon: 'DRA', Dark: 'DAR', Steel: 'STE', Fairy: 'FAI' };
-function typeChip(t) { return `<span class="type" style="background:${TYPE_COLORS[t] || '#777'}">${t}</span>`; }
+function typeChip(t) { return `<span class="type" style="background:${TYPE_COLORS[t] || '#777'}">${String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')}</span>`; }
 function openTypeChart() {
 	const seat = battleSeat();
 	const foes = (BT.status && BT.status.phase === 'battle' && !watching()) ? foeView(seat).filter(Boolean) : [];

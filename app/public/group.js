@@ -124,8 +124,27 @@ GROUP.recordMatch = () => {
 	const key = JSON.stringify([id, data.score, data.status]);
 	if (GROUP.lastRecorded === key && !done) return;
 	GROUP.lastRecorded = key;
-	ACCOUNT.db.doc(`results/${id}`).set(data).catch(e => console.warn('results', e.code || e));
+	// the guest says who they are; only their own page can mark their profile as being in this room, so the result
+	// goes on the record only once that matches (not confirmed yet, or not saved: the next call tries again)
+	const retry = why => { GROUP.lastRecorded = ''; console.warn('results', why); };
+	GROUP.peerOk().then(ok => ok ? ACCOUNT.db.doc(`results/${id}`).set(data) : retry('the guest\'s account is not confirmed yet')).catch(e => retry(e.code || e));
 };
+// who's really on the other side of a room: each page marks its own profile with the room it's in (players/{uid}.seatRoom,
+// which only that player can write), and the other page checks it before trusting the account id it was told
+GROUP.peerOkNow = () => !!(NET.friendUid && GROUP.peerSeen && GROUP.peerSeen.uid === NET.friendUid && GROUP.peerSeen.code === NET.code);
+GROUP.peerOk = async () => {
+	if (!GROUP.on() || typeof NET === 'undefined' || !NET.friendUid || !NET.code) return false;
+	if (GROUP.peerOkNow()) return true;
+	const uid = NET.friendUid, code = NET.code, d = await ACCOUNT.db.doc(`players/${uid}`).get();
+	const ok = d.exists && d.data().seatRoom === code && NET.friendUid === uid && NET.code === code;
+	if (ok) GROUP.peerSeen = { uid, code };
+	return ok;
+};
+setInterval(() => {
+	if (!GROUP.on() || typeof MODE === 'undefined' || (MODE !== 'host' && MODE !== 'guest') || typeof NET === 'undefined' || !NET.code || GROUP.seatRoom === NET.code) return;
+	GROUP.seatRoom = NET.code;
+	GROUP.saveLook({ seatRoom: NET.code }).catch(() => { GROUP.seatRoom = ''; });
+}, 2000);
 
 // ---------- reading ----------
 GROUP.load = async () => {
@@ -134,14 +153,15 @@ GROUP.load = async () => {
 		ACCOUNT.db.collection('results').orderBy('updated', 'desc').limit(2000).get(),
 		ACCOUNT.db.collection('players').get(),
 	]);
-	GROUP.results = res.docs.map(d => ({ id: d.id, ...d.data() }));
-	GROUP.players = pl.docs.map(d => ({ uid: d.id, ...d.data() }));
+	// written by players' browsers: cleaned before any page shows them (clean.js)
+	GROUP.results = res.docs.map(d => CLEAN.result({ ...d.data(), id: d.id }));
+	GROUP.players = pl.docs.map(d => CLEAN.player({ ...d.data(), uid: d.id }));
 	GROUP.loaded = true;
 };
 GROUP.watchRooms = () => {
 	if (!GROUP.on() || GROUP.roomsUnsub) return;
 	GROUP.roomsUnsub = ACCOUNT.db.collection('rooms').onSnapshot(snap => {
-		GROUP.rooms = snap.docs.map(d => ({ uid: d.id, ...d.data() }));
+		GROUP.rooms = snap.docs.map(d => ({ ...CLEAN.room(d.data()), uid: d.id }));
 		GROUP.drawRooms();
 	}, e => console.warn('rooms', e.code || e));
 	setInterval(GROUP.drawRooms, 30 * 1000); // stale rooms drop off even when nothing changes
@@ -155,7 +175,7 @@ GROUP.roomsHTML = () => {
 	const rooms = GROUP.openRooms(), e = GROUP.esc;
 	const phase = r => ({ lobby: 'setting up', draft: 'drafting', teams: 'building teams', battle: 'battling' })[r.phase] || r.phase;
 	return `<div class="openrooms"><h3>Open rooms</h3>${rooms.length ? rooms.map(r => `<div class="oroom">
-		<div>${GROUP.favHTML(r.uid)}<b>${e(r.name)}</b>${r.friend ? ` vs <b>${e(r.friendName || '?')}</b>` : ''} <span class="note">${e(GROUP.modeName(r.mode))}${r.rounds ? `, ${r.rounds} rounds` : ''} · ${r.friend ? e(phase(r)) : 'waiting for a player'}</span></div>
+		<div>${GROUP.favHTML(r.uid)}<b>${e(r.name)}</b>${r.friend ? ` vs <b>${e(r.friendName || '?')}</b>` : ''} <span class="note">${e(GROUP.modeName(r.mode))}${Number(r.rounds) ? `, ${Number(r.rounds)} rounds` : ''} · ${r.friend ? e(phase(r)) : 'waiting for a player'}</span></div>
 		<div class="orbtns">${r.friend ? '' : `<button class="primary" data-ojoin="${e(r.code)}">Join</button>`}<button data-owatch="${e(r.code)}">Watch</button></div></div>`).join('')
 		: '<div class="note">No open rooms right now. When someone hosts, their room shows up here.</div>'}</div>`;
 };
@@ -258,7 +278,7 @@ GROUP.draw = box => {
 GROUP.CPU_LEVELS = [['expert', 'Expert'], ['hard', 'Hard'], ['normal', 'Normal'], ['easy', 'Easy']];
 GROUP.cpuLine = cpu => {
 	if (!cpu) return '';
-	const parts = GROUP.CPU_LEVELS.filter(([k]) => cpu[k] && (cpu[k].w || cpu[k].l)).map(([k, n]) => `<span><b>${cpu[k].w}–${cpu[k].l}</b> ${n}</span>`);
+	const parts = GROUP.CPU_LEVELS.filter(([k]) => cpu[k] && (cpu[k].w || cpu[k].l)).map(([k, n]) => `<span><b>${Number(cpu[k].w) || 0}–${Number(cpu[k].l) || 0}</b> ${n}</span>`);
 	return parts.join('');
 };
 GROUP.cpuHTML = (people, names, me) => {
@@ -294,7 +314,7 @@ GROUP.petsHTML = (people, names, me) => {
 	const rows = GROUP.petRows(people, sort);
 	const top = {}; for (const [k] of GROUP.PET_GAMES) top[k] = Math.max(0, ...rows.map(r => (r[k] && r[k].v) || 0));
 	const score = (r, k) => { const b = r[k]; if (!b || !b.v) return '<td class="note">–</td>';
-		return `<td class="pscore"><b>${b.v}</b>${b.v === top[k] ? ' 👑' : ''}${b.s && (!r.fav || b.s !== r.fav.s) ? `<span class="pby" title="Set by ${e(b.n || b.s)}">${sprite({ s: b.s, shiny: !!b.shiny }, 'gfav')}</span>` : ''}</td>`; };
+		return `<td class="pscore"><b>${Number(b.v) || 0}</b>${b.v === top[k] ? ' 👑' : ''}${b.s && (!r.fav || b.s !== r.fav.s) ? `<span class="pby" title="Set by ${e(b.n || b.s)}">${sprite({ s: b.s, shiny: !!b.shiny }, 'gfav')}</span>` : ''}</td>`; };
 	const hearts = n => { const h = typeof PET !== 'undefined' ? PET.hearts(n) : 0; return `<span class="pethearts">${'♥'.repeat(h)}<span class="off">${'♥'.repeat(5 - h)}</span></span>`; };
 	return `<div class="gtools"><span class="note">Sort by</span> ${[...GROUP.PET_GAMES.map(([k, i, n]) => [k, `${i} ${n}`]), ['bond', '♥ Bond']].map(([k, n]) => `<button class="chip ${sort === k ? 'on' : ''}" data-psort="${k}">${n}</button>`).join('')}</div>
 		${rows.length ? `<table class="gtable ptable"><thead><tr><th>#</th><th>Player</th><th>Pokémon</th>${GROUP.PET_GAMES.map(([, i, n]) => `<th title="${n}: best score">${i}</th>`).join('')}<th title="Bond with their current Pokémon">Bond</th></tr></thead>
@@ -378,7 +398,7 @@ GROUP.drawProfile = (box, uid) => {
 		return `<div class="gres">${st === 'done' ? (r.winner === k ? '<span class="gwin">Won</span>' : '<span class="gloss">Lost</span>') : '<span class="note">not finished</span>'} vs <b>${e(GROUP.rn(r, o))}</b> ${r.score[k]}–${r.score[o]} <span class="note">${e(GROUP.modeName(r.mode))} · ${new Date(r.updated).toLocaleDateString()}</span></div>`; };
 	box.querySelector('.profilecard').innerHTML = `
 		<div class="pfhead">
-			<div class="ptrainer">${trainer ? `<img src="${trainerImg(trainer)}" alt="">` : '<div class="pnotrainer">?</div>'}</div>
+			<div class="ptrainer">${trainer ? `<img src="${e(trainerImg(trainer))}" alt="">` : '<div class="pnotrainer">?</div>'}</div>
 			<div class="pwho"><h2>${e(name)}</h2>${typeof BADGES !== 'undefined' ? BADGES.titleHTML(uid) : ''}${motto ? `<div class="pmotto">"${e(motto)}"</div>` : mine ? '<div class="note">No motto yet.</div>' : ''}
 				<div class="pstats"><span><b>${season.mw}–${season.ml}</b> this season${place >= 0 ? ` · #${place + 1}` : ''}</span><span><b>${all.mw}–${all.ml}</b> all-time</span><span class="note">${all.gw}–${all.gl} in games</span></div>
 				${!mine && typeof CHAT !== 'undefined' && CHAT.on() ? `<button class="pmsg" id="pMsg">💬 Message</button>` : ''}</div>
@@ -516,12 +536,12 @@ GROUP.adminLoad = async () => {
 	const [mem, inv, res, pl, rooms] = await Promise.all([
 		db.collection('members').get(), db.doc('config/invite').get(),
 		db.collection('results').orderBy('updated', 'desc').limit(100).get(), db.collection('players').get(), db.collection('rooms').get()]);
-	const players = {}; pl.docs.forEach(d => { players[d.id] = d.data(); });
+	const players = {}; pl.docs.forEach(d => { players[d.id] = CLEAN.player({ ...d.data(), uid: d.id }); });
 	GROUP.admin.data = {
 		members: mem.docs.map(d => ({ uid: d.id, ...d.data(), look: players[d.id] || {} })).sort((a, b) => (a.created || 0) - (b.created || 0)),
 		invite: inv.exists ? inv.data().code : '',
-		results: res.docs.map(d => ({ id: d.id, ...d.data() })),
-		rooms: rooms.docs.map(d => ({ uid: d.id, ...d.data() })),
+		results: res.docs.map(d => CLEAN.result({ ...d.data(), id: d.id })),
+		rooms: rooms.docs.map(d => ({ ...CLEAN.room(d.data()), uid: d.id })),
 		reports: [],
 	};
 	try { // separate, so the rest still loads if this part can't
@@ -572,7 +592,7 @@ GROUP.drawAdmin = box => {
 	} else if (A.tab === 'results') {
 		body = `<div class="note">The last ${D.results.length} recorded matches. Delete a result to take it out of everyone's records (for example, a match played by mistake).</div>
 		<div class="gplist">${D.results.map(r => { const st = GROUP.state(r, now);
-			return `<div class="gres aresult"><span><b>${e(GROUP.rn(r, 0))}</b> ${r.score[0]}–${r.score[1]} <b>${e(GROUP.rn(r, 1))}</b> <span class="note">${e(GROUP.modeName(r.mode))} · ${day(r.updated)} · ${st === 'done' ? `🏆 ${e(GROUP.rn(r, r.winner))}` : st === 'live' ? 'playing now' : 'not finished'}</span></span>
+			return `<div class="gres aresult"><span><b>${e(GROUP.rn(r, 0))}</b> ${Number(r.score[0]) || 0}–${Number(r.score[1]) || 0} <b>${e(GROUP.rn(r, 1))}</b> <span class="note">${e(GROUP.modeName(r.mode))} · ${day(r.updated)} · ${st === 'done' ? `🏆 ${e(GROUP.rn(r, r.winner))}` : st === 'live' ? 'playing now' : 'not finished'}</span></span>
 				<button class="asmall danger" data-aresult="${e(r.id)}">Delete</button></div>`; }).join('') || '<div class="note">No matches recorded yet.</div>'}</div>`;
 	} else if (A.tab === 'cards') {
 		body = D.tcg ? TCG.adminHTML(D.tcg, GROUP.currentName) : `<div class="sub center" style="padding:20px">${D.tcgErr ? e(D.tcgErr) : 'Loading everyone\'s collections…'}</div>`;

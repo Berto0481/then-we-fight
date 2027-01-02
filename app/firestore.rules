@@ -46,7 +46,11 @@ service cloud.firestore {
         && request.resource.data.heartAt == request.time
         && (!('heartAt' in resource.data) || request.time > resource.data.heartAt + duration.value(30, 's'));
       allow write: if member() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['name', 'lastSeen', 'trainer', 'fav', 'motto', 'pet', 'petBest', 'cpu', 'tcg', 'hearts', 'heartBy', 'heartAt', 'badges', 'title', 'showcase', 'cpuS'])
+        && request.resource.data.keys().hasOnly(['name', 'lastSeen', 'trainer', 'fav', 'motto', 'pet', 'petBest', 'cpu', 'tcg', 'hearts', 'heartBy', 'heartAt', 'badges', 'title', 'showcase', 'cpuS', 'seatRoom'])
+        // the room this player's page is in right now (group.js: the other player checks it before trusting who they say they are)
+        && (!('seatRoom' in request.resource.data) || (request.resource.data.seatRoom is string && request.resource.data.seatRoom.size() <= 10))
+        // a trainer sprite's name: letters, digits, dots and dashes only
+        && (!('trainer' in request.resource.data) || request.resource.data.trainer.matches('^[A-Za-z0-9_.-]{0,40}$'))
         && (!('tcg' in request.resource.data) || request.resource.data.tcg is map)
         && (!('cpu' in request.resource.data) || request.resource.data.cpu is map)
         && (!('pet' in request.resource.data) || request.resource.data.pet is map)
@@ -66,7 +70,8 @@ service cloud.firestore {
       allow read: if member();
       allow create, update: if member() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['code', 'name', 'mode', 'rounds', 'friend', 'friendName', 'phase', 'updated'])
-        && request.resource.data.code is string && request.resource.data.code.size() == 5;
+        && request.resource.data.code is string && request.resource.data.code.size() == 5
+        && (!('rounds' in request.resource.data) || request.resource.data.rounds is number);
       allow delete: if (member() && request.auth.uid == uid) || admin();
     }
     // Match results (results only: no teams, builds or replays), written by the host's browser.
@@ -84,6 +89,7 @@ service cloud.firestore {
         && d.players is list && d.players.size() == 2 && d.players[0] == request.auth.uid
         && d.players[1] is string && d.players[1] != request.auth.uid
         && d.names is list && d.names.size() == 2 && d.score is list && d.score.size() == 2
+        && d.score[0] is int && d.score[1] is int
         && d.status in ['live', 'done'];
     }
 

@@ -731,6 +731,7 @@ header, main, #builder, #battle, .logwrap, .credits, .modal-card, .toast { zoom:
 <script src="care.js?v=__BUILD__"></script>
 <script src="volume.js?v=__BUILD__"></script>
 <script src="account.js?v=__BUILD__"></script>
+<script src="clean.js?v=__BUILD__"></script>
 <script src="engine.js?v=__BUILD__"></script>
 <script>
 const TYPE_COLORS = { Normal:'#9fa19f', Fire:'#e62829', Water:'#2980ef', Electric:'#fac000', Grass:'#3fa129', Ice:'#3dcef3', Fighting:'#ff8000', Poison:'#9141cb', Ground:'#915121', Flying:'#81b9ef', Psychic:'#ef4179', Bug:'#91a119', Rock:'#afa981', Ghost:'#704170', Dragon:'#5060e1', Dark:'#624d4e', Steel:'#60a1b8', Fairy:'#ef70ef', Stellar:'#40b5a5' };
@@ -770,10 +771,17 @@ function spriteUrls(s, shiny) {
 }
 const spriteGame = url => (window.SPRITE_EXTRA ? SPRITE_EXTRA.gameOf(url) : '');
 // o: a sprite id, or a Pokémon ({ s, shiny })
+// this browser's secret key for a room's seat 2 (see hostHandle's 'hello')
+function seatKey() {
+	let k = '';
+	try { k = localStorage.getItem('dr-seatkey') || ''; } catch { /* private mode */ }
+	if (!k) { k = Array.from(crypto.getRandomValues(new Uint32Array(4)), x => x.toString(36)).join(''); try { localStorage.setItem('dr-seatkey', k); } catch { /* private mode */ } }
+	return k;
+}
 function sprite(o, cls = '') {
 	const s = typeof o === 'string' ? o : o.s, sh = typeof o === 'object' && o.shiny ? '1' : '';
 	const url = spriteUrls(s, !!sh)[0];
-	return `<img class="${cls}" src="${url}" data-g="${spriteGame(url)}" data-s="${esc(s)}" data-sh="${sh}" data-i="0" alt="" loading="lazy" onerror="nextSprite(this)">`;
+	return `<img class="${cls}" src="${esc(url)}" data-g="${esc(spriteGame(url))}" data-s="${esc(s)}" data-sh="${sh}" data-i="0" alt="" loading="lazy" onerror="nextSprite(this)">`;
 }
 function nextSprite(img) {
 	const i = Number(img.dataset.i) + 1;
@@ -781,7 +789,7 @@ function nextSprite(img) {
 	if (i >= list.length) { img.onerror = null; img.dataset.g = ''; img.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"><text x="30" y="40" font-size="34" text-anchor="middle" fill="#9096b8">?</text></svg>'); return; }
 	img.dataset.i = i; img.dataset.g = spriteGame(list[i]); img.src = list[i];
 }
-const types = t => `<div class="types">${t.map(x => `<span class="type" style="background:${TYPE_COLORS[x] || '#777'}">${x}</span>`).join('')}</div>`;
+const types = t => `<div class="types">${(t || []).map(x => `<span class="type" style="background:${TYPE_COLORS[x] || '#777'}">${esc(x)}</span>`).join('')}</div>`;
 function statBars(st, d) { // d: Mega Stone gains (already in st): shown as +N and a purple end of the bar
 	const color = v => v >= 90 ? '#58d858' : v >= 60 ? '#f8d030' : '#f85838'; // HP-bar colours
 	if (!d) return `<div class="stats">${st.map((v, i) => `<span>${STAT_NAMES[i]}</span><span class="num">${v}</span><span class="bar"><i style="width:${Math.min(100, v / 1.8)}%;background:${color(v)}"></i></span>`).join('')}</div>
@@ -983,7 +991,7 @@ function render() {
 	$('roundPill').innerHTML = S.phase === 'lobby' ? (DraftEngine.MODES[S.settings.mode] || DraftEngine.MODES.innate).replace(/ Draft$/, '') : S.phase === 'done' ? '<b>Draft complete</b>'
 		: P ? (P.stage === 'done' ? '<b>You\'re done</b>' : stageLabel(P).replace(/(\d+)\//, '<b>$1</b> / ')) : 'Drafting';
 	$('poolPill').style.display = S.phase === 'lobby' ? '' : 'none';
-	$('poolPill').innerHTML = `<b>${S.poolSize}</b> in pool`;
+	$('poolPill').innerHTML = `<b>${Number(S.poolSize) || 0}</b> in pool`;
 	$('poolPill').title = 'Counts every form that can be rolled with your pool filters. Forms of one Pokémon still count as one in the draft (no repeats).';
 	$('mePill').innerHTML = MODE === 'test' ? '<b>Test mode</b>: you play both seats'
 		: MODE === 'cpu' ? `vs <b>Claudio</b> (${esc(CPU.level[0].toUpperCase() + CPU.level.slice(1))})`
@@ -1073,7 +1081,7 @@ function lobbyHTML(seat) {
 	const modePicker = `<div class="modes">${Object.entries(MODE_INFO).map(([k, [name, desc]]) =>
 		`<button class="mode ${k === mode ? 'on' : ''}" data-mode="${k}" aria-pressed="${k === mode}"><b>${name}</b><span>${desc}</span></button>`).join('')}</div>`;
 	return html + roomBoxHTML() + modePicker + `<div class="form-grid">
-			<label>Rounds (Pokémon per player)</label><input type="number" id="s_rounds" min="1" max="20" value="${st.rounds}">
+			<label>Rounds (Pokémon per player)</label><input type="number" id="s_rounds" min="1" max="20" value="${Number(st.rounds) || 1}">
 			${mode === 'megastone' ? '<div class="hint">Up to 11 rounds (each round uses 8 of the 94 stones).</div>' : ''}
 			${fixedRolls ? '' : `<label>Pokémon per roll (round 1)</label><input type="number" id="s_monOptions" min="1" max="30" value="${st.monOptions}">
 			<label>Add per round (incremental)</label><input type="number" id="s_increment" min="-10" max="10" value="${st.increment}">
@@ -1694,6 +1702,16 @@ function hostHandle(conn, msg) {
 		return;
 	}
 	if (msg.type === 'hello') {
+		// each browser brings its own secret key: a second browser taking seat 2 with the same name (say, someone who has
+		// the watch link) needs the host's OK, so nobody can take a friend's seat, or see their hidden picks, silently
+		const key = typeof msg.key === 'string' ? msg.key.slice(0, 80) : '';
+		if (LOCAL.state.players[1] && NET.seatKey && key !== NET.seatKey) {
+			const name = String(LOCAL.state.players[1].name || 'your friend');
+			if (!confirm(`Someone is joining as ${name} from a different browser.\n\nLet them take ${name}'s seat? (Say OK only if it's really ${name}, for example on another device.)`)) {
+				conn.send({ type: 'denied', error: 'That seat is taken.' });
+				return setTimeout(() => conn.close(), 500);
+			}
+		}
 		try {
 			LOCAL.act('join', { name: String(msg.name || 'Friend'), seat: 1 });
 		} catch (e) {
@@ -1703,6 +1721,7 @@ function hostHandle(conn, msg) {
 		if (NET.conn && NET.conn !== conn) try { NET.conn.close(); } catch {}
 		NET.conn = conn; NET.friend = true; NET.lastSeen = Date.now();
 		NET.friendUid = typeof msg.uid === 'string' ? msg.uid : null;
+		NET.seatKey = key;
 		NET.friendHidden = false;
 		try { conn.send({ type: 'host', uid: ACCOUNT.profile ? ACCOUNT.profile.uid : null }); } catch {} // who the host is (for "your turn" alerts)
 		hostSync();
@@ -1717,7 +1736,11 @@ function hostHandle(conn, msg) {
 	}
 	if (msg.type === 'act' && conn === NET.conn) {
 		let reply;
-		try { reply = { type: 'result', id: msg.id, ok: true, ...LOCAL.act(msg.action, msg.data || {}, 1) }; }
+		try {
+			// startWithTeam is for your own games against Claudio (called directly, never through here)
+			if (msg.action === 'startWithTeam') throw 'Unknown action.';
+			reply = { type: 'result', id: msg.id, ok: true, ...LOCAL.act(msg.action, msg.data || {}, 1) };
+		}
 		catch (e) { reply = { type: 'result', id: msg.id, error: typeof e === 'string' ? e : 'Something went wrong.' }; }
 		conn.send(reply);
 		hostSync();
@@ -1783,15 +1806,16 @@ function connectToHost() {
 	NET.trying = conn;
 	dropIfNotOpen(conn);
 	conn.on('error', () => { try { conn.close(); } catch {} });
-	conn.on('open', () => { NET.conn = conn; NET.lastSeen = Date.now(); conn.send(MODE === 'watch' ? { type: 'watch' } : { type: 'hello', name: myName, uid: ACCOUNT.profile ? ACCOUNT.profile.uid : null }); setStatus('connected'); });
+	conn.on('open', () => { NET.conn = conn; NET.lastSeen = Date.now(); conn.send(MODE === 'watch' ? { type: 'watch' } : { type: 'hello', key: seatKey(), name: myName, uid: ACCOUNT.profile ? ACCOUNT.profile.uid : null }); setStatus('connected'); });
 	conn.on('data', msg => {
 		NET.lastSeen = Date.now();
 		if (NET.lost) { NET.lost = false; updateNetBanner(); }
 		if (typeof msg.hid === 'boolean') NET.friendHidden = msg.hid;
 		if (msg.type === 'host') { NET.friendUid = typeof msg.uid === 'string' ? msg.uid : null; return; }
 		if (msg.type === 'ping' || msg.type === 'vis') return;
-		if (msg.type === 'state') { S = { version: (S ? S.version : 0) + 1, ...msg.state }; render(); }
-		else if (msg.type === 'battle') guestBattle(msg);
+		// what the host sends is another person's browser talking: no text in it may turn into part of this page
+		if (msg.type === 'state') { S = { version: (S ? S.version : 0) + 1, ...CLEAN.peer(msg.state) }; render(); }
+		else if (msg.type === 'battle') guestBattle({ ...msg, status: CLEAN.peer(msg.status), req: CLEAN.peer(msg.req) });
 		else if (msg.type === 'battle-result') guestBattleResult(msg);
 		else if (msg.type === 'emote') EMOTE.got(msg.seat, msg);
 		else if (msg.type === 'result') { const r = pending.get(msg.id); if (r) { pending.delete(msg.id); if (msg.error) toast(msg.error); r(msg.error ? null : msg); } }

@@ -141,6 +141,8 @@ setInterval(() => {
 NOTIFY.nudge = kind => {
 	const to = typeof NET !== 'undefined' && NET.friendUid, me = typeof ACCOUNT !== 'undefined' && ACCOUNT.profile;
 	if (!to || !me || to === me.uid || !ACCOUNT.db) return;
+	// only to the account that's really in the room with you (group.js: GROUP.peerOk)
+	if (typeof GROUP !== 'undefined' && GROUP.peerOk && !GROUP.peerOkNow()) { GROUP.peerOk().then(ok => ok && NOTIFY.nudge(kind)).catch(() => {}); return; }
 	ACCOUNT.db.collection('nudges').add({ to, from: me.uid, fromName: String(me.name || '').slice(0, 40), kind, at: firebase.firestore.FieldValue.serverTimestamp() })
 		.catch(e => console.warn('nudge', e.code || e));
 };

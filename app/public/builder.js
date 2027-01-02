@@ -68,13 +68,20 @@ const setKey = (seat, i, entry) => `${S.players[seat].name}|${i}|${entry.final.n
 function loadSets(seat, team) {
 	let saved = {};
 	try { saved = JSON.parse(localStorage.getItem('dr-builds') || '{}'); } catch {}
+	// a saved set can come from a pasted backup code someone else made: numbers must really be numbers, and text
+	// can't carry quotes or tags into the builder's fields
+	const int = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
+	const txt = v => String(v == null ? '' : v).replace(/[<>"]/g, '').slice(0, 60);
 	return team.map((e, i) => {
-		const d = saved[setKey(seat, i, e)];
+		const d = saved[setKey(seat, i, e)] || {}, ev = d.evs || {}, iv = d.ivs || {};
 		return {
-			item: '', moves: ['', '', '', ''], nature: 'Serious', level: 50, tera: e.final.t[0],
-			evs: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
-			ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 },
-			...(d || {}),
+			item: '', moves: ['', '', '', ''], nature: 'Serious', tera: e.final.t[0],
+			...d,
+			item: txt(d.item), nature: d.nature ? txt(d.nature) : 'Serious', tera: d.tera ? txt(d.tera) : e.final.t[0],
+			moves: [0, 1, 2, 3].map(k => txt((Array.isArray(d.moves) ? d.moves : [])[k])),
+			level: int(d.level, 1, 100, 50),
+			evs: Object.fromEntries(B_STATS.map(k => [k, int(ev[k], 0, EV_MAX, 0)])),
+			ivs: Object.fromEntries(B_STATS.map(k => [k, int(iv[k], 0, 31, 31)])),
 		};
 	});
 }

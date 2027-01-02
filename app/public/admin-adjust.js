@@ -10,8 +10,9 @@ ADJ.int = v => { const n = Math.round(Number(String(v || '').replace(/[,\s]/g, '
 // p: { uid, name, st (their card collection), pet (their partner's snapshot: { s, bond }) }
 ADJ.open = p => {
 	document.querySelectorAll('.modal.adjm').forEach(m => m.remove());
-	const e = ADJ.esc, st = p.st || {}, wk = typeof TCG !== 'undefined' && TCG.weekKey ? TCG.weekKey() : '';
-	const weekUsed = st.weekBuy && st.weekBuy.k === wk ? st.weekBuy.n || 0 : 0, pet = p.pet || null;
+	// the player writes their own collection and profile: only numbers reach this page where numbers go (clean.js)
+	const e = ADJ.esc, st = CLEAN.tcgState(p.st || {}), wk = typeof TCG !== 'undefined' && TCG.weekKey ? TCG.weekKey() : '';
+	const weekUsed = st.weekBuy && st.weekBuy.k === wk ? st.weekBuy.n || 0 : 0, pet = p.pet ? { ...p.pet, s: CLEAN.sprite(p.pet.s), n: CLEAN.str(p.pet.n, 40), bond: CLEAN.num(p.pet.bond) } : null;
 	const box = document.createElement('div');
 	box.className = 'modal adjm';
 	box.onclick = ev => { if (ev.target === box) box.remove(); };
